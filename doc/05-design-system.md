@@ -17,6 +17,7 @@ Direction: premium desktop-native utility, calm like macOS, discoverable like Wi
 Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. Use system UI font or open-source Inter fallback; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 8px controls, 12px cards, 16px transient surfaces. UI text 13–14px default with OS scale, title 20–28px, keyboard hints 11–12px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
 
 ## Surfaces / screen inventory
+
 | Surface | Layout and interactions |
 |---|---|
 | First run | Welcome → capability scan → pick modules → shortcut configuration → optional permission actions. No account or upfront AI downloads. |
@@ -40,7 +41,9 @@ Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, l
 | Settings | Modules, appearance, shortcut registry, data retention, privacy, permissions, integrations, updates, logs, accessibility. |
 
 ## Motion and responsiveness
+
 120–180ms for palette/menus, 180–240ms panels, reduced-motion mode removes transforms; avoid animating heavy image/video buffers. Use native focus, IME, clipboard, drag/drop, file chooser, multi-monitor scale. 60fps interaction target; never block GUI thread on IO. Optimistic only for reversible actions; show progress/cancel and recovery on failure. Restore focus where platform allows. Do not use global overlays to mimic OS behavior when not supported.
 
 ## Accessibility
+
 Full keyboard navigation, predictable tab order, accessible names/roles/values, screen reader tests (Orca; other OS later), visible focus, text scaling, high contrast, non-color-only errors, reduced motion, caption editing, accessible shortcuts and alternative pointer actions. RTL and localization from first UI strings. Test with 100/125/150/200% scaling and multiple displays. Use notification alternatives when tray absent.

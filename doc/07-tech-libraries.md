@@ -1,6 +1,7 @@
 # Stack and dependency strategy
 
 ## Proposed decision
+
 C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its own UI toolkit (not a webview, not necessarily OS-native widgets), mature cross-platform primitives and DBus/IPC. Consider Qt Widgets for legacy-style text/tools if QML costs outweigh benefits. Rust + Qt bindings (CXX-Qt) is an alternative for core memory safety, with additional FFI complexity; Rust + GTK4/libadwaita is excellent Linux-first but less suited for shared future macOS/Windows UI. Tauri is a webview stack, not the recommended fully native rendering option. No Electron. Make a measured prototype before freezing the stack.
 
 | Dependency | Use | License indication / review |
@@ -31,10 +32,12 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 License entries are preliminary, not a completed legal audit or pinned build. Dependency versions, vulnerability scan, exact licenses, notice files, model redistribution and source obligations must be verified for each release. Avoid pulling entire stacks until needed. Qt Quick and worker process boundaries do not automatically eliminate copyleft obligations. Check LGPL relinking and source availability; no nonredistributable FFmpeg build. Prefer distribution-provided FFmpeg initially if compatible, optional bundled audited version later.
 
 ## Packaging and release
+
 - `.deb` first for Ubuntu; declare system dependencies, desktop entries, MIME handlers, optional user autostart and uninstall behavior. Test fresh install, upgrade, removal, retain user data by default.
 - AppImage later; audit bundled Qt/plugin/GL compatibility, portal access. Flatpak later; minimal filesystem grants, portals, restricted subprocess access, feature matrix differs. Never request broad home access by default merely for convenience.
 - Cross-platform release later: macOS notarization/signing and Windows signed installers; OS-native adapters, no promise of current support.
 - CI: reproducible as practical, CMake presets, locked dependency versions, compiler warnings, ASan/UBSan, tests, SBOM, signed release manifest, checksums, security scanning. No telemetry as default.
 
 ## Performance targets (provisional)
+
 Idle daemon RSS <50 MiB excluding OS shared services; idle CPU <1% measured on baseline; palette warm P95 <150 ms; cold dashboard target <1s on baseline; base package target <50 MB only if feasible with system dependencies; no model/encoder bundles until requested. Report UI and daemon separate, also PSS/total footprint. Measure baseline hardware, display server, Qt version, sample interval and workload. No measured results yet.

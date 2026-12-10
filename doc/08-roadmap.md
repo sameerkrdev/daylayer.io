@@ -14,7 +14,9 @@ No committed dates. Deliver a thin vertical slice before expanding. P0 means des
 | M7 Cross-platform | Windows/macOS adapters | platform capability matrix, native OS permissions, signed installers, regression suite |
 
 ## Tests
+
 Unit: command validation, ranking, duration and units, clipboard dedupe/retention, path sanitization, rename cycles/conflicts, note recovery, timestamp conversions, subtitle generation, capability logic. Integration: portal mock and actual sessions, IPC auth, SQLite migrations, worker cancel/restart, FFmpeg fixture outputs, image redaction flattening, no network during offline jobs. UI: keyboard navigation, focus restoration, IME, high DPI, dark/light, reduced motion, screen reader, drag/drop. Platform: Ubuntu GNOME Wayland fresh profile with no extensions, mixed DPI and multi-monitor, sleep/lock, missing portal, KDE Wayland and X11 separately. Security: malicious media, filenames, oversized inputs, symlinks, unexpected downloader URLs, stale model manifests, race conditions. Release: clean install/update/rollback/uninstall; no root persistent daemon; docs and licenses available.
 
 ## Definition of done
+
 Code + tests + docs + source/third-party notices + capability/fallback + accessibility + security review + measured performance where relevant. A feature only goes into release notes if verified. Prioritize fewer excellent workflows over many incomplete utilities.

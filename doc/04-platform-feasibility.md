@@ -33,6 +33,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Tray icon | C | C | C | Desktop launcher and palette; GNOME may not expose tray host |
 
 ## Probe order
+
 1. Detect session type, compositor/desktop, installed portal interfaces and versions, advertised Wayland protocols. Record capabilities as available/permission-required/unavailable/error, not distro name alone.
 2. Test user-selected capture and screen stream, fractional/mixed-DPI crop alignment, cancellation and locked screen behavior.
 3. Test manual clipboard and background monitoring separately, hotkey registration/revocation, actual placement restrictions, and tray fallback.

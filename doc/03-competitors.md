@@ -38,6 +38,7 @@ Desk research, 2026-12-10. This is a source-based feature comparison, not a hand
 | [Notion](https://www.notion.com/help/writing-and-editing-basics) | Rich structured writing and block editing. | Local notes with blocks, task lists and widget projection; no collaboration/database parity promised. |
 
 ## PowerToys inventory mapping
+
 Based on the Microsoft utility index, all listed modules map to the roadmap:
 
 | Upstream utility | Daylayer equivalent / decision |
@@ -71,4 +72,5 @@ Based on the Microsoft utility index, all listed modules map to the roadmap:
 | ZoomIt | CAP screenshot zoom/annotation; global overlay conditional |
 
 ## Strategic comparison
+
 Do not try to beat OBS at streaming, Notion at collaboration or HandBrake at every encoding option. Aim to outperform the combined workflow cost of installing unrelated apps: one shortcut vocabulary, interoperable artifacts, predictable local permissions, undoable file operations, consistent exports and one jobs panel. Validate through usability tests instead of unsupported claims about speed or superiority.
