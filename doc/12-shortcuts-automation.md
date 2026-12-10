@@ -1,6 +1,6 @@
 # Shortcut, gesture and automation system
 
-One action registry, multiple trigger types. Default suggestions below are not globally reserved and must be checked against existing OS bindings. On GNOME, offer guided OS shortcut creation invoking `daylayerctl action <id>` or a desktop entry when GlobalShortcuts portal is unavailable.
+One action registry, multiple trigger types. Default suggestions below are not globally reserved and must be checked against existing OS bindings. On GNOME, offer guided OS shortcut creation invoking `daylayer run <action-id>` (or `daylayer toggle` for the palette) when the GlobalShortcuts portal is unavailable.
 
 | Action | Suggested shortcut |
 |---|---|

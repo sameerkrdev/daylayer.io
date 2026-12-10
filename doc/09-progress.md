@@ -11,7 +11,11 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 | Feature inventory and design proposal | Documented |
 | Competitor desk research | Documented with source limits; not hands-on |
 | Initial Ubuntu GNOME Wayland | Proposed test target; actual version unknown |
-| Qt/C++/QML stack | Proposed; ADR/prototype pending |
+| Qt/C++/QML stack | User decided ([ADR 0001](adr/0001-stack.md)); prototype pending |
+| Process model: one resident app + helpers | User decided ([ADR 0003](adr/0003-process-model.md)) |
+| Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); not started |
+| Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
+| Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); no code CI yet |
 | IPC, module registry, workers, DB | Not started |
@@ -21,13 +25,13 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 
 ## Next actionable tasks
 
-- [ ] M0: record OS/session versions, GPU drivers, portal implementations and protocols.
+- [x] M0: record OS/session versions, GPU drivers, portal implementations (see [15-architecture-research](15-architecture-research.md#test-machine-2026-12-10)); Wayland protocol list still to record.
 - [ ] Implement minimal Qt UI prototype with accessible keyboard list and warm startup benchmark.
 - [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, global shortcut paths, placement limitations.
-- [ ] Decide native framework after evidence; write ADR-001. (ADR-002 license: done.)
+- [ ] Confirm ADR 0001 with the M0 prototype (warm palette P95, idle memory); revisit only if targets fail.
 - [ ] Create monorepo/build system and code CI (formatting configs and contribution guide exist).
 - [ ] Tighten `main` protection (required reviews, sign-off, commit checks) once there are regular contributors.
 - [ ] Implement command registry and artifact/job storage; use module specs for backlog.
 - [ ] Verify domain and trademarks independently; no purchase assumed.
 
-Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens, Qt recommendation and storage/IPC boundaries. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
+Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.

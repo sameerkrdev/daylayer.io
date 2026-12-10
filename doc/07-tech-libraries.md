@@ -1,6 +1,8 @@
 # Stack and dependency strategy
 
-## Proposed decision
+## Decision
+
+Accepted in [ADR 0001](adr/0001-stack.md): C++20 + Qt 6 Quick/QML (minimum Qt 6.10, the Ubuntu 26.04 version), CMake + Ninja. Portals are called directly over QtDBus; libportal is not used. Background below is the original comparison.
 
 C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its own UI toolkit (not a webview, not necessarily OS-native widgets), mature cross-platform primitives and DBus/IPC. Consider Qt Widgets for legacy-style text/tools if QML costs outweigh benefits. Rust + Qt bindings (CXX-Qt) is an alternative for core memory safety, with additional FFI complexity; Rust + GTK4/libadwaita is excellent Linux-first but less suited for shared future macOS/Windows UI. Tauri is a webview stack, not the recommended fully native rendering option. No Electron. Make a measured prototype before freezing the stack.
 
@@ -9,7 +11,7 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [Qt 6](https://doc.qt.io/qt-6/licensing.html) Core/Quick/GUI/DBus/Network/SQL | Native UI and system integration | LGPL-3.0/GPL/commercial; some modules GPL-only, review exact modules |
 | [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
 | [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
-| [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | Use system service; libportal candidate LGPL-3.0-or-later, verify |
+| [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | System service, called over QtDBus; libportal not used (Ubuntu 26.04 ships 0.9.1, without GlobalShortcuts) |
 | [PipeWire](https://pipewire.org/) | Screen/audio streams | MIT core, audit selected components |
 | [wayland](https://wayland.freedesktop.org/) / [XCB](https://xcb.freedesktop.org/) | Supported protocol adapters | MIT-style; verify generated protocol code |
 | [FFmpeg](https://ffmpeg.org/legal.html) + ffprobe | Media conversion/encode/probe | LGPL-2.1-or-later default; GPL/nonfree flags alter redistribution, review codecs/patents |
@@ -40,4 +42,4 @@ License entries are preliminary, not a completed legal audit or pinned build. De
 
 ## Performance targets (provisional)
 
-Idle daemon RSS <50 MiB excluding OS shared services; idle CPU <1% measured on baseline; palette warm P95 <150 ms; cold dashboard target <1s on baseline; base package target <50 MB only if feasible with system dependencies; no model/encoder bundles until requested. Report UI and daemon separate, also PSS/total footprint. Measure baseline hardware, display server, Qt version, sample interval and workload. No measured results yet.
+Idle app process RSS <50 MiB with only the palette built, excluding OS shared services; idle CPU <1% measured on baseline; palette warm P95 <150 ms; cold dashboard target <1s on baseline; base package target <50 MB only if feasible with system dependencies; no model/encoder bundles until requested. Report the app process and helpers separately, also PSS/total footprint. Measure baseline hardware, display server, Qt version, sample interval and workload. No measured results yet.

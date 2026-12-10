@@ -1,6 +1,6 @@
 # Security, privacy and open-source governance
 
-Local-first means content stays on device unless the user intentionally invokes a network action. No account, advertising, mandatory telemetry or paywall. No root service or shell extension dependency. The app source, module SDK, build scripts and official core utilities must be publicly available under OSI-approved license(s).
+Local-first means content stays on device unless the user intentionally invokes a network action. No account, advertising, mandatory telemetry or paywall. No root service or shell extension dependency; the optional GNOME companion extension only forwards events and holds no data. The app source, module SDK, build scripts and official core utilities must be publicly available under OSI-approved license(s).
 
 ## Threat model
 

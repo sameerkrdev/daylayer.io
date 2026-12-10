@@ -1,31 +1,37 @@
-# Architecture proposal
+# Architecture
 
-A native Qt Quick UI and C++ core are recommended, not yet selected by the user. No extension dependency. Start as a modular monolith with process isolation for heavy/untrusted work, not distributed microservices.
+C++20 + Qt 6 QML ([ADR 0001](adr/0001-stack.md)). One resident app process with helper processes for heavy or fragile work ([ADR 0003](adr/0003-process-model.md)), not distributed services. No GNOME extension dependency; an optional companion extension adds GNOME-only capabilities ([ADR 0004](adr/0004-gnome-companion-extension.md)). Research behind these choices: [15-architecture-research](15-architecture-research.md).
 
 ```mermaid
 flowchart TD
-  UI[Qt Quick native UI: palette/dashboard/editors/widgets] --> IPC[Versioned local IPC]
-  CLI[daylayer CLI] --> IPC
-  IPC --> CORE[Per-user daemon: registry/events/settings/jobs]
-  CORE --> STORE[SQLite + artifact store]
-  CORE --> ADAPTER[OS capability adapters]
-  CORE --> WORK[Supervised media/OCR/AI workers]
-  ADAPTER --> PORTAL[XDG portal / PipeWire / supported Wayland or X11]
+  subgraph APP[daylayer: one resident process]
+    UI[QML UI: palette, dashboard, editors, widgets] --> CORE[Core library: registry, events, settings, jobs, permissions]
+    CORE --> STORE[SQLite + artifact store]
+    CORE --> ADAPTER[Platform adapters]
+  end
+  CLI[daylayer CLI] -->|Unix socket| CORE
+  CORE --> WORK[daylayer-worker: media / OCR / AI]
+  CORE --> CLIP[Clipboard watcher helper]
+  CORE --> EXT[Extension processes, later]
+  ADAPTER --> PORTAL[XDG portals over D-Bus / PipeWire / Wayland or X11]
+  GNOME[Optional GNOME companion extension] -->|session D-Bus| CLIP
   WORK --> STORE
 ```
 
 ## Processes
 
-- `daylayer`: single-instance native UI process; multiple own windows; load editors lazily; secondary launches forward command. Keep hotkey UI responsiveness measurable.
-- `daylayerd`: per-user session process; owns settings, indexes, capability probe, shortcut registry and job scheduler. No root; runs only enabled monitors; background off switch.
-- `daylayer-worker`: isolated media, OCR and model jobs with bounded RAM/threads, timeouts, cancellation and restart; external programs launched with argv, no shell interpolation. Separate worker per risky job or pool after measurement. Daemon must not accept remote network calls.
-- `daylayerctl`: local CLI to invoke registered actions, inspect jobs and check capabilities; structured output. Sensitive content not printed by default.
+- `daylayer`: single-instance resident process started at login (systemd user service or Background portal), restarted by systemd on crash. Holds the UI, command registry, settings, SQLite (single writer), job scheduler, shortcut registry and capability probe. Only the palette window is pre-built; other windows load on demand and unload on close. No root; runs only enabled monitors; never accepts network connections.
+- `daylayer-worker`: isolated media, OCR and model jobs with bounded RAM/threads, timeouts, cancellation and restart; external programs launched with argv, no shell interpolation. Separate worker per risky job or pool after measurement.
+- Clipboard watcher: helper process where background clipboard access exists (ext-data-control, X11, or the optional GNOME companion); restarted when it stops answering keep-alives.
+- Extension processes: later, per [ADR 0005](adr/0005-extension-model.md).
+- CLI: the same `daylayer` binary with subcommands (`toggle`, `run <action>`, `jobs`, `capabilities`) talking to the running instance; structured output; sensitive content not printed by default. `daylayer toggle` is the hotkey fallback when the GlobalShortcuts portal is unavailable.
+- The core is a library under `core/` that does not link Qt GUI or QML, so a headless daemon can be split out later.
 
 ## Contracts
 
-`CommandDescriptor {id, module, title, keywords, inputsSchema, requiredCapabilities, requiredPermissions, risk, defaultShortcut, resultTypes}`. `CommandRequest {requestId, actionId, args, userGesture, source}`. `ActionResult {status, artifacts, errorCode, userMessage, recovery}`. Validate all at daemon boundary; do not trust UI-supplied permission flags. Stable IDs allow discovery and migrations. `Capability {id, state, provider, reason, checkedAt}`. `Job {id, actionId, phase, progress?, cancelable, inputRefs, outputRefs, error}`. Progress may be indeterminate; no fake percentages.
+`CommandDescriptor {id, module, title, keywords, inputsSchema, requiredCapabilities, requiredPermissions, risk, defaultShortcut, resultTypes}`. `CommandRequest {requestId, actionId, args, userGesture, source}`. `ActionResult {status, artifacts, errorCode, userMessage, recovery}`. Validate every request at the core boundary (CLI, helpers, extensions); do not trust caller-supplied permission flags. Stable IDs allow discovery and migrations. `Capability {id, state, provider, reason, checkedAt}`. `Job {id, actionId, phase, progress?, cancelable, inputRefs, outputRefs, error}`. Progress may be indeterminate; no fake percentages.
 
-Events: `JobStarted/Progress/Finished/Failed`, `ArtifactCreated/Updated/Deleted`, `PermissionChanged`, `CapabilityChanged`, `ShortcutChanged`, `ModuleEnabled`, `SettingsChanged`. Bounded event queues with resync snapshot after disconnect. Version IPC and negotiate compatibility. Unix-domain socket in `$XDG_RUNTIME_DIR/daylayer` (0700 dir, 0600 socket) or QLocalServer with verified peer credentials; D-Bus for platform APIs. Windows/macOS IPC adapter later. Single daemon writer to SQLite, transactions, WAL with backup/checkpoint handling. No cross-user access.
+Events: `JobStarted/Progress/Finished/Failed`, `ArtifactCreated/Updated/Deleted`, `PermissionChanged`, `CapabilityChanged`, `ShortcutChanged`, `ModuleEnabled`, `SettingsChanged`. Bounded event queues with resync snapshot after disconnect. Version IPC and negotiate compatibility. Unix-domain socket in `$XDG_RUNTIME_DIR/daylayer` (0700 dir, 0600 socket) or QLocalServer with verified peer credentials; D-Bus for platform APIs (portals called directly through QtDBus). Windows/macOS IPC adapter later. Single writer (the app process) to SQLite, transactions, WAL with backup/checkpoint handling. No cross-user access.
 
 ## Data and files
 
@@ -40,13 +46,12 @@ Capture: command → capability/consent → portal/session → image artifact �
 ## Suggested future repository
 
 ```text
-apps/desktop/        # QML screens and UI models
-apps/daemon/         # lifecycle, local IPC
-apps/cli/
+app/                # daylayer executable: QML screens, UI models, CLI subcommands, local socket
 core/{commands,events,storage,jobs,permissions,artifacts}/
 modules/{launcher,clipboard,capture,recorder,media,workspace,input,system,files,notes,ai,automation}/
 platform/{linux,macos,windows}/
-workers/{media,ocr,ai,downloader}/
+workers/{media,ocr,ai,downloader,clipboard}/
+extensions/gnome-shell/  # optional GNOME companion (ADR 0004)
 ui/{tokens,components,icons}/
 tests/{unit,integration,platform,ui,fixtures}/
 packaging/          # deb, AppImage, Flatpak manifests later

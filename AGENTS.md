@@ -6,7 +6,7 @@ Rules for AI coding agents (Claude Code, Codex, Copilot, Cursor and others) work
 
 Daylayer is a free, open-source (GPL-3.0-or-later), local-first native desktop toolkit for Linux first, macOS and Windows later. Start with [doc/README.md](doc/README.md).
 
-**Current state: documentation only. No source code exists.** The stack (C++/Qt 6/QML) is a proposal until ADR-001 is accepted. Do not scaffold application code, build files or dependencies unless the user asks for it explicitly.
+**Current state: documentation only. No source code exists.** Accepted architecture: C++20 + Qt 6 QML ([ADR 0001](doc/adr/0001-stack.md)), one resident app process plus helpers ([ADR 0003](doc/adr/0003-process-model.md)), optional GNOME companion extension ([ADR 0004](doc/adr/0004-gnome-companion-extension.md)), own extension protocol later ([ADR 0005](doc/adr/0005-extension-model.md)). Do not scaffold application code, build files or dependencies unless the user asks for it explicitly.
 
 ## Sources of truth
 
@@ -26,7 +26,7 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
 ## Hard rules
 
 1. **Never claim something works unless it was run and verified.** Do not mark a feature implemented, tested or supported in docs, commit messages or replies without evidence. Write "not tested" instead.
-2. **No platform workarounds that weaken security.** No GNOME Shell extensions, root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. If the OS does not allow it, report the capability as unavailable and use the documented fallback.
+2. **No platform workarounds that weaken security.** Nothing may require a GNOME Shell extension (only the optional companion in `extensions/gnome-shell/`, per ADR 0004). No root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. If the OS does not allow it, report the capability as unavailable and use the documented fallback.
 3. **No shell interpolation.** Run external programs with an argv array. Never build a command string from user input, file names, URLs or model output.
 4. **Never log or commit sensitive data**: clipboard content, captures, tokens, `.env` files, personal paths.
 5. **No network calls** in features the user did not explicitly invoke. No telemetry.

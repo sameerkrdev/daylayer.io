@@ -5,7 +5,7 @@ No committed dates. Deliver a thin vertical slice before expanding. P0 means des
 | Milestone | Scope | Acceptance gate |
 |---|---|---|
 | M0 Feasibility | Qt prototype; portal capture/stream; clipboard focus/history; shortcuts; monitor/overlay limits | Document real GNOME Wayland behavior with OS/backend versions, test permission denial, no extension installed; approve stack ADR |
-| M1 Foundation | Native UI, per-user daemon, registry, IPC, settings, storage, jobs, module on/off, error/capability system | GUI responsive during mock job, crash/restart preserves settings, unauthorized IPC rejected, disabled module has no worker |
+| M1 Foundation | Resident app process (UI + core library), helper supervision, registry, local socket IPC, settings, storage, jobs, module on/off, error/capability system | GUI responsive during mock job, crash/restart preserves settings, unauthorized IPC rejected, disabled module has no worker |
 | M2 P0 | Palette apps/files/calculator, manual clipboard + supported history, capture/editor/OCR, notes/sticky fallback, color picker, Awake | keyboard-only workflows; offline OCR; capture consent/deny; note recovery; timed inhibit release; unsupported features clearly labeled |
 | M3 System | File preview and batch rename, resource monitor, workspace app groups, shortcuts, supported tiling/gestures | collision-safe rename/undo, monitor missing sensor handling, partial workspace report, no hidden input hook |
 | M4 Media | Media toolbox, downloader, recording, timeline | local conversion, cancel/retry, source intact, recording stop/audio consent, subtitle file export and safe filenames |

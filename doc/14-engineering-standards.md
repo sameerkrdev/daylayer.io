@@ -1,6 +1,6 @@
 # Engineering standards
 
-The standard every change aims for. While the project is young, only the CI checks are enforced; reviewers point out the rest and the rules will be enforced more strictly as the project grows. Sections marked **(pending ADR-001)** apply once the C++/Qt stack is accepted; the configuration files already exist so the first code starts clean.
+The standard every change aims for. While the project is young, only the CI checks are enforced; reviewers point out the rest and the rules will be enforced more strictly as the project grows. The C++/Qt stack is accepted in [ADR 0001](adr/0001-stack.md); these rules apply from the first line of code.
 
 ## General
 
@@ -10,19 +10,19 @@ The standard every change aims for. While the project is young, only the CI chec
 - Fail honestly: a missing capability or denied permission is shown to the user with a recovery hint, never silently ignored or faked.
 - No feature is "done" until it meets the definition of done in [08-roadmap](08-roadmap.md).
 
-## C++ (pending ADR-001)
+## C++
 
-- C++20, moving to C++23 when the supported compilers allow. Qt 6 only.
+- C++20, moving to C++23 when the supported compilers allow. Qt 6, minimum 6.10.
 - Format with `clang-format` using [.clang-format](../.clang-format). Lint with `clang-tidy` using [.clang-tidy](../.clang-tidy); every warning is an error.
 - Compile with `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror`. Debug and CI builds also run with AddressSanitizer and UndefinedBehaviorSanitizer.
 - Names: `CamelCase` types, `camelBack` functions and variables, `m_` private members, `kCamelCase` constants, `lower_case` namespaces, file names `snake_case.cpp` / `snake_case.h`.
 - Ownership: RAII and `std::unique_ptr`; Qt parent ownership for `QObject` trees. No raw `new` without an owner. No `delete` outside RAII types.
 - Errors: return typed results (`ActionResult` or `std::expected` style) across module and IPC boundaries. Exceptions never cross a module, thread or IPC boundary.
-- No global mutable state. No blocking work on the UI thread; long work is a `Job` in the daemon or a worker.
+- No global mutable state. No blocking work on the UI thread; long work is a `Job` run on a core thread or in a worker process.
 - External programs run with an argv array (`QProcess::start(program, args)`), never through a shell or string concatenation.
-- Validate every IPC request at the daemon boundary against its schema. Never trust permission flags sent by the UI.
+- Validate every request from the CLI, helpers and extensions at the core boundary against its schema. Never trust caller-supplied permission flags.
 
-## QML (pending ADR-001)
+## QML
 
 - Format with `qmlformat`, lint with `qmllint`; CI fails on warnings.
 - QML is presentation only. Business logic lives in C++ models and services.

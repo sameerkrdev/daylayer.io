@@ -1,4 +1,4 @@
-# Applies to C++ once ADR-001 accepts C++/Qt. See doc/14-engineering-standards.md.
+# Daylayer C++ rules. See doc/14-engineering-standards.md.
 BasedOnStyle: LLVM
 Standard: c++20
 ColumnLimit: 100

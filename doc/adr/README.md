@@ -8,5 +8,8 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 
 | ADR | Title | Status |
 |---|---|---|
-| 0001 | Native UI and core stack | Not written (M0 prototype pending) |
-| [0002](0002-license.md) | Project license | Accepted |
+| [0001](0001-stack.md) | Native UI and core stack: C++20 + Qt 6 QML | Accepted |
+| [0002](0002-license.md) | Project license: GPL-3.0-or-later | Accepted |
+| [0003](0003-process-model.md) | Process model: one resident app process plus helpers | Accepted |
+| [0004](0004-gnome-companion-extension.md) | Optional GNOME companion extension | Accepted |
+| [0005](0005-extension-model.md) | Third-party extension model | Accepted |

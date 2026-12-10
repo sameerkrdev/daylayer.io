@@ -18,7 +18,7 @@ Make everyday desktop workflows effortless with a single installation, cohesive 
 
 ## Established requirements
 
-Standalone native application; no GNOME extension dependency; Linux first; possible Windows and macOS releases later; fully open source and completely free. Initial Ubuntu GNOME Wayland is a proposed first test target based on the current desktop. KDE and X11 are separate capabilities, not interchangeable Linux targets.
+Standalone native application; no GNOME extension dependency (an optional companion extension may add GNOME-only capabilities, [ADR 0004](adr/0004-gnome-companion-extension.md)); Linux first; possible Windows and macOS releases later; fully open source and completely free. Initial Ubuntu GNOME Wayland is a proposed first test target based on the current desktop. KDE and X11 are separate capabilities, not interchangeable Linux targets.
 
 ## Audience
 

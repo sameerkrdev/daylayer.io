@@ -1,4 +1,6 @@
-# Native Linux feasibility — no extensions
+# Native Linux feasibility
+
+Daylayer never requires a desktop extension. On GNOME an optional companion extension ([ADR 0004](adr/0004-gnome-companion-extension.md)) can add background clipboard history; without it the fallbacks below apply. Current upstream facts and sources: [15-architecture-research](15-architecture-research.md).
 
 Wayland compositor owns global input, window positioning, screen content and clipboard access. C++/Rust/Qt cannot bypass this. XDG portals are permissioned interfaces; backend implementation differs. Use protocol discovery and portal introspection at runtime. References: [XDG portals](https://flatpak.github.io/xdg-desktop-portal/docs/), [data control](https://wayland.app/protocols/ext-data-control-v1), [foreign toplevel list](https://wayland.app/protocols/ext-foreign-toplevel-list-v1), [CopyQ limitations](https://copyq.readthedocs.io/en/latest/known-issues.html).
 
@@ -7,9 +9,9 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Capability | GNOME Wayland | KDE Wayland | X11 | Fallback / condition |
 |---|---|---|---|---|
 | Palette in own window, apps/files/calculator | Y | Y | Y | Desktop launcher or manual OS shortcut |
-| Global hotkeys | C | C | Y | GlobalShortcuts portal if implemented; configure OS shortcut manually; no hidden key capture |
+| Global hotkeys | C | C | Y | GlobalShortcuts portal (GNOME ≥48, KDE, Hyprland) with user approval; otherwise a desktop shortcut running `daylayer toggle`; no hidden key capture |
 | Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist |
-| Persistent background clipboard | N/C | C | Y | Only supported data-control backend; GNOME CopyQ needs extension; manual Save Clipboard or own outputs |
+| Persistent background clipboard | C | Y | Y | ext-data-control on KDE (unsandboxed) and most wlroots compositors; GNOME only with the optional companion extension; otherwise focused copies, Save Clipboard hotkey and own outputs |
 | Inject paste to other apps | N/C | C | C | Copy and user presses paste; no covert synthetic input |
 | Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture |
 | Screen recording | C | C | Y | ScreenCast portal + PipeWire on Wayland, user selects sources, stop session explicitly |
@@ -37,7 +39,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 1. Detect session type, compositor/desktop, installed portal interfaces and versions, advertised Wayland protocols. Record capabilities as available/permission-required/unavailable/error, not distro name alone.
 2. Test user-selected capture and screen stream, fractional/mixed-DPI crop alignment, cancellation and locked screen behavior.
 3. Test manual clipboard and background monitoring separately, hotkey registration/revocation, actual placement restrictions, and tray fallback.
-4. Test input/gesture and window APIs only when explicitly supported; do not install a GNOME extension, use private shell Eval, read /dev/input globally, or run a persistent root daemon.
+4. Test input/gesture and window APIs only when explicitly supported; do not use private shell Eval, read /dev/input globally, or run a persistent root daemon. Test the optional GNOME companion separately and confirm every feature still works or degrades honestly without it.
 5. Publish actual results for Ubuntu releases and KDE/X11 later. No universal compatibility statement until tests exist.
 
 macOS future: ScreenCaptureKit, NSPasteboard, Accessibility with consent, AppKit integration. Windows future: Windows Graphics Capture, clipboard notifications, Win32 window controls and input APIs, permission-aware. Re-evaluate current OS API requirements at implementation time.

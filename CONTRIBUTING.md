@@ -16,7 +16,7 @@ cd daylayer.io
 git config core.hooksPath .githooks   # optional: checks commit messages locally
 ```
 
-Build instructions will be added when ADR-001 chooses the stack.
+Build instructions will be added with the first code (C++20 + Qt 6, see [ADR 0001](doc/adr/0001-stack.md)).
 
 ## Flow
 
@@ -38,7 +38,7 @@ Build instructions will be added when ADR-001 chooses the stack.
 ```
 
 - **type**: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
-- **scope**: optional, lowercase. Use a module ID (`cmd`, `clp`, `cap`, ...) or an area (`core`, `daemon`, `ipc`, `storage`, `packaging`).
+- **scope**: optional, lowercase. Use a module ID (`cmd`, `clp`, `cap`, ...) or an area (`core`, `app`, `ipc`, `storage`, `workers`, `packaging`).
 - **subject**: imperative mood, no final period, header at most 72 characters.
 - Breaking change: add `!` after the scope and a `BREAKING CHANGE:` footer.
 

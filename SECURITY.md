@@ -10,7 +10,7 @@ Report privately through GitHub: [open a security advisory](https://github.com/s
 
 Include what you can:
 
-- the affected component (module ID, daemon, worker, CLI, packaging) and commit or version;
+- the affected component (module ID, app process, worker, helper, CLI, packaging) and commit or version;
 - the platform and session (for example Ubuntu GNOME Wayland);
 - steps to reproduce or a proof of concept;
 - the impact you expect.

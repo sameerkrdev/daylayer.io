@@ -1,4 +1,4 @@
-# Applies to C++ once ADR-001 accepts C++/Qt. CI treats every warning as an error.
+# Daylayer C++ rules. CI treats every warning as an error.
 Checks: >
   -*,
   bugprone-*,

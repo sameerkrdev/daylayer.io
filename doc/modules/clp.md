@@ -44,7 +44,7 @@ A searchable, privacy-conscious history and transformation workspace.
 
 ## User experience and implementation
 
-Use Qt clipboard for focused actions; data-control only if compositor advertises support. Preserve supported MIME variants with bounded sizes and content hashes. GNOME Wayland background capture unavailable as general standalone feature; manual import/own artifact history remains. Store text in DB, media in bounded blob store; opt-in persistence; safe deterministic parsers; no blind synthetic paste.
+Clipboard sources are swappable: focused copy (Qt clipboard), Save Clipboard hotkey, ext-data-control watcher helper where the compositor advertises it, X11 watcher, and the optional GNOME companion extension ([ADR 0004](../adr/0004-gnome-companion-extension.md)). The capability panel shows which source is active. Preserve supported MIME variants with bounded sizes and content hashes. Without the companion, GNOME Wayland history covers focused copies, explicit saves and Daylayer's own artifacts. Store text in DB, media in bounded blob store; opt-in persistence; safe deterministic parsers; no blind synthetic paste.
 
 Use the shared palette, keyboard bindings, jobs, artifacts and settings rather than duplicate infrastructure. Show unsupported/permission-required state before the action; the user can disable this module. Export user data in documented formats.
 
