@@ -1,0 +1,21 @@
+# Daylayer documentation
+
+Research snapshot: 2026-12-10. All implementation decisions are proposals unless stated as user-established. Sources describe upstream capabilities, not tests of Daylayer.
+
+| Document | Purpose |
+|---|---|
+| [01-vision](01-vision.md) | Brand, aim, audience, principles, ecosystem |
+| [02-feature-catalog](02-feature-catalog.md) | Complete product feature inventory with stable module IDs and priorities |
+| [03-competitors](03-competitors.md) | Research, competitor workflows, feature comparisons and improvements |
+| [04-platform-feasibility](04-platform-feasibility.md) | Linux Wayland/X11, compositor limitations and fallbacks |
+| [05-design-system](05-design-system.md) | Look, feel, screens, interactions, accessibility |
+| [06-architecture](06-architecture.md) | Processes, IPC, storage, module contracts, flows |
+| [07-tech-libraries](07-tech-libraries.md) | Stack, dependency choices, licenses, distribution |
+| [08-roadmap](08-roadmap.md) | Milestones, scope, acceptance and testing |
+| [09-progress](09-progress.md) | Honest implementation status, decision log and outstanding work |
+| [10-security-governance](10-security-governance.md) | Threat model, privacy, open-source policy, maintenance |
+| [11-sources](11-sources.md) | Primary links and research limitations |
+| [12-shortcuts-automation](12-shortcuts-automation.md) | Shortcut registry, gestures and workflow contracts |
+| [13-reference-workflows](13-reference-workflows.md) | End-to-end experience and acceptance scenarios |
+
+Module-specific specifications are in [modules/](modules/README.md). IDs in the catalog map to these files. P0 is first public release intent, P1 follow-up, P2 advanced/later. A priority is not a promise of OS support. No feature is considered shipped until tested on the stated platform.

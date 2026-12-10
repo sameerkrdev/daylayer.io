@@ -1,0 +1,42 @@
+# Native Linux feasibility — no extensions
+
+Wayland compositor owns global input, window positioning, screen content and clipboard access. C++/Rust/Qt cannot bypass this. XDG portals are permissioned interfaces; backend implementation differs. Use protocol discovery and portal introspection at runtime. References: [XDG portals](https://flatpak.github.io/xdg-desktop-portal/docs/), [data control](https://wayland.app/protocols/ext-data-control-v1), [foreign toplevel list](https://wayland.app/protocols/ext-foreign-toplevel-list-v1), [CopyQ limitations](https://copyq.readthedocs.io/en/latest/known-issues.html).
+
+Legend: Y = reasonable supported implementation path (not yet tested); C = conditional backend/permission; N = no general supported standalone route expected. X11 capabilities are session-wide and not applicable to native Wayland apps via XWayland alone.
+
+| Capability | GNOME Wayland | KDE Wayland | X11 | Fallback / condition |
+|---|---|---|---|---|
+| Palette in own window, apps/files/calculator | Y | Y | Y | Desktop launcher or manual OS shortcut |
+| Global hotkeys | C | C | Y | GlobalShortcuts portal if implemented; configure OS shortcut manually; no hidden key capture |
+| Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist |
+| Persistent background clipboard | N/C | C | Y | Only supported data-control backend; GNOME CopyQ needs extension; manual Save Clipboard or own outputs |
+| Inject paste to other apps | N/C | C | C | Copy and user presses paste; no covert synthetic input |
+| Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture |
+| Screen recording | C | C | Y | ScreenCast portal + PipeWire on Wayland, user selects sources, stop session explicitly |
+| System audio / mic / webcam | C | C | C | Explicit PipeWire source/device consent; no audio track if unavailable |
+| Continuous scrolling capture | N/C | N/C | C | User scrolls, capture approved stream and stitch; manual multiple-image stitching |
+| Color picking | C | C | Y | Portal PickColor if supported; pick from imported screenshot |
+| Global ruler/zoom/drawing overlay | N/C | C | C | Ruler/zoom/annotations inside capture editor; no system overlay guarantee |
+| Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise |
+| Enumerate other windows | N/C | C | Y | Protocol enumeration only if exposed; app launch list otherwise |
+| Move/resize other apps | N | C | C | OS tiling instructions; launch groups without positioning |
+| Workspace save/restore | N/C | C | C | App group launch, manual arrangement; partial restore report |
+| Dock/taskbar/panel modification | N | C | C | Standalone favorites shelf; link OS settings; no shell injection |
+| True desktop-layer widgets, all workspaces, hidden switcher | N/C | C | C | Normal sticky windows and dashboard grid; geometry request best effort |
+| Global gestures, input remapping | N/C | C | C | In-app gestures, desktop shortcuts, opt-in supported facilities; no root keyboard hook |
+| Text expansion anywhere | N/C | C | C | Palette snippets, copy-to-clipboard; no unapproved input |
+| File management, rename, media, notes, AI | Y | Y | Y | User-selected path permissions; file chooser for sandbox |
+| Resource sensors and processes | C | C | C | procfs/sysfs, per-user visibility, optional vendor GPU API; unavailable state |
+| Awake | C | C | C | Inhibit portal or supported session API; timed lease; not lock-screen bypass |
+| System settings/theme | C | C | C | OS-supported APIs, open settings if unavailable |
+| Native file manager context integration / Space preview | N/C | C | C | Own file browser, open-with or supported desktop actions; no file manager extension required |
+| Tray icon | C | C | C | Desktop launcher and palette; GNOME may not expose tray host |
+
+## Probe order
+1. Detect session type, compositor/desktop, installed portal interfaces and versions, advertised Wayland protocols. Record capabilities as available/permission-required/unavailable/error, not distro name alone.
+2. Test user-selected capture and screen stream, fractional/mixed-DPI crop alignment, cancellation and locked screen behavior.
+3. Test manual clipboard and background monitoring separately, hotkey registration/revocation, actual placement restrictions, and tray fallback.
+4. Test input/gesture and window APIs only when explicitly supported; do not install a GNOME extension, use private shell Eval, read /dev/input globally, or run a persistent root daemon.
+5. Publish actual results for Ubuntu releases and KDE/X11 later. No universal compatibility statement until tests exist.
+
+macOS future: ScreenCaptureKit, NSPasteboard, Accessibility with consent, AppKit integration. Windows future: Windows Graphics Capture, clipboard notifications, Win32 window controls and input APIs, permission-aware. Re-evaluate current OS API requirements at implementation time.

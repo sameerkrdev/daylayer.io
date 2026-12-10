@@ -1,0 +1,40 @@
+# Stack and dependency strategy
+
+## Proposed decision
+C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its own UI toolkit (not a webview, not necessarily OS-native widgets), mature cross-platform primitives and DBus/IPC. Consider Qt Widgets for legacy-style text/tools if QML costs outweigh benefits. Rust + Qt bindings (CXX-Qt) is an alternative for core memory safety, with additional FFI complexity; Rust + GTK4/libadwaita is excellent Linux-first but less suited for shared future macOS/Windows UI. Tauri is a webview stack, not the recommended fully native rendering option. No Electron. Make a measured prototype before freezing the stack.
+
+| Dependency | Use | License indication / review |
+|---|---|---|
+| [Qt 6](https://doc.qt.io/qt-6/licensing.html) Core/Quick/GUI/DBus/Network/SQL | Native UI and system integration | LGPL-3.0/GPL/commercial; some modules GPL-only, review exact modules |
+| [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
+| [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
+| [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | Use system service; libportal candidate LGPL-3.0-or-later, verify |
+| [PipeWire](https://pipewire.org/) | Screen/audio streams | MIT core, audit selected components |
+| [wayland](https://wayland.freedesktop.org/) / [XCB](https://xcb.freedesktop.org/) | Supported protocol adapters | MIT-style; verify generated protocol code |
+| [FFmpeg](https://ffmpeg.org/legal.html) + ffprobe | Media conversion/encode/probe | LGPL-2.1-or-later default; GPL/nonfree flags alter redistribution, review codecs/patents |
+| [libvips](https://www.libvips.org/) | Low-memory image processing | LGPL-2.1-or-later |
+| [OpenCV](https://opencv.org/) | Stitching/vision operations if necessary | Apache-2.0 for modern releases; audit contrib/codecs |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloader subprocess | Unlicense source; distributed binaries may contain different dependency licenses; verify selected distribution |
+| [Tesseract](https://github.com/tesseract-ocr/tesseract) + Leptonica | OCR | Apache-2.0 / BSD-2-Clause (verify assets) |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local speech recognition | MIT engine; separate model provenance/license |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Optional local LLM/VLM | MIT engine; model licenses vary |
+| [ONNX Runtime](https://onnxruntime.ai/) | Image classifier, embeddings, segmentation | MIT; provider/model licensing separate; repo fetch failed in this research |
+| [Exiv2](https://exiv2.org/) | Optional metadata | GPL-2.0-or-later; prefer libvips/ExifTool subprocess if license policy requires |
+| [Poppler](https://poppler.freedesktop.org/) | Optional PDF preview/render | GPL-family, review integration; alternative OS preview |
+| [libarchive](https://www.libarchive.org/) | Archive inspection | BSD-2-Clause plus components |
+| [libsodium](https://libsodium.org/) | Optional encryption and signed manifest verification | ISC |
+| [libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/) | Desktop credential store | LGPL-2.1-or-later, verify |
+| [NVML](https://developer.nvidia.com/management-library-nvml) | Optional NVIDIA stats via dynamic availability | Vendor API/driver terms; not a mandatory proprietary dependency in app distribution |
+| [GoogleTest](https://github.com/google/googletest) / Qt Test | Unit/UI test | BSD-3-Clause / Qt terms |
+| [Lucide](https://lucide.dev/) / [Inter](https://rsms.me/inter/) | Optional icons/font | ISC/MIT depending icon origin / SIL OFL-1.1 |
+
+License entries are preliminary, not a completed legal audit or pinned build. Dependency versions, vulnerability scan, exact licenses, notice files, model redistribution and source obligations must be verified for each release. Avoid pulling entire stacks until needed. Qt Quick and worker process boundaries do not automatically eliminate copyleft obligations. Check LGPL relinking and source availability; no nonredistributable FFmpeg build. Prefer distribution-provided FFmpeg initially if compatible, optional bundled audited version later.
+
+## Packaging and release
+- `.deb` first for Ubuntu; declare system dependencies, desktop entries, MIME handlers, optional user autostart and uninstall behavior. Test fresh install, upgrade, removal, retain user data by default.
+- AppImage later; audit bundled Qt/plugin/GL compatibility, portal access. Flatpak later; minimal filesystem grants, portals, restricted subprocess access, feature matrix differs. Never request broad home access by default merely for convenience.
+- Cross-platform release later: macOS notarization/signing and Windows signed installers; OS-native adapters, no promise of current support.
+- CI: reproducible as practical, CMake presets, locked dependency versions, compiler warnings, ASan/UBSan, tests, SBOM, signed release manifest, checksums, security scanning. No telemetry as default.
+
+## Performance targets (provisional)
+Idle daemon RSS <50 MiB excluding OS shared services; idle CPU <1% measured on baseline; palette warm P95 <150 ms; cold dashboard target <1s on baseline; base package target <50 MB only if feasible with system dependencies; no model/encoder bundles until requested. Report UI and daemon separate, also PSS/total footprint. Measure baseline hardware, display server, Qt version, sample interval and workload. No measured results yet.

@@ -1,0 +1,22 @@
+# Security, privacy and open-source governance
+
+Local-first means content stays on device unless the user intentionally invokes a network action. No account, advertising, mandatory telemetry or paywall. No root service or shell extension dependency. The app source, module SDK, build scripts and official core utilities must be publicly available under OSI-approved license(s).
+
+## Threat model
+| Asset/attack | Controls |
+|---|---|
+| Clipboard contains passwords, tokens or personal data | Opt-in persistent history, pause, retention/size caps, exclude sensitive MIME hints where available, never guarantee perfect detection, clear history/index/thumbnails, avoid logging |
+| Screen/audio captures sensitive content | Portal consent, visible recording indicator, stop on session close/lock where signals permit, no background covert capture, user review before share |
+| OCR/redaction leaks text or metadata | Redaction export flattening with irreversible pixel removal; remove relevant metadata, do not reuse original OCR index for redacted derivative; warn editable projects contain source |
+| Malicious files/media | Resource limits, bounded decoding, worker isolation, no untrusted execution, safe preview, security patches |
+| Downloader/automation command injection | Strict typed argv, allow URL schemes, no shell interpolation, explicit output directory, sanitize names, no DRM/access-control bypass, no automatic credential extraction |
+| File rename/move/destruction | Preview, conflict/symlink checks, no overwrite default, journal + undo, trash rather than delete, confirmation for irreversible operations |
+| IPC from other users or rogue processes | Per-user socket permissions, peer credential validation, schema validation, action-level checks; same-user boundary is not a full sandbox |
+| Plugins/scripts with broad permissions | No arbitrary plugins in P0; capability manifest, explicit consent, process isolation, bounded filesystem/network, disable/uninstall; do not claim sandbox until tested |
+| AI hallucinations or prompt injection | Treat model output as untrusted data; no automatic command execution or file changes, validate proposed actions, require review for risky steps |
+| Supply-chain/model compromise | Signed updates, hashes and model manifest provenance, SBOM, vulnerability scans, opt-in network and rollback path |
+
+Encryption at rest optional after threat analysis: system keyring and encrypted database/artifacts where supported; do not claim secure erase on SSDs or protection from malware running as same user. Credentials never in logs/config plaintext. Clear sensitive data and indexes on explicit request, explain backups and retention. User data export/delete and import conflict handling. Crash logs local with sanitized paths/content and opt-in sharing.
+
+## License and governance
+GPL-3.0-or-later is proposed for app source if reciprocal openness is preferred; MPL-2.0 or Apache-2.0 are alternatives if contributor adoption/permissive reuse is prioritized. Decide after dependency compatibility review; Qt terms vary by module. Separate model assets, fonts, icons and optional binary redistribution licenses. Use SPDX headers, third-party notices, SBOM, reproducible build instructions, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY reporting address, public issue templates and ADRs. No automatic relicensing of upstream code. No use of proprietary app logos as Daylayer identity. Community donations and sponsorship can fund maintenance without paywall. External proprietary hardware drivers may remain optional OS dependencies; do not represent them as open-source Daylayer code.

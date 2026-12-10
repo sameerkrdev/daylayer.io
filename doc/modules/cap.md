@@ -1,0 +1,68 @@
+# CAP — Screenshot and image annotation studio
+
+**Status:** Not started. **References:** CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, PowerToys Text Extractor. See [competitors](../03-competitors.md) for source links.
+
+Fast capture and beautiful shareable screenshots, no cloud required.
+
+## Feature requirements
+
+| Feature ID | Priority | Requirement |
+|---|---|---|
+| CAP-001 | P0 | Region/window/fullscreen capture through supported backend |
+| CAP-002 | P0 | delayed capture where supported |
+| CAP-003 | P0 | import image |
+| CAP-004 | P0 | crop |
+| CAP-005 | P0 | arrows |
+| CAP-006 | P0 | rectangle/ellipse |
+| CAP-007 | P0 | text |
+| CAP-008 | P0 | highlight |
+| CAP-009 | P0 | numbered steps |
+| CAP-010 | P0 | freehand |
+| CAP-011 | P0 | blur/pixelate/solid redact |
+| CAP-012 | P0 | undo/redo |
+| CAP-013 | P0 | background solid/gradient |
+| CAP-014 | P0 | padding |
+| CAP-015 | P0 | rounded corners |
+| CAP-016 | P0 | shadow |
+| CAP-017 | P0 | PNG/JPEG/WebP export |
+| CAP-018 | P0 | copy/save |
+| CAP-019 | P0 | quick preview |
+| CAP-020 | P0 | OCR text extraction |
+| CAP-021 | P0 | screenshot library |
+| CAP-022 | P0 | color sampling |
+| CAP-023 | P1 | Multi-monitor and mixed DPI capture |
+| CAP-024 | P1 | repeat last area where supported |
+| CAP-025 | P1 | scrolling capture/manual stitching |
+| CAP-026 | P1 | pin to screen where supported |
+| CAP-027 | P1 | code screenshots |
+| CAP-028 | P1 | QR detection |
+| CAP-029 | P1 | presets |
+| CAP-030 | P1 | pixel ruler |
+| CAP-031 | P1 | editable projects |
+| CAP-032 | P1 | metadata stripping |
+| CAP-033 | P1 | batch exports |
+| CAP-034 | P1 | preview drag/drop |
+| CAP-035 | P1 | history search by OCR |
+| CAP-036 | P1 | image layer transforms |
+| CAP-037 | P1 | transparent output |
+| CAP-038 | P1 | watermark |
+| CAP-039 | P1 | magnifier |
+| CAP-040 | P2 | AI redaction suggestions |
+| CAP-041 | P2 | background removal |
+| CAP-042 | P2 | smart names/tags |
+| CAP-043 | P2 | global zoom/drawing conditional |
+| CAP-044 | P2 | auto-tidy rules and duplicate suggestions |
+
+## User experience and implementation
+
+Portal Screenshot/ScreenCast for consent; X11 adapter separately. Crop in physical image coordinates with DPR mapping. Qt scene/overlay editor with original immutable asset and layer JSON; render export via QImage/libvips. OCR via Tesseract worker. Irreversible redaction export must remove underlying pixels and sensitive metadata; editable original remains sensitive. Scrolling capture only with approved source and user-controlled scrolling/stitching.
+
+Use the shared palette, keyboard bindings, jobs, artifacts and settings rather than duplicate infrastructure. Show unsupported/permission-required state before the action; the user can disable this module. Export user data in documented formats.
+
+## Acceptance tests
+
+Capture or import and copy in keyboard flow; annotate/crop without altering source; export pixel-verified redaction; test DPI and portal cancel; OCR selectable text; no claim of global pin/scroll without probe.
+
+## Dependencies and platform
+
+See [technology matrix](../07-tech-libraries.md), [platform support](../04-platform-feasibility.md) and [security](../10-security-governance.md). Pin exact dependencies and document capability probes before implementation.

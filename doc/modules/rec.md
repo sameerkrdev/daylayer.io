@@ -1,0 +1,59 @@
+# REC — Screen recording and quick video editor
+
+**Status:** Not started. **References:** CleanShot X, OBS Studio, ShareX, Snipping Tool, Screen Studio. See [competitors](../03-competitors.md) for source links.
+
+Record demos and edit them in the same workflow, not a full professional NLE.
+
+## Feature requirements
+
+| Feature ID | Priority | Requirement |
+|---|---|---|
+| REC-001 | P1 | Fullscreen/window recording through consent |
+| REC-002 | P1 | region crop on selected stream |
+| REC-003 | P1 | mic/system audio where exposed |
+| REC-004 | P1 | webcam overlay |
+| REC-005 | P1 | recording countdown |
+| REC-006 | P1 | pause/resume |
+| REC-007 | P1 | stop control |
+| REC-008 | P1 | timer |
+| REC-009 | P1 | quality/FPS selection |
+| REC-010 | P1 | cursor inclusion where backend supports |
+| REC-011 | P1 | GIF recording |
+| REC-012 | P1 | trim/crop |
+| REC-013 | P1 | split/merge |
+| REC-014 | P1 | playback speed |
+| REC-015 | P1 | remove audio |
+| REC-016 | P1 | add audio |
+| REC-017 | P1 | volume/fades |
+| REC-018 | P1 | export MP4/WebM/GIF |
+| REC-019 | P1 | video compression |
+| REC-020 | P1 | recording history |
+| REC-021 | P1 | audio-only recording |
+| REC-022 | P2 | Automatic subtitles with editable transcript and SRT/VTT |
+| REC-023 | P2 | manual/automatic zoom keyframes |
+| REC-024 | P2 | cursor highlight and smoothing where data available |
+| REC-025 | P2 | keyboard visualization limited to explicitly authorized input |
+| REC-026 | P2 | blur sensitive regions |
+| REC-027 | P2 | transitions |
+| REC-028 | P2 | webcam positioning |
+| REC-029 | P2 | waveform |
+| REC-030 | P2 | multiple tracks |
+| REC-031 | P2 | timeline undo |
+| REC-032 | P2 | background noise reduction |
+| REC-033 | P2 | presets |
+| REC-034 | P2 | proxies |
+| REC-035 | P2 | recording recovery |
+
+## User experience and implementation
+
+XDG ScreenCast + PipeWire; encode via FFmpeg or audited native pipeline, bounded queue and CPU fallback. Select audio devices explicitly and show ongoing capture indicator. Capture to recoverable container where possible; non-destructive timeline model referencing source clips; generate FFmpeg filter graph from validated operations; hardware encode optional; no covert input collection.
+
+Use the shared palette, keyboard bindings, jobs, artifacts and settings rather than duplicate infrastructure. Show unsupported/permission-required state before the action; the user can disable this module. Export user data in documented formats.
+
+## Acceptance tests
+
+Record authorized source and stop, cancel source chooser, handle device removal, import and trim, export playable file, source unchanged, timestamps/captions align, display unsupported system audio/cursor capabilities; verify long recording disk handling.
+
+## Dependencies and platform
+
+See [technology matrix](../07-tech-libraries.md), [platform support](../04-platform-feasibility.md) and [security](../10-security-governance.md). Pin exact dependencies and document capability probes before implementation.
