@@ -22,6 +22,9 @@ Settings {
     property bool screenshotSave: true
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
     property string screenshotTool: "pen"
+    // Drawing tool keys that differ from the ones in MarkupTools, as "tool=key" separated by
+    // spaces; no key after the "=" means the tool has none.
+    property string toolKeys: ""
 
     // Screen recording.
     property bool recordingEnabled: true
@@ -55,4 +58,14 @@ Settings {
     // itself is not stored.
     property string codeLanguage: "Python"
     property string codeTheme: "GitHub Dark"
+
+    // Reads what Daylayer's other process wrote: the recording toolbar and the settings window
+    // are in different ones and both change these.
+    function reload() {
+        sync();
+        recordingBarVertical = String(value("recordingBarVertical", false)) === "true";
+        drawingFadeSeconds = Number(value("drawingFadeSeconds", 3));
+        drawingFadingTools = String(value("drawingFadingTools", ""));
+        toolKeys = String(value("toolKeys", ""));
+    }
 }

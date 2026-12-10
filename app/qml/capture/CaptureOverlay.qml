@@ -24,7 +24,6 @@ Window {
     property var outline: []
     property var freePath: [] // Screen points of the outline being drawn.
     readonly property bool isFree: areaShape === "free" && outline.length >= 6 && hasSelection
-    property int hoverCursor: Qt.CrossCursor
     property bool pickingBackground: false // The next chosen image is the frame's background.
     readonly property bool hasSelection: selection.width >= 4 && selection.height >= 4
 
@@ -89,26 +88,37 @@ Window {
         return Qt.rect(left, top, right - left, bottom - top);
     }
 
-    function cursorAt(p) {
-        const marked = markup.cursorAt(p);
-        if (marked >= 0)
-            return marked;
-        if (!root.hasSelection)
-            return Qt.CrossCursor;
-        if (root.contains(root.gripRect(), p))
-            return Qt.SizeAllCursor;
-        const e = root.edgesAt(p);
+    // The cursor for dragging these edges, or -1 for none.
+    function edgeCursor(e) {
         if ((e.left && e.top) || (e.right && e.bottom))
             return Qt.SizeFDiagCursor;
         if ((e.right && e.top) || (e.left && e.bottom))
             return Qt.SizeBDiagCursor;
         if (e.left || e.right)
             return Qt.SizeHorCursor;
-        if (e.top || e.bottom)
-            return Qt.SizeVerCursor;
-        if (root.contains(root.selection, p) && (markup.tool === "" || !markup.active))
-            return Qt.OpenHandCursor;
-        return Qt.CrossCursor;
+        return e.top || e.bottom ? Qt.SizeVerCursor : -1;
+    }
+
+    function cursorAt(p) {
+        if (root.gesture === "select")
+            return Qt.CrossCursor;
+        if (root.gesture === "move")
+            return Qt.ClosedHandCursor;
+        if (root.gesture === "resize")
+            return root.edgeCursor(root.edges);
+        const marked = markup.cursorAt(p);
+        if (marked >= 0)
+            return marked;
+        if (root.gesture === "markup")
+            return markup.toolCursor;
+        if (!root.hasSelection)
+            return Qt.CrossCursor;
+        if (root.contains(root.gripRect(), p))
+            return Qt.SizeAllCursor;
+        const edge = root.edgeCursor(root.edgesAt(p));
+        if (edge >= 0 || !root.contains(root.selection, p))
+            return edge >= 0 ? edge : Qt.CrossCursor;
+        return markup.active && markup.tool !== "" ? markup.toolCursor : Qt.OpenHandCursor;
     }
 
     function confirm() {
@@ -277,7 +287,7 @@ Window {
     MouseArea {
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: root.hoverCursor
+        cursorShape: root.cursorAt(markup.pointer)
 
         onPressed: mouse => {
             const p = Qt.point(mouse.x, mouse.y);
@@ -313,10 +323,9 @@ Window {
         }
         onPositionChanged: mouse => {
             const p = Qt.point(mouse.x, mouse.y);
-            if (!pressed) {
-                root.hoverCursor = root.cursorAt(p);
+            markup.pointer = p;
+            if (!pressed)
                 return;
-            }
             const s = root.pressSelection;
             const dx = p.x - root.pressPoint.x;
             const dy = p.y - root.pressPoint.y;
@@ -342,11 +351,10 @@ Window {
                 root.selection = root.clampedRect(x1, y1, x2, y2);
             }
         }
-        onReleased: mouse => {
+        onReleased: {
             if (root.gesture === "markup")
                 markup.release();
             root.gesture = "";
-            root.hoverCursor = root.cursorAt(Qt.point(mouse.x, mouse.y));
         }
         onDoubleClicked: mouse => {
             if (!markup.doubleClick(Qt.point(mouse.x, mouse.y)) && (markup.tool === "" || !markup.active))

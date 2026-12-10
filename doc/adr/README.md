@@ -15,3 +15,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0005](0005-extension-model.md) | Third-party extension model | Accepted |
 | [0006](0006-software-rendering.md) | Software rendering for the resident process | Accepted |
 | [0007](0007-capture-and-recording-engine.md) | Capture UI and recording engine: own overlay, PipeWire + FFmpeg libraries | Accepted |
+| [0008](0008-recording-toolbar-x11.md) | Recording toolbar as a separate X11 process | Accepted |

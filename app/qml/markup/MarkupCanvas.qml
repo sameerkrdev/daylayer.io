@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Markup drawn over a picture or over the live screen: the marks in three layers, the selected
+// Markup drawn over a picture or over the live screen: the marks, the last on top, the selected
 // mark's frame, handles and style bar, and text editing. The screenshot overlay and the recording
 // toolbar both use it, each with a MarkupToolbar for choosing tools.
 //
@@ -43,6 +43,7 @@ Item {
     property real now: 0 // The time, kept current while there are disappearing marks.
     readonly property int fadeOutTime: 600 // The last ms of a disappearing mark, as it fades.
     readonly property var shownMarks: marks.concat(fading)
+    readonly property var drawnMarks: drawing ? shownMarks.concat([drawing]) : shownMarks
     property int selected: -1
     readonly property var selectedMark: selected >= 0 && selected < marks.length ? marks[selected] : null
     property var drawing: null
@@ -125,6 +126,11 @@ Item {
                 opacity: 1
             }
         })
+
+    // Where the pointer is; its owner keeps it current. The cursor depends on it.
+    property point pointer: Qt.point(0, 0)
+    // The cursor where nothing else asks for one.
+    readonly property int toolCursor: tool === "" ? Qt.ArrowCursor : (tool === "text" ? Qt.IBeamCursor : Qt.CrossCursor)
 
     // Pointer gesture state: "transform", "draw", "erase", or "" when idle.
     property string gesture: ""
@@ -222,6 +228,25 @@ Item {
             points: canvas.selectedMark.points.map(v => v + 16)
         }));
         canvas.selected = canvas.marks.length - 1;
+    }
+
+    // Moves the selected mark in the stack: to "front" or "back", or one step "forward" or
+    // "backward".
+    function restack(to) {
+        const last = canvas.marks.length - 1;
+        const index = Math.max(0, Math.min(last, ({
+                front: last,
+                back: 0,
+                forward: canvas.selected + 1,
+                backward: canvas.selected - 1
+            })[to]));
+        if (!canvas.selectedMark || index === canvas.selected)
+            return;
+        canvas.remember();
+        const next = canvas.marks.slice();
+        next.splice(index, 0, ...next.splice(canvas.selected, 1));
+        canvas.marks = next;
+        canvas.selected = index;
     }
 
     // How visible a mark still is, 1 to 0.
@@ -323,6 +348,21 @@ Item {
         const corners = [Qt.point(b.x, b.y), Qt.point(b.x + b.width, b.y), Qt.point(b.x, b.y + b.height), Qt.point(b.x + b.width, b.y + b.height)].map(q => canvas.rotated(q, c, mark.angle));
         const xs = corners.map(q => q.x), ys = corners.map(q => q.y);
         return Qt.rect(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    }
+
+    // The box a shape paints in: its turned bounds, and what sticks out of them.
+    function paintBounds(mark) {
+        const b = canvas.screenBounds(mark);
+        let pad = (mark.width || 0) / 2 + 2;
+        // An arrow's head and a callout's tail.
+        if (mark.kind === "arrow")
+            pad += Math.max(14, mark.width * 4);
+        else if (mark.kind === "callout")
+            pad += 20;
+        const pill = mark.kind === "step" ? canvas.stepLabelRect(mark) : b;
+        const right = Math.max(b.x + b.width, pill.x + pill.width);
+        const x = Math.floor(b.x - pad), y = Math.floor(b.y - pad);
+        return Qt.rect(x, y, Math.ceil(right + pad) - x, Math.ceil(b.y + b.height + pad) - y);
     }
 
     function isLine(mark) {
@@ -764,21 +804,38 @@ Item {
         return true;
     }
 
-    // The pointer shape the markup wants at p, or -1 when it has no opinion.
+    // The cursor for dragging a handle of `mark`, or the mark itself ("move").
+    function handleCursor(mark, name) {
+        if (name === "move")
+            return Qt.SizeAllCursor;
+        if (name === "rotate")
+            return canvas.gesture === "" ? Qt.OpenHandCursor : Qt.ClosedHandCursor;
+        const p = mark.points;
+        // Which way the handle pulls on the screen: degrees clockwise from pointing right.
+        const degrees = canvas.isLine(mark) ? Math.atan2(p[p.length - 1] - p[1], p[p.length - 2] - p[0]) * 180 / Math.PI : ["e", "se", "s", "sw", "w", "nw", "n", "ne"].indexOf(name) * 45 + (mark.angle || 0);
+        const eighth = (Math.round(degrees / 45) + 8) % 4;
+        return [Qt.SizeHorCursor, Qt.SizeFDiagCursor, Qt.SizeVerCursor, Qt.SizeBDiagCursor][eighth];
+    }
+
+    // The cursor the markup wants at p, or -1 when it has no opinion (the owner may then use
+    // toolCursor).
     function cursorAt(p) {
         if (!canvas.active)
             return -1;
         if (canvas.pickFor !== "")
             return Qt.CrossCursor;
-        if (canvas.handleAt(p) !== "")
-            return Qt.PointingHandCursor;
+        const handle = canvas.gesture === "transform" ? canvas.handle : canvas.handleAt(p);
+        if (handle !== "" && canvas.selectedMark)
+            return canvas.handleCursor(canvas.selectedMark, handle);
         const under = canvas.contains(canvas.bounds, p) ? canvas.markAt(p, null) : -1;
+        if (under >= 0 && canvas.tool === "eraser")
+            return Qt.PointingHandCursor;
         if (under >= 0 && (under === canvas.selected || canvas.tool === ""))
             return Qt.SizeAllCursor;
         return -1;
     }
 
-    // Esc, Delete, undo and redo. Returns true when the key was used.
+    // Esc, Delete, undo, redo, the stacking keys and the tool keys. Returns true when the key was used.
     function handleKey(event) {
         if (!canvas.active)
             return false;
@@ -792,16 +849,28 @@ Item {
             canvas.undo();
         else if (event.matches(StandardKey.Redo))
             canvas.redo();
+        else if ((event.modifiers & Qt.ControlModifier) && [Qt.Key_BracketRight, Qt.Key_BraceRight].includes(event.key))
+            canvas.restack(event.modifiers & Qt.ShiftModifier ? "front" : "forward");
+        else if ((event.modifiers & Qt.ControlModifier) && [Qt.Key_BracketLeft, Qt.Key_BraceLeft].includes(event.key))
+            canvas.restack(event.modifiers & Qt.ShiftModifier ? "back" : "backward");
         else
-            return false;
+            return canvas.chooseToolByKey(event);
         return true;
     }
 
-    onShownMarksChanged: shapes.requestPaint()
-    onDrawingChanged: shapes.requestPaint()
+    // Keys reach this only while Daylayer's window has the keyboard and no text is being typed.
+    function chooseToolByKey(event) {
+        if (event.modifiers !== Qt.NoModifier || event.key > 127 || canvas.gesture !== "")
+            return false;
+        const tool = MarkupTools.toolFor(String.fromCharCode(event.key));
+        if (!canvas.tools.some(t => t.tool === tool))
+            return false;
+        canvas.chooseTool(tool);
+        return true;
+    }
+
     onActiveChanged: if (!active)
         commitText()
-    onBoundsChanged: shapes.requestPaint()
 
     Timer {
         interval: 40
@@ -812,26 +881,24 @@ Item {
             const left = canvas.fading.filter(m => m.expires > canvas.now);
             if (left.length < canvas.fading.length)
                 canvas.fading = left;
-            else if (left.some(m => m.expires - canvas.now < canvas.fadeOutTime))
-                shapes.requestPaint();
         }
     }
 
     MouseArea {
         anchors.fill: parent
-        enabled: canvas.handlesPointer && canvas.active
+        // Not just disabled: a disabled one still sets the cursor over what is below it.
+        visible: canvas.handlesPointer && canvas.active
         hoverEnabled: true
-        cursorShape: Qt.CrossCursor
+        cursorShape: {
+            const wanted = canvas.cursorAt(canvas.pointer);
+            return wanted >= 0 ? wanted : canvas.toolCursor;
+        }
 
         onPressed: mouse => canvas.press(Qt.point(mouse.x, mouse.y))
         onPositionChanged: mouse => {
-            const p = Qt.point(mouse.x, mouse.y);
-            if (pressed) {
-                canvas.move(p, mouse.modifiers & Qt.ShiftModifier);
-            } else {
-                const shape = canvas.cursorAt(p);
-                cursorShape = shape >= 0 ? shape : Qt.CrossCursor;
-            }
+            canvas.pointer = Qt.point(mouse.x, mouse.y);
+            if (pressed)
+                canvas.move(canvas.pointer, mouse.modifiers & Qt.ShiftModifier);
         }
         onReleased: canvas.release()
         onDoubleClicked: mouse => canvas.doubleClick(Qt.point(mouse.x, mouse.y))
@@ -852,7 +919,7 @@ Item {
         font.bold: true
     }
 
-    // Layer 1: blur and image marks.
+    // The marks, each covering the ones before it, as in the saved image (markup_painter.cpp).
     Item {
         x: canvas.bounds.x
         y: canvas.bounds.y
@@ -860,193 +927,200 @@ Item {
         height: canvas.bounds.height
         clip: true
 
-        Repeater {
-            model: canvas.drawing && canvas.drawing.kind === "blur" ? canvas.marks.concat([canvas.drawing]) : canvas.marks
+        // Inside, positions are the canvas's own again.
+        Item {
+            x: -canvas.bounds.x
+            y: -canvas.bounds.y
+            width: canvas.width
+            height: canvas.height
 
-            Item {
-                id: layered
+            Repeater {
+                // A count: with the list itself, changing one mark would rebuild them all.
+                model: canvas.drawnMarks.length
 
-                required property var modelData
-                readonly property rect area: canvas.boundsOf(modelData)
+                Item {
+                    id: drawn
 
-                visible: modelData.kind === "blur" || modelData.kind === "image"
-                x: area.x - canvas.bounds.x
-                y: area.y - canvas.bounds.y
-                width: area.width
-                height: area.height
-                rotation: modelData.angle || 0
-                opacity: modelData.opacity === undefined ? 1 : modelData.opacity
-                clip: true
+                    required property int index
+                    readonly property var mark: canvas.drawnMarks[index] || ({
+                            kind: "",
+                            points: [0, 0]
+                        })
+                    readonly property string kind: mark.kind
+                    readonly property rect area: canvas.boundsOf(mark)
+                    readonly property real strength: mark.opacity === undefined ? 1 : mark.opacity
+                    readonly property bool editing: canvas.editingText && canvas.editingMark === index
 
-                Rectangle {
-                    visible: layered.modelData.kind === "blur" && layered.modelData.style === "redact"
                     anchors.fill: parent
-                    color: "black"
-                }
-                Image {
-                    visible: layered.modelData.kind === "blur" && layered.modelData.style !== "redact"
-                    x: -layered.area.x
-                    y: -layered.area.y
-                    width: canvas.width
-                    height: canvas.height
-                    source: visible ? canvas.pixelatedSource : ""
-                    smooth: false
-                }
-                Image {
-                    visible: layered.modelData.kind === "image"
-                    anchors.fill: parent
-                    source: visible ? layered.modelData.source : ""
-                    fillMode: Image.PreserveAspectFit
-                    smooth: true
-                }
-            }
-        }
-    }
+                    opacity: canvas.life(mark)
 
-    // Layer 2: strokes and shapes.
-    Canvas {
-        id: shapes
+                    // Blur and image marks.
+                    Item {
+                        visible: drawn.kind === "blur" || drawn.kind === "image"
+                        x: drawn.area.x
+                        y: drawn.area.y
+                        width: drawn.area.width
+                        height: drawn.area.height
+                        rotation: drawn.mark.angle || 0
+                        opacity: drawn.strength
+                        clip: true
 
-        function drawShape(ctx, mark) {
-            const p = mark.points;
-            const x0 = p[0], y0 = p[1], x1 = p[p.length - 2], y1 = p[p.length - 1];
-            const left = Math.min(x0, x1), top = Math.min(y0, y1);
-            const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
-            ctx.strokeStyle = mark.color;
-            ctx.fillStyle = mark.color;
-            ctx.lineWidth = mark.width || 1;
-            ctx.lineCap = mark.kind === "marker" ? "butt" : "round";
-            ctx.lineJoin = "round";
-            // Dash lengths are in line widths, as in the saved image.
-            ctx.setLineDash(mark.dash === "dash" ? [3, 2.5] : (mark.dash === "dot" ? [0.01, 2] : []));
-            ctx.beginPath();
-            if (mark.kind === "step") {
-                ctx.ellipse(x0 - mark.size, y0 - mark.size, 2 * mark.size, 2 * mark.size);
-                const pill = canvas.stepLabelRect(mark);
-                if (pill.width > 0)
-                    ctx.roundedRect(pill.x, pill.y, pill.width, pill.height, mark.size, mark.size);
-                ctx.fill();
-                return;
-            }
-            if (mark.kind === "callout") {
-                const tailLeft = left + Math.min(w * 0.2, 40);
-                ctx.roundedRect(left, top, w, h, 10, 10);
-                ctx.moveTo(tailLeft, top + h - 1);
-                ctx.lineTo(tailLeft + 18, top + h - 1);
-                ctx.lineTo(tailLeft - 9, top + h + 18);
-                ctx.closePath();
-                ctx.fill();
-                return;
-            }
-            if (mark.kind === "box") {
-                ctx.rect(left, top, w, h);
-            } else if (mark.kind === "ellipse") {
-                ctx.ellipse(left, top, w, h);
-            } else if (mark.kind === "line" || mark.kind === "arrow") {
-                ctx.moveTo(x0, y0);
-                ctx.lineTo(x1, y1);
-            } else {
-                ctx.moveTo(x0, y0);
-                for (let i = 2; i + 1 < p.length; i += 2)
-                    ctx.lineTo(p[i], p[i + 1]);
-            }
-            if (mark.fill)
-                ctx.fill();
-            ctx.stroke();
-            if (mark.kind === "arrow") {
-                ctx.setLineDash([]);
-                const angle = Math.atan2(y1 - y0, x1 - x0);
-                const head = Math.max(14, mark.width * 4);
-                ctx.beginPath();
-                for (const side of [-0.5, 0.5]) {
-                    ctx.moveTo(x1, y1);
-                    ctx.lineTo(x1 - Math.cos(angle + side) * head, y1 - Math.sin(angle + side) * head);
-                }
-                ctx.stroke();
-            }
-        }
+                        Rectangle {
+                            visible: drawn.kind === "blur" && drawn.mark.style === "redact"
+                            anchors.fill: parent
+                            color: "black"
+                        }
+                        Image {
+                            visible: drawn.kind === "blur" && drawn.mark.style !== "redact"
+                            x: -drawn.area.x
+                            y: -drawn.area.y
+                            width: canvas.width
+                            height: canvas.height
+                            source: visible ? canvas.pixelatedSource : ""
+                            smooth: false
+                        }
+                        Image {
+                            visible: drawn.kind === "image"
+                            anchors.fill: parent
+                            source: visible ? drawn.mark.source : ""
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                        }
+                    }
 
-        anchors.fill: parent
-        onPaint: {
-            const ctx = getContext("2d");
-            ctx.reset();
-            ctx.beginPath();
-            ctx.rect(canvas.bounds.x, canvas.bounds.y, canvas.bounds.width, canvas.bounds.height);
-            ctx.clip();
-            const all = canvas.drawing ? canvas.shownMarks.concat([canvas.drawing]) : canvas.shownMarks;
-            for (const mark of all) {
-                if (mark.points.length < 2 || ["blur", "image", "text", "emoji"].includes(mark.kind))
-                    continue;
-                ctx.save();
-                ctx.globalAlpha = (mark.opacity === undefined ? 1 : mark.opacity) * canvas.life(mark);
-                if (mark.angle) {
-                    const c = canvas.centreOf(canvas.boundsOf(mark));
-                    ctx.translate(c.x, c.y);
-                    ctx.rotate(mark.angle * Math.PI / 180);
-                    ctx.translate(-c.x, -c.y);
-                }
-                drawShape(ctx, mark);
-                ctx.restore();
-            }
-        }
-    }
+                    // Strokes and shapes.
+                    Canvas {
+                        readonly property var mark: drawn.mark
+                        readonly property rect box: visible ? canvas.paintBounds(mark) : Qt.rect(0, 0, 0, 0)
+                        property var painted: null
 
-    // Layer 3: text, emoji, callout text and step numbers.
-    Item {
-        x: canvas.bounds.x
-        y: canvas.bounds.y
-        width: canvas.bounds.width
-        height: canvas.bounds.height
-        clip: true
+                        function drawShape(ctx, mark) {
+                            const p = mark.points;
+                            const x0 = p[0], y0 = p[1], x1 = p[p.length - 2], y1 = p[p.length - 1];
+                            const left = Math.min(x0, x1), top = Math.min(y0, y1);
+                            const w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+                            ctx.strokeStyle = mark.color;
+                            ctx.fillStyle = mark.color;
+                            ctx.lineWidth = mark.width || 1;
+                            ctx.lineCap = mark.kind === "marker" ? "butt" : "round";
+                            ctx.lineJoin = "round";
+                            // Dash lengths are in line widths, as in the saved image.
+                            ctx.setLineDash(mark.dash === "dash" ? [3, 2.5] : (mark.dash === "dot" ? [0.01, 2] : []));
+                            ctx.beginPath();
+                            if (mark.kind === "step") {
+                                ctx.ellipse(x0 - mark.size, y0 - mark.size, 2 * mark.size, 2 * mark.size);
+                                const pill = canvas.stepLabelRect(mark);
+                                if (pill.width > 0)
+                                    ctx.roundedRect(pill.x, pill.y, pill.width, pill.height, mark.size, mark.size);
+                                ctx.fill();
+                                return;
+                            }
+                            if (mark.kind === "callout") {
+                                const tailLeft = left + Math.min(w * 0.2, 40);
+                                ctx.roundedRect(left, top, w, h, 10, 10);
+                                ctx.moveTo(tailLeft, top + h - 1);
+                                ctx.lineTo(tailLeft + 18, top + h - 1);
+                                ctx.lineTo(tailLeft - 9, top + h + 18);
+                                ctx.closePath();
+                                ctx.fill();
+                                return;
+                            }
+                            if (mark.kind === "box") {
+                                ctx.rect(left, top, w, h);
+                            } else if (mark.kind === "ellipse") {
+                                ctx.ellipse(left, top, w, h);
+                            } else if (mark.kind === "line" || mark.kind === "arrow") {
+                                ctx.moveTo(x0, y0);
+                                ctx.lineTo(x1, y1);
+                            } else {
+                                ctx.moveTo(x0, y0);
+                                for (let i = 2; i + 1 < p.length; i += 2)
+                                    ctx.lineTo(p[i], p[i + 1]);
+                            }
+                            if (mark.fill)
+                                ctx.fill();
+                            ctx.stroke();
+                            if (mark.kind === "arrow") {
+                                ctx.setLineDash([]);
+                                const angle = Math.atan2(y1 - y0, x1 - x0);
+                                const head = Math.max(14, mark.width * 4);
+                                ctx.beginPath();
+                                for (const side of [-0.5, 0.5]) {
+                                    ctx.moveTo(x1, y1);
+                                    ctx.lineTo(x1 - Math.cos(angle + side) * head, y1 - Math.sin(angle + side) * head);
+                                }
+                                ctx.stroke();
+                            }
+                        }
 
-        Repeater {
-            model: canvas.shownMarks
+                        visible: !["", "blur", "image", "text", "emoji"].includes(drawn.kind)
+                        x: box.x
+                        y: box.y
+                        width: box.width
+                        height: box.height
+                        // `mark` also reports a change when another mark changed.
+                        onMarkChanged: {
+                            if (mark !== painted) {
+                                painted = mark;
+                                requestPaint();
+                            }
+                        }
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            ctx.reset();
+                            ctx.globalAlpha = drawn.strength;
+                            ctx.translate(-box.x, -box.y);
+                            if (mark.angle) {
+                                const c = canvas.centreOf(drawn.area);
+                                ctx.translate(c.x, c.y);
+                                ctx.rotate(mark.angle * Math.PI / 180);
+                                ctx.translate(-c.x, -c.y);
+                            }
+                            drawShape(ctx, mark);
+                        }
+                    }
 
-            Item {
-                id: textMark
+                    // Text, emoji, callout text and step numbers.
+                    Item {
+                        visible: ["text", "emoji", "callout", "step"].includes(drawn.kind) && !(drawn.editing && drawn.kind !== "step")
+                        x: drawn.area.x
+                        y: drawn.area.y
+                        width: drawn.area.width
+                        height: drawn.area.height
+                        rotation: drawn.mark.angle || 0
+                        opacity: drawn.strength
 
-                required property var modelData
-                required property int index
-                readonly property string kind: modelData.kind
-                readonly property rect area: canvas.boundsOf(modelData)
+                        Text {
+                            anchors.fill: parent
+                            anchors.margins: drawn.kind === "callout" ? canvas.calloutPad : 0
+                            text: drawn.kind === "step" ? canvas.stepBadge(drawn.mark) : (drawn.mark.text || "")
+                            color: drawn.kind === "callout" || drawn.kind === "step" ? canvas.textOn(drawn.mark.color) : (drawn.mark.color || "#000000")
+                            font.family: "sans-serif"
+                            font.pixelSize: drawn.mark.size || 16
+                            font.bold: drawn.kind === "step" || !!drawn.mark.bold
+                            wrapMode: drawn.kind === "callout" ? Text.WordWrap : Text.NoWrap
+                            horizontalAlignment: drawn.kind === "step" ? Text.AlignHCenter : Text.AlignLeft
+                            verticalAlignment: drawn.kind === "step" ? Text.AlignVCenter : Text.AlignTop
+                            clip: drawn.kind === "callout"
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
+                        }
+                        // A step's label, in the pill its shape draws beside the badge.
+                        Text {
+                            readonly property real radius: drawn.mark.size || 16
 
-                visible: ["text", "emoji", "callout", "step"].includes(kind) && !(canvas.editingText && canvas.editingMark === index && kind !== "step")
-                x: area.x - canvas.bounds.x
-                y: area.y - canvas.bounds.y
-                width: area.width
-                height: area.height
-                rotation: modelData.angle || 0
-                opacity: (modelData.opacity === undefined ? 1 : modelData.opacity) * canvas.life(modelData)
-
-                Text {
-                    anchors.fill: parent
-                    anchors.margins: textMark.kind === "callout" ? canvas.calloutPad : 0
-                    text: textMark.kind === "step" ? canvas.stepBadge(textMark.modelData) : (textMark.modelData.text || "")
-                    color: textMark.kind === "callout" || textMark.kind === "step" ? canvas.textOn(textMark.modelData.color) : (textMark.modelData.color || "#000000")
-                    font.family: "sans-serif"
-                    font.pixelSize: textMark.modelData.size || 16
-                    font.bold: textMark.kind === "step" || !!textMark.modelData.bold
-                    wrapMode: textMark.kind === "callout" ? Text.WordWrap : Text.NoWrap
-                    horizontalAlignment: textMark.kind === "step" ? Text.AlignHCenter : Text.AlignLeft
-                    verticalAlignment: textMark.kind === "step" ? Text.AlignVCenter : Text.AlignTop
-                    clip: textMark.kind === "callout"
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
-                }
-                // A step's label, in the pill the shapes layer draws beside the badge.
-                Text {
-                    readonly property real radius: textMark.modelData.size || 16
-
-                    visible: textMark.kind === "step" && (textMark.modelData.text || "") !== "" && !(canvas.editingText && canvas.editingMark === textMark.index)
-                    x: 2.8 * radius
-                    height: 2 * radius
-                    text: textMark.modelData.text || ""
-                    color: canvas.textOn(textMark.modelData.color || "#000000")
-                    font.family: "sans-serif"
-                    font.pixelSize: radius
-                    verticalAlignment: Text.AlignVCenter
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
+                            visible: drawn.kind === "step" && (drawn.mark.text || "") !== "" && !drawn.editing
+                            x: 2.8 * radius
+                            height: 2 * radius
+                            text: drawn.mark.text || ""
+                            color: canvas.textOn(drawn.mark.color || "#000000")
+                            font.family: "sans-serif"
+                            font.pixelSize: radius
+                            verticalAlignment: Text.AlignVCenter
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: text
+                        }
+                    }
                 }
             }
         }
@@ -1189,6 +1263,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            cursorShape: Qt.ArrowCursor
         }
 
         StyleBar {
@@ -1206,6 +1281,9 @@ Item {
                 canvas.restoreFocus();
             }
             onPickRequested: canvas.pickFor = canvas.pickFor === "mark" ? "" : "mark"
+            canRaise: canvas.selected < canvas.marks.length - 1
+            canLower: canvas.selected > 0
+            onRestackRequested: to => canvas.restack(to)
             onDuplicateRequested: canvas.duplicateSelected()
             onEditTextRequested: canvas.startText(Qt.point(0, 0), canvas.selected)
             onDeleteRequested: canvas.removeMark(canvas.selected)

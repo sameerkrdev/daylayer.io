@@ -18,9 +18,15 @@ Column {
     property bool picking: false
     property bool canPick: true
     property bool paletteOpen: false
+    property bool layersOpen: false
+    // Whether the mark can go further up or down the stack.
+    property bool canRaise: false
+    property bool canLower: false
     property bool vertical: false
     signal edited(string key, var value)
     signal pickRequested
+    // Move the mark to "front", "back", "forward" or "backward".
+    signal restackRequested(string to)
     signal duplicateRequested
     signal deleteRequested
     signal editTextRequested
@@ -231,6 +237,13 @@ Column {
                 onActivated: bar.editTextRequested()
             }
             IconButton {
+                visible: bar.actions && (bar.canRaise || bar.canLower)
+                icon: "layers"
+                label: qsTr("Layer")
+                checked: bar.layersOpen
+                onActivated: bar.layersOpen = !bar.layersOpen
+            }
+            IconButton {
                 icon: "duplicate"
                 label: qsTr("Duplicate")
                 onActivated: bar.duplicateRequested()
@@ -240,6 +253,39 @@ Column {
                 label: qsTr("Delete (Del)")
                 onActivated: bar.deleteRequested()
             }
+        }
+    }
+    Row {
+        visible: bar.actions && bar.layersOpen && (bar.canRaise || bar.canLower)
+        spacing: Tokens.space
+
+        IconButton {
+            icon: "toFront"
+            text: qsTr("To front")
+            label: qsTr("Bring to front (Ctrl+Shift+])")
+            enabled: bar.canRaise
+            onActivated: bar.restackRequested("front")
+        }
+        IconButton {
+            icon: "forward"
+            text: qsTr("Forward")
+            label: qsTr("Bring forward (Ctrl+])")
+            enabled: bar.canRaise
+            onActivated: bar.restackRequested("forward")
+        }
+        IconButton {
+            icon: "backward"
+            text: qsTr("Backward")
+            label: qsTr("Send backward (Ctrl+[)")
+            enabled: bar.canLower
+            onActivated: bar.restackRequested("backward")
+        }
+        IconButton {
+            icon: "toBack"
+            text: qsTr("To back")
+            label: qsTr("Send to back (Ctrl+Shift+[)")
+            enabled: bar.canLower
+            onActivated: bar.restackRequested("back")
         }
     }
     Flow {
@@ -278,6 +324,7 @@ Column {
                     }
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: bar.edited("color", bar.colors[swatch.index])
                     }
                 }

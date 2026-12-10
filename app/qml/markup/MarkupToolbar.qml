@@ -53,7 +53,7 @@ Grid {
                     required property var modelData
 
                     icon: modelData.icon
-                    label: modelData.label
+                    label: MarkupTools.labelWithKey(modelData)
                     checked: toolbar.canvas.tool === modelData.tool && toolbar.canvas.pickFor === ""
                     onActivated: toolbar.canvas.chooseTool(modelData.tool)
                 }

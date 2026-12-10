@@ -83,10 +83,11 @@ void SettingsWindow::setRunAtLogin(bool enabled) {
     if (enabled) {
         QDir().mkpath(QFileInfo(path).absolutePath());
         QSaveFile file(path);
-        const QString entry = QStringLiteral("[Desktop Entry]\nType=Application\nName=Daylayer\n"
-                                             "Exec=%1\nTerminal=false\nNoDisplay=true\n"
-                                             "X-GNOME-Autostart-enabled=true\n")
-                                  .arg(quotedExec(QCoreApplication::applicationFilePath()));
+        const QString entry =
+            QStringLiteral("[Desktop Entry]\nType=Application\nName=Daylayer\n"
+                           "Exec=%1 --background\nTerminal=false\nNoDisplay=true\n"
+                           "X-GNOME-Autostart-enabled=true\n")
+                .arg(quotedExec(QCoreApplication::applicationFilePath()));
         if (!file.open(QIODevice::WriteOnly) || file.write(entry.toUtf8()) < 0 || !file.commit()) {
             emit failed(tr("Could not write %1.").arg(path));
         }

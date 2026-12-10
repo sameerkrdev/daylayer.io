@@ -44,6 +44,7 @@ Rectangle {
     }
     MouseArea {
         anchors.fill: parent
+        cursorShape: Qt.ArrowCursor
     }
     Item {
         id: grip

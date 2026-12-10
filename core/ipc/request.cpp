@@ -7,7 +7,6 @@ namespace daylayer::core {
 
 namespace {
 
-constexpr QByteArrayView kToggle = "toggle";
 constexpr qsizetype kMaxTokenLength = 256;
 
 bool isValidToken(QByteArrayView token) {
@@ -16,30 +15,36 @@ bool isValidToken(QByteArrayView token) {
            std::ranges::all_of(token, [](char c) { return c > ' ' && c < 0x7f; });
 }
 
+QByteArrayView nameOf(Action action) {
+    return action == Action::Open ? QByteArrayView("open") : QByteArrayView("toggle");
+}
+
 } // namespace
 
-std::optional<ToggleRequest> parseRequest(QByteArrayView line) {
+std::optional<Request> parseRequest(QByteArrayView line) {
     if (line.size() > kMaxRequestLine || !line.endsWith('\n')) {
         return std::nullopt;
     }
     line.chop(1);
-    if (line == kToggle) {
-        return ToggleRequest{};
+    for (const Action action : {Action::Toggle, Action::Open}) {
+        const QByteArrayView name = nameOf(action);
+        if (line == name) {
+            return Request{.action = action, .activationToken = {}};
+        }
+        if (line.startsWith(name) && line.sliced(name.size()).startsWith(' ')) {
+            const QByteArrayView token = line.sliced(name.size() + 1);
+            if (isValidToken(token)) {
+                return Request{.action = action, .activationToken = QString::fromLatin1(token)};
+            }
+        }
     }
-    if (!line.startsWith(kToggle) || line.size() <= kToggle.size() || line[kToggle.size()] != ' ') {
-        return std::nullopt;
-    }
-    const QByteArrayView token = line.sliced(kToggle.size() + 1);
-    if (!isValidToken(token)) {
-        return std::nullopt;
-    }
-    return ToggleRequest{QString::fromLatin1(token)};
+    return std::nullopt;
 }
 
-QByteArray formatToggleRequest(const QString& activationToken) {
-    QByteArray line = kToggle.toByteArray();
-    const QByteArray token = activationToken.toLatin1();
-    if (isValidToken(token) && QString::fromLatin1(token) == activationToken) {
+QByteArray formatRequest(const Request& request) {
+    QByteArray line = nameOf(request.action).toByteArray();
+    const QByteArray token = request.activationToken.toLatin1();
+    if (isValidToken(token) && QString::fromLatin1(token) == request.activationToken) {
         line += ' ' + token;
     }
     line += '\n';

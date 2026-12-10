@@ -26,6 +26,7 @@ set(shared_qml
     qml/controls/Icon.qml
     qml/controls/IconButton.qml
     qml/controls/KeyCombo.qml
+    qml/controls/KeyField.qml
     qml/controls/Panel.qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
@@ -67,7 +68,7 @@ if(LINUX)
     )
     set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         markup_painter.cpp
-        markup_painter.h output_files.h preferences.h
+        markup_painter.h output_files.h preferences.h recording_toolbar.cpp recording_toolbar.h
         settings_window.cpp settings_window.h studio.cpp studio.h)
 endif()
 
