@@ -1,0 +1,13 @@
+config:
+  default: true
+  MD013: false        # long lines are normal in prose and tables
+  MD033: false        # inline HTML allowed where Markdown cannot express it
+  MD041: false        # GitHub templates do not start with a heading
+  MD060: false        # compact |---| table delimiters are the house style
+  MD024:
+    siblings_only: true
+globs:
+  - "**/*.md"
+ignores:
+  - "LICENSE"
+  - "CODE_OF_CONDUCT.md"  # upstream text, kept verbatim

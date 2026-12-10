@@ -1,0 +1,38 @@
+name: Feature request
+description: Propose a new feature or a change to a spec
+labels: [enhancement, triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: The workflow that is slow, missing or painful today. Not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behaviour
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [CMD, CLP, CAP, REC, MED, DWN, WRK, INP, SYS, FIL, NOT, AI, AUT, New module, Core / other]
+    validations:
+      required: true
+  - type: textarea
+    id: platform
+    attributes:
+      label: Platform limits
+      description: Does this need a capability that GNOME Wayland, KDE or X11 may not expose? See doc/04-platform-feasibility.md.
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Fits the project principles
+      options:
+        - label: Works locally without an account or required cloud service
+          required: true
+        - label: Needs no shell extension, root daemon or hidden input capture
+          required: true

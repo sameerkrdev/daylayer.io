@@ -3,6 +3,7 @@
 Local-first means content stays on device unless the user intentionally invokes a network action. No account, advertising, mandatory telemetry or paywall. No root service or shell extension dependency. The app source, module SDK, build scripts and official core utilities must be publicly available under OSI-approved license(s).
 
 ## Threat model
+
 | Asset/attack | Controls |
 |---|---|
 | Clipboard contains passwords, tokens or personal data | Opt-in persistent history, pause, retention/size caps, exclude sensitive MIME hints where available, never guarantee perfect detection, clear history/index/thumbnails, avoid logging |
@@ -19,4 +20,5 @@ Local-first means content stays on device unless the user intentionally invokes 
 Encryption at rest optional after threat analysis: system keyring and encrypted database/artifacts where supported; do not claim secure erase on SSDs or protection from malware running as same user. Credentials never in logs/config plaintext. Clear sensitive data and indexes on explicit request, explain backups and retention. User data export/delete and import conflict handling. Crash logs local with sanitized paths/content and opt-in sharing.
 
 ## License and governance
-GPL-3.0-or-later is proposed for app source if reciprocal openness is preferred; MPL-2.0 or Apache-2.0 are alternatives if contributor adoption/permissive reuse is prioritized. Decide after dependency compatibility review; Qt terms vary by module. Separate model assets, fonts, icons and optional binary redistribution licenses. Use SPDX headers, third-party notices, SBOM, reproducible build instructions, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY reporting address, public issue templates and ADRs. No automatic relicensing of upstream code. No use of proprietary app logos as Daylayer identity. Community donations and sponsorship can fund maintenance without paywall. External proprietary hardware drivers may remain optional OS dependencies; do not represent them as open-source Daylayer code.
+
+App source is GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); contributions use a DCO sign-off, no CLA. Dependency compatibility review is still required; Qt terms vary by module. Separate model assets, fonts, icons and optional binary redistribution licenses. Use SPDX headers, third-party notices, SBOM, reproducible build instructions, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY reporting address, public issue templates and ADRs. No automatic relicensing of upstream code. No use of proprietary app logos as Daylayer identity. Community donations and sponsorship can fund maintenance without paywall. External proprietary hardware drivers may remain optional OS dependencies; do not represent them as open-source Daylayer code.

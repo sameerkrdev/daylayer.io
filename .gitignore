@@ -1,0 +1,33 @@
+# Build output
+/build*/
+/out/
+/install/
+CMakeUserPresets.json
+compile_commands.json
+*.o
+*.a
+*.so
+*.so.*
+
+# Qt
+*.qmlc
+*.jsc
+.qmlls.ini
+*.pro.user*
+CMakeLists.txt.user*
+
+# Editors and OS
+.vscode/
+.idea/
+.cache/
+*.swp
+*~
+.DS_Store
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+
+# Local agent settings
+.claude/settings.local.json

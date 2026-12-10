@@ -1,6 +1,6 @@
 # Project status and decision log
 
-Snapshot 2026-12-10. Documentation created; no source code, executable, repository initialization, dependency installation, platform validation, domain verification, or completed features claimed.
+Snapshot 2026-12-10. Documentation and open-source project files created; repository published at github.com/sameerkrdev/daylayer.io. No source code, executable, dependency installation, platform validation, domain verification, or completed features claimed.
 
 | Workstream | Status |
 |---|---|
@@ -12,19 +12,22 @@ Snapshot 2026-12-10. Documentation created; no source code, executable, reposito
 | Competitor desk research | Documented with source limits; not hands-on |
 | Initial Ubuntu GNOME Wayland | Proposed test target; actual version unknown |
 | Qt/C++/QML stack | Proposed; ADR/prototype pending |
-| App license | Proposed GPL-3.0-or-later; approval and compatibility audit pending |
+| App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
+| Contribution flow, standards, CI checks | Documented; docs and commit-message checks only, no code CI yet |
 | IPC, module registry, workers, DB | Not started |
 | Clipboard, capture, shortcut feasibility | Not tested |
 | All modules | Not started |
 | Packaging, CI, public release | Not started |
 
 ## Next actionable tasks
+
 - [ ] M0: record OS/session versions, GPU drivers, portal implementations and protocols.
 - [ ] Implement minimal Qt UI prototype with accessible keyboard list and warm startup benchmark.
 - [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, global shortcut paths, placement limitations.
-- [ ] Decide native framework and license after evidence; write ADR-001 and ADR-002.
-- [ ] Create monorepo/build system, formatting, CI and contribution guide.
+- [ ] Decide native framework after evidence; write ADR-001. (ADR-002 license: done.)
+- [ ] Create monorepo/build system and code CI (formatting configs and contribution guide exist).
+- [ ] On GitHub: protect `main` (require PR, review, CI), enable private vulnerability reporting.
 - [ ] Implement command registry and artifact/job storage; use module specs for backlog.
 - [ ] Verify domain and trademarks independently; no purchase assumed.
 
-Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens, Qt recommendation, storage/IPC boundaries and license candidate. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
+Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens, Qt recommendation and storage/IPC boundaries. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
