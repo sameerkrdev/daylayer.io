@@ -151,6 +151,22 @@ Built per [ADR 0007](adr/0007-capture-and-recording-engine.md) and [17-capture-r
 
 Not tested: recording started from the overlay, multiple monitors, mixed DPI, KDE, X11, audio.
 
+## Recording toolbar and shared QML parts — 2026-12-11
+
+The recording toolbar now has pause and resume, drawing on the screen and a start position set in Settings (Screen recording, Recording toolbar). The markup editor moved out of the screenshot overlay into `app/qml/markup/` so that screenshots and recording share it. Small controls moved to `app/qml/controls/`, the settings pages to their own files. [app/qml/README.md](../app/qml/README.md) states the layout and the rule that a UI piece exists once.
+
+| Check (GNOME 50 Wayland, 1920×1080, scripted from a test build) | Result |
+|---|---|
+| Recorder pause: SIGUSR1, 2 s later SIGUSR2, 2 s later stop; NVENC and x264 | Both files about 4 s long (6 s of wall time), frames continuous |
+| Full flow: start a 640×360 recording, draw an arrow and a box, pause 3 s, resume, stop | 4.7 s video from about 7.5 s of wall time; the drawings are in the video over the desktop |
+| Transparent window over the screen, full screen | **Fails**: GNOME paints black behind full-screen windows, so the desktop is hidden (99 % black frames) |
+| Same window maximized | Desktop shows through; the window covers the work area, 1920×1048 at (0, 32) below the top bar |
+| Screenshot overlay and settings pages after the refactor | Rendered offscreen; layout as before |
+| Steps as number, letter and dot, with labels, in the editor and in the saved PNG | Same layout in both (offscreen run of the real screenshot flow) |
+| Toolbar dragged, then paused (reported by the user) | It jumped back to its start position: a drag does not end a QML position binding. The panel now ends it when the drag starts; not tested by hand yet |
+
+Not tested by hand: dragging the toolbar, clicks passing through to apps outside the toolbar (input region set with `QWindow::setMask`), each position setting, a dock on the bottom or right (the recorded area's place in the window is estimated from the top-left panels), X11, several monitors. A click on another app raises it above the toolbar, as GNOME has no keep-above for apps.
+
 ## Settings window — 2026-12-11
 
 A PowerToys-style settings window opens from the palette command "Daylayer settings". It has a left navigation with Dashboard (module cards with on/off switches and shortcut keys), General (theme System/Light/Dark, six accent colours, run at login, about) and one page per module: Command palette (results before scrolling, clear search on open), Screenshot (enable, copy, save, folder, starting tool) and Screen recording (enable, folder, encoder, quality). Preferences are saved with QSettings in `~/.config/daylayer/daylayer.conf`.

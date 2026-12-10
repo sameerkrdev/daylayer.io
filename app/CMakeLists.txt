@@ -13,18 +13,56 @@ qt_add_executable(daylayer
 # Design tokens live in ui/tokens and are exposed as the Tokens singleton of this module.
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set_source_files_properties(qml/Preferences.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Preferences.qml qml/settings/SettingsModules.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+# QML folders (see app/qml/README.md): controls/ holds the shared building blocks, markup/ the
+# markup editor shared by screenshots and recording, and one folder per window.
+set(shared_qml
+    qml/Preferences.qml
+    qml/controls/Card.qml
+    qml/controls/Divider.qml
+    qml/controls/Icon.qml
+    qml/controls/IconButton.qml
+    qml/controls/KeyCombo.qml
+    qml/controls/Panel.qml
+    qml/controls/SectionHeader.qml
+    qml/controls/Segmented.qml
+    qml/controls/SettingRow.qml
+    qml/controls/Stepper.qml
+    qml/controls/TextButton.qml
+    qml/controls/Toggle.qml
+    qml/palette/Palette.qml
+)
 
 if(LINUX)
-    # Daylayer's own capture UI (ADR 0007); its portal backends are Linux-only for now.
-    set(capture_qml qml/CaptureOverlay.qml qml/RecordingBar.qml qml/SettingsWindow.qml)
+    # Daylayer's own capture UI (ADR 0007) and the settings window; their portal backends are
+    # Linux-only for now.
+    set(capture_qml
+        qml/capture/CaptureOverlay.qml
+        qml/capture/RecordingBar.qml
+        qml/markup/MarkupCanvas.qml
+        qml/markup/MarkupToolbar.qml
+        qml/markup/StyleBar.qml
+        qml/settings/DashboardPage.qml
+        qml/settings/EnableCard.qml
+        qml/settings/FolderRow.qml
+        qml/settings/GeneralPage.qml
+        qml/settings/NavItem.qml
+        qml/settings/PalettePage.qml
+        qml/settings/RecordingPage.qml
+        qml/settings/ScreenshotPage.qml
+        qml/settings/SettingsModules.qml
+        qml/settings/SettingsWindow.qml
+        qml/settings/ShortcutCard.qml
+    )
     set(capture_sources capture_controller.cpp capture_controller.h preferences.h
         settings_window.cpp settings_window.h)
 endif()
 
 qt_add_qml_module(daylayer
     URI Daylayer
-    QML_FILES qml/Palette.qml qml/Icon.qml qml/Preferences.qml ${tokens_qml} ${capture_qml}
+    QML_FILES ${shared_qml} ${tokens_qml} ${capture_qml}
     SOURCES palette_model.cpp palette_model.h ${capture_sources}
 )
 

@@ -38,6 +38,7 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
 
 - Read the module spec and the relevant architecture section before changing anything in that area.
 - Make the smallest complete change. No unrequested features, options or abstractions.
+- Reuse before you write: UI pieces live once in `app/qml/controls/` or a shared feature folder (see [app/qml/README.md](app/qml/README.md)). Never copy a control into a second file.
 - Update docs in the same change: module status line, `doc/09-progress.md`, capability table if support changed, `CHANGELOG.md` for user-visible changes.
 - Architecture or stack changes: write an ADR from `doc/adr/template.md`; do not just edit `doc/06-architecture.md`.
 - Run the local checks before you finish:

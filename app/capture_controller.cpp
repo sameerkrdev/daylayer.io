@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
 #include <utility>
 
 namespace daylayer::app {
@@ -78,13 +79,15 @@ QImage pixelate(const QImage& frame) {
 
 // A mark from the overlay, in the overlay's logical pixels:
 //   {kind, color, opacity, angle, width, dash, fill, bold, style, points: [x0, y0, x1, y1, ...],
-//    text, size, number, source}
+//    text, size, number, stepStyle, source}
 // kind is pen, marker, line, arrow, box, ellipse, text, emoji, callout, step, blur or image.
-// A step's one point is its centre; pen and marker points are the stroke; for every other kind
-// the first and last points are opposite corners of its box. `angle` turns the mark clockwise, in
-// degrees, about the centre of its points' bounding box.
-// The overlay draws in three layers, and so does this: blur and image marks, then strokes and
-// shapes, then text. Within a layer, marks keep their order.
+// A step's one point is its centre and `size` its radius; its badge shows `number` as a number, a
+// letter or nothing (stepStyle number, letter or dot), and `text` is a label in a pill beside it,
+// laid out as MarkupCanvas.stepLabelRect() does. Pen and marker points are the stroke; for every
+// other kind the first and last points are opposite corners of its box. `angle` turns the mark
+// clockwise, in degrees, about the centre of its points' bounding box. The overlay draws in three
+// layers, and so does this: blur and image marks, then strokes and shapes, then text. Within a
+// layer, marks keep their order.
 struct Mark {
     QVariantMap data;
     QString kind;
@@ -124,6 +127,43 @@ QPen penFor(const Mark& mark) {
         pen.setDashPattern({0.01, 2});
     }
     return pen;
+}
+
+QFont stepFont(qreal radius, bool bold) {
+    QFont font(QStringLiteral("sans-serif"));
+    font.setPixelSize(std::max(1, static_cast<int>(radius)));
+    font.setBold(bold);
+    return font;
+}
+
+QString stepBadge(const Mark& mark) {
+    const QString style = mark.string("stepStyle");
+    if (style == u"dot") {
+        return {};
+    }
+    auto n = static_cast<int>(mark.number("number"));
+    if (style != u"letter") {
+        return QString::number(n);
+    }
+    QString letters; // 1 → A, 26 → Z, 27 → AA.
+    while (n > 0) {
+        n -= 1;
+        letters.prepend(QChar(u'A' + (n % 26)));
+        n /= 26;
+    }
+    return letters;
+}
+
+// The pill beside a step holding its label; empty when the label is.
+QRectF stepLabelRect(const Mark& mark) {
+    const QString label = mark.string("text");
+    if (label.isEmpty()) {
+        return {};
+    }
+    const qreal radius = mark.number("size");
+    const QPointF centre = mark.points.constFirst();
+    const qreal width = QFontMetricsF(stepFont(radius, false)).horizontalAdvance(label) + radius;
+    return {centre.x() + (1.3 * radius), centre.y() - radius, width, 2 * radius};
 }
 
 // The callout bubble: a rounded box with a tail from its lower left corner.
@@ -191,6 +231,9 @@ void paintShape(QPainter& painter, const Mark& mark) {
         painter.setPen(Qt::NoPen);
         painter.setBrush(mark.color());
         painter.drawEllipse(first, radius, radius);
+        if (const QRectF pill = stepLabelRect(mark); !pill.isEmpty()) {
+            painter.drawRoundedRect(pill, radius, radius);
+        }
     } else if (mark.kind == u"line" || mark.kind == u"arrow") {
         painter.drawLine(first, last);
         if (mark.kind == u"arrow") {
@@ -208,12 +251,15 @@ void paintText(QPainter& painter, const Mark& mark) {
     const QPointF first = mark.points.constFirst();
     if (mark.kind == u"step") {
         const qreal radius = mark.number("size");
-        font.setPixelSize(static_cast<int>(radius));
-        font.setBold(true);
-        painter.setFont(font);
         painter.setPen(textOn(mark.color()));
+        painter.setFont(stepFont(radius, true));
         painter.drawText(QRectF(first.x() - radius, first.y() - radius, 2 * radius, 2 * radius),
-                         Qt::AlignCenter, QString::number(mark.number("number")));
+                         Qt::AlignCenter, stepBadge(mark));
+        if (const QRectF pill = stepLabelRect(mark); !pill.isEmpty()) {
+            painter.setFont(stepFont(radius, false));
+            painter.drawText(pill.adjusted(radius / 2, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                             mark.string("text"));
+        }
         return;
     }
     font.setPixelSize(static_cast<int>(mark.number("size")));
@@ -511,6 +557,7 @@ void CaptureController::startRecording(int screen, const QRectF& selection) {
         return;
     }
     m_recordScreen = target->geometry();
+    m_recordScreenIndex = screen;
     m_recordSelection = selection.toAlignedRect();
     // Close the overlay first: the desktop's source picker must not sit behind it.
     closeOverlays();
@@ -588,6 +635,10 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
                              : tr("Recording failed; see the terminal output."));
                 m_recorder->deleteLater();
                 m_recorder = nullptr;
+                if (m_paused) {
+                    m_paused = false;
+                    emit pausedChanged();
+                }
                 m_remote = {};
                 if (m_cast != nullptr) {
                     m_cast->close();
@@ -653,6 +704,25 @@ void CaptureController::stopRecording() {
     }
 }
 
+CaptureController::~CaptureController() = default;
+
+void CaptureController::setPaused(bool paused) {
+    if (m_recorder == nullptr || m_recorder->state() != QProcess::Running || paused == m_paused) {
+        return;
+    }
+    // SIGUSR1 pauses the recorder and SIGUSR2 resumes it (see workers/recorder/main.cpp).
+    if (::kill(static_cast<pid_t>(m_recorder->processId()), paused ? SIGUSR1 : SIGUSR2) == 0) {
+        m_paused = paused;
+        emit pausedChanged();
+    }
+}
+
+void CaptureController::setInputArea(const QRectF& area) {
+    if (m_bar != nullptr) {
+        m_bar->setMask(area.isEmpty() ? QRegion() : QRegion(area.toAlignedRect()));
+    }
+}
+
 void CaptureController::setStatus(const QString& status) {
     if (m_status != status) {
         m_status = status;
@@ -663,15 +733,20 @@ void CaptureController::setStatus(const QString& status) {
 void CaptureController::showBar() {
     if (m_bar == nullptr) {
         QQmlComponent component(&m_palette.engine(), "Daylayer", "RecordingBar");
-        m_bar = qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
-            {{QStringLiteral("controller"), QVariant::fromValue(this)}}));
+        m_bar.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
+            {{QStringLiteral("controller"), QVariant::fromValue(this)}})));
         if (m_bar == nullptr) {
             qWarning("Recording bar failed: %s", qPrintable(component.errorString()));
             return;
         }
-        m_bar->QObject::setParent(this);
     }
-    m_bar->show();
+    // A transparent window over the recorded screen's work area: GNOME ignores where a window
+    // asks to be, so the toolbar is placed inside this one (see RecordingBar.qml). Maximized, not
+    // full screen: GNOME 50 paints black behind full-screen windows, which hides the desktop.
+    if (QScreen* screen = QGuiApplication::screens().value(m_recordScreenIndex)) {
+        m_bar->setScreen(screen);
+    }
+    m_bar->showMaximized();
 }
 
 } // namespace daylayer::app

@@ -1,0 +1,23 @@
+# QML layout
+
+All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../CMakeLists.txt)). Every type is reachable by its file name with `import Daylayer`, whatever folder it lives in. Design tokens come from the `Tokens` singleton in [ui/tokens](../../ui/tokens/Tokens.qml).
+
+| Folder | What goes there | Used by |
+|---|---|---|
+| `controls/` | Small building blocks with no feature logic: buttons, switches, cards, rows, icons, toolbars' surface | Every window |
+| `markup/` | The markup editor: `MarkupCanvas` (marks, selection, text editing), `MarkupToolbar` (tools, undo, clear) and `StyleBar` | Screenshot overlay, recording toolbar |
+| `capture/` | Screenshot overlay and recording toolbar windows | `CaptureController` |
+| `settings/` | Settings window, one file per page, and the cards only settings use | `SettingsWindow` (C++) |
+| `palette/` | The command palette | `Palette` (C++) |
+| top level | Module-wide singletons such as `Preferences` | Every window |
+
+## Rules
+
+- **One copy of each piece.** When a control or a block of UI is needed in a second place, move it into `controls/` (or into a shared feature folder such as `markup/`) and use it from both. Do not copy it, and do not keep a private `component` with the same job inside a window file.
+- **Inline components only for one file.** A `component Foo: ...` inside a window file is fine while only that file uses it.
+- **Parts talk through properties and signals.** A shared part gets what it needs as properties and reports back with signals. It does not reach into its parent with ids or `parent.` chains. Data that C++ owns comes in as a `required property`.
+- **A header comment per file.** Each file starts with the SPDX line and says what the part is for, and any rule a caller must follow.
+- **Register every file.** A new file is added to `shared_qml` or `capture_qml` in [app/CMakeLists.txt](../CMakeLists.txt); a singleton also gets `QT_QML_SINGLETON_TYPE`.
+- **Add a settings page** by adding an entry to `settings/SettingsModules.qml`, a page file next to it, and a `Component` for it in `settings/SettingsWindow.qml`.
+
+The coding rules in [doc/14-engineering-standards.md](../../doc/14-engineering-standards.md) apply as well: tokens instead of hard-coded styles, accessible names and keyboard access on every control, logic in C++.
