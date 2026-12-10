@@ -9,7 +9,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Capability | GNOME Wayland | KDE Wayland | X11 | Fallback / condition |
 |---|---|---|---|---|
 | Palette in own window, apps/files/calculator | Y | Y | Y | Desktop launcher or manual OS shortcut |
-| Global hotkeys | C | C | Y | GlobalShortcuts portal (GNOME ≥48, KDE, Hyprland) with user approval; otherwise a desktop shortcut running `daylayer toggle`; no hidden key capture |
+| Global hotkeys | C | C | Y | GlobalShortcuts portal (GNOME ≥48, KDE, Hyprland) with user approval; otherwise a desktop shortcut running `daylayer toggle`; no hidden key capture. GNOME 50 verified 2026-12-10 in the prototype: an unsandboxed app must register an app ID that has an installed `.desktop` file first; each press carries an activation token and the palette gets focus |
 | Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist |
 | Persistent background clipboard | C | Y | Y | ext-data-control on KDE (unsandboxed) and most wlroots compositors; GNOME only with the optional companion extension; otherwise focused copies, Save Clipboard hotkey and own outputs |
 | Inject paste to other apps | N/C | C | C | Copy and user presses paste; no covert synthetic input |

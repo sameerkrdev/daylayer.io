@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "benchmark.h"
 #include "core/commands/command_registry.h"
+
+#ifdef Q_OS_LINUX
+#include "platform/linux/global_shortcuts.h"
+#endif
 #include "instance_server.h"
 #include "palette.h"
 
@@ -98,6 +102,9 @@ int main(int argc, char* argv[]) {
     }
 
     configureRendering();
+    // Before the application exists, so Qt registers the app ID with the portal before its
+    // platform theme makes the first portal call.
+    QGuiApplication::setDesktopFileName(QStringLiteral(DAYLAYER_APP_ID));
     const QGuiApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("daylayer"));
     QCoreApplication::setApplicationVersion(QStringLiteral(DAYLAYER_VERSION));
@@ -149,8 +156,25 @@ int main(int argc, char* argv[]) {
     if (benchRounds > 0) {
         daylayer::app::startBenchmark(palette, benchRounds,
                                       static_cast<double>(startup.nsecsElapsed()) / 1.0e6);
-    } else {
-        QTextStream(stdout) << "Daylayer is running. Run 'daylayer toggle' to show the palette.\n";
+        return QCoreApplication::exec();
     }
+
+    QTextStream(stdout) << "Daylayer is running. Run 'daylayer toggle' to show the palette.\n";
+#ifdef Q_OS_LINUX
+    daylayer::platform::GlobalShortcuts shortcuts(QStringLiteral(DAYLAYER_APP_ID));
+    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::activated, &palette,
+                     &daylayer::app::Palette::toggle);
+    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::ready,
+                     [](const QString& trigger) {
+                         QTextStream(stdout) << "Global shortcut: " << trigger << '\n';
+                     });
+    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::unavailable,
+                     [](const QString& reason) {
+                         QTextStream(stdout) << "No global shortcut (" << reason
+                                             << "). Bind 'daylayer toggle' in the desktop "
+                                                "keyboard settings instead.\n";
+                     });
+    shortcuts.start();
+#endif
     return QCoreApplication::exec();
 }

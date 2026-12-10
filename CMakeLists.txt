@@ -11,7 +11,11 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(DAYLAYER_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core Gui Network Quick Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core DBus Gui Network Quick Test)
+include(GNUInstallDirs)
+
+# Reverse-DNS of daylayer.io; the domain must be owned before the first public release.
+set(DAYLAYER_APP_ID io.daylayer.Daylayer)
 qt_standard_project_setup(REQUIRES 6.10)
 qt_policy(SET QTP0004 NEW)
 

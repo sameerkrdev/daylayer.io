@@ -28,8 +28,25 @@ target_link_libraries(daylayer PRIVATE
     Qt6::Quick
 )
 
-target_compile_definitions(daylayer PRIVATE DAYLAYER_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(daylayer PRIVATE
+    DAYLAYER_VERSION="${PROJECT_VERSION}"
+    DAYLAYER_APP_ID="${DAYLAYER_APP_ID}"
+)
+
+if(LINUX)
+    target_sources(daylayer PRIVATE
+        ${PROJECT_SOURCE_DIR}/platform/linux/global_shortcuts.cpp
+        ${PROJECT_SOURCE_DIR}/platform/linux/global_shortcuts.h
+    )
+    target_link_libraries(daylayer PRIVATE Qt6::DBus)
+
+    # GNOME's portals only accept an app ID with an installed .desktop file.
+    configure_file(${PROJECT_SOURCE_DIR}/data/io.daylayer.Daylayer.desktop.in
+                   ${DAYLAYER_APP_ID}.desktop @ONLY)
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${DAYLAYER_APP_ID}.desktop
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()
 # The import scan links static QML plugins; distro Qt is shared, so there is nothing to link.
 set_target_properties(daylayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
 
-install(TARGETS daylayer RUNTIME DESTINATION bin)
+install(TARGETS daylayer RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})

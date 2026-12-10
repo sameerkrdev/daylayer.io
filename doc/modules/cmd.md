@@ -1,6 +1,6 @@
 # CMD — Command palette and launcher
 
-**Status:** M0 prototype: palette window, `daylayer toggle`, title/keyword search over a placeholder registry. No CMD feature implemented. **References:** Raycast, Vicinae, PowerToys Command Palette/Run. See [competitors](../03-competitors.md) for source links.
+**Status:** M0 prototype: palette window, global shortcut through the GlobalShortcuts portal (Ctrl+Alt+Space, verified on GNOME 50 Wayland), `daylayer toggle` fallback, title/keyword search over a placeholder registry. No CMD feature implemented. **References:** Raycast, Vicinae, PowerToys Command Palette/Run. See [competitors](../03-competitors.md) for source links.
 
 One searchable keyboard-first entry point for all modules.
 

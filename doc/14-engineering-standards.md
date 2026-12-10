@@ -86,3 +86,11 @@ Build tools on Ubuntu 26.04: `cmake ninja-build g++ qt6-base-dev qt6-declarative
 cmake --preset release && cmake --build --preset release
 build/release/app/daylayer --bench 50
 ```
+
+The global shortcut needs the `.desktop` file installed, because GNOME only accepts registered app IDs. For a local install to `~/.local`, configure with that prefix so the file points at the right binary:
+
+```sh
+cmake --preset release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
+cmake --build --preset release && cmake --install build/release
+~/.local/bin/daylayer
+```

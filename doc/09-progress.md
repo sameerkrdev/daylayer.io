@@ -25,9 +25,11 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 
 ## Next actionable tasks
 
-- [x] M0: record OS/session versions, GPU drivers, portal implementations (see [15-architecture-research](15-architecture-research.md#test-machine-2026-12-10)); Wayland protocol list still to record.
+- [x] M0: record OS/session versions, GPU drivers, portal implementations (see [15-architecture-research](15-architecture-research.md#test-machine-2026-12-10)); Wayland protocol list and portal versions recorded there too.
 - [x] Implement minimal Qt UI prototype with accessible keyboard list and warm startup benchmark. Orca not tested.
-- [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, global shortcut paths, placement limitations.
+- [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, placement limitations. Global shortcut done, see below.
+- [x] Choose the app ID: `io.daylayer.Daylayer` (user decided 2026-12-10).
+- [ ] Release blocker: own the daylayer.io domain before the first public release or Flathub submission; otherwise choose a new app ID first.
 - [ ] Confirm ADR 0001 with the M0 prototype (warm palette P95, idle memory); revisit only if targets fail. Memory missed with OpenGL; [ADR 0006](adr/0006-software-rendering.md) switched to software rendering; still about 5 MiB over.
 - [x] Create build system (CMake presets) and code CI.
 - [ ] Tighten `main` protection (required reviews, sign-off, commit checks) once there are regular contributors.
@@ -53,6 +55,33 @@ Latency was measured in two sessions. In the later one every configuration, incl
 - Qt's GTK platform theme loads GTK, pango and fontconfig (about 20 MiB RSS). Qt's built-in GNOME theme avoids them and still reported dark mode from the portal within 1 s. The Qt libraries (about 25 MiB) are now the largest item. Most library RSS is shared with other processes, which is why PSS is lower.
 - Not tested: whether GNOME focuses the palette when a keyboard shortcut runs `daylayer toggle`, Orca, X11, other GPUs.
 - Decision: software renderer and Qt's GNOME theme by default ([ADR 0006](adr/0006-software-rendering.md)). GPU-heavy surfaces need a helper process or a new ADR, because Qt chooses the renderer per process.
+
+### GlobalShortcuts portal on GNOME 50 — 2026-12-10
+
+Tested with a throwaway Python script against the session portal (xdg-desktop-portal 1.21.1, xdg-desktop-portal-gnome 50.0), not yet in Daylayer itself.
+
+| Step | Result |
+|---|---|
+| `CreateSession` without an app ID | Refused: "An app id is required" |
+| `org.freedesktop.host.portal.Registry.Register` with an ID that has no `.desktop` file | Refused: "App info not found" |
+| `Register` with a hidden `.desktop` file in `~/.local/share/applications` | Accepted |
+| `BindShortcuts` with preferred trigger `CTRL+ALT+space` | Accepted, returned "Press <Control><Alt>space" |
+| Pressing the shortcut in other apps | 14 of 14 presses delivered as `Activated` |
+
+Consequences: Daylayer needs a stable app ID and an installed `.desktop` file before the real hotkey works; `Register` must be the first portal call on the D-Bus connection.
+
+Then in Daylayer itself (`platform/linux/global_shortcuts.cpp`, app ID `io.daylayer.Daylayer`, installed to `~/.local`):
+
+| Check | Result |
+|---|---|
+| First start with the new app ID | GNOME showed an approval dialog; user approved |
+| Later starts | Bound without a dialog, "Press <Control><Alt>space" |
+| `Activated` signal | Carries an `activation_token` every time (`gnome-shell//…`) |
+| Palette focus after a shortcut press | Active 300 ms after show in 17 of 17 presses; typing went to the search field |
+| Pressing the shortcut while open | Hides the palette, 5 of 5 |
+| First run after approval | User saw some presses not toggle; not reproduced in two instrumented runs (17 presses). Possibly presses before approval; open |
+
+Qt 6.10 also registers the app ID on its own D-Bus connection; with the GNOME platform theme that only works if `setDesktopFileName` runs before `QGuiApplication` is created. Not yet known: how a trigger changed in GNOME Settings is reported, and behavior after logout.
 
 Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
 
