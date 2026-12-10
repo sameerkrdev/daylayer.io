@@ -13,7 +13,7 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 | Initial Ubuntu GNOME Wayland | Proposed test target; actual version unknown |
 | Qt/C++/QML stack | Proposed; ADR/prototype pending |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
-| Contribution flow, standards, CI checks | Documented; docs and commit-message checks only, no code CI yet |
+| Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); no code CI yet |
 | IPC, module registry, workers, DB | Not started |
 | Clipboard, capture, shortcut feasibility | Not tested |
 | All modules | Not started |
@@ -26,7 +26,7 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 - [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, global shortcut paths, placement limitations.
 - [ ] Decide native framework after evidence; write ADR-001. (ADR-002 license: done.)
 - [ ] Create monorepo/build system and code CI (formatting configs and contribution guide exist).
-- [ ] On GitHub: protect `main` (require PR, review, CI), enable private vulnerability reporting.
+- [ ] Tighten `main` protection (required reviews, sign-off, commit checks) once there are regular contributors.
 - [ ] Implement command registry and artifact/job storage; use module specs for backlog.
 - [ ] Verify domain and trademarks independently; no purchase assumed.
 

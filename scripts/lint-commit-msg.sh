@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Checks one commit message file: Conventional Commits header and DCO sign-off.
-# Used by .githooks/commit-msg and CI. Usage: lint-commit-msg.sh <message-file>
+# Checks one commit message file for a Conventional Commits header.
+# Used by the optional .githooks/commit-msg hook. Usage: lint-commit-msg.sh <message-file>
 set -euo pipefail
 
 msg_file=${1:?usage: lint-commit-msg.sh <message-file>}
@@ -20,8 +20,6 @@ fi
 ((${#header} <= 72)) || errors+=("header is ${#header} characters; the limit is 72")
 [[ $header != *. ]] || errors+=("header must not end with a period")
 [[ -z $second ]] || errors+=("second line must be blank")
-grep -Eq '^Signed-off-by: .+ <.+@.+>$' <<<"$msg" ||
-    errors+=("missing 'Signed-off-by: Name <email>' line; commit with 'git commit -s'")
 
 if ((${#errors[@]})); then
     printf 'commit message rejected:\n' >&2

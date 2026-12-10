@@ -51,7 +51,7 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
 ## Git
 
 - Commit messages follow Conventional Commits (see CONTRIBUTING.md); `scripts/lint-commit-msg.sh` checks them.
-- Do not add a `Signed-off-by` line for the human. The DCO sign-off is their legal statement; they add it with `git commit -s` or by asking you to explicitly.
+- Do not add a `Signed-off-by` line for the human unless they ask; a sign-off is their own statement.
 - Commit or push only when asked. Never force-push `main`, rewrite published history, or change GitHub repository settings.
 
 ## Writing style for docs

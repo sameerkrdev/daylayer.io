@@ -1,6 +1,6 @@
 # Engineering standards
 
-Rules every change must meet. Reviewers block on them. Sections marked **(pending ADR-001)** apply once the C++/Qt stack is accepted; the configuration files already exist so the first code starts clean.
+The standard every change aims for. While the project is young, only the CI checks are enforced; reviewers point out the rest and the rules will be enforced more strictly as the project grows. Sections marked **(pending ADR-001)** apply once the C++/Qt stack is accepted; the configuration files already exist so the first code starts clean.
 
 ## General
 

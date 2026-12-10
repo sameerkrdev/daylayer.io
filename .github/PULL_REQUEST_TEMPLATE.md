@@ -12,7 +12,7 @@
 
 ## Checklist
 
-- [ ] Every commit follows Conventional Commits and is signed off (`git commit -s`)
+- [ ] PR title follows Conventional Commits (it becomes the squash commit)
 - [ ] Tests added or updated for new logic; CI is green
 - [ ] Docs updated: module spec status, `doc/09-progress.md`, and capability table if support changed
 - [ ] No new dependency, or its license and need are justified in this PR
