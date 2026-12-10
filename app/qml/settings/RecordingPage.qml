@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screen recording options: enable, shortcut, output, encoder, quality and toolbar position.
+// Screen recording options: enable, shortcut, output, encoder, quality, toolbar layout and
+// disappearing drawings.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -70,7 +71,6 @@ Column {
 
                 Stepper {
                     bordered: true
-                    showLabel: false
                     value: Preferences.recordingQuality
                     from: 10
                     to: 40
@@ -92,12 +92,34 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
+                icon: "horizontal"
+                title: qsTr("Toolbar layout")
+                description: qsTr("Also a button on the toolbar itself.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "horizontal",
+                            label: qsTr("Horizontal")
+                        },
+                        {
+                            value: "vertical",
+                            label: qsTr("Vertical")
+                        }
+                    ]
+                    current: Preferences.recordingBarVertical ? "vertical" : "horizontal"
+                    onChosen: value => Preferences.recordingBarVertical = value === "vertical"
+                }
+            }
+            Divider {}
+            SettingRow {
                 icon: "move"
                 title: qsTr("Toolbar position")
                 description: qsTr("Where the toolbar appears when recording starts. It moves just outside the recorded area when it would cover it, and you can drag it by its grip.")
             }
             Segmented {
                 x: 34
+                width: parent.width - x
                 options: [
                     {
                         value: "topLeft",
@@ -110,6 +132,14 @@ Column {
                     {
                         value: "topRight",
                         label: qsTr("Top right")
+                    },
+                    {
+                        value: "left",
+                        label: qsTr("Left")
+                    },
+                    {
+                        value: "right",
+                        label: qsTr("Right")
                     },
                     {
                         value: "bottomLeft",
@@ -126,6 +156,56 @@ Column {
                 ]
                 current: Preferences.recordingBarPosition
                 onChosen: value => Preferences.recordingBarPosition = value
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Disappearing drawings")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "timer"
+                title: qsTr("Seconds on screen")
+                description: qsTr("How long a disappearing drawing stays while recording. Also on the drawing toolbar.")
+
+                Stepper {
+                    bordered: true
+                    value: Preferences.drawingFadeSeconds
+                    from: 1
+                    to: 60
+                    label: qsTr("Seconds on screen")
+                    onMoved: value => Preferences.drawingFadeSeconds = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "ink"
+                title: qsTr("Tools that disappear")
+                description: qsTr("The disappearing pen always does. Choose other tools that should too.")
+            }
+            Strip {
+                x: 34
+
+                Repeater {
+                    model: MarkupTools.all.filter(t => t.fades && t.tool !== "ink")
+
+                    IconButton {
+                        required property var modelData
+
+                        icon: modelData.icon
+                        label: modelData.label
+                        bordered: true
+                        checked: MarkupTools.fades(modelData.tool)
+                        onActivated: MarkupTools.setFades(modelData.tool, !checked)
+                    }
+                }
             }
         }
     }

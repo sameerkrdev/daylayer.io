@@ -388,7 +388,6 @@ Window {
                 text: qsTr("Screenshot")
                 label: text
                 checked: root.mode === "screenshot"
-                tipBelow: true
                 onActivated: root.mode = "screenshot"
             }
             IconButton {
@@ -398,7 +397,6 @@ Window {
                 text: qsTr("Record")
                 label: text
                 checked: root.mode === "record"
-                tipBelow: true
                 onActivated: {
                     // Recording needs a rectangle, and screenshot markup is not recorded.
                     if (root.areaShape === "free")
@@ -414,7 +412,6 @@ Window {
                 icon: "box"
                 label: qsTr("Rectangle area: drag a new one")
                 checked: root.areaShape === "rect"
-                tipBelow: true
                 onActivated: root.startArea("rect")
             }
             IconButton {
@@ -422,13 +419,11 @@ Window {
                 icon: "freeform"
                 label: qsTr("Freeform area: draw a new one")
                 checked: root.areaShape === "free"
-                tipBelow: true
                 onActivated: root.startArea("free")
             }
             IconButton {
                 icon: "fullscreen"
                 label: qsTr("Full screen")
-                tipBelow: true
                 onActivated: root.fullScreenArea()
             }
             IconButton {
@@ -437,7 +432,6 @@ Window {
                 text: qsTr("Start")
                 label: text
                 enabled: root.hasSelection
-                tipBelow: true
                 onActivated: root.confirm()
             }
             Divider {
@@ -446,7 +440,6 @@ Window {
             IconButton {
                 icon: "close"
                 label: qsTr("Close (Esc)")
-                tipBelow: true
                 onActivated: root.controller.cancel()
             }
         }

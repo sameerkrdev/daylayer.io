@@ -17,10 +17,9 @@ Rectangle {
     property bool bordered: false
     property bool filledIcon: false
     property color iconColor: primary ? Tokens.surface : Tokens.text
-    property bool tipBelow: false
     signal activated
 
-    width: Math.max(28, content.implicitWidth + 2 * Tokens.padSmall)
+    width: Math.max(Tokens.toolWidth, content.implicitWidth + 2 * Tokens.padSmall)
     height: 28
     radius: Tokens.radiusControl
     opacity: enabled ? 1 : 0.4
@@ -73,11 +72,17 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
         onClicked: button.activated()
     }
+    // The tooltip, above the button or, with no room there, below it. It belongs to the window so
+    // that nothing in the toolbar covers it.
     Rectangle {
+        readonly property point over: visible ? button.mapToItem(null, button.width / 2, 0) : Qt.point(0, 0)
+        readonly property point under: visible ? button.mapToItem(null, button.width / 2, button.height) : Qt.point(0, 0)
+
+        parent: button.Window.window ? button.Window.window.contentItem : button
         visible: mouse.containsMouse && button.label !== "" && button.label !== button.text
-        z: 10
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: button.tipBelow ? parent.height + 6 : -height - 6
+        z: 1000
+        x: Math.max(4, Math.min((parent ? parent.width : 0) - width - 4, over.x - width / 2))
+        y: over.y - height - 6 >= 4 ? over.y - height - 6 : under.y + 6
         width: tip.implicitWidth + 2 * Tokens.padSmall
         height: tip.implicitHeight + Tokens.padSmall
         radius: Tokens.radiusControl

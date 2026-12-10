@@ -12,8 +12,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Command palette prototype bound to Ctrl+Alt+Space through the GlobalShortcuts portal.
 - Screenshot overlay (Ctrl+Alt+S): frozen screen, rectangle, freeform and full-screen areas, markup tools, object editing, copy to clipboard and save to `~/Pictures/Screenshots`. Hand-tested on GNOME 50: opening, area selection, pen; the rest is not tested.
 - Area recording (Ctrl+Alt+R) to MP4 with the `daylayer-recorder` helper (PipeWire and FFmpeg, NVENC or x264). The helper is measured; recording started from the overlay is not tested.
-- Screenshot steps: numbers, letters (A, B … Z, AA) or plain dots, each with an optional text label beside it (double-click a step or use Edit the label). Checked offscreen in the editor and in the saved PNG.
+- Screenshot steps: numbers, letters (A, B … Z, AA) or plain dots, each with an optional text label beside it (type it as soon as the step is placed, or double-click the step later). Checked offscreen in the editor and in the saved PNG.
 - Recording toolbar: pause and resume (paused time is left out of the video), drawing on the screen with the screenshot markup tools, a start position chosen in Settings, and a grip to drag it. Checked with a scripted recording on GNOME 50; not tested by hand.
+- Disappearing drawings while recording: a disappearing pen, and a Disappear switch for nine other tools, with the time set on the toolbar or in Settings. The recording toolbar can be vertical. Checked offscreen; not tested by hand.
+- Markup toolbars show the current tool's options in one aligned row, or in one narrow column beside the tools when vertical.
+- The recording toolbar closes half a second after Stop, in the shape and place it has. Only a failed recording leaves a message.
 - Image editor (palette command "Open an image in the editor", or Edit in the screenshot overlay): markup, a solid, gradient or picture background, padding, rounded corners, shadow, social-media aspect ratios, and Copy or Save as PNG, JPEG or WebP. Checked offscreen; not tested by hand.
 - Code screenshots (palette command "Code screenshot"): code with a title, 16 languages and six light and dark themes, framed and exported like any image. Uses KSyntaxHighlighting. Checked offscreen; not tested by hand.
 - Screenshot overlay Frame button: captures go out on the chosen background with padding, corners and shadow. Checked offscreen; not tested by hand.

@@ -4,7 +4,7 @@
 // toolbar both use it, each with a MarkupToolbar for choosing tools.
 //
 // Coordinates are the canvas's own; it is meant to fill its window. Marks use the format
-// documented in capture_controller.cpp. Pointer input comes either from the canvas's own mouse
+// documented in markup_painter.cpp. Pointer input comes either from the canvas's own mouse
 // area (`handlesPointer`) or from the owner, which calls claims(), press(), move(), release()
 // and doubleClick() so that it can mix markup with gestures of its own.
 pragma ComponentBehavior: Bound
@@ -23,6 +23,9 @@ Item {
     // New shapes, steps and emoji stay selected for adjusting. Off while recording, where the
     // selection frame would be in the video.
     property bool selectNewMarks: true
+    // Tools chosen in MarkupTools make drawings that disappear after Preferences.drawingFadeSeconds.
+    // For a live screen; goes with selectNewMarks off, as such marks cannot be selected.
+    property bool canFade: false
     // The picture behind the canvas, pixelated, for blur marks. Empty: no blur tool.
     property string pixelatedSource
     // Shows the colour picker. A click then emits colorWanted(); the owner answers with
@@ -34,6 +37,12 @@ Item {
     property var marks: []
     property var history: [] // Earlier versions of `marks`, for undo.
     property var future: [] // Undone versions, for redo.
+    // Disappearing marks, each with `expires`, the time it is gone (ms). They are kept out of
+    // `marks` so that undo never brings one back.
+    property var fading: []
+    property real now: 0 // The time, kept current while there are disappearing marks.
+    readonly property int fadeOutTime: 600 // The last ms of a disappearing mark, as it fades.
+    readonly property var shownMarks: marks.concat(fading)
     property int selected: -1
     readonly property var selectedMark: selected >= 0 && selected < marks.length ? marks[selected] : null
     property var drawing: null
@@ -45,6 +54,12 @@ Item {
     // The style each tool gives a new mark; the tool's style bar changes it.
     property var toolStyles: ({
             pen: {
+                color: "#E5484D",
+                opacity: 1,
+                width: 4,
+                dash: "solid"
+            },
+            ink: {
                 color: "#E5484D",
                 opacity: 1,
                 width: 4,
@@ -121,74 +136,7 @@ Item {
     readonly property var colors: ["#E5484D", "#F76B15", "#FFC53D", "#30A46C", "#12A594", "#0090FF", "#8E4EC6", "#D6409F", "#111111", "#FFFFFF"]
     readonly property var colorNames: [qsTr("Red"), qsTr("Orange"), qsTr("Yellow"), qsTr("Green"), qsTr("Teal"), qsTr("Blue"), qsTr("Purple"), qsTr("Pink"), qsTr("Black"), qsTr("White")]
     readonly property var emojis: ["😀", "😂", "😍", "🤔", "😮", "👍", "👎", "👉", "🎉", "🔥", "❤️", "⭐", "✅", "❌", "⚠️", "❓", "💡", "🚀"]
-    readonly property var allTools: [
-        {
-            tool: "",
-            icon: "select",
-            label: qsTr("Select and move")
-        },
-        {
-            tool: "pen",
-            icon: "pen",
-            label: qsTr("Pen")
-        },
-        {
-            tool: "marker",
-            icon: "marker",
-            label: qsTr("Highlighter")
-        },
-        {
-            tool: "line",
-            icon: "line",
-            label: qsTr("Line")
-        },
-        {
-            tool: "arrow",
-            icon: "arrow",
-            label: qsTr("Arrow")
-        },
-        {
-            tool: "box",
-            icon: "box",
-            label: qsTr("Rectangle")
-        },
-        {
-            tool: "ellipse",
-            icon: "ellipse",
-            label: qsTr("Ellipse")
-        },
-        {
-            tool: "text",
-            icon: "text",
-            label: qsTr("Text")
-        },
-        {
-            tool: "callout",
-            icon: "callout",
-            label: qsTr("Callout")
-        },
-        {
-            tool: "step",
-            icon: "step",
-            label: qsTr("Step: number, letter or dot, with an optional label")
-        },
-        {
-            tool: "emoji",
-            icon: "emoji",
-            label: qsTr("Emoji")
-        },
-        {
-            tool: "blur",
-            icon: "blur",
-            label: qsTr("Blur or redact")
-        },
-        {
-            tool: "eraser",
-            icon: "eraser",
-            label: qsTr("Eraser")
-        }
-    ]
-    readonly property var tools: allTools.filter(t => t.tool !== "blur" || pixelatedSource !== "")
+    readonly property var tools: MarkupTools.all.filter(t => (t.tool !== "blur" || pixelatedSource !== "") && (t.tool !== "ink" || canFade))
     // Size of handles, frames and the style bar compared with marks. A canvas shown scaled down
     // (the image editor's preview) sets 1 / its scale so they keep their size on screen.
     property real uiScale: 1
@@ -208,6 +156,12 @@ Item {
     }
 
     function addMark(mark) {
+        if (mark.fades) {
+            canvas.fading = canvas.fading.concat([Object.assign({}, mark, {
+                    expires: Date.now() + Preferences.drawingFadeSeconds * 1000
+                })]);
+            return;
+        }
         canvas.remember();
         canvas.marks = canvas.marks.concat([mark]);
     }
@@ -229,6 +183,10 @@ Item {
 
     function undo() {
         canvas.commitText();
+        if (canvas.fading.length > 0) {
+            canvas.fading = canvas.fading.slice(0, -1);
+            return;
+        }
         if (canvas.history.length === 0)
             return;
         canvas.future = canvas.future.concat([canvas.marks]);
@@ -249,6 +207,7 @@ Item {
 
     function clearMarks() {
         canvas.commitText();
+        canvas.fading = [];
         if (canvas.marks.length === 0)
             return;
         canvas.remember();
@@ -265,10 +224,16 @@ Item {
         canvas.selected = canvas.marks.length - 1;
     }
 
+    // How visible a mark still is, 1 to 0.
+    function life(mark) {
+        return mark.expires === undefined ? 1 : Math.max(0, Math.min(1, (mark.expires - canvas.now) / canvas.fadeOutTime));
+    }
+
     // Styles.
     function newMark(kind, p) {
         return Object.assign({
-            kind: kind,
+            kind: kind === "ink" ? "pen" : kind,
+            fades: canvas.canFade && MarkupTools.fades(kind),
             angle: 0,
             opacity: 1,
             text: "",
@@ -591,7 +556,13 @@ Item {
         canvas.editingMark = -1;
         if (index >= 0 && index < canvas.marks.length) {
             const mark = canvas.marks[index];
-            if (mark.kind === "text" && text.length === 0) {
+            if (mark.fades) {
+                // Kept among the marks while its label was typed (see clickTool); it fades now.
+                canvas.marks = canvas.marks.filter((m, i) => i !== index);
+                canvas.addMark(Object.assign({}, mark, {
+                    text: text
+                }));
+            } else if (mark.kind === "text" && text.length === 0) {
                 canvas.removeMark(index);
             } else if (text !== mark.text) {
                 canvas.remember();
@@ -604,7 +575,8 @@ Item {
             const mark = canvas.newMark("text", canvas.textPoint);
             mark.text = text;
             canvas.addMark(canvas.fitText(mark));
-            canvas.selected = canvas.marks.length - 1;
+            if (canvas.selectNewMarks)
+                canvas.selected = canvas.marks.length - 1;
         }
         keys.forceActiveFocus();
     }
@@ -630,14 +602,21 @@ Item {
 
     // A tool used with a single click. Returns false for drag tools.
     function clickTool(p) {
+        canvas.commitText();
         if (canvas.tool === "text") {
             canvas.startText(p, -1);
         } else if (canvas.tool === "step") {
             const mark = canvas.newMark("step", p);
-            mark.number = canvas.marks.reduce((n, m) => m.kind === "step" ? Math.max(n, m.number) : n, 0) + 1;
-            canvas.addMark(mark);
+            mark.number = canvas.shownMarks.reduce((n, m) => m.kind === "step" ? Math.max(n, m.number) : n, 0) + 1;
+            // A step that disappears waits for its label before its time starts.
+            if (mark.fades)
+                canvas.marks = canvas.marks.concat([mark]);
+            else
+                canvas.addMark(mark);
             if (canvas.selectNewMarks)
                 canvas.selected = canvas.marks.length - 1;
+            // The label can be typed at once; leaving it empty keeps the plain step.
+            canvas.startText(p, canvas.marks.length - 1);
         } else if (canvas.tool === "emoji") {
             const mark = canvas.newMark("emoji", p);
             mark.text = canvas.emoji;
@@ -661,12 +640,13 @@ Item {
         canvas.selected = -1;
         canvas.pickFor = "";
         canvas.marks = [];
+        canvas.fading = [];
         canvas.history = [];
         canvas.future = [];
     }
 
     function restoreFocus() {
-        keys.forceActiveFocus();
+        (canvas.editingText ? textEditor : keys).forceActiveFocus();
     }
 
     function contains(r, p) {
@@ -817,9 +797,25 @@ Item {
         return true;
     }
 
-    onMarksChanged: shapes.requestPaint()
+    onShownMarksChanged: shapes.requestPaint()
     onDrawingChanged: shapes.requestPaint()
+    onActiveChanged: if (!active)
+        commitText()
     onBoundsChanged: shapes.requestPaint()
+
+    Timer {
+        interval: 40
+        repeat: true
+        running: canvas.fading.length > 0
+        onTriggered: {
+            canvas.now = Date.now();
+            const left = canvas.fading.filter(m => m.expires > canvas.now);
+            if (left.length < canvas.fading.length)
+                canvas.fading = left;
+            else if (left.some(m => m.expires - canvas.now < canvas.fadeOutTime))
+                shapes.requestPaint();
+        }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -977,12 +973,12 @@ Item {
             ctx.beginPath();
             ctx.rect(canvas.bounds.x, canvas.bounds.y, canvas.bounds.width, canvas.bounds.height);
             ctx.clip();
-            const all = canvas.drawing ? canvas.marks.concat([canvas.drawing]) : canvas.marks;
+            const all = canvas.drawing ? canvas.shownMarks.concat([canvas.drawing]) : canvas.shownMarks;
             for (const mark of all) {
                 if (mark.points.length < 2 || ["blur", "image", "text", "emoji"].includes(mark.kind))
                     continue;
                 ctx.save();
-                ctx.globalAlpha = mark.opacity === undefined ? 1 : mark.opacity;
+                ctx.globalAlpha = (mark.opacity === undefined ? 1 : mark.opacity) * canvas.life(mark);
                 if (mark.angle) {
                     const c = canvas.centreOf(canvas.boundsOf(mark));
                     ctx.translate(c.x, c.y);
@@ -1004,7 +1000,7 @@ Item {
         clip: true
 
         Repeater {
-            model: canvas.marks
+            model: canvas.shownMarks
 
             Item {
                 id: textMark
@@ -1020,7 +1016,7 @@ Item {
                 width: area.width
                 height: area.height
                 rotation: modelData.angle || 0
-                opacity: modelData.opacity === undefined ? 1 : modelData.opacity
+                opacity: (modelData.opacity === undefined ? 1 : modelData.opacity) * canvas.life(modelData)
 
                 Text {
                     anchors.fill: parent
@@ -1160,10 +1156,17 @@ Item {
             angle: textEditor.mark ? (textEditor.mark.angle || 0) : 0
         }
         onAccepted: canvas.commitText()
-        Keys.onEscapePressed: {
-            canvas.editingText = false;
-            canvas.editingMark = -1;
-            keys.forceActiveFocus();
+        // Esc leaves the text as it was; undo with nothing typed takes the mark back.
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_Escape) {
+                text = mark ? mark.text : "";
+                canvas.commitText();
+            } else if (event.matches(StandardKey.Undo) && !canUndo) {
+                canvas.undo();
+            } else {
+                return;
+            }
+            event.accepted = true;
         }
     }
 
@@ -1200,7 +1203,7 @@ Item {
             picking: canvas.pickFor === "mark"
             onEdited: (key, value) => {
                 canvas.editStyle(key, value);
-                keys.forceActiveFocus();
+                canvas.restoreFocus();
             }
             onPickRequested: canvas.pickFor = canvas.pickFor === "mark" ? "" : "mark"
             onDuplicateRequested: canvas.duplicateSelected()

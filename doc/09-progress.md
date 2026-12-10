@@ -151,6 +151,23 @@ Built per [ADR 0007](adr/0007-capture-and-recording-engine.md) and [17-capture-r
 
 Not tested: recording started from the overlay, multiple monitors, mixed DPI, KDE, X11, audio.
 
+## Disappearing drawings and vertical toolbar — 2026-12-11
+
+While recording, the drawing toolbar has a disappearing pen: what it draws fades out after a number of seconds. Nine other tools (pen, highlighter, line, arrow, rectangle, ellipse, text, step, emoji) can do the same, each with its own Disappear switch. The switch and the seconds (1 to 60, 3 by default) are on the toolbar and in Settings, Screen recording. Disappearing marks are kept apart from the undo history, so undo cannot bring one back; undo removes the newest one still on screen. They cannot be selected or erased. The toolbar can be vertical, from a button on it or in Settings, and can start at the left or right edge. Screenshots and the image editor do not offer disappearing drawings.
+
+| Check (offscreen test build, 1920×1048) | Result |
+|---|---|
+| Disappearing pen at 2 s next to a normal pen stroke | Full at 0.2 s, partly faded at 1.7 s, gone by 2.2 s; the normal stroke stays; undo and redo do not bring it back |
+| Rectangle and steps set to disappear | Fade and go; steps keep counting; undo removes the newest |
+| Vertical toolbar with each kind of tool, at left and right | A strip 96 px wide with the tool's options in one narrow column beside it: 197 px wide and 390 px tall in all for the tools checked (taller with the colours open) |
+| Stop, with the toolbar vertical and a recorder that needs 1.2 s to finish its file (offscreen, stand-in recorder) | The toolbar stays vertical and in place, is still there after 0.2 s and gone by about 0.5 s. A failed recording shows its message for 4 s |
+| Horizontal toolbars (screenshot, recording) with each kind of tool | Tools in one row, the tool's options in one row under a divider |
+| Toolbar switched between vertical and horizontal and back, with different tools | Same size each time (a first version using Flow stayed stacked after switching back) |
+| Toolbar dragged by either grip, then switched between vertical and horizontal | Stays where it was put, or moves just enough to stay inside the window |
+| Step label, with real mouse and key events, in the screenshot overlay and while recording | Click, type, click the next step or press Enter: the text is beside the number, and in the saved PNG. Esc leaves the step plain; Ctrl+Z with nothing typed takes it back. A disappearing step starts its time after the label |
+
+Not tested: a real recording with disappearing drawings, drawing by hand, the processor cost of fading on a large screen (each frame of the 0.6 s fade repaints the drawing layer), a screen too short for the vertical toolbar.
+
 ## Image editor — 2026-12-11
 
 An image editor window (CAP-003, CAP-013 to CAP-018): markup with the shared tools, a background (none, colour, 12 gradients or a picture), padding, rounded corners, a shadow slider and aspect ratios (Auto, 1:1, 4:5, 4:3, 16:9, 9:16), then Copy or Save as PNG, JPEG or WebP. Open it with the palette command "Open an image in the editor" or the Edit button in the screenshot overlay, which brings the area and its markup along. The choices are kept in the settings file. The frame layout is in `core/capture/frame.h` with unit tests; the preview and the export are drawn by the same C++ code (`app/studio.cpp`), and marks by `app/markup_painter.cpp`, which the screenshot overlay also uses.

@@ -36,6 +36,9 @@ QtObject {
     readonly property int radiusCard: 12
     readonly property int radiusTransient: 16
     readonly property int focusWidth: 2
+    readonly property int toolWidth: 34 // A toolbar button.
+    readonly property int toolWidthSmall: 28 // One in the options column of a vertical toolbar.
+    readonly property int toolColumn: 3 * toolWidthSmall + 2 * space // That column.
 
     // Point sizes scale with the OS text scale factor.
     readonly property real textBody: 13

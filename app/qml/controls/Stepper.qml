@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // − value + for a number, also changed with the mouse wheel over the value. `shown` lets the
-// value be displayed differently from how it is stored (opacity 0.4 shown as 40%).
+// value be displayed differently from how it is stored (opacity 0.4 shown as 40%). `compact`
+// fits it in the options column of a vertical toolbar.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Daylayer
 
 Row {
     id: stepper
 
-    property string label // Shown before the buttons when `showLabel`, and the accessible name.
-    property bool showLabel: true
+    property string label // Accessible name; the owner shows the label.
     property real value
     property real from
     property real to
@@ -16,6 +18,7 @@ Row {
     property real shown: value
     property string suffix
     property bool bordered: false
+    property bool compact: false
     signal moved(real value)
 
     function nudge(steps) {
@@ -26,25 +29,24 @@ Row {
 
     spacing: bordered ? 4 : 0
 
-    Text {
-        visible: stepper.showLabel && stepper.label !== ""
-        anchors.verticalCenter: parent.verticalCenter
-        rightPadding: 2
-        text: stepper.label
-        color: Tokens.muted
-        font.pointSize: Tokens.textHint
-    }
-    IconButton {
-        icon: "minus"
-        label: qsTr("Less %1").arg(stepper.label)
+    component Step: IconButton {
+        property int by
+
+        width: stepper.compact ? Tokens.toolWidthSmall : Tokens.toolWidth
+        height: stepper.compact ? 24 : 28
+        icon: by > 0 ? "plus" : "minus"
+        label: (by > 0 ? qsTr("More %1") : qsTr("Less %1")).arg(stepper.label)
         bordered: stepper.bordered
-        enabled: stepper.value > stepper.from
-        onActivated: stepper.nudge(-1)
+        enabled: by > 0 ? stepper.value < stepper.to : stepper.value > stepper.from
+        onActivated: stepper.nudge(by)
+    }
+
+    Step {
+        by: -1
     }
     Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
-        width: 40
-        height: 28
+        width: stepper.compact ? 36 : 40
+        height: stepper.compact ? 24 : 28
         radius: Tokens.radiusControl
         color: stepper.bordered ? Tokens.canvas : "transparent"
         border.color: stepper.bordered ? Tokens.border : "transparent"
@@ -58,18 +60,14 @@ Row {
             anchors.centerIn: parent
             text: Math.round(stepper.shown) + stepper.suffix
             color: Tokens.text
-            font.pointSize: Tokens.textHint
+            font.pointSize: stepper.compact ? 10 : Tokens.textHint
         }
         MouseArea {
             anchors.fill: parent
             onWheel: wheel => stepper.nudge(wheel.angleDelta.y > 0 ? 1 : -1)
         }
     }
-    IconButton {
-        icon: "plus"
-        label: qsTr("More %1").arg(stepper.label)
-        bordered: stepper.bordered
-        enabled: stepper.value < stepper.to
-        onActivated: stepper.nudge(1)
+    Step {
+        by: 1
     }
 }

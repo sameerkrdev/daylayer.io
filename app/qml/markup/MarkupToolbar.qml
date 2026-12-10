@@ -1,105 +1,177 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Tool buttons, undo, redo and clear for a MarkupCanvas, with the style of the current tool and
-// the emoji choice below them. Children given to the toolbar go at the start of its first row,
-// such as the screenshot overlay's Capture button.
+// Tool buttons, clear, undo and redo for a MarkupCanvas, and the options of the current tool:
+// under the tools, or beside them when `vertical`. Children given to the toolbar go before the
+// tools, such as the screenshot overlay's Capture button or the recording controls.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
 
-Column {
+Grid {
     id: toolbar
 
     required property MarkupCanvas canvas
     default property alias leading: leadingRow.data
+    property bool open: true // False: only the leading children show.
+    property bool vertical: false
+    property bool mirrored: false // Vertical, with the options on the left: for the right edge.
     // Shows an "Add an image" button that emits imageRequested().
     property bool canAddImage: false
     signal imageRequested
 
-    spacing: Tokens.space
+    columns: vertical ? 3 : 1
+    layoutDirection: vertical && mirrored ? Qt.RightToLeft : Qt.LeftToRight
+    spacing: Tokens.padSmall
 
-    Row {
+    Flow {
+        id: main
+
+        flow: toolbar.vertical ? Flow.TopToBottom : Flow.LeftToRight
         spacing: Tokens.space
 
         Row {
             id: leadingRow
 
+            visible: children.length > 0
             spacing: Tokens.space
         }
         Divider {
-            vertical: true
-            visible: leadingRow.children.length > 0
+            visible: leadingRow.visible && toolbar.open
+            vertical: !toolbar.vertical
+            width: toolbar.vertical ? tools.width : 1
         }
-        Repeater {
-            model: toolbar.canvas.tools
+        Strip {
+            id: tools
 
+            visible: toolbar.open
+            vertical: toolbar.vertical
+
+            Repeater {
+                model: toolbar.canvas.tools
+
+                IconButton {
+                    required property var modelData
+
+                    icon: modelData.icon
+                    label: modelData.label
+                    checked: toolbar.canvas.tool === modelData.tool && toolbar.canvas.pickFor === ""
+                    onActivated: toolbar.canvas.chooseTool(modelData.tool)
+                }
+            }
             IconButton {
-                required property var modelData
-
-                icon: modelData.icon
-                label: modelData.label
-                checked: toolbar.canvas.tool === modelData.tool && toolbar.canvas.pickFor === ""
-                onActivated: toolbar.canvas.chooseTool(modelData.tool)
+                visible: toolbar.canAddImage
+                icon: "image"
+                label: qsTr("Add an image")
+                onActivated: toolbar.imageRequested()
+            }
+            IconButton {
+                icon: "trash"
+                label: qsTr("Clear all")
+                enabled: toolbar.canvas.shownMarks.length > 0
+                onActivated: toolbar.canvas.clearMarks()
             }
         }
-        IconButton {
-            visible: toolbar.canAddImage
-            icon: "image"
-            label: qsTr("Add an image")
-            onActivated: toolbar.imageRequested()
-        }
         Divider {
-            vertical: true
+            visible: toolbar.open
+            vertical: !toolbar.vertical
+            width: toolbar.vertical ? tools.width : 1
         }
-        IconButton {
-            icon: "undo"
-            label: qsTr("Undo (Ctrl+Z)")
-            enabled: toolbar.canvas.history.length > 0
-            onActivated: toolbar.canvas.undo()
-        }
-        IconButton {
-            icon: "redo"
-            label: qsTr("Redo (Ctrl+Shift+Z)")
-            enabled: toolbar.canvas.future.length > 0
-            onActivated: toolbar.canvas.redo()
-        }
-        IconButton {
-            icon: "trash"
-            label: qsTr("Clear all")
-            enabled: toolbar.canvas.marks.length > 0
-            onActivated: toolbar.canvas.clearMarks()
-        }
-    }
-
-    // Style of the next mark the current tool makes.
-    StyleBar {
-        visible: toolbar.canvas.tool !== "" && toolbar.canvas.tool !== "eraser"
-        values: toolbar.canvas.toolStyles[toolbar.canvas.tool] || null
-        colors: toolbar.canvas.colors
-        colorNames: toolbar.canvas.colorNames
-        canPick: toolbar.canvas.canPickColor
-        picking: toolbar.canvas.pickFor === "tool"
-        onEdited: (key, value) => {
-            toolbar.canvas.editToolStyle(key, value);
-            toolbar.canvas.restoreFocus();
-        }
-        onPickRequested: toolbar.canvas.pickFor = toolbar.canvas.pickFor === "tool" ? "" : "tool"
-    }
-
-    Row {
-        visible: toolbar.canvas.tool === "emoji"
-        spacing: 2
-
-        Repeater {
-            model: toolbar.canvas.emojis
+        Strip {
+            visible: toolbar.open
+            vertical: toolbar.vertical
 
             IconButton {
-                required property string modelData
+                icon: "undo"
+                label: qsTr("Undo (Ctrl+Z)")
+                enabled: toolbar.canvas.history.length > 0 || toolbar.canvas.fading.length > 0
+                onActivated: toolbar.canvas.undo()
+            }
+            IconButton {
+                icon: "redo"
+                label: qsTr("Redo (Ctrl+Shift+Z)")
+                enabled: toolbar.canvas.future.length > 0
+                onActivated: toolbar.canvas.redo()
+            }
+        }
+    }
 
-                text: modelData
-                label: modelData
-                checked: toolbar.canvas.emoji === modelData
-                onActivated: toolbar.canvas.emoji = modelData
+    Divider {
+        visible: options.visible
+        vertical: toolbar.vertical
+        width: toolbar.vertical ? 1 : Math.max(main.width, options.width)
+        height: toolbar.vertical ? Math.max(main.height, options.height) : 1
+    }
+
+    Column {
+        id: options
+
+        readonly property string tool: toolbar.canvas.tool
+
+        visible: toolbar.open && tool !== "" && tool !== "eraser"
+        spacing: toolbar.vertical ? Tokens.padSmall : Tokens.space
+
+        // Style of the next mark the current tool makes.
+        StyleBar {
+            vertical: toolbar.vertical
+            values: toolbar.canvas.toolStyles[options.tool] || null
+            colors: toolbar.canvas.colors
+            colorNames: toolbar.canvas.colorNames
+            canPick: toolbar.canvas.canPickColor
+            picking: toolbar.canvas.pickFor === "tool"
+            onEdited: (key, value) => {
+                toolbar.canvas.editToolStyle(key, value);
+                toolbar.canvas.restoreFocus();
+            }
+            onPickRequested: toolbar.canvas.pickFor = toolbar.canvas.pickFor === "tool" ? "" : "tool"
+
+            // Whether, and after how long, what the tool draws disappears.
+            ToolOption {
+                visible: toolbar.canvas.canFade && MarkupTools.canFade(options.tool) && options.tool !== "ink"
+                vertical: toolbar.vertical
+                label: qsTr("Disappear")
+                showLabel: false
+
+                IconButton {
+                    icon: "timer"
+                    text: toolbar.vertical ? "" : qsTr("Disappear")
+                    label: qsTr("Drawings made with this tool disappear")
+                    checked: MarkupTools.fades(options.tool)
+                    onActivated: MarkupTools.setFades(options.tool, !checked)
+                }
+            }
+            ToolOption {
+                visible: toolbar.canvas.canFade && MarkupTools.fades(options.tool)
+                vertical: toolbar.vertical
+                label: qsTr("Gone after")
+
+                Stepper {
+                    compact: toolbar.vertical
+                    label: qsTr("Gone after")
+                    value: Preferences.drawingFadeSeconds
+                    suffix: qsTr(" s")
+                    from: 1
+                    to: 60
+                    onMoved: v => Preferences.drawingFadeSeconds = v
+                }
+            }
+        }
+        Strip {
+            visible: options.tool === "emoji"
+            vertical: toolbar.vertical
+            across: 3
+
+            Repeater {
+                model: toolbar.canvas.emojis
+
+                IconButton {
+                    required property string modelData
+
+                    width: toolbar.vertical ? Tokens.toolWidthSmall : Tokens.toolWidth
+                    text: modelData
+                    label: modelData
+                    checked: toolbar.canvas.emoji === modelData
+                    onActivated: toolbar.canvas.emoji = modelData
+                }
             }
         }
     }
