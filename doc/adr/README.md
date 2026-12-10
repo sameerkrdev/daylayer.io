@@ -13,3 +13,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0003](0003-process-model.md) | Process model: one resident app process plus helpers | Accepted |
 | [0004](0004-gnome-companion-extension.md) | Optional GNOME companion extension | Accepted |
 | [0005](0005-extension-model.md) | Third-party extension model | Accepted |
+| [0006](0006-software-rendering.md) | Software rendering for the resident process | Accepted |

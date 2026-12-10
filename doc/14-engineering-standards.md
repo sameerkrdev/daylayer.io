@@ -77,6 +77,12 @@ Follow [10-security-governance](10-security-governance.md). In code that means:
 npx --yes markdownlint-cli2@0.24.2
 shellcheck scripts/*.sh .githooks/*
 scripts/test-lint-commit-msg.sh
+scripts/check-code.sh   # clang-format, qmlformat, debug build with sanitizers, unit tests, qmllint, clang-tidy
 ```
 
-Build and test commands are added here when the first code lands.
+Build tools on Ubuntu 26.04: `cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript clang-format clang-tidy shellcheck`. The `debug` preset builds with sanitizers; use `release` for measurements:
+
+```sh
+cmake --preset release && cmake --build --preset release
+build/release/app/daylayer --bench 50
+```

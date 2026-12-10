@@ -1,6 +1,6 @@
 # CMD — Command palette and launcher
 
-**Status:** Not started. **References:** Raycast, Vicinae, PowerToys Command Palette/Run. See [competitors](../03-competitors.md) for source links.
+**Status:** M0 prototype: palette window, `daylayer toggle`, title/keyword search over a placeholder registry. No CMD feature implemented. **References:** Raycast, Vicinae, PowerToys Command Palette/Run. See [competitors](../03-competitors.md) for source links.
 
 One searchable keyboard-first entry point for all modules.
 

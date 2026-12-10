@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "palette.h"
+
+#include <QQuickWindow>
+
+namespace daylayer::app {
+
+Palette::Palette(const core::CommandRegistry& registry, QObject* parent)
+    : QObject(parent), m_model(registry) {}
+
+bool Palette::load() {
+    m_engine.setInitialProperties(
+        {{QStringLiteral("paletteModel"), QVariant::fromValue(&m_model)}});
+    m_engine.loadFromModule("Daylayer", "Palette");
+    const QList<QObject*> roots = m_engine.rootObjects();
+    m_window = roots.isEmpty() ? nullptr : qobject_cast<QQuickWindow*>(roots.constFirst());
+    if (m_window == nullptr) {
+        return false;
+    }
+    // Emitted on the render thread; the queued connection reports it on this thread.
+    connect(m_window, &QQuickWindow::frameSwapped, this, [this] {
+        if (m_waitingForFrame) {
+            m_waitingForFrame = false;
+            emit shown(std::chrono::nanoseconds(m_showTimer.nsecsElapsed()));
+        }
+    });
+    return true;
+}
+
+void Palette::show(const QString& activationToken) {
+    m_showTimer.start();
+    m_waitingForFrame = true;
+    if (!activationToken.isEmpty()) {
+        // Qt's Wayland plugin consumes and clears this variable in requestActivate().
+        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
+    }
+    m_window->show();
+    m_window->raise();
+    m_window->requestActivate();
+}
+
+void Palette::hide() {
+    m_window->hide();
+}
+
+void Palette::toggle(const QString& activationToken) {
+    if (m_window->isVisible()) {
+        hide();
+    } else {
+        show(activationToken);
+    }
+}
+
+} // namespace daylayer::app

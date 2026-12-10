@@ -1,0 +1,6 @@
+# QtTest runs test functions as member slots and needs the "_data" suffix for data functions.
+InheritParentConfig: true
+Checks: >
+  -readability-convert-member-functions-to-static
+CheckOptions:
+  - { key: readability-identifier-naming.MethodIgnoredRegexp, value: '.*_data' }

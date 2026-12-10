@@ -6,7 +6,7 @@ Rules for AI coding agents (Claude Code, Codex, Copilot, Cursor and others) work
 
 Daylayer is a free, open-source (GPL-3.0-or-later), local-first native desktop toolkit for Linux first, macOS and Windows later. Start with [doc/README.md](doc/README.md).
 
-**Current state: documentation only. No source code exists.** Accepted architecture: C++20 + Qt 6 QML ([ADR 0001](doc/adr/0001-stack.md)), one resident app process plus helpers ([ADR 0003](doc/adr/0003-process-model.md)), optional GNOME companion extension ([ADR 0004](doc/adr/0004-gnome-companion-extension.md)), own extension protocol later ([ADR 0005](doc/adr/0005-extension-model.md)). Do not scaffold application code, build files or dependencies unless the user asks for it explicitly.
+**Current state: M0 prototype.** Only the palette window, the `daylayer toggle` socket and unit tests exist (`app/`, `core/`, `ui/tokens/`, `tests/`); no feature is implemented. Accepted architecture: C++20 + Qt 6 QML ([ADR 0001](doc/adr/0001-stack.md)), one resident app process plus helpers ([ADR 0003](doc/adr/0003-process-model.md)), optional GNOME companion extension ([ADR 0004](doc/adr/0004-gnome-companion-extension.md)), own extension protocol later ([ADR 0005](doc/adr/0005-extension-model.md)), software rendering in the resident process ([ADR 0006](doc/adr/0006-software-rendering.md)). Do not add modules, build targets or dependencies unless the user asks for it explicitly.
 
 ## Sources of truth
 
@@ -46,6 +46,7 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
   npx --yes markdownlint-cli2@0.24.2
   shellcheck scripts/*.sh .githooks/*
   scripts/test-lint-commit-msg.sh
+  scripts/check-code.sh   # clang-format, qmlformat, debug build with sanitizers, unit tests, qmllint, clang-tidy
   ```
 
 ## Git

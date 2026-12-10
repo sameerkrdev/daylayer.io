@@ -1,6 +1,6 @@
 # Architecture
 
-C++20 + Qt 6 QML ([ADR 0001](adr/0001-stack.md)). One resident app process with helper processes for heavy or fragile work ([ADR 0003](adr/0003-process-model.md)), not distributed services. No GNOME extension dependency; an optional companion extension adds GNOME-only capabilities ([ADR 0004](adr/0004-gnome-companion-extension.md)). Research behind these choices: [15-architecture-research](15-architecture-research.md).
+C++20 + Qt 6 QML ([ADR 0001](adr/0001-stack.md)), software-rendered in the resident process ([ADR 0006](adr/0006-software-rendering.md)). One resident app process with helper processes for heavy or fragile work ([ADR 0003](adr/0003-process-model.md)), not distributed services. No GNOME extension dependency; an optional companion extension adds GNOME-only capabilities ([ADR 0004](adr/0004-gnome-companion-extension.md)). Research behind these choices: [15-architecture-research](15-architecture-research.md).
 
 ```mermaid
 flowchart TD

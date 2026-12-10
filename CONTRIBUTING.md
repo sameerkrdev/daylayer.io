@@ -6,7 +6,7 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md). Report vu
 
 ## Project state
 
-The repository is documentation only. No code exists yet. The first engineering work is milestone M0 (feasibility) in [doc/08-roadmap.md](doc/08-roadmap.md); open tasks are in [doc/09-progress.md](doc/09-progress.md).
+The repository holds documentation and an M0 (feasibility) prototype: the palette window only, no features. Current work is milestone M0 in [doc/08-roadmap.md](doc/08-roadmap.md); open tasks are in [doc/09-progress.md](doc/09-progress.md).
 
 ## Setup
 
@@ -16,7 +16,7 @@ cd daylayer.io
 git config core.hooksPath .githooks   # optional: checks commit messages locally
 ```
 
-Build instructions will be added with the first code (C++20 + Qt 6, see [ADR 0001](doc/adr/0001-stack.md)).
+Build tools, build commands and local checks are in [engineering standards](doc/14-engineering-standards.md#local-checks-before-a-pull-request) (C++20 + Qt 6.10, see [ADR 0001](doc/adr/0001-stack.md)).
 
 ## Flow
 

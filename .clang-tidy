@@ -17,11 +17,13 @@ Checks: >
   -misc-include-cleaner,
   -misc-non-private-member-variables-in-classes,
   -modernize-use-trailing-return-type,
+  -portability-avoid-pragma-once,
   -readability-identifier-length,
   -readability-magic-numbers
 # Qt parent-child ownership makes owning-memory noisy; RAII rules still apply elsewhere.
 WarningsAsErrors: '*'
-HeaderFilterRegex: '^(apps|core|modules|platform|workers|ui)/'
+HeaderFilterRegex: '/(app|core|modules|platform|workers|ui|tests)/'
+ExcludeHeaderFilterRegex: '/build/'
 CheckOptions:
   - { key: readability-identifier-naming.ClassCase,             value: CamelCase }
   - { key: readability-identifier-naming.StructCase,            value: CamelCase }

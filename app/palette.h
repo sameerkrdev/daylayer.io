@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "palette_model.h"
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QQmlApplicationEngine>
+
+#include <chrono>
+
+class QQuickWindow;
+
+namespace daylayer::app {
+
+// The resident palette window. It is built once at startup and only shown or hidden after.
+class Palette : public QObject {
+    Q_OBJECT
+
+public:
+    explicit Palette(const core::CommandRegistry& registry, QObject* parent = nullptr);
+
+    // Builds the hidden window. Returns false if QML failed to load.
+    [[nodiscard]] bool load();
+
+    // activationToken is an xdg-activation token from the caller, or empty.
+    void show(const QString& activationToken);
+    void hide();
+    void toggle(const QString& activationToken);
+
+    [[nodiscard]] QQuickWindow* window() const { return m_window; }
+
+signals:
+    // Time from show() to the first frame presented after it.
+    void shown(std::chrono::nanoseconds latency);
+
+private:
+    PaletteModel m_model;
+    QQmlApplicationEngine m_engine;
+    QQuickWindow* m_window = nullptr;
+    QElapsedTimer m_showTimer;
+    bool m_waitingForFrame = false;
+};
+
+} // namespace daylayer::app
