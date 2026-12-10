@@ -31,6 +31,12 @@ endif()
 
 enable_testing()
 
+# The app finds its helper programs next to itself in the build tree.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
+
 add_subdirectory(core)
 add_subdirectory(app)
+if(LINUX)
+    add_subdirectory(workers/recorder)
+endif()
 add_subdirectory(tests)

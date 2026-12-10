@@ -12,9 +12,9 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
 | [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
 | [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | System service, called over QtDBus; libportal not used (Ubuntu 26.04 ships 0.9.1, without GlobalShortcuts) |
-| [PipeWire](https://pipewire.org/) | Screen/audio streams | MIT core, audit selected components |
+| [PipeWire](https://pipewire.org/) (libpipewire-0.3) | Screen/audio streams; linked by `daylayer-recorder` ([ADR 0007](adr/0007-capture-and-recording-engine.md)) | MIT core, audit selected components |
 | [wayland](https://wayland.freedesktop.org/) / [XCB](https://xcb.freedesktop.org/) | Supported protocol adapters | MIT-style; verify generated protocol code |
-| [FFmpeg](https://ffmpeg.org/legal.html) + ffprobe | Media conversion/encode/probe | LGPL-2.1-or-later default; GPL/nonfree flags alter redistribution, review codecs/patents |
+| [FFmpeg](https://ffmpeg.org/legal.html) libavcodec/libavformat/libavutil/libswscale + ffprobe | Recording encode and mux in `daylayer-recorder` ([ADR 0007](adr/0007-capture-and-recording-engine.md)); conversion/probe | LGPL-2.1-or-later default; GPL/nonfree flags alter redistribution, review codecs/patents |
 | [libvips](https://www.libvips.org/) | Low-memory image processing | LGPL-2.1-or-later |
 | [OpenCV](https://opencv.org/) | Stitching/vision operations if necessary | Apache-2.0 for modern releases; audit contrib/codecs |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloader subprocess | Unlicense source; distributed binaries may contain different dependency licenses; verify selected distribution |

@@ -28,7 +28,12 @@ public:
     void hide();
     void toggle(const QString& activationToken);
 
+    // Shows a message under the results while the palette is visible.
+    void setStatus(const QString& status);
+
     [[nodiscard]] QQuickWindow* window() const { return m_window; }
+    [[nodiscard]] QQmlEngine& engine() { return m_engine; }
+    [[nodiscard]] PaletteModel& model() { return m_model; }
 
 signals:
     // Time from show() to the first frame presented after it.

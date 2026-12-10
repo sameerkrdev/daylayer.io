@@ -3,7 +3,9 @@
 #include "core/commands/command_registry.h"
 
 #ifdef Q_OS_LINUX
+#include "capture_controller.h"
 #include "platform/linux/global_shortcuts.h"
+#include "platform/linux/portal.h"
 #endif
 #include "instance_server.h"
 #include "palette.h"
@@ -30,14 +32,14 @@ constexpr int kDefaultBenchRounds = 50;
 daylayer::core::CommandRegistry prototypeCommands() {
     daylayer::core::CommandRegistry registry;
     const QString keywords = QStringLiteral("prototype");
-    registry.add({.id = QStringLiteral("prototype.screenshot"),
+    registry.add({.id = QStringLiteral("capture.screenshot"),
                   .module = QStringLiteral("CAP"),
                   .title = QStringLiteral("Take screenshot"),
-                  .keywords = {QStringLiteral("capture"), keywords}});
-    registry.add({.id = QStringLiteral("prototype.record"),
+                  .keywords = {QStringLiteral("capture"), QStringLiteral("snip")}});
+    registry.add({.id = QStringLiteral("capture.record"),
                   .module = QStringLiteral("REC"),
                   .title = QStringLiteral("Record screen"),
-                  .keywords = {QStringLiteral("video"), keywords}});
+                  .keywords = {QStringLiteral("video"), QStringLiteral("stop recording")}});
     registry.add({.id = QStringLiteral("prototype.clipboard"),
                   .module = QStringLiteral("CLP"),
                   .title = QStringLiteral("Clipboard history"),
@@ -106,6 +108,8 @@ int main(int argc, char* argv[]) {
     // platform theme makes the first portal call.
     QGuiApplication::setDesktopFileName(QStringLiteral(DAYLAYER_APP_ID));
     const QGuiApplication app(argc, argv);
+    // Resident app: closing a capture overlay or the recording bar must not end the process.
+    QGuiApplication::setQuitOnLastWindowClosed(false);
     QCoreApplication::setApplicationName(QStringLiteral("daylayer"));
     QCoreApplication::setApplicationVersion(QStringLiteral(DAYLAYER_VERSION));
 
@@ -161,19 +165,51 @@ int main(int argc, char* argv[]) {
 
     QTextStream(stdout) << "Daylayer is running. Run 'daylayer toggle' to show the palette.\n";
 #ifdef Q_OS_LINUX
-    daylayer::platform::GlobalShortcuts shortcuts(QStringLiteral(DAYLAYER_APP_ID));
-    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::activated, &palette,
-                     &daylayer::app::Palette::toggle);
-    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::ready,
-                     [](const QString& trigger) {
-                         QTextStream(stdout) << "Global shortcut: " << trigger << '\n';
+    using daylayer::app::CaptureController;
+    using daylayer::platform::GlobalShortcuts;
+    QString portalError;
+    if (!daylayer::platform::registerPortalApp(QStringLiteral(DAYLAYER_APP_ID), portalError)) {
+        QTextStream(stdout) << "Could not register with the desktop portal: " << portalError
+                            << '\n';
+    }
+    CaptureController capture(palette, QStringLiteral(DAYLAYER_APP_ID));
+    palette.model().addAction(QStringLiteral("capture.screenshot"), [&capture] {
+        capture.begin(CaptureController::Mode::Screenshot, {});
+    });
+    palette.model().addAction(QStringLiteral("capture.record"),
+                              [&capture] { capture.begin(CaptureController::Mode::Record, {}); });
+
+    GlobalShortcuts shortcuts({
+        {.id = QStringLiteral("toggle-palette"),
+         .description = QStringLiteral("Show or hide the Daylayer palette"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+space")},
+        {.id = QStringLiteral("capture-screenshot"),
+         .description = QStringLiteral("Take a screenshot"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+s")},
+        {.id = QStringLiteral("capture-record"),
+         .description = QStringLiteral("Start or stop screen recording"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+r")},
+    });
+    QObject::connect(&shortcuts, &GlobalShortcuts::activated,
+                     [&palette, &capture](const QString& id, const QString& token) {
+                         if (id == u"toggle-palette") {
+                             palette.toggle(token);
+                         } else if (id == u"capture-screenshot") {
+                             capture.begin(CaptureController::Mode::Screenshot, token);
+                         } else if (id == u"capture-record") {
+                             capture.begin(CaptureController::Mode::Record, token);
+                         }
                      });
-    QObject::connect(&shortcuts, &daylayer::platform::GlobalShortcuts::unavailable,
-                     [](const QString& reason) {
-                         QTextStream(stdout) << "No global shortcut (" << reason
-                                             << "). Bind 'daylayer toggle' in the desktop "
-                                                "keyboard settings instead.\n";
-                     });
+    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [](const QVariantMap& triggers) {
+        for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
+            QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
+        }
+    });
+    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
+        QTextStream(stdout) << "No global shortcut (" << reason
+                            << "). Bind 'daylayer toggle' in the desktop "
+                               "keyboard settings instead.\n";
+    });
     shortcuts.start();
 #endif
     return QCoreApplication::exec();

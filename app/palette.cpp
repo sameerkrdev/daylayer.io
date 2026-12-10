@@ -39,6 +39,10 @@ void Palette::show(const QString& activationToken) {
     m_window->requestActivate();
 }
 
+void Palette::setStatus(const QString& status) {
+    m_window->setProperty("statusText", status);
+}
+
 void Palette::hide() {
     m_window->hide();
 }
