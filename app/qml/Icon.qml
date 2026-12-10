@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A 24-unit line icon drawn on a Canvas. Paths use M x y, L x y, Q cx cy x y, O cx cy r (circle)
+// and Z; a command letter may touch its first number ("M6 3").
+import QtQuick
+import Daylayer
+
+Canvas {
+    id: icon
+
+    property string name
+    property color color: Tokens.text
+    property bool filled: false
+    readonly property var paths: ({
+            select: "M6 3 L6 19 L10 15 L13 21 L15.5 20 L12.5 14 L18 14 Z",
+            pen: "M4 20 L5 15 L16 4 L20 8 L9 19 Z M14 6 L18 10",
+            marker: "M9 13 L16 4 L20 8 L11 15 Z M9 13 L7 17 L9 19 L11 15 M4 21 L20 21",
+            line: "M5 19 L19 5",
+            arrow: "M5 19 L19 5 M10 5 L19 5 L19 14",
+            box: "M4 6 L20 6 L20 18 L4 18 Z",
+            ellipse: "O 12 12 8",
+            text: "M5 7 L5 4 L19 4 L19 7 M12 4 L12 20 M9 20 L15 20",
+            callout: "M4 5 L20 5 L20 15 L11 15 L6 20 L7 15 L4 15 Z",
+            step: "O 12 12 9 M10 9 L12.5 7.5 L12.5 16.5",
+            emoji: "O 12 12 9 M8 14 Q12 18 16 14 M9 9.5 L9 10 M15 9.5 L15 10",
+            blur: "M4 4 L10 4 L10 10 L4 10 Z M14 4 L20 4 L20 10 L14 10 Z M4 14 L10 14 L10 20 L4 20 Z M14 14 L20 14 L20 20 L14 20 Z",
+            redact: "M4 8 L20 8 L20 16 L4 16 Z",
+            eraser: "M4 15 L13 6 L19 12 L12 19 L8 19 Z M8.5 10.5 L14.5 16.5 M12 19 L20 19",
+            image: "M4 5 L20 5 L20 19 L4 19 Z M4 16 L9 11 L13 15 L15 13 L20 18 O 15.5 9 1.5",
+            undo: "M9 14 L4 9 L9 4 M4 9 L14 9 Q20 9 20 14 Q20 19 14 19 L10 19",
+            redo: "M15 14 L20 9 L15 4 M20 9 L10 9 Q4 9 4 14 Q4 19 10 19 L14 19",
+            trash: "M4 7 L20 7 M10 11 L10 17 M14 11 L14 17 M6 7 L7 20 L17 20 L18 7 M9 7 L9 4 L15 4 L15 7",
+            duplicate: "M9 9 L20 9 L20 20 L9 20 Z M15 9 L15 4 L4 4 L4 15 L9 15",
+            picker: "M15 4 L20 9 M14 6 L18 10 M16 8 L7 17 L4 20 M7 17 L5 19",
+            fill: "M4 6 L20 6 L20 18 L4 18 Z",
+            bold: "M7 4 L13 4 Q17 4 17 8 Q17 12 13 12 L7 12 Z M7 12 L14 12 Q18 12 18 16 Q18 20 14 20 L7 20 Z",
+            solid: "M3 12 L21 12",
+            dashed: "M3 12 L7 12 M10 12 L14 12 M17 12 L21 12",
+            dotted: "M4 12 L4 12 M8 12 L8 12 M12 12 L12 12 M16 12 L16 12 M20 12 L20 12",
+            close: "M6 6 L18 18 M18 6 L6 18",
+            camera: "M4 8 L8 8 L10 5 L14 5 L16 8 L20 8 L20 19 L4 19 Z O 12 13 3.5",
+            record: "O 12 12 7",
+            check: "M5 12 L10 17 L19 7",
+            minus: "M6 12 L18 12",
+            plus: "M6 12 L18 12 M12 6 L12 18",
+            search: "O 11 11 6 M15.5 15.5 L20 20",
+            grid: "M4 4 L10 4 L10 10 L4 10 Z M14 4 L20 4 L20 10 L14 10 Z M4 14 L10 14 L10 20 L4 20 Z M14 14 L20 14 L20 20 L14 20 Z",
+            sliders: "M4 6 L20 6 M4 12 L20 12 M4 18 L20 18 O 9 6 2 O 15 12 2 O 7 18 2",
+            keyboard: "M3 6 L21 6 L21 18 L3 18 Z M7 10 L7 10 M11 10 L11 10 M15 10 L15 10 M8 14 L16 14",
+            folder: "M3 6 L9 6 L11 8 L21 8 L21 19 L3 19 Z",
+            info: "O 12 12 9 M12 11 L12 16 M12 8 L12 8",
+            theme: "O 12 12 8 M12 4 L12 20",
+            accent: "M12 3 Q18 10 18 14 Q18 20 12 20 Q6 20 6 14 Q6 10 12 3 Z",
+            power: "M12 3 L12 11 M7 6 Q3 10 5 15 Q8 20 12 20 Q16 20 19 15 Q21 10 17 6",
+            clipboard: "M8 5 L6 5 L6 21 L18 21 L18 5 L16 5 M9 3 L15 3 L15 7 L9 7 Z",
+            film: "M3 5 L21 5 L21 19 L3 19 Z M7 5 L7 19 M17 5 L17 19 M3 9 L7 9 M3 15 L7 15 M17 9 L21 9 M17 15 L21 15",
+            quality: "M4 18 L8 18 L8 14 L4 14 Z M10 18 L14 18 L14 10 L10 10 Z M16 18 L20 18 L20 6 L16 6 Z",
+            move: "M12 3 L12 21 M3 12 L21 12 M9 6 L12 3 L15 6 M9 18 L12 21 L15 18 M6 9 L3 12 L6 15 M18 9 L21 12 L18 15",
+            freeform: "M7 5 Q3 9 6 13 Q8 16 6 19 Q11 21 15 18 Q21 14 18 8 Q15 3 7 5 Z",
+            fullscreen: "M4 9 L4 4 L9 4 M15 4 L20 4 L20 9 M20 15 L20 20 L15 20 M9 20 L4 20 L4 15"
+        })
+
+    width: 18
+    height: 18
+    onNameChanged: requestPaint()
+    onColorChanged: requestPaint()
+    onFilledChanged: requestPaint()
+    onPaint: {
+        const ctx = getContext("2d");
+        ctx.reset();
+        ctx.scale(width / 24, height / 24);
+        ctx.strokeStyle = icon.color;
+        ctx.fillStyle = icon.color;
+        ctx.lineWidth = name === "dotted" ? 3 : 1.8;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        const t = (paths[name] || "").match(/[A-Z]|-?[0-9.]+/g) || [];
+        for (let i = 0; i < t.length; ) {
+            const c = t[i++];
+            if (c === "M") {
+                ctx.moveTo(+t[i], +t[i + 1]);
+                i += 2;
+            } else if (c === "L") {
+                ctx.lineTo(+t[i], +t[i + 1]);
+                i += 2;
+            } else if (c === "Q") {
+                ctx.quadraticCurveTo(+t[i], +t[i + 1], +t[i + 2], +t[i + 3]);
+                i += 4;
+            } else if (c === "O") {
+                ctx.moveTo(Number(t[i]) + Number(t[i + 2]), Number(t[i + 1]));
+                ctx.arc(+t[i], +t[i + 1], +t[i + 2], 0, 2 * Math.PI);
+                i += 3;
+            } else if (c === "Z") {
+                ctx.closePath();
+            }
+        }
+        if (filled)
+            ctx.fill();
+        ctx.stroke();
+    }
+}

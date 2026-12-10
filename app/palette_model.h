@@ -34,10 +34,14 @@ public:
     // Makes the command `id` runnable from the palette.
     void addAction(const QString& id, const std::function<void()>& action);
 
+    // Commands whose module this returns false for are left out of the results.
+    void setModuleFilter(const std::function<bool(const QString& module)>& visible);
+
 private:
     const core::CommandRegistry& m_registry;
     std::vector<core::CommandDescriptor> m_results;
     QHash<QString, std::function<void()>> m_actions;
+    std::function<bool(const QString&)> m_moduleVisible;
 };
 
 } // namespace daylayer::app

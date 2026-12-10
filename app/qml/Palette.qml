@@ -23,7 +23,10 @@ Window {
 
     onVisibleChanged: {
         if (visible) {
-            input.clear();
+            if (Preferences.paletteClearQuery)
+                input.clear();
+            else
+                input.selectAll();
             root.statusText = "";
             input.forceActiveFocus();
         }

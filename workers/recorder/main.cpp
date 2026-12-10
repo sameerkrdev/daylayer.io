@@ -3,6 +3,10 @@
 // fragmented MP4 (ADR 0007). The parent passes the portal's PipeWire connection as fd 3.
 //
 //   daylayer-recorder --node N --source-size WxH --crop X,Y,W,H --output FILE
+//                     [--encoder auto|software] [--quality 10..40]
+//
+// --quality is the H.264 quantizer (lower is better and larger; default 23). --encoder software
+// skips NVENC.
 //
 // --source-size and --crop are logical pixels of the shared monitor; frames may be larger
 // (HiDPI). SIGTERM or SIGINT finishes the file. Exit code 0 means the file is complete.
@@ -48,6 +52,9 @@ constexpr std::size_t kMaxQueuedFrames = 4;
 constexpr int kBytesPerPixel = 4;
 constexpr int kGopFrames = 120; // A keyframe, and so an MP4 fragment, about every 2 s.
 constexpr int kNominalFps = 60;
+constexpr int kDefaultQuality = 23;
+constexpr int kMinQuality = 10;
+constexpr int kMaxQuality = 40;
 constexpr int kMaxFrameSide = 16384;
 constexpr int kMaxFramerate = 360;
 constexpr std::int64_t kMicrosecond = 1000;
@@ -85,6 +92,8 @@ struct Options {
     int sourceHeight = 0;
     PixelRect crop;
     std::string output;
+    bool softwareOnly = false;
+    int quality = kDefaultQuality;
 };
 
 std::optional<Options> parseOptions(std::span<char*> args) {
@@ -108,6 +117,14 @@ std::optional<Options> parseOptions(std::span<char*> args) {
             options.crop = {.x = crop[0], .y = crop[1], .width = crop[2], .height = crop[3]};
         } else if (key == "--output") {
             options.output = value;
+        } else if (key == "--encoder") {
+            ok = value == "auto" || value == "software";
+            options.softwareOnly = value == "software";
+        } else if (key == "--quality") {
+            const auto [end, error] =
+                std::from_chars(value.data(), value.data() + value.size(), options.quality);
+            ok = error == std::errc() && end == value.data() + value.size() &&
+                 options.quality >= kMinQuality && options.quality <= kMaxQuality;
         } else {
             ok = false;
         }
@@ -327,7 +344,7 @@ void stopCapture(Capture& capture) {
 // Owns the FFmpeg side: encoder, scaler (software fallback only) and MP4 muxer.
 class Encoder {
 public:
-    Encoder() = default;
+    Encoder(bool softwareOnly, int quality) : m_softwareOnly(softwareOnly), m_quality(quality) {}
     Encoder(const Encoder&) = delete;
     Encoder& operator=(const Encoder&) = delete;
     Encoder(Encoder&&) = delete;
@@ -347,7 +364,8 @@ public:
         m_width = first.width;
         m_height = first.height;
         m_inputFormat = first.format;
-        if (!openCodec("h264_nvenc", first.format) && !openCodec("libx264", AV_PIX_FMT_YUV420P)) {
+        if ((m_softwareOnly || !openCodec("h264_nvenc", first.format)) &&
+            !openCodec("libx264", AV_PIX_FMT_YUV420P)) {
             std::fprintf(stderr, "daylayer-recorder: no H.264 encoder could be opened\n");
             return false;
         }
@@ -439,12 +457,12 @@ private:
         if (std::string_view(name) == "h264_nvenc") {
             av_opt_set(context->priv_data, "preset", "p4", 0);
             av_opt_set(context->priv_data, "rc", "constqp", 0);
-            av_opt_set_int(context->priv_data, "qp", 23, 0);
+            av_opt_set_int(context->priv_data, "qp", m_quality, 0);
         } else {
             // zerolatency drops the lookahead that made software x264 use over 1 GiB (M0).
             av_opt_set(context->priv_data, "preset", "veryfast", 0);
             av_opt_set(context->priv_data, "tune", "zerolatency", 0);
-            av_opt_set(context->priv_data, "crf", "23", 0);
+            av_opt_set_int(context->priv_data, "crf", m_quality, 0);
         }
         if (avcodec_open2(context, codec, nullptr) < 0) {
             avcodec_free_context(&context);
@@ -488,6 +506,8 @@ private:
         return ok;
     }
 
+    bool m_softwareOnly;
+    int m_quality;
     AVCodecContext* m_codec = nullptr;
     AVFormatContext* m_muxer = nullptr;
     SwsContext* m_scaler = nullptr;
@@ -525,7 +545,7 @@ int main(int argc, char* argv[]) {
     }
 
     {
-        Encoder encoder;
+        Encoder encoder(options->softwareOnly, options->quality);
         bool opened = false;
         bool capturing = status == 0;
         while (status == 0) {

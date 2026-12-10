@@ -4,6 +4,7 @@
 #include "core/capture/crop.h"
 #include "palette.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
 
 #include <QClipboard>
 #include <QCoreApplication>
@@ -53,11 +54,13 @@ QString timestamp() {
     return QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss"));
 }
 
-QString outputPath(QStandardPaths::StandardLocation location, const QString& folder,
-                   const QString& suffix) {
-    const QDir dir(QStandardPaths::writableLocation(location));
-    dir.mkpath(folder);
-    return dir.filePath(folder + QStringLiteral("/Daylayer ") + timestamp() + suffix);
+// A new file in `chosen`, or in `folder` under the standard location when nothing is chosen.
+QString outputPath(const QString& chosen, QStandardPaths::StandardLocation location,
+                   const QString& folder, const QString& suffix) {
+    const QDir dir(chosen.isEmpty() ? QStandardPaths::writableLocation(location) + u'/' + folder
+                                    : chosen);
+    dir.mkpath(QStringLiteral("."));
+    return dir.filePath(QStringLiteral("Daylayer ") + timestamp() + suffix);
 }
 
 QString helperPath(const QString& name) {
@@ -481,9 +484,18 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     }
     // Runs inside the overlay's click or key handler: GNOME accepts clipboard writes that
     // follow user input (verified in M0).
-    QGuiApplication::clipboard()->setImage(result);
-    const QString path = outputPath(QStandardPaths::PicturesLocation, QStringLiteral("Screenshots"),
-                                    QStringLiteral(".png"));
+    // The settings window keeps at least one of copy and save on.
+    const bool save = preferences::screenshotSave();
+    if (preferences::screenshotCopy() || !save) {
+        QGuiApplication::clipboard()->setImage(result);
+    }
+    if (!save) {
+        closeOverlays();
+        return true;
+    }
+    const QString path =
+        outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
+                   QStringLiteral("Screenshots"), QStringLiteral(".png"));
     const bool saved = result.save(path, "PNG");
     closeOverlays();
     if (!saved) {
@@ -535,21 +547,27 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
         return;
     }
     m_remote = remote;
-    m_recordPath = outputPath(QStandardPaths::MoviesLocation, QStringLiteral("Screencasts"),
-                              QStringLiteral(".mp4"));
+    m_recordPath = outputPath(preferences::recordingFolder(), QStandardPaths::MoviesLocation,
+                              QStringLiteral("Screencasts"), QStringLiteral(".mp4"));
     const QRect& crop = m_recordSelection;
-    const QStringList arguments{QStringLiteral("--node"),
-                                QString::number(node),
-                                QStringLiteral("--source-size"),
-                                QStringLiteral("%1x%2").arg(source.width()).arg(source.height()),
-                                QStringLiteral("--crop"),
-                                QStringLiteral("%1,%2,%3,%4")
-                                    .arg(crop.x())
-                                    .arg(crop.y())
-                                    .arg(crop.width())
-                                    .arg(crop.height()),
-                                QStringLiteral("--output"),
-                                m_recordPath};
+    const QStringList arguments{
+        QStringLiteral("--node"),
+        QString::number(node),
+        QStringLiteral("--source-size"),
+        QStringLiteral("%1x%2").arg(source.width()).arg(source.height()),
+        QStringLiteral("--crop"),
+        QStringLiteral("%1,%2,%3,%4")
+            .arg(crop.x())
+            .arg(crop.y())
+            .arg(crop.width())
+            .arg(crop.height()),
+        QStringLiteral("--output"),
+        m_recordPath,
+        QStringLiteral("--encoder"),
+        preferences::recordingEncoder() == u"software" ? QStringLiteral("software")
+                                                       : QStringLiteral("auto"),
+        QStringLiteral("--quality"),
+        QString::number(std::clamp(preferences::recordingQuality(), 10, 40))};
 
     m_recorder = new QProcess(this);
     m_recorder->setProcessChannelMode(QProcess::ForwardedErrorChannel);

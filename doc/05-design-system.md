@@ -14,6 +14,8 @@ Direction: premium desktop-native utility, calm like macOS, discoverable like Wi
 | Error | #B42318 | #FF9B91 |
 | Focus | #356AC3 | #8EB9FF |
 
+Accent (user choice in Settings, light/dark): blue #356AC3/#8EB9FF (the Focus token, default), green #2F7D32/#8FD694, teal #0F7B72/#7FDCCF, purple #6E46B8/#C4A7FF, pink #B83C7E/#FF9FCF, orange #B5531A/#FFB27A. Theme follows the system unless the user picks Light or Dark.
+
 Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. Use system UI font or open-source Inter fallback; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 8px controls, 12px cards, 16px transient surfaces. UI text 13–14px default with OS scale, title 20–28px, keyboard hints 11–12px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
 
 ## Surfaces / screen inventory

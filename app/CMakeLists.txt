@@ -13,16 +13,18 @@ qt_add_executable(daylayer
 # Design tokens live in ui/tokens and are exposed as the Tokens singleton of this module.
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
+set_source_files_properties(qml/Preferences.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 if(LINUX)
     # Daylayer's own capture UI (ADR 0007); its portal backends are Linux-only for now.
-    set(capture_qml qml/CaptureOverlay.qml qml/RecordingBar.qml)
-    set(capture_sources capture_controller.cpp capture_controller.h)
+    set(capture_qml qml/CaptureOverlay.qml qml/RecordingBar.qml qml/SettingsWindow.qml)
+    set(capture_sources capture_controller.cpp capture_controller.h preferences.h
+        settings_window.cpp settings_window.h)
 endif()
 
 qt_add_qml_module(daylayer
     URI Daylayer
-    QML_FILES qml/Palette.qml ${tokens_qml} ${capture_qml}
+    QML_FILES qml/Palette.qml qml/Icon.qml qml/Preferences.qml ${tokens_qml} ${capture_qml}
     SOURCES palette_model.cpp palette_model.h ${capture_sources}
 )
 

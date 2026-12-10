@@ -35,7 +35,16 @@ QHash<int, QByteArray> PaletteModel::roleNames() const {
 void PaletteModel::setQuery(const QString& query) {
     beginResetModel();
     m_results = m_registry.search(query);
+    if (m_moduleVisible) {
+        std::erase_if(m_results, [this](const core::CommandDescriptor& command) {
+            return !m_moduleVisible(command.module);
+        });
+    }
     endResetModel();
+}
+
+void PaletteModel::setModuleFilter(const std::function<bool(const QString&)>& visible) {
+    m_moduleVisible = visible;
 }
 
 QString PaletteModel::run(int row) {

@@ -151,6 +151,18 @@ Built per [ADR 0007](adr/0007-capture-and-recording-engine.md) and [17-capture-r
 
 Not tested: recording started from the overlay, multiple monitors, mixed DPI, KDE, X11, audio.
 
+## Settings window — 2026-12-11
+
+A PowerToys-style settings window opens from the palette command "Daylayer settings". It has a left navigation with Dashboard (module cards with on/off switches and shortcut keys), General (theme System/Light/Dark, six accent colours, run at login, about) and one page per module: Command palette (results before scrolling, clear search on open), Screenshot (enable, copy, save, folder, starting tool) and Screen recording (enable, folder, encoder, quality). Preferences are saved with QSettings in `~/.config/daylayer/daylayer.conf`.
+
+| Check | Result |
+|---|---|
+| All five pages rendered offscreen (debug build, software renderer) | Layout as intended, light theme |
+| Shortcut keys | Read from the GlobalShortcuts portal; GNOME owns them, so the window offers a button that opens GNOME Settings at Apps instead of rebinding |
+| Turning a module off | Its palette command is hidden and its shortcut does nothing; a recording in progress can still be stopped |
+
+Not tested by hand: the window on screen, dark theme, the folder chooser, run at login (writes `~/.config/autostart/io.daylayer.Daylayer.desktop`), the GNOME Settings button (`gnome-control-center applications io.daylayer.Daylayer`), and each preference changing capture or recording. Moving the settings file from `~/.config/Unknown Organization/` means the screen-recording source is asked for once more.
+
 ## File Florist scope update — 2026-12-10
 
 | Workstream | State | Milestone |
