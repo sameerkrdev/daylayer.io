@@ -28,6 +28,7 @@ The standard every change aims for. While the project is young, only the CI chec
 - QML is presentation only. Business logic lives in C++ models and services.
 - Every interactive item has an accessible name and role, is reachable by keyboard, and shows visible focus.
 - Use design tokens from `ui/tokens`; no hard-coded colours, sizes or fonts.
+- One copy of each UI piece. A control or block needed in a second place moves to `app/qml/controls/` or a shared feature folder such as `app/qml/markup/`, and both places use it. Folder layout and rules: [app/qml/README.md](../app/qml/README.md).
 
 ## Shell scripts
 

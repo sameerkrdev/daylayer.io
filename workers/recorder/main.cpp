@@ -10,6 +10,8 @@
 //
 // --source-size and --crop are logical pixels of the shared monitor; frames may be larger
 // (HiDPI). SIGTERM or SIGINT finishes the file. Exit code 0 means the file is complete.
+// SIGUSR1 pauses and SIGUSR2 resumes: frames that arrive while paused are dropped and the paused
+// time is left out of the file.
 
 #include "core/capture/crop.h"
 
@@ -58,13 +60,31 @@ constexpr int kMaxQuality = 40;
 constexpr int kMaxFrameSide = 16384;
 constexpr int kMaxFramerate = 360;
 constexpr std::int64_t kMicrosecond = 1000;
+constexpr std::int64_t kMicrosecondsPerSecond = 1000000;
 
 // Set by SIGTERM/SIGINT and by the stream ending; a signal handler can only reach a global.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<bool> stopRequested{false};
 
-void onSignal(int /*signal*/) {
-    stopRequested = true;
+// Pause state, set by SIGUSR1 and SIGUSR2. `resumes` counts resumptions so the encoder can close
+// the gap even when a pause is shorter than its polling interval.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<bool> paused{false};
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+std::atomic<int> resumes{0};
+static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free,
+              "signal handlers may only touch lock-free atomics");
+
+void onSignal(int signal) {
+    if (signal == SIGUSR1) {
+        paused = true;
+    } else if (signal == SIGUSR2) {
+        if (paused.exchange(false)) {
+            ++resumes;
+        }
+    } else {
+        stopRequested = true;
+    }
 }
 
 // Parses `count` integers separated by `separator`, such as "1920x1080" or "0,0,640,360".
@@ -221,6 +241,10 @@ void onProcess(void* data) {
     auto* capture = static_cast<Capture*>(data);
     pw_buffer* buffer = pw_stream_dequeue_buffer(capture->stream);
     if (buffer == nullptr) {
+        return;
+    }
+    if (paused) {
+        pw_stream_queue_buffer(capture->stream, buffer);
         return;
     }
     const spa_buffer* spa = buffer->buffer;
@@ -402,6 +426,11 @@ public:
         if (m_firstUs < 0) {
             m_firstUs = frame.timeUs;
         }
+        if (const int seen = resumes; seen != m_resumes) {
+            // First frame after a pause: shift later frames so it follows the last one directly.
+            m_resumes = seen;
+            m_firstUs = frame.timeUs - (m_lastPts + (kMicrosecondsPerSecond / kNominalFps));
+        }
         std::int64_t pts = frame.timeUs - m_firstUs;
         if (pts <= m_lastPts) {
             pts = m_lastPts + 1; // Timestamps must increase strictly.
@@ -517,6 +546,7 @@ private:
     int m_height = 0;
     std::int64_t m_firstUs = -1;
     std::int64_t m_lastPts = -1;
+    int m_resumes = 0; // Value of `resumes` when the last frame was encoded.
     bool m_headerWritten = false;
 };
 
@@ -526,13 +556,16 @@ int main(int argc, char* argv[]) {
     const auto options = parseOptions(std::span(argv, static_cast<std::size_t>(argc)));
     if (!options) {
         std::fprintf(stderr, "usage: daylayer-recorder --node N --source-size WxH "
-                             "--crop X,Y,W,H --output FILE  (PipeWire connection on fd 3)\n");
+                             "--crop X,Y,W,H --output FILE [--encoder auto|software] "
+                             "[--quality 10..40]  (PipeWire connection on fd 3)\n");
         return 2;
     }
     struct sigaction action{};
     action.sa_handler = onSignal;
     sigaction(SIGTERM, &action, nullptr);
     sigaction(SIGINT, &action, nullptr);
+    sigaction(SIGUSR1, &action, nullptr);
+    sigaction(SIGUSR2, &action, nullptr);
 
     av_log_set_level(AV_LOG_ERROR); // FFmpeg reports encoder details at info level.
     pw_init(&argc, &argv);

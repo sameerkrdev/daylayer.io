@@ -12,5 +12,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Command palette prototype bound to Ctrl+Alt+Space through the GlobalShortcuts portal.
 - Screenshot overlay (Ctrl+Alt+S): frozen screen, rectangle, freeform and full-screen areas, markup tools, object editing, copy to clipboard and save to `~/Pictures/Screenshots`. Hand-tested on GNOME 50: opening, area selection, pen; the rest is not tested.
 - Area recording (Ctrl+Alt+R) to MP4 with the `daylayer-recorder` helper (PipeWire and FFmpeg, NVENC or x264). The helper is measured; recording started from the overlay is not tested.
+- Screenshot steps: numbers, letters (A, B … Z, AA) or plain dots, each with an optional text label beside it (double-click a step or use Edit the label). Checked offscreen in the editor and in the saved PNG.
+- Recording toolbar: pause and resume (paused time is left out of the video), drawing on the screen with the screenshot markup tools, a start position chosen in Settings, and a grip to drag it. Checked with a scripted recording on GNOME 50; not tested by hand.
 - Settings window (palette command "Daylayer settings"): dashboard of modules with on/off switches and shortcuts, theme and accent colour, run at login, and options for the palette, screenshots and recording. Rendered and checked offscreen; not tested by hand.
 - Smart Files plan (`doc/16-smart-files.md`): File Florist research and 34 FIL + 6 AI requirements. Specified only, not implemented.

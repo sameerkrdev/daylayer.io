@@ -13,6 +13,7 @@
 #include <QQuickImageProvider>
 #include <QtQmlIntegration>
 
+#include <memory>
 #include <vector>
 
 class QQuickWindow;
@@ -45,17 +46,24 @@ class CaptureController : public QObject {
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(bool recording READ isRecording NOTIFY recordingChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
+    Q_PROPERTY(bool paused READ isPaused NOTIFY pausedChanged)
+    // The recorded rectangle in the recording toolbar's window, which fills the recorded screen.
+    Q_PROPERTY(QRectF recordArea READ recordArea NOTIFY recordingChanged)
 
 public:
     enum class Mode : std::uint8_t { Screenshot, Record };
 
     CaptureController(Palette& palette, QString appId, QObject* parent = nullptr);
+    ~CaptureController() override;
+    Q_DISABLE_COPY_MOVE(CaptureController)
 
     // Starts a capture from a shortcut or the palette. While recording, Record stops it.
     void begin(Mode mode, const QString& activationToken);
 
     [[nodiscard]] bool isRecording() const { return m_recorder != nullptr; }
     [[nodiscard]] QString status() const { return m_status; }
+    [[nodiscard]] bool isPaused() const { return m_paused; }
+    [[nodiscard]] QRectF recordArea() const { return m_recordSelection; }
 
     // Called by the overlay. `selection` is in the overlay window's coordinates, `marks` is the
     // markup and `outline`, when not empty, is a freeform area as [x0, y0, x1, y1, ...] in the same
@@ -68,10 +76,16 @@ public:
     // The frozen frame's colour at overlay point (x, y), as "#rrggbb".
     [[nodiscard]] Q_INVOKABLE QString colorAt(int screen, qreal x, qreal y) const;
     Q_INVOKABLE void stopRecording();
+    // Paused time is left out of the video.
+    Q_INVOKABLE void setPaused(bool paused);
+    // Where the recording toolbar's window takes pointer input, in its own coordinates; clicks
+    // elsewhere reach the windows below. An empty area means the whole window (drawing).
+    Q_INVOKABLE void setInputArea(const QRectF& area);
     Q_INVOKABLE void cancel();
 
 signals:
     void recordingChanged();
+    void pausedChanged();
     void imageChosen(int screen, const QUrl& url);
     void statusChanged();
 
@@ -95,13 +109,17 @@ private:
     platform::ScreenshotPortal m_screenshot;
     FrozenFrames* m_frames = nullptr; // Owned by the QML engine.
     QList<QPointer<QQuickWindow>> m_overlays;
-    QPointer<QQuickWindow> m_bar;
+    // Owned here rather than by a Qt parent, so that it is destroyed while this controller still
+    // exists: its bindings read the controller.
+    std::unique_ptr<QQuickWindow> m_bar;
     QMetaObject::Connection m_waitForFocus;
 
     // Recording state.
     QPointer<platform::ScreenCastSession> m_cast;
     QDBusUnixFileDescriptor m_remote;
     QRect m_recordScreen;
+    int m_recordScreenIndex = 0;
+    bool m_paused = false;
     QRect m_recordSelection;
     QString m_recordPath;
     QProcess* m_recorder = nullptr;

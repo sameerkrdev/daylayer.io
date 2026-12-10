@@ -28,4 +28,6 @@ Settings {
     property string recordingFolder: "" // Empty: Videos/Screencasts.
     property string recordingEncoder: "auto" // auto or software
     property int recordingQuality: 23
+    // Where the recording toolbar starts: topLeft, top, topRight, bottomLeft, bottom or bottomRight.
+    property string recordingBarPosition: "top"
 }
