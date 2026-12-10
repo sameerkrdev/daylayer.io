@@ -62,3 +62,7 @@ doc/                # current documentation
 ## Reliability and performance
 
 No GPU-only renderer/inference requirement: software fallback if supported; cap concurrent CPU/GPU jobs, throttle monitors when hidden, watchdog worker processes, stream media rather than loading all bytes, cache bounded thumbnails. On unsupported graphics backend fail gracefully and provide diagnostics. Publish benchmark methodology, no guaranteed hardware-independent numbers. Architecture changes require ADRs.
+
+## Smart Files subsystem
+
+FIL owns scanner, scope policy, rule engine, proposal planner, journal/commit service and index coordination. AI workers return typed evidence-bearing suggestions only. AUT owns trigger scheduling; watcher events are untrusted hints and require rescan, stable size/mtime and deduplication. CMD, CAP, REC, DWN and MED submit file references through the existing command registry. New local tables: folder_grants, file_index, file_fingerprints, extraction_evidence, file_embeddings, organizer_rules, proposed_batches, file_operations, undo_events, watcher_checkpoints, classification_feedback. Persist operation intent before filesystem change and reconcile on restart; no SQLite/filesystem atomicity assumption. Same-volume no-clobber rename, cross-volume verified staged copy with explicit confirmation and recoverable source handling. See [Smart Files](16-smart-files.md).

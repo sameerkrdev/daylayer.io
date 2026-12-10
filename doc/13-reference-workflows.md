@@ -12,3 +12,11 @@ These are proposed acceptance scenarios, not implemented UI.
 8. **Awake:** choose 30-minute inhibitor, show remaining time, cancel manually or auto-release after deadline; preserve system lock security.
 9. **Workspace layout:** preview two monitors with 3 windows, launch app group, report each placement success/unsupported, offer OS shortcuts for manual tiling. No false restoration claims.
 10. **Privacy:** pause clipboard, delete selected capture history and indexes, inspect stored data size, export user-selected notes, disable AI models and uninstall optional components; app still launches offline.
+
+## Smart Files workflows
+
+1. Select Downloads → preview scan → review suggested destination and filename → approve chosen items → history/undo.
+2. Capture screenshot → OCR and optional local classifier → evidence preview → approve a sanitized name → save to selected project folder.
+3. Search for a travel receipt in palette → scoped search result → preview page → ask amount → source-linked answer or no answer.
+4. Watch folder after explicit grant → stable download detected → deterministic rule proposal/approved move → quiet activity notification with undo. AI-generated proposals remain in review.
+5. Record a demo → local transcription → search phrase → seek matching timecode → export subtitle or clip.

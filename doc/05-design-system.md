@@ -47,3 +47,7 @@ Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, l
 ## Accessibility
 
 Full keyboard navigation, predictable tab order, accessible names/roles/values, screen reader tests (Orca; other OS later), visible focus, text scaling, high contrast, non-color-only errors, reduced motion, caption editing, accessible shortcuts and alternative pointer actions. RTL and localization from first UI strings. Test with 100/125/150/200% scaling and multiple displays. Use notification alternatives when tray absent.
+
+## Smart Files interface
+
+Three-pane native file workspace: sidebar (folders, review, rules, cleanup, history), center virtualized file table with original/proposed names, destination and status, right evidence/preview panel. Batch action bar: analyze, rename only, sort, approve selected, undo. Show pending and applied states distinctly, never optimistic success for disk operations. Keyboard: arrows, Space preview, Enter open, Esc cancel; explicit approval for mutation. Quiet progress with counts and errors, optional notifications without sensitive filenames, accessible confidence text, light/dark and reduced motion. A sample-files tour demonstrates changes before folder access. See [Smart Files](16-smart-files.md).

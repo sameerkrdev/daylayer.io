@@ -1,6 +1,6 @@
 # AI — Local AI, OCR, speech and vision
 
-**Status:** Not started. **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started. **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. File Florist. See [competitors](../03-competitors.md) for source links.
 
 Optional models that improve existing workflows without forcing a cloud account.
 
@@ -36,6 +36,12 @@ Optional models that improve existing workflows without forcing a cloud account.
 | AI-026 | P2 | speech recognition for other apps only via supported input |
 | AI-027 | P2 | optional speaker labeling if reliable separate model |
 | AI-028 | P2 | constrained AI actions and workflow suggestions |
+| AI-029 | P2 | Schema-validated document entity extraction with per-field evidence and null for unknown values |
+| AI-030 | P2 | Hybrid lexical/vector file retrieval with versioned local embeddings and scoped indexes |
+| AI-031 | P2 | Read-only grounded question answering, page/timecode citations and no-answer fallback |
+| AI-032 | P2 | Treat embedded instructions in documents as untrusted content; never grant model filesystem authority |
+| AI-033 | P2 | Evaluate document and image classification by language/type; calibrated thresholds and abstention |
+| AI-034 | P2 | Index/embedding/model opt-in, resource budgeting and explicit purge after folder access revoked |
 
 ## User experience and implementation
 
@@ -50,3 +56,7 @@ Offline OCR on fixture after model installed; subtitle timestamps valid and edit
 ## Dependencies and platform
 
 See [technology matrix](../07-tech-libraries.md), [platform support](../04-platform-feasibility.md) and [security](../10-security-governance.md). Pin exact dependencies and document capability probes before implementation.
+
+## Smart Files integration
+
+AI-029–034 belong to M5 and provide evidence-rich classification, extraction and retrieval to FIL. Models never move files. Only the FIL planner can commit an explicitly approved plan or a deterministic, narrowly preauthorized rule in M6. See [Smart Files](../16-smart-files.md).

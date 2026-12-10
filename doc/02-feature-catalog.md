@@ -13,7 +13,7 @@ Feature inventory derived from the user requirements and ten screenshots, expand
 | WRK | [Window and workspace manager](modules/wrk.md) | Save app groups and layouts; automate window positioning only when supported. |
 | INP | [Keyboard, mouse, gestures and shortcuts](modules/inp.md) | Consistent action binding and interaction across modules. |
 | SYS | [System utilities, resource monitor and dock/favorites](modules/sys.md) | Convenient system information and small desktop actions. |
-| FIL | [File utilities and smart organizer](modules/fil.md) | Safe file preview, transformations, organization and reversible rename. |
+| FIL | [File utilities and smart organizer](modules/fil.md) | Smart Files: content-aware naming, search, organization, cleanup and reversible operations. |
 | NOT | [Notepad, notebooks, tasks and widgets](modules/not.md) | Fast plain-text editor and lightweight structured local productivity system. |
 | AI | [Local AI, OCR, speech and vision](modules/ai.md) | Optional models that improve existing workflows without forcing a cloud account. |
 | AUT | [Automation, community modules and developer tools](modules/aut.md) | Reuse commands as workflows and make the ecosystem extensible. |
@@ -104,11 +104,19 @@ References: PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vita
 
 ### FIL — File utilities and smart organizer
 
-References: PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot.
+References: PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot, File Florist. See [Smart Files](16-smart-files.md).
 
 **P1:** Own file search/browser; Spacebar preview in Daylayer; batch rename with regex/search-replace/counters/date; collision preview; undo journal; file content search for granted paths; duplicate finder using size+hash; large file finder; folder size; copy file path; checksums; open terminal/VS Code; batch image conversion; archive inspect/extract; file templates; identify open handles where permitted; show thumbnails; drag/drop.
 
 **P2:** AI image renaming; screenshot classification and sorting; watched download folders with user approval; file categories/tags; natural-language search; rules based on MIME/name/date/OCR; semantic duplicate suggestions; PDF/text metadata; optional native file manager actions where supported without extension.
+
+**File Florist expansion (FIL-028–061):**
+
+**M3 (P1):** Folder scope manager with separate read/index/write grants, exclusions and revoke; Manual dry-run folder scan with old/new name and source/destination side by side; Rename-only, move-only and rename-and-sort modes with editable templates; Deterministic sorting rules by extension, MIME, date, size and filename; Review inbox for unknown, conflicting, protected and unsupported files; File map with per-item and per-batch history, explicit undo and recovery; Cleanup review for old screenshots, installers, large files and exact duplicates; no automatic deletion; Protect code repositories, app/system folders, hidden secrets, symlinks and cloud placeholders by default; User-editable naming templates with date format, casing, locale and collision suffix; Test/demo mode using synthetic practice files; no access to real files; Drag files or folder into Smart Files; open from palette or OS Open With where supported; Structured scan progress, cancel and pause; per-item error and retry.
+
+**M5 (P2):** Content-aware PDF, scanned document, screenshot, photo and audio/video naming; Extract document type, issuer, date and optional amount/currency with page evidence; Configurable categories such as Finance, Travel, Education, Work, Screenshots and Media; Combine deterministic rules, OCR/classifier and optional local model; abstain on uncertainty; Explain proposed name/category using confidence and supporting evidence, not hidden model reasoning; Local full-text plus semantic retrieval with type/date/folder filters and source previews; Ask selected files questions with citations to pages, passages or timecodes; abstain if not supported; Search audio/video transcripts and open matching timestamp; On-demand document summaries and translation with source retained; Receipt/invoice/tax/travel grouping and user-reviewed ZIP export; configurable fiscal year; Near-duplicate image clusters and best-shot suggestions; manual review only; Multilingual OCR and naming, starting with validated English and Hindi fixtures; Corrections stored as editable local category preferences; no silent training; Optional photo grouping using dates/EXIF; calendar/contact context only with explicit grant later.
+
+**M6 (P2):** Watch selected folders with debouncing, stable-file checks, periodic reconciliation and restart recovery; Opt-in background auto-sort for deterministic, preapproved low-risk rules only; review AI proposals; Natural-language rule drafting translated into visible typed predicates/actions with preview and approval; Watch exclusions, schedules, pause, quiet notifications and per-folder rate limits; Camera/card import and explicitly selected locally synced folders, no cloud hydration; Capture/download/recording completion triggers and shared palette/automation commands; Recent activity widget, privacy-safe notification and one-action undo; Export/import rules and index reset/rebuild; no personal content included in recipe exports.
 
 ### NOT — Notepad, notebooks, tasks and widgets
 
@@ -129,6 +137,8 @@ References: CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engine
 **P1:** Speech recognition from audio/video; local microphone dictation in Daylayer; timestamped transcript; subtitle generation and correction; SRT/VTT export; image classification and tagging; suggested screenshot/image filenames; folder categorization; confidence display; batch review and undo through FIL; QR detection; model manager; CPU fallback.
 
 **P2:** Background removal; image upscaling; screenshot/library semantic search; clipboard semantic search; local LLM rewrite/summarize/translate; sensitive information detection with review; natural-language file search; speech recognition for other apps only via supported input; optional speaker labeling if reliable separate model; constrained AI actions and workflow suggestions.
+
+**Smart Files AI expansion (AI-029–034, M5/P2):** Schema-validated document entity extraction with per-field evidence and null for unknown values; Hybrid lexical/vector file retrieval with versioned local embeddings and scoped indexes; Read-only grounded question answering, page/timecode citations and no-answer fallback; Treat embedded instructions in documents as untrusted content; never grant model filesystem authority; Evaluate document and image classification by language/type; calibrated thresholds and abstention; Index/embedding/model opt-in, resource budgeting and explicit purge after folder access revoked.
 
 ### AUT — Automation, community modules and developer tools
 

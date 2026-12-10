@@ -19,6 +19,7 @@ Research snapshot: 2026-12-10. All implementation decisions are proposals unless
 | [13-reference-workflows](13-reference-workflows.md) | End-to-end experience and acceptance scenarios |
 | [14-engineering-standards](14-engineering-standards.md) | Coding, testing, dependency and documentation rules |
 | [15-architecture-research](15-architecture-research.md) | How comparable products are built; Linux platform facts |
+| [16-smart-files](16-smart-files.md) | File Florist research and expanded Smart Files requirements, implementation and phases |
 | [adr/](adr/README.md) | Architecture decision records |
 
 Module-specific specifications are in [modules/](modules/README.md). IDs in the catalog map to these files. P0 is first public release intent, P1 follow-up, P2 advanced/later. A priority is not a promise of OS support. No feature is considered shipped until tested on the stated platform.

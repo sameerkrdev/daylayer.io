@@ -15,3 +15,9 @@ Access date for retrieved sources: 2026-12-10. Product facts are desk research; 
 ## Limitations / provenance
 
 Ten uploaded screenshots and preceding user descriptions are the product baseline. The exact `clearshot.app` indexed text describes calendar AI; capture/naming features belong to separately named apps as documented. Jellykit has several similar domains; no claim of common ownership. The VideoSucks site could not be retrieved; its reference is user-described. PCMag article from earlier context was not relied on; official Microsoft index used. Some GitHub pages exposed only README excerpts, not all implementation details. The technology matrix includes additional candidate links for later validation, not all separately retrieved. No verified current domain availability, pricing, licenses of pinned builds, performance benchmarks or compatibility tests. Review upstream changes and record specific versions at implementation time.
+
+## File Florist research update — 2026-12-10
+
+- [Official features, pricing, demo and FAQ](https://fileflorist.com/), [privacy](https://fileflorist.com/privacy), [automatic sorting guide](https://fileflorist.com/auto-sort-downloads-mac). Product claims, not independent testing.
+- [The Find Store review](https://thefindstore.store/finds/file-florist-mac-file-organizer/) (updated 2026-11-27; secondary source).
+- [Qt QFileSystemWatcher](https://doc.qt.io/qt-6/qfilesystemwatcher.html), [SQLite FTS5](https://sqlite.org/fts5.html) — implementation references. Exact library versions/model licenses still pending.

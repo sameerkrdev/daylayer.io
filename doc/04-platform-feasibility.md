@@ -43,3 +43,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 5. Publish actual results for Ubuntu releases and KDE/X11 later. No universal compatibility statement until tests exist.
 
 macOS future: ScreenCaptureKit, NSPasteboard, Accessibility with consent, AppKit integration. Windows future: Windows Graphics Capture, clipboard notifications, Win32 window controls and input APIs, permission-aware. Re-evaluate current OS API requirements at implementation time.
+
+## Smart Files
+
+User-selected folder scans, file content parsing, local models, rules and reversible file operations are normal application capabilities on GNOME Wayland, KDE Wayland and X11, subject to OS permissions, sandbox grants, filesystem behavior and model resources. No shell extension required. File-manager context menus and global Spacebar preview are not universal; use the internal browser, drag/drop, desktop Open With or palette. Watched directories must be accessible to the user daemon; Flatpak portal grants may constrain background traversal and mount monitoring. Do not auto-hydrate cloud placeholders or follow symlinks. See [Smart Files](16-smart-files.md).

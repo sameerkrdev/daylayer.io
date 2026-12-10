@@ -38,3 +38,7 @@ A command palette is the primary entry point, dashboard is the configuration cen
 ## Scope philosophy
 
 Breadth comes after depth: P0 commands, clipboard where supported, capture/edit/OCR, notes, color picking and Awake; then media and workspace utilities. Never weaken OS security or sell a workaround as universal support. Use open standards and open file formats; modules can be disabled. Desktop integration is an adapter, not a product-wide dependency.
+
+## Smart Files
+
+Daylayer can make local files easier to find and organize through reversible deterministic rules, optional local content analysis, searchable evidence and shared capture/download workflows. This is a first-class part of the file utilities ecosystem, not a separate paid product. No whole-home scanning or unattended AI edits by default.

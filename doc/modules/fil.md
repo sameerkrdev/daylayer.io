@@ -1,8 +1,8 @@
 # FIL — File utilities and smart organizer
 
-**Status:** Not started. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. File Florist. See [competitors](../03-competitors.md) for source links.
 
-Safe file preview, transformations, organization and reversible rename.
+**Daylayer Smart Files**: safe file preview, content-aware naming, search, classification, organization and reversible operations. See [Smart Files detailed plan](../16-smart-files.md).
 
 ## Feature requirements
 
@@ -35,10 +35,44 @@ Safe file preview, transformations, organization and reversible rename.
 | FIL-025 | P2 | semantic duplicate suggestions |
 | FIL-026 | P2 | PDF/text metadata |
 | FIL-027 | P2 | optional native file manager actions where supported without extension |
+| FIL-028 | P1 | Folder scope manager with separate read/index/write grants, exclusions and revoke |
+| FIL-029 | P1 | Manual dry-run folder scan with old/new name and source/destination side by side |
+| FIL-030 | P1 | Rename-only, move-only and rename-and-sort modes with editable templates |
+| FIL-031 | P1 | Deterministic sorting rules by extension, MIME, date, size and filename |
+| FIL-032 | P1 | Review inbox for unknown, conflicting, protected and unsupported files |
+| FIL-033 | P1 | File map with per-item and per-batch history, explicit undo and recovery |
+| FIL-034 | P1 | Cleanup review for old screenshots, installers, large files and exact duplicates; no automatic deletion |
+| FIL-035 | P1 | Protect code repositories, app/system folders, hidden secrets, symlinks and cloud placeholders by default |
+| FIL-036 | P1 | User-editable naming templates with date format, casing, locale and collision suffix |
+| FIL-037 | P1 | Test/demo mode using synthetic practice files; no access to real files |
+| FIL-038 | P1 | Drag files or folder into Smart Files; open from palette or OS Open With where supported |
+| FIL-039 | P1 | Structured scan progress, cancel and pause; per-item error and retry |
+| FIL-040 | P2 | Content-aware PDF, scanned document, screenshot, photo and audio/video naming |
+| FIL-041 | P2 | Extract document type, issuer, date and optional amount/currency with page evidence |
+| FIL-042 | P2 | Configurable categories such as Finance, Travel, Education, Work, Screenshots and Media |
+| FIL-043 | P2 | Combine deterministic rules, OCR/classifier and optional local model; abstain on uncertainty |
+| FIL-044 | P2 | Explain proposed name/category using confidence and supporting evidence, not hidden model reasoning |
+| FIL-045 | P2 | Local full-text plus semantic retrieval with type/date/folder filters and source previews |
+| FIL-046 | P2 | Ask selected files questions with citations to pages, passages or timecodes; abstain if not supported |
+| FIL-047 | P2 | Search audio/video transcripts and open matching timestamp |
+| FIL-048 | P2 | On-demand document summaries and translation with source retained |
+| FIL-049 | P2 | Receipt/invoice/tax/travel grouping and user-reviewed ZIP export; configurable fiscal year |
+| FIL-050 | P2 | Near-duplicate image clusters and best-shot suggestions; manual review only |
+| FIL-051 | P2 | Multilingual OCR and naming, starting with validated English and Hindi fixtures |
+| FIL-052 | P2 | Corrections stored as editable local category preferences; no silent training |
+| FIL-053 | P2 | Optional photo grouping using dates/EXIF; calendar/contact context only with explicit grant later |
+| FIL-054 | P2 | Watch selected folders with debouncing, stable-file checks, periodic reconciliation and restart recovery |
+| FIL-055 | P2 | Opt-in background auto-sort for deterministic, preapproved low-risk rules only; review AI proposals |
+| FIL-056 | P2 | Natural-language rule drafting translated into visible typed predicates/actions with preview and approval |
+| FIL-057 | P2 | Watch exclusions, schedules, pause, quiet notifications and per-folder rate limits |
+| FIL-058 | P2 | Camera/card import and explicitly selected locally synced folders, no cloud hydration |
+| FIL-059 | P2 | Capture/download/recording completion triggers and shared palette/automation commands |
+| FIL-060 | P2 | Recent activity widget, privacy-safe notification and one-action undo |
+| FIL-061 | P2 | Export/import rules and index reset/rebuild; no personal content included in recipe exports |
 
 ## User experience and implementation
 
-Use Qt file APIs, MIME detection, streaming hashing, user-selected root paths, SQLite index; libarchive with path validation, bounded preview worker. Plan rename DAG/cycles, no overwrite, verify conflicts again before commit, preserve journal. AI suggests only; filenames sanitized, never expose recognized secrets. No Nautilus extension required; own preview only, OS open-with where supported.
+Use Qt file APIs, MIME detection, streaming hashing, user-selected root paths, SQLite index; libarchive with path validation, bounded preview worker. Plan rename DAG/cycles, no overwrite, verify conflicts again before commit, preserve journal. AI suggests only; filenames sanitized and sensitive fields omitted by default. The only unattended mutations are opt-in deterministic rules approved in M6; model proposals always require user review. No Nautilus extension required; own preview only, OS open-with where supported.
 
 Use the shared palette, keyboard bindings, jobs, artifacts and settings rather than duplicate infrastructure. Show unsupported/permission-required state before the action; the user can disable this module. Export user data in documented formats.
 
@@ -49,3 +83,7 @@ Preview text/image; regex rename with collision detected; commit and undo; no so
 ## Dependencies and platform
 
 See [technology matrix](../07-tech-libraries.md), [platform support](../04-platform-feasibility.md) and [security](../10-security-governance.md). Pin exact dependencies and document capability probes before implementation.
+
+## File Florist expansion
+
+FIL-028–039: M3 safe organizer foundation. FIL-040–053: M5 intelligent document/media processing. FIL-054–061: M6 watched rules and ecosystem automation. See [detailed plan](../16-smart-files.md) for pipeline, requirements, dependencies and acceptance gates. Existing FIL-021 watcher execution belongs to M6; FIL-019/020/023/025/026 belong to M5. FIL-024 deterministic subset may ship in M3; OCR-based rules require M5 and unattended execution requires M6.

@@ -35,3 +35,20 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 - [ ] Verify domain and trademarks independently; no purchase assumed.
 
 Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
+
+## File Florist scope update — 2026-12-10
+
+| Workstream | State | Milestone |
+|---|---|---|
+| File Florist official-site research | Documented, no hands-on verification | Planning |
+| Smart Files expansion: 34 FIL + 6 AI requirements | Specified; implementation not started | M3/M5/M6 |
+| Deterministic organizer, journal and cleanup review | Not started | M3 |
+| Local extraction, semantic search and Q&A | Not started | M5 |
+| Scoped folder watcher and approved automatic rules | Not started | M6 |
+
+- [ ] Prototype no-clobber filesystem transactions, crash recovery and protected root exclusions.
+- [ ] Build synthetic document/media fixtures and define multilingual evaluation dataset.
+- [ ] Select and audit local models; benchmark CPU-only and optional accelerator paths.
+- [ ] Implement watcher reconciliation and explicit rule consent after journal verification.
+
+Decision: keep the existing 13 modules, extend FIL under Smart Files and reuse AI/AUT; new priorities and phase allocation are proposals. No code or tests completed.

@@ -15,3 +15,5 @@ Every file describes desired behavior, not implemented code. P0/P1/P2 indicate p
 - [NOT — Notepad, notebooks, tasks and widgets](not.md)
 - [AI — Local AI, OCR, speech and vision](ai.md)
 - [AUT — Automation, community modules and developer tools](aut.md)
+
+Smart Files expands FIL and AI without adding another top-level module. [Detailed plan](../16-smart-files.md).
