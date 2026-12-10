@@ -143,7 +143,7 @@ Column {
 
                 text: modelData.text
                 label: modelData.label
-                checked: bar.values.stepStyle === modelData.value
+                checked: bar.has("stepStyle") && bar.values.stepStyle === modelData.value
                 onActivated: bar.edited("stepStyle", modelData.value)
             }
         }

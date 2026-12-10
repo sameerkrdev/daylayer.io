@@ -14,6 +14,7 @@ qt_add_executable(daylayer
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
 set_source_files_properties(qml/Preferences.qml qml/settings/SettingsModules.qml
+    qml/studio/FrameStyle.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # QML folders (see app/qml/README.md): controls/ holds the shared building blocks, markup/ the
@@ -29,7 +30,9 @@ set(shared_qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
     qml/controls/SettingRow.qml
+    qml/controls/Slider.qml
     qml/controls/Stepper.qml
+    qml/controls/TextArea.qml
     qml/controls/TextButton.qml
     qml/controls/Toggle.qml
     qml/palette/Palette.qml
@@ -55,9 +58,14 @@ if(LINUX)
         qml/settings/SettingsModules.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
+        qml/studio/FrameSettings.qml
+        qml/studio/FrameStyle.qml
+        qml/studio/StudioWindow.qml
     )
-    set(capture_sources capture_controller.cpp capture_controller.h preferences.h
-        settings_window.cpp settings_window.h)
+    set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
+        markup_painter.cpp
+        markup_painter.h output_files.h preferences.h
+        settings_window.cpp settings_window.h studio.cpp studio.h)
 endif()
 
 qt_add_qml_module(daylayer
@@ -91,7 +99,7 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/platform/linux/screenshot_portal.cpp
         ${PROJECT_SOURCE_DIR}/platform/linux/screenshot_portal.h
     )
-    target_link_libraries(daylayer PRIVATE Qt6::DBus)
+    target_link_libraries(daylayer PRIVATE Qt6::DBus KF6::SyntaxHighlighting)
 
     # GNOME's portals only accept an app ID with an installed .desktop file.
     configure_file(${PROJECT_SOURCE_DIR}/data/io.daylayer.Daylayer.desktop.in

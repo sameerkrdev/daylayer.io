@@ -151,6 +151,25 @@ Built per [ADR 0007](adr/0007-capture-and-recording-engine.md) and [17-capture-r
 
 Not tested: recording started from the overlay, multiple monitors, mixed DPI, KDE, X11, audio.
 
+## Image editor — 2026-12-11
+
+An image editor window (CAP-003, CAP-013 to CAP-018): markup with the shared tools, a background (none, colour, 12 gradients or a picture), padding, rounded corners, a shadow slider and aspect ratios (Auto, 1:1, 4:5, 4:3, 16:9, 9:16), then Copy or Save as PNG, JPEG or WebP. Open it with the palette command "Open an image in the editor" or the Edit button in the screenshot overlay, which brings the area and its markup along. The choices are kept in the settings file. The frame layout is in `core/capture/frame.h` with unit tests; the preview and the export are drawn by the same C++ code (`app/studio.cpp`), and marks by `app/markup_painter.cpp`, which the screenshot overlay also uses.
+
+| Check (offscreen test build, 1200×780 window) | Result |
+|---|---|
+| Frame layout: padding, each ratio, empty picture | Unit tests pass |
+| Gradient, dark colour at 1:1, no background at 16:9 | Preview as set; the checkerboard shows the see-through frame |
+| Arrow and labelled step on the picture, then Save as PNG at 16:9 | 1540×866 file; marks, corners and shadow as in the preview |
+
+Code screenshots (CAP-027, palette command "Code screenshot") use the same window: the sidebar takes the code, a title, one of 16 languages and one of six themes (GitHub Light, Solarized Light, Catppuccin Latte, GitHub Dark, Dracula, Nord), and C++ draws them with [KSyntaxHighlighting](07-tech-libraries.md) as a card with line numbers at twice screen size. The code is not stored. The screenshot overlay has a Frame button: while it is on, a panel with the same frame controls (`app/qml/studio/FrameSettings.qml`) shows at the right edge and Capture copies and saves the framed image. Edit opens the area in the editor instead.
+
+| Check (offscreen test build) | Result |
+|---|---|
+| Code screenshot, Python in GitHub Dark and C++ with tabs in Solarized Light, then Save | Colours, line numbers and title as expected; tabs four spaces wide |
+| Overlay with Frame on, then Capture | Panel at the right edge; the saved PNG is the area on the gradient with padding, corners and shadow |
+
+Not tested: the window on a real desktop, the file choosers, Copy, JPEG and WebP files, the Edit button in the overlay, a picture as background, large pictures (the preview is re-rendered on each change), long code. The overlay does not preview the frame; the editor does. OCR (CAP-020) is left for later.
+
 ## Recording toolbar and shared QML parts — 2026-12-11
 
 The recording toolbar now has pause and resume, drawing on the screen and a start position set in Settings (Screen recording, Recording toolbar). The markup editor moved out of the screenshot overlay into `app/qml/markup/` so that screenshots and recording share it. Small controls moved to `app/qml/controls/`, the settings pages to their own files. [app/qml/README.md](../app/qml/README.md) states the layout and the rule that a UI piece exists once.

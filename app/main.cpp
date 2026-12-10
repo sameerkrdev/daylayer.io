@@ -8,6 +8,7 @@
 #include "platform/linux/portal.h"
 #include "preferences.h"
 #include "settings_window.h"
+#include "studio.h"
 #endif
 #include "instance_server.h"
 #include "palette.h"
@@ -38,6 +39,16 @@ daylayer::core::CommandRegistry prototypeCommands() {
                   .module = QStringLiteral("CAP"),
                   .title = QStringLiteral("Take screenshot"),
                   .keywords = {QStringLiteral("capture"), QStringLiteral("snip")}});
+    registry.add({.id = QStringLiteral("capture.open-image"),
+                  .module = QStringLiteral("CAP"),
+                  .title = QStringLiteral("Open an image in the editor"),
+                  .keywords = {QStringLiteral("beautify"), QStringLiteral("frame"),
+                               QStringLiteral("background"), QStringLiteral("annotate")}});
+    registry.add({.id = QStringLiteral("capture.code"),
+                  .module = QStringLiteral("CAP"),
+                  .title = QStringLiteral("Code screenshot"),
+                  .keywords = {QStringLiteral("snippet"), QStringLiteral("source"),
+                               QStringLiteral("syntax"), QStringLiteral("highlight")}});
     registry.add({.id = QStringLiteral("capture.record"),
                   .module = QStringLiteral("REC"),
                   .title = QStringLiteral("Record screen"),
@@ -184,10 +195,19 @@ int main(int argc, char* argv[]) {
     }
     using daylayer::app::SettingsWindow;
     namespace preferences = daylayer::app::preferences;
-    CaptureController capture(palette, QStringLiteral(DAYLAYER_APP_ID));
+    daylayer::app::Studio studio(palette.engine());
+    CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID));
     palette.model().addAction(QStringLiteral("capture.screenshot"), [&capture] {
         capture.begin(CaptureController::Mode::Screenshot, {});
+    });
+    palette.model().addAction(QStringLiteral("capture.open-image"), [&palette, &studio] {
+        palette.hide();
+        studio.openFile();
+    });
+    palette.model().addAction(QStringLiteral("capture.code"), [&palette, &studio] {
+        palette.hide();
+        studio.openCode({});
     });
     palette.model().addAction(QStringLiteral("capture.record"),
                               [&capture] { capture.begin(CaptureController::Mode::Record, {}); });

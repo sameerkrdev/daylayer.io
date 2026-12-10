@@ -1,0 +1,323 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The image editor: the markup toolbar on top, the framed picture in the middle with a
+// MarkupCanvas over it, and frame and export settings on the right (CAP-003, CAP-013 to CAP-018).
+// In code mode (CAP-027) the sidebar also edits the code, its title, language and theme, and C++
+// renders them as the picture.
+// C++ (StudioBackend) renders the frame preview and the finished image, so both come from the
+// same code; the canvas works in picture pixels and is shown scaled to fit.
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import Daylayer
+
+Window {
+    id: root
+
+    required property StudioBackend backend
+    property string message: ""
+
+    readonly property var frameLayout: backend.layout(FrameStyle.style, backend.pictureSize)
+
+    function renderCode() {
+        root.backend.setCode(codeInput.text, Preferences.codeLanguage, Preferences.codeTheme, titleInput.text);
+    }
+
+    function copy() {
+        markup.commitText();
+        root.message = root.backend.copy(FrameStyle.style, markup.marks) ? qsTr("Copied to the clipboard.") : qsTr("Could not copy the image.");
+    }
+
+    function save() {
+        markup.commitText();
+        const path = root.backend.save(FrameStyle.style, markup.marks, Preferences.studioFormat);
+        if (path !== "")
+            root.message = qsTr("Saved %1").arg(path);
+    }
+
+    title: qsTr("Daylayer image editor")
+    width: 1200
+    height: 780
+    minimumWidth: 900
+    minimumHeight: 560
+    color: Tokens.canvas
+
+    // Typing re-renders the code at most every 150 ms.
+    Timer {
+        id: codeTimer
+
+        interval: 150
+        onTriggered: root.renderCode()
+    }
+
+    Connections {
+        function onOpened() {
+            markup.reset();
+            root.message = "";
+            if (root.backend.codeMode)
+                root.renderCode();
+        }
+        function onImageChosen(url: url) {
+            markup.addImage(url);
+        }
+        function onBackgroundChosen(path: string) {
+            Preferences.studioImage = path;
+            Preferences.studioBackground = "image";
+        }
+        function onFailed(text: string) {
+            root.message = text;
+        }
+
+        target: root.backend
+    }
+
+    // Tools.
+    Rectangle {
+        id: topBar
+
+        width: parent.width
+        height: tools.implicitHeight + 2 * Tokens.padSmall
+        color: Tokens.surface
+
+        MarkupToolbar {
+            id: tools
+
+            x: Tokens.padMedium
+            y: Tokens.padSmall
+            canvas: markup
+            canAddImage: true
+            onImageRequested: root.backend.chooseImage()
+
+            IconButton {
+                icon: "folder"
+                label: qsTr("Open another image")
+                tipBelow: true
+                onActivated: root.backend.openFile()
+            }
+        }
+        Divider {
+            anchors.bottom: parent.bottom
+        }
+    }
+
+    // The framed picture.
+    Item {
+        id: stage
+
+        readonly property real fit: frameLayout.width > 0 ? Math.max(0.05, Math.min(1, (width - 2 * Tokens.padLarge) / frameLayout.width, (height - 2 * Tokens.padLarge) / frameLayout.height)) : 1
+        readonly property var frameLayout: root.frameLayout
+
+        y: topBar.height
+        width: parent.width - side.width
+        height: parent.height - topBar.height
+
+        // A checkerboard shows where the frame is see-through.
+        Canvas {
+            anchors.fill: frame
+            visible: Preferences.studioBackground === "none"
+            onPaint: {
+                const ctx = getContext("2d");
+                ctx.fillStyle = "#FFFFFF";
+                ctx.fillRect(0, 0, width, height);
+                ctx.fillStyle = "#E3E5E8";
+                for (let y = 0; y < height; y += 10)
+                    for (let x = (y / 10) % 2 * 10; x < width; x += 20)
+                        ctx.fillRect(x, y, 10, 10);
+            }
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+        }
+        Image {
+            id: frame
+
+            anchors.centerIn: parent
+            width: stage.frameLayout.width * stage.fit
+            height: stage.frameLayout.height * stage.fit
+            cache: false
+            source: root.backend.pictureSize.width > 0 ? "image://studio/frame/" + root.backend.serial + "/" + (stage.fit * Screen.devicePixelRatio).toFixed(4) + "/" + encodeURIComponent(JSON.stringify(FrameStyle.style)) : ""
+            Accessible.role: Accessible.Graphic
+            Accessible.name: qsTr("Preview of the framed image")
+        }
+        MarkupCanvas {
+            id: markup
+
+            x: frame.x + stage.frameLayout.x * stage.fit
+            y: frame.y + stage.frameLayout.y * stage.fit
+            width: root.backend.pictureSize.width
+            height: root.backend.pictureSize.height
+            scale: stage.fit
+            transformOrigin: Item.TopLeft
+            uiScale: 1 / stage.fit
+            handlesPointer: true
+            tool: Preferences.screenshotTool
+            pixelatedSource: root.backend.pictureSize.width > 0 ? "image://studio/pixel/" + root.backend.serial : ""
+            canPickColor: true
+            onColorWanted: (x, y) => markup.applyPickedColor(root.backend.colorAt(x, y))
+            onKeyPressed: event => {
+                if (event.matches(StandardKey.Copy))
+                    root.copy();
+                else if (event.matches(StandardKey.Save))
+                    root.save();
+                else
+                    return;
+                event.accepted = true;
+            }
+        }
+    }
+
+    // Frame and export settings.
+    Rectangle {
+        id: side
+
+        x: parent.width - width
+        y: topBar.height
+        width: 320
+        height: parent.height - topBar.height
+        color: Tokens.surface
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            color: Tokens.border
+        }
+
+        Flickable {
+            id: sideFlick
+
+            anchors.fill: parent
+            anchors.leftMargin: 1
+            contentHeight: settings.implicitHeight + 2 * Tokens.padLarge
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: settings
+
+                x: Tokens.padLarge
+                y: Tokens.padLarge
+                width: sideFlick.width - 2 * Tokens.padLarge
+                spacing: Tokens.padMedium
+
+                Column {
+                    visible: root.backend.codeMode
+                    width: parent.width
+                    spacing: Tokens.padMedium
+
+                    SectionHeader {
+                        text: qsTr("Code")
+                    }
+                    TextArea {
+                        id: codeInput
+
+                        width: parent.width
+                        monospace: true
+                        label: qsTr("Paste or type code")
+                        text: "def greet(name):\n    \"\"\"Say hello.\"\"\"\n    return f\"Hello, {name}!\"\n\nprint(greet(\"world\"))\n"
+                        onEdited: codeTimer.restart()
+                    }
+                    TextArea {
+                        id: titleInput
+
+                        width: parent.width
+                        singleLine: true
+                        label: qsTr("Title, such as a file name")
+                        onEdited: codeTimer.restart()
+                    }
+                    SectionHeader {
+                        text: qsTr("Language")
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Tokens.space
+
+                        Repeater {
+                            model: root.backend.codeLanguages
+
+                            IconButton {
+                                required property string modelData
+
+                                text: modelData
+                                label: modelData
+                                bordered: true
+                                checked: Preferences.codeLanguage === modelData
+                                onActivated: {
+                                    Preferences.codeLanguage = modelData;
+                                    root.renderCode();
+                                }
+                            }
+                        }
+                    }
+                    SectionHeader {
+                        text: qsTr("Theme")
+                    }
+                    Flow {
+                        width: parent.width
+                        spacing: Tokens.space
+
+                        Repeater {
+                            model: root.backend.codeThemes
+
+                            IconButton {
+                                required property var modelData
+
+                                text: modelData.name
+                                label: qsTr("%1 theme").arg(modelData.name)
+                                swatch: modelData.background
+                                bordered: true
+                                checked: Preferences.codeTheme === modelData.name
+                                onActivated: {
+                                    Preferences.codeTheme = modelData.name;
+                                    root.renderCode();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                FrameSettings {
+                    width: parent.width
+                    onPictureWanted: root.backend.chooseBackground()
+                }
+
+                SectionHeader {
+                    text: qsTr("Export")
+                }
+                Segmented {
+                    options: root.backend.formats.map(f => ({
+                                value: f,
+                                label: f === "jpg" ? "JPEG" : f.toUpperCase()
+                            }))
+                    current: Preferences.studioFormat
+                    onChosen: value => Preferences.studioFormat = value
+                }
+                Row {
+                    spacing: Tokens.padSmall
+
+                    IconButton {
+                        primary: true
+                        icon: "clipboard"
+                        iconColor: Tokens.surface
+                        text: qsTr("Copy")
+                        label: qsTr("Copy (Ctrl+C)")
+                        onActivated: root.copy()
+                    }
+                    TextButton {
+                        icon: "folder"
+                        text: qsTr("Save")
+                        label: qsTr("Save to the screenshot folder (Ctrl+S)")
+                        onClicked: root.save()
+                    }
+                }
+                Text {
+                    visible: root.message !== ""
+                    width: parent.width
+                    text: root.message
+                    color: Tokens.muted
+                    wrapMode: Text.Wrap
+                    font.pointSize: Tokens.textHint
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
+            }
+        }
+    }
+}

@@ -12,6 +12,10 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 option(DAYLAYER_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 find_package(Qt6 6.10 REQUIRED COMPONENTS Core DBus Gui Network Quick Test)
+if(LINUX)
+    # Code screenshots (CAP-027); MIT, see doc/07-tech-libraries.md.
+    find_package(KF6SyntaxHighlighting REQUIRED)
+endif()
 include(GNUInstallDirs)
 
 # Reverse-DNS of daylayer.io; the domain must be owned before the first public release.
