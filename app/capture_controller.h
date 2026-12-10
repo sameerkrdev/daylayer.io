@@ -21,6 +21,7 @@ class QQuickWindow;
 namespace daylayer::app {
 
 class Palette;
+class Studio;
 
 // Serves the frozen desktop to the overlay windows: per screen, the frame and a pixelated copy
 // that blur marks show through. Image ids are "frame/<screen>/<serial>" or "pixel/...".
@@ -53,7 +54,7 @@ class CaptureController : public QObject {
 public:
     enum class Mode : std::uint8_t { Screenshot, Record };
 
-    CaptureController(Palette& palette, QString appId, QObject* parent = nullptr);
+    CaptureController(Palette& palette, Studio& studio, QString appId, QObject* parent = nullptr);
     ~CaptureController() override;
     Q_DISABLE_COPY_MOVE(CaptureController)
 
@@ -67,9 +68,14 @@ public:
 
     // Called by the overlay. `selection` is in the overlay window's coordinates, `marks` is the
     // markup and `outline`, when not empty, is a freeform area as [x0, y0, x1, y1, ...] in the same
-    // coordinates. Copies and saves the result; returns false on failure.
+    // coordinates. `frame`, when not empty, is a frame style (see composeFrame() in studio.h) to
+    // put the result on. Copies and saves the result; returns false on failure.
     Q_INVOKABLE bool finishScreenshot(int screen, const QRectF& selection,
-                                      const QVariantList& marks, const QVariantList& outline);
+                                      const QVariantList& marks, const QVariantList& outline,
+                                      const QVariantMap& frame);
+    // Like finishScreenshot(), but opens the result in the image editor to frame and export it.
+    Q_INVOKABLE void openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
+                                  const QVariantList& outline);
     Q_INVOKABLE void startRecording(int screen, const QRectF& selection);
     // Opens the desktop's file chooser; imageChosen() follows if the user picks a file.
     Q_INVOKABLE void chooseImage(int screen);
@@ -91,6 +97,10 @@ signals:
 
 private:
     void setStatus(const QString& status);
+    // The selected area of the frozen frame with its markup, in frame pixels; null on failure.
+    [[nodiscard]] QImage renderSelection(int screen, const QRectF& selection,
+                                         const QVariantList& marks,
+                                         const QVariantList& outline) const;
     void requestPermission();
     void captureAfterPaletteHides();
     void showOverlays(const QImage& desktop);
@@ -100,6 +110,7 @@ private:
     void showBar();
 
     Palette& m_palette;
+    Studio& m_studio;
     QString m_appId;
     Mode m_mode = Mode::Screenshot;
     QString m_activationToken;

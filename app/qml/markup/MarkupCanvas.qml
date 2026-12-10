@@ -189,9 +189,12 @@ Item {
         }
     ]
     readonly property var tools: allTools.filter(t => t.tool !== "blur" || pixelatedSource !== "")
-    readonly property int handleSize: 10
+    // Size of handles, frames and the style bar compared with marks. A canvas shown scaled down
+    // (the image editor's preview) sets 1 / its scale so they keep their size on screen.
+    property real uiScale: 1
+    readonly property real handleSize: 10 * uiScale
     readonly property int calloutPad: 10
-    readonly property int rotateReach: 28
+    readonly property real rotateReach: 28 * uiScale
 
     // A key the canvas did not use (Enter, or Esc with nothing to deselect). The owner may
     // handle it and set event.accepted.
@@ -395,7 +398,7 @@ Item {
         const local = canvas.isLine(mark) ? p : canvas.toLocal(mark, p);
         for (const name of canvas.handlesOf(mark)) {
             const h = canvas.handlePoint(mark, name);
-            if (Math.abs(h.x - local.x) <= 9 && Math.abs(h.y - local.y) <= 9)
+            if (Math.abs(h.x - local.x) <= 9 * canvas.uiScale && Math.abs(h.y - local.y) <= 9 * canvas.uiScale)
                 return name;
         }
         return "";
@@ -415,7 +418,7 @@ Item {
             if (kinds && !kinds.includes(mark.kind))
                 continue;
             const local = canvas.toLocal(mark, p);
-            const reach = 8 + (mark.width || 0) / 2;
+            const reach = 8 * canvas.uiScale + (mark.width || 0) / 2;
             if (mark.kind === "pen" || mark.kind === "marker" || canvas.isLine(mark)) {
                 const q = mark.points;
                 if (q.length === 2 && canvas.segmentDistance(local, q[0], q[1], q[0], q[1]) <= reach)
@@ -1069,10 +1072,10 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            anchors.margins: -3
+            anchors.margins: -3 * canvas.uiScale
             color: "transparent"
             border.color: Tokens.focus
-            border.width: 1
+            border.width: canvas.uiScale
         }
         Rectangle {
             visible: markFrame.mark !== null && canvas.canTurn(markFrame.mark)
@@ -1096,7 +1099,7 @@ Item {
                 radius: modelData === "rotate" ? width / 2 : 2
                 color: "#FFFFFF"
                 border.color: Tokens.focus
-                border.width: 2
+                border.width: 2 * canvas.uiScale
             }
         }
     }
@@ -1114,7 +1117,7 @@ Item {
             radius: width / 2
             color: "#FFFFFF"
             border.color: Tokens.focus
-            border.width: 2
+            border.width: 2 * canvas.uiScale
         }
     }
 
@@ -1168,12 +1171,15 @@ Item {
     Rectangle {
         readonly property rect target: canvas.selectedMark ? canvas.screenBounds(canvas.selectedMark) : Qt.rect(0, 0, 0, 0)
         readonly property real above: target.y - height - canvas.rotateReach - Tokens.padMedium
+        readonly property bool placedAbove: above + height * (1 - canvas.uiScale) >= Tokens.padSmall
 
         visible: canvas.active && canvas.selectedMark !== null && canvas.gesture !== "transform" && !canvas.editingText
         width: markStyle.implicitWidth + 2 * Tokens.padSmall
         height: markStyle.implicitHeight + 2 * Tokens.padSmall
         x: Math.max(Tokens.padSmall, Math.min(canvas.width - width - Tokens.padSmall, target.x + (target.width - width) / 2))
-        y: above >= Tokens.padSmall ? above : Math.min(canvas.height - height - Tokens.padSmall, target.y + target.height + Tokens.padMedium)
+        y: placedAbove ? above : Math.min(canvas.height - height - Tokens.padSmall, target.y + target.height + Tokens.padMedium)
+        scale: canvas.uiScale
+        transformOrigin: placedAbove ? Item.Bottom : Item.Top
         radius: Tokens.radiusCard
         color: Tokens.surface
         border.color: Tokens.border

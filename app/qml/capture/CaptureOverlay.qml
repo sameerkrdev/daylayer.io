@@ -25,6 +25,7 @@ Window {
     property var freePath: [] // Screen points of the outline being drawn.
     readonly property bool isFree: areaShape === "free" && outline.length >= 6 && hasSelection
     property int hoverCursor: Qt.CrossCursor
+    property bool pickingBackground: false // The next chosen image is the frame's background.
     readonly property bool hasSelection: selection.width >= 4 && selection.height >= 4
 
     // Pointer gesture state: "markup" (the canvas has it), "select", "move", "resize" or "".
@@ -117,7 +118,7 @@ Window {
         if (root.mode === "record")
             root.controller.startRecording(root.screenIndex, root.selection);
         else
-            root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : []);
+            root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : [], Preferences.screenshotFrame ? FrameStyle.style : ({}));
     }
 
     title: qsTr("Daylayer capture")
@@ -128,8 +129,15 @@ Window {
 
     Connections {
         function onImageChosen(screen: int, url: url) {
-            if (screen === root.screenIndex)
+            if (screen !== root.screenIndex)
+                return;
+            if (root.pickingBackground) {
+                Preferences.studioImage = url.toString().replace(/^file:\/\//, "");
+                Preferences.studioBackground = "image";
+            } else {
                 markup.addImage(url);
+            }
+            root.pickingBackground = false;
         }
 
         target: root.controller
@@ -456,7 +464,10 @@ Window {
         MarkupToolbar {
             canvas: markup
             canAddImage: true
-            onImageRequested: root.controller.chooseImage(root.screenIndex)
+            onImageRequested: {
+                root.pickingBackground = false;
+                root.controller.chooseImage(root.screenIndex);
+            }
 
             IconButton {
                 primary: true
@@ -464,6 +475,39 @@ Window {
                 text: qsTr("Capture")
                 label: qsTr("Capture (Enter)")
                 onActivated: root.confirm()
+            }
+            IconButton {
+                icon: "frame"
+                text: qsTr("Frame")
+                label: qsTr("Put the capture on a background, with padding, corners and shadow")
+                checked: Preferences.screenshotFrame
+                onActivated: Preferences.screenshotFrame = !Preferences.screenshotFrame
+            }
+            IconButton {
+                icon: "sliders"
+                text: qsTr("Edit")
+                label: qsTr("Open in the image editor to adjust the frame with a preview and export")
+                onActivated: {
+                    markup.commitText();
+                    root.controller.openInEditor(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : []);
+                }
+            }
+        }
+    }
+
+    // Frame settings, at the right edge while the Frame button is on. Captures use them; the
+    // image editor (Edit) shows them with a preview.
+    Panel {
+        visible: markup.active && Preferences.screenshotFrame && !["select", "resize", "move"].includes(root.gesture)
+        x: root.width - width - Tokens.padLarge
+        y: Math.max(Tokens.padLarge, (root.height - height) / 2)
+        movable: true
+
+        FrameSettings {
+            width: 280
+            onPictureWanted: {
+                root.pickingBackground = true;
+                root.controller.chooseImage(root.screenIndex);
             }
         }
     }

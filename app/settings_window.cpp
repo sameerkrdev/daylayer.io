@@ -110,19 +110,14 @@ void SettingsWindow::openShortcutSettings() const {
 }
 
 void SettingsWindow::chooseFolder(const QString& key) {
-    auto* request = platform::PortalRequest::call(
-        QStringLiteral("org.freedesktop.portal.FileChooser"), QStringLiteral("OpenFile"),
-        {QString(), tr("Choose a folder"), QVariantMap{{QStringLiteral("directory"), true}}});
-    connect(request, &platform::PortalRequest::finished, this,
-            [this, key](uint code, const QVariantMap& results) {
-                const QStringList uris = results.value(QStringLiteral("uris")).toStringList();
-                if (code == 0 && !uris.isEmpty()) {
-                    emit folderChosen(key, QUrl(uris.constFirst()).toLocalFile());
-                }
-                if (m_window != nullptr) {
-                    m_window->requestActivate();
-                }
-            });
+    platform::chooseFile(
+        this, tr("Choose a folder"), true,
+        [this, key](const QUrl& url) { emit folderChosen(key, url.toLocalFile()); },
+        [this] {
+            if (m_window != nullptr) {
+                m_window->requestActivate();
+            }
+        });
 }
 
 QString SettingsWindow::version() {

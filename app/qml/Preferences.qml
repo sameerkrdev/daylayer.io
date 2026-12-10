@@ -30,4 +30,23 @@ Settings {
     property int recordingQuality: 23
     // Where the recording toolbar starts: topLeft, top, topRight, bottomLeft, bottom or bottomRight.
     property string recordingBarPosition: "top"
+
+    // Image editor frame (StudioWindow): background none, solid, gradient or image; the colour,
+    // gradient preset and picture for each; padding in % of the picture's longer side; corner
+    // radius in picture pixels; shadow 0 to 100; aspect ratio "auto" or "w:h"; export format.
+    property string studioBackground: "gradient"
+    property string studioColor: "#E9EDF5"
+    property int studioGradient: 0
+    property string studioImage: ""
+    property int studioPadding: 8
+    property int studioRadius: 12
+    property int studioShadow: 40
+    property string studioRatio: "auto"
+    property string studioFormat: "png"
+    // The screenshot overlay puts captures on the frame above (its Frame button).
+    property bool screenshotFrame: false
+    // Code screenshots: language and theme names as KSyntaxHighlighting knows them. The code
+    // itself is not stored.
+    property string codeLanguage: "Python"
+    property string codeTheme: "GitHub Dark"
 }

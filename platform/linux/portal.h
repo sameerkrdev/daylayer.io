@@ -3,7 +3,10 @@
 
 #include <QDBusConnection>
 #include <QObject>
+#include <QUrl>
 #include <QVariantMap>
+
+#include <functional>
 
 namespace daylayer::platform {
 
@@ -40,6 +43,15 @@ private: // NOLINT(readability-redundant-access-specifiers)
 
     QString m_path;
 };
+
+// Opens the desktop's file chooser (FileChooser.OpenFile) for a file, or a folder when
+// `directory`. `done` runs, in `context`, with the chosen file's URL; `closed` runs afterwards
+// whatever the answer, for example to give focus back to a window. Neither runs if `context` is
+// gone by then.
+// shortcut: no file-type filter (the portal wants a(sa(us)) marshalling), so every file shows.
+void chooseFile(QObject* context, const QString& title, bool directory,
+                const std::function<void(const QUrl&)>& done,
+                const std::function<void()>& closed = {});
 
 // session_handle is an object path in the spec; xdg-desktop-portal-gnome 50 sends a string.
 [[nodiscard]] QString objectPathOf(const QVariant& value);

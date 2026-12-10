@@ -90,4 +90,25 @@ QString objectPathOf(const QVariant& value) {
                : value.toString();
 }
 
+void chooseFile(QObject* context, const QString& title, bool directory,
+                const std::function<void(const QUrl&)>& done, const std::function<void()>& closed) {
+    QVariantMap options;
+    if (directory) {
+        options.insert(QStringLiteral("directory"), true);
+    }
+    auto* request = PortalRequest::call(QStringLiteral("org.freedesktop.portal.FileChooser"),
+                                        QStringLiteral("OpenFile"), {QString(), title, options});
+    QObject::connect(request, &PortalRequest::finished, context,
+                     [done, closed](uint code, const QVariantMap& results) {
+                         const QStringList uris =
+                             results.value(QStringLiteral("uris")).toStringList();
+                         if (code == 0 && !uris.isEmpty()) {
+                             done(QUrl(uris.constFirst()));
+                         }
+                         if (closed) {
+                             closed();
+                         }
+                     });
+}
+
 } // namespace daylayer::platform
