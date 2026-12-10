@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "instance_server.h"
 
-#include "core/ipc/request.h"
-
 #include <QDir>
 #include <QFile>
 #include <QLocalSocket>
@@ -86,13 +84,17 @@ void InstanceServer::handleConnection() {
             socket->write(request ? "ok\n" : "error\n");
             socket->disconnectFromServer();
             if (request) {
-                emit toggleRequested(request->activationToken);
+                if (request->action == core::Action::Open) {
+                    emit openRequested(request->activationToken);
+                } else {
+                    emit toggleRequested(request->activationToken);
+                }
             }
         });
     }
 }
 
-bool InstanceServer::sendToggle(const QString& activationToken, QString& error) {
+bool InstanceServer::send(const core::Request& request, QString& error) {
     const QString dir = runtimeDir();
     QLocalSocket socket;
     if (!dir.isEmpty()) {
@@ -102,7 +104,7 @@ bool InstanceServer::sendToggle(const QString& activationToken, QString& error) 
         error = tr("Daylayer is not running. Start it with: daylayer");
         return false;
     }
-    socket.write(core::formatToggleRequest(activationToken));
+    socket.write(core::formatRequest(request));
     if (!socket.waitForReadyRead(kClientTimeoutMs) || socket.readLine() != "ok\n") {
         error = tr("Daylayer did not accept the request.");
         return false;

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Recording toolbar: elapsed time, pause and resume, drawing on the screen, and stop. C++ hides it
+// Recording toolbar: elapsed time, pause and resume, drawing on the screen, and stop. C++ ends it
 // shortly after Stop.
 //
-// GNOME ignores where a window asks to be, so this is a transparent window maximized over the
-// recorded screen's work area, with the toolbar inside it. (Not full screen: GNOME 50 paints black
-// behind full-screen windows.) Its input region covers only the toolbar, so clicks elsewhere reach
-// the apps below; while drawing it covers the whole window. The toolbar starts where
-// Preferences.recordingBarPosition says, in a row or (recordingBarVertical) a narrow block, moved off the recorded area when there is room, and its
-// grip drags it. Anything inside the recorded area is in the video, the toolbar and drawings
-// included. A click on another app raises that app above this window.
+// It is a transparent window over the recorded screen's work area, with the toolbar inside it. Its
+// input region covers only the toolbar, so clicks elsewhere reach the apps below; while drawing it
+// covers the whole window. It runs in its own process, as an X11 client on GNOME, which keeps it
+// above other windows (ADR 0008).
+//
+// The toolbar starts where Preferences.recordingBarPosition says, in a row or (recordingBarVertical)
+// a narrow block, moved off the recorded area when there is room, and its grip drags it. Anything
+// inside the recorded area is in the video, the toolbar and drawings included.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -17,18 +18,19 @@ import Daylayer
 Window {
     id: root
 
-    required property CaptureController controller
+    required property RecordingBackend backend
     property int seconds: 0
     property bool drawing: false
-    // A status is a problem with the recording. It takes the place of the controls, in a row.
-    readonly property bool problem: controller.status !== ""
+    // A problem with the recording takes the place of the controls, in a row.
+    readonly property bool problem: backend.problem !== ""
     readonly property bool vertical: Preferences.recordingBarVertical && !problem
-    // The recorded area in this window's coordinates. Wayland does not tell a window where it is,
-    // so the window is taken to sit at the bottom right of the screen, below and right of panels.
-    // shortcut: right for GNOME's top bar and a left dock; a bottom or right dock shifts the
-    // estimate, and the toolbar may then overlap the area. Ask the companion extension (ADR 0004)
-    // for the work area when it exists.
-    readonly property rect area: Qt.rect(controller.recordArea.x - (Screen.width - width), controller.recordArea.y - (Screen.height - height), controller.recordArea.width, controller.recordArea.height)
+    // Where this window is on its screen. Wayland does not tell, so there the window is taken to
+    // sit at the bottom right, below and right of panels.
+    // shortcut: that is right for GNOME's top bar and a left dock; with a bottom or right dock the
+    // toolbar may overlap the recorded area. Only used where X11 is not available.
+    readonly property point origin: backend.placed ? Qt.point(x - Screen.virtualX, y - Screen.virtualY) : Qt.point(Screen.width - width, Screen.height - height)
+    // The recorded area in this window's coordinates.
+    readonly property rect area: Qt.rect(backend.recordArea.x - origin.x, backend.recordArea.y - origin.y, backend.recordArea.width, backend.recordArea.height)
     readonly property rect inputArea: drawing ? Qt.rect(0, 0, 0, 0) : Qt.rect(bar.x, bar.y, bar.width, bar.height)
 
     function clock(total) {
@@ -60,42 +62,27 @@ Window {
         return free === undefined ? Qt.point(x, y) : free;
     }
 
-    // Back to the preferred place; dragging the toolbar breaks these bindings until then.
-    function placeHome() {
-        bar.moved = false;
-        bar.x = Qt.binding(() => root.homePosition().x);
-        bar.y = Qt.binding(() => root.homePosition().y);
-    }
-
     title: qsTr("Daylayer recording")
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
-    onInputAreaChanged: controller.setInputArea(inputArea)
-    onVisibleChanged: controller.setInputArea(inputArea)
-
-    Connections {
-        function onRecordingChanged() {
-            if (!root.controller.recording)
-                return;
-            root.seconds = 0;
-            root.drawing = false;
-            markup.reset();
-            root.placeHome();
-        }
-        function onStatusChanged() {
-            if (!root.problem)
-                return;
-            root.drawing = false;
+    onInputAreaChanged: backend.setInputArea(inputArea)
+    onVisibleChanged: backend.setInputArea(inputArea)
+    // Settings changed in Daylayer's settings window, which is in another process.
+    onActiveChanged: if (active)
+        Preferences.reload()
+    onDrawingChanged: if (drawing)
+        markup.restoreFocus()
+    onProblemChanged: {
+        if (problem) {
+            drawing = false;
             markup.reset();
         }
-
-        target: root.controller
     }
 
     Timer {
         interval: 1000
         repeat: true
-        running: root.controller.recording && !root.controller.paused
+        running: root.backend.recording && !root.backend.paused
         onTriggered: root.seconds += 1
     }
 
@@ -150,13 +137,13 @@ Window {
                             width: 10
                             height: 10
                             radius: 5
-                            color: root.controller.recording && !root.controller.paused ? Tokens.error : Tokens.muted
+                            color: root.backend.recording && !root.backend.paused ? Tokens.error : Tokens.muted
                         }
                         Text {
-                            readonly property string time: root.clock(root.seconds) + (root.controller.paused ? " " + qsTr("Paused") : "")
+                            readonly property string time: root.clock(root.seconds) + (root.backend.paused ? " " + qsTr("Paused") : "")
 
-                            text: !root.problem ? (root.vertical ? root.shortClock(root.seconds) : time) : root.controller.status
-                            color: root.controller.paused ? Tokens.muted : Tokens.text
+                            text: !root.problem ? (root.vertical ? root.shortClock(root.seconds) : time) : root.backend.problem
+                            color: root.backend.paused ? Tokens.muted : Tokens.text
                             font.pointSize: root.vertical ? Tokens.textHint : Tokens.textBody
                             font.features: {
                                 "tnum": 1
@@ -173,9 +160,9 @@ Window {
 
                     IconButton {
                         visible: !root.problem
-                        icon: root.controller.paused ? "play" : "pause"
-                        label: root.controller.paused ? qsTr("Resume") : qsTr("Pause")
-                        onActivated: root.controller.setPaused(!root.controller.paused)
+                        icon: root.backend.paused ? "play" : "pause"
+                        label: root.backend.paused ? qsTr("Resume") : qsTr("Pause")
+                        onActivated: root.backend.setPaused(!root.backend.paused)
                     }
                     IconButton {
                         visible: !root.problem
@@ -197,13 +184,13 @@ Window {
                         filledIcon: true
                         text: root.vertical ? "" : qsTr("Stop")
                         label: qsTr("Stop and save")
-                        onActivated: root.controller.stopRecording()
+                        onActivated: root.backend.stopRecording()
                     }
                     IconButton {
                         visible: root.problem
                         icon: "close"
                         label: qsTr("Close")
-                        onActivated: root.visible = false
+                        onActivated: root.close()
                     }
                 }
             }

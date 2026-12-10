@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/ipc/request.h"
+
 #include <QLocalServer>
 #include <QLockFile>
 #include <QObject>
@@ -22,12 +24,13 @@ public:
     // On Failed, error describes why.
     ListenResult listen(QString& error);
 
-    // Asks the running instance to toggle the palette. Returns false with error set if no
-    // instance answered.
-    static bool sendToggle(const QString& activationToken, QString& error);
+    // Sends a request to the running instance. Returns false with error set if no instance
+    // answered.
+    static bool send(const core::Request& request, QString& error);
 
 signals:
     void toggleRequested(const QString& activationToken);
+    void openRequested(const QString& activationToken);
 
 private:
     void handleConnection();

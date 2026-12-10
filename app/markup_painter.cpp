@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <vector>
 
 namespace daylayer::app {
 
@@ -29,9 +28,8 @@ constexpr qreal kCalloutPad = 10;
 // letter or nothing (stepStyle number, letter or dot), and `text` is a label in a pill beside it,
 // laid out as MarkupCanvas.stepLabelRect() does. Pen and marker points are the stroke; for every
 // other kind the first and last points are opposite corners of its box. `angle` turns the mark
-// clockwise, in degrees, about the centre of its points' bounding box. The overlay draws in three
-// layers, and so does this: blur and image marks, then strokes and shapes, then text. Within a
-// layer, marks keep their order.
+// clockwise, in degrees, about the centre of its points' bounding box. A mark covers the ones
+// before it in the list, whatever their kinds.
 struct Mark {
     QVariantMap data;
     QString kind;
@@ -57,7 +55,7 @@ struct Mark {
     [[nodiscard]] QRectF box() const {
         return QRectF(points.constFirst(), points.constLast()).normalized();
     }
-    [[nodiscard]] bool isLayered() const { return kind == u"blur" || kind == u"image"; }
+    [[nodiscard]] bool isPicture() const { return kind == u"blur" || kind == u"image"; }
     [[nodiscard]] bool isText() const { return kind == u"text" || kind == u"emoji"; }
 };
 
@@ -128,7 +126,7 @@ QColor textOn(const QColor& background) {
     return background.lightnessF() > 0.6 ? QColor(Qt::black) : QColor(Qt::white);
 }
 
-void paintLayered(QPainter& painter, const Mark& mark, const QImage& pixelated, qreal scaleX,
+void paintPicture(QPainter& painter, const Mark& mark, const QImage& pixelated, qreal scaleX,
                   qreal scaleY) {
     const QRectF area = mark.box();
     if (mark.kind == u"image") {
@@ -231,19 +229,14 @@ QImage pixelate(const QImage& frame) {
 
 void paintMarks(QPainter& painter, const QVariantList& values, const QImage& pixelated,
                 qreal scaleX, qreal scaleY) {
-    std::vector<Mark> marks;
-    marks.reserve(static_cast<std::size_t>(values.size()));
-    for (const QVariant& value : values) {
-        Mark mark(value);
-        if (!mark.points.isEmpty()) {
-            marks.push_back(std::move(mark));
-        }
-    }
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setRenderHint(QPainter::TextAntialiasing);
-    // Applies the mark's opacity and angle around one paint call.
-    const auto transformed = [&painter](const Mark& mark, const auto& paint) {
+    for (const QVariant& value : values) {
+        const Mark mark(value);
+        if (mark.points.isEmpty()) {
+            continue;
+        }
         painter.save();
         painter.setOpacity(mark.opacity());
         const qreal angle = mark.number("angle");
@@ -253,23 +246,17 @@ void paintMarks(QPainter& painter, const QVariantList& values, const QImage& pix
             painter.rotate(angle);
             painter.translate(-centre);
         }
-        paint();
+        if (mark.isPicture()) {
+            paintPicture(painter, mark, pixelated, scaleX, scaleY);
+        } else {
+            if (!mark.isText()) {
+                paintShape(painter, mark);
+            }
+            if (mark.isText() || mark.kind == u"callout" || mark.kind == u"step") {
+                paintText(painter, mark);
+            }
+        }
         painter.restore();
-    };
-    for (const Mark& mark : marks) {
-        if (mark.isLayered()) {
-            transformed(mark, [&] { paintLayered(painter, mark, pixelated, scaleX, scaleY); });
-        }
-    }
-    for (const Mark& mark : marks) {
-        if (!mark.isLayered() && !mark.isText()) {
-            transformed(mark, [&] { paintShape(painter, mark); });
-        }
-    }
-    for (const Mark& mark : marks) {
-        if (mark.isText() || mark.kind == u"callout" || mark.kind == u"step") {
-            transformed(mark, [&] { paintText(painter, mark); });
-        }
     }
 }
 

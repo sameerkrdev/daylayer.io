@@ -5,7 +5,7 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 | Folder | What goes there | Used by |
 |---|---|---|
 | `controls/` | Small building blocks with no feature logic: buttons, switches, cards, rows, icons, toolbars' surface | Every window |
-| `markup/` | The markup editor: `MarkupCanvas` (marks, selection, text editing), `MarkupToolbar` (tools, undo, clear), `StyleBar` and `MarkupTools` (the list of tools, also used by Settings) | Screenshot overlay, recording toolbar, image editor |
+| `markup/` | The markup editor: `MarkupCanvas` (marks, selection, text editing), `MarkupToolbar` (tools, undo, clear), `StyleBar` and `MarkupTools` (the list of tools and their keys, also used by Settings) | Screenshot overlay, recording toolbar, image editor |
 | `capture/` | Screenshot overlay and recording toolbar windows | `CaptureController` |
 | `studio/` | The image editor (pictures and code screenshots), and the frame parts shared with the screenshot overlay: `FrameStyle` (presets and the current style) and `FrameSettings` (its controls) | `Studio` (C++), screenshot overlay |
 | `settings/` | Settings window, one file per page, and the cards only settings use | `SettingsWindow` (C++) |

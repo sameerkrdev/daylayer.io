@@ -144,6 +144,7 @@ Window {
                 }
                 MouseArea {
                     anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
                         list.currentIndex = row.index;
                         root.runCurrent();

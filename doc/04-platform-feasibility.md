@@ -19,7 +19,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Continuous scrolling capture | N/C | N/C | C | User scrolls, capture approved stream and stitch; manual multiple-image stitching |
 | Color picking | C | C | Y | Portal PickColor if supported; pick from imported screenshot. GNOME 50 PickColor verified 2026-12-10 |
 | Global ruler/zoom/drawing overlay | N/C | C | C | Ruler/zoom/annotations inside capture editor; no system overlay guarantee |
-| Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise |
+| Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise. The recording toolbar does it on GNOME Wayland as an X11 client ([ADR 0008](adr/0008-recording-toolbar-x11.md)) |
 | Enumerate other windows | N/C | C | Y | Protocol enumeration only if exposed; app launch list otherwise |
 | Move/resize other apps | N | C | C | OS tiling instructions; launch groups without positioning |
 | Workspace save/restore | N/C | C | C | App group launch, manual arrangement; partial restore report |

@@ -38,7 +38,7 @@ Without the extension, the best approximation is a fullscreen transparent overla
 |---|---|---|
 | Silent hotkey screenshot | After one-time portal grant from a focused window (untested) | `Shell.Screenshot` in-process, no dialog and no indicator: a privacy regression |
 | Overlay above every window | NORMAL layer; "Always on Top" windows stay above | In-Shell chrome with `Main.pushModal`, as wayscrollshot does |
-| HUD stays on top while recording | Not possible; only approximations | `make_above()` + `stick()` on Daylayer's own window |
+| HUD stays on top while recording | Not as a Wayland client; as an X11 client through XWayland it works (tested 2026-12-11, [ADR 0008](adr/0008-recording-toolbar-x11.md)) | `make_above()` + `stick()` on Daylayer's own window |
 | HUD excluded from recording | No API; keep it outside the crop | Still no API; Shell chrome probably appears in monitor streams (untested) |
 | Pointer position | Enter-on-map trick (untested) | `global.get_pointer()` |
 | Place a window at x,y | Ignored by GNOME (measured) | `move_frame()` (verify on GNOME 50) |

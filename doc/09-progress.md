@@ -187,6 +187,35 @@ Code screenshots (CAP-027, palette command "Code screenshot") use the same windo
 
 Not tested: the window on a real desktop, the file choosers, Copy, JPEG and WebP files, the Edit button in the overlay, a picture as background, large pictures (the preview is re-rendered on each change), long code. The overlay does not preview the frame; the editor does. OCR (CAP-020) is left for later.
 
+## Markup layers and pointer shapes — 2026-12-11
+
+Marks are drawn in one order, the last on top, by the canvas and by `markup_painter.cpp`; before, both drew blur and images, then shapes, then text, so a shape could not cover a text. A selected mark's Layer button and Ctrl+] / Ctrl+[ (with Shift: to the front or back) move it. A blur or redaction now hides the drawings under it.
+
+| Check | Result |
+|---|---|
+| A filled box and a redaction in both orders, painted into an image (`test_markup_painter`) | The later one covers the earlier one |
+| Front, forward, backward, back and undo in the overlay and while recording (offscreen, key events) | Order as expected; the mark stays selected |
+| Every kind of mark, some turned, dashed or half transparent | Drawn as before; nothing cut off |
+| Pointer over the area's edges and corners, a mark's handles (also turned by 45°), an arrow's end, a mark, with the text tool and the eraser | Resize, move, hand, text and crosshair shapes as expected |
+
+The area's resize pointers existed but never showed: the canvas above it, though switched off, set a crosshair.
+
+## Toolbar on top, tool keys and the app window — 2026-12-11
+
+The recording toolbar stays above other windows on GNOME Wayland ([ADR 0008](adr/0008-recording-toolbar-x11.md)). Drawing tools have one-key shortcuts, set in Settings, General (Drawing tool keys): V select, P pen, D disappearing pen, H highlighter, L line, A arrow, R rectangle, O ellipse, T text, C callout, S step, B blur, E eraser; emoji has none. They need no global shortcut: keys reach the drawing canvas only while Daylayer's window has the keyboard and no text is being typed. Opening Daylayer, the first time or again, shows the settings window with the dashboard.
+
+| Check | Result |
+|---|---|
+| GNOME 50 Wayland: a newer, focused Wayland window under an X11 window, with and without "always on top" (test windows) | Fully covered with it, not covered without |
+| GNOME 50 Wayland: the toolbar process on X11 | State "above" set and kept after a maximized Wayland window opens; window at the work area, 1920×1048 at (0, 32); takes clicks only in the toolbar; does not take the keyboard when it appears; ends when its pipe closes |
+| X11 not available (`DISPLAY` wrong) | The toolbar is started again on Wayland |
+| Tool keys in the screenshot overlay and while recording (offscreen, key events) | Choose the tool; ignored with Ctrl, before an area is selected, with drawing off, and for tools that are not there. Letters typed in a step label or text mark stay text |
+| A key given to another tool, a key cleared | The first tool loses it; the cleared key does nothing |
+| Pause, resume and Stop from the toolbar process (offscreen, stand-in recorder) | Reach the recorder; the toolbar ends about 0.5 s after Stop |
+| Start with `--background`, run `daylayer` again (offscreen) | No window, then the dashboard |
+
+Not tested by hand: a whole recording with the toolbar on top, clicking and drawing with it, full-screen apps, several monitors, fractional scaling. It may not follow to other workspaces.
+
 ## Recording toolbar and shared QML parts — 2026-12-11
 
 The recording toolbar now has pause and resume, drawing on the screen and a start position set in Settings (Screen recording, Recording toolbar). The markup editor moved out of the screenshot overlay into `app/qml/markup/` so that screenshots and recording share it. Small controls moved to `app/qml/controls/`, the settings pages to their own files. [app/qml/README.md](../app/qml/README.md) states the layout and the rule that a UI piece exists once.
@@ -201,7 +230,7 @@ The recording toolbar now has pause and resume, drawing on the screen and a star
 | Steps as number, letter and dot, with labels, in the editor and in the saved PNG | Same layout in both (offscreen run of the real screenshot flow) |
 | Toolbar dragged, then paused (reported by the user) | It jumped back to its start position: a drag does not end a QML position binding. The panel now ends it when the drag starts; not tested by hand yet |
 
-Not tested by hand: dragging the toolbar, clicks passing through to apps outside the toolbar (input region set with `QWindow::setMask`), each position setting, a dock on the bottom or right (the recorded area's place in the window is estimated from the top-left panels), X11, several monitors. A click on another app raises it above the toolbar, as GNOME has no keep-above for apps.
+Not tested by hand: dragging the toolbar, clicks passing through to apps outside the toolbar (input region set with `QWindow::setMask`), each position setting, a dock on the bottom or right (the recorded area's place in the window is estimated from the top-left panels), X11, several monitors. (Since then the toolbar stays on top; see the section above.)
 
 ## Settings window — 2026-12-11
 

@@ -30,6 +30,9 @@ Window {
     minimumWidth: 760
     minimumHeight: 480
     color: Tokens.canvas
+    // The recording toolbar, in another process, changes some of them.
+    onActiveChanged: if (active)
+        Preferences.reload()
 
     Connections {
         function onFolderChosen(key: string, path: string) {

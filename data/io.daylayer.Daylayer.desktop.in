@@ -5,4 +5,4 @@ Comment=Keyboard palette for desktop utilities (M0 prototype)
 Exec=@CMAKE_INSTALL_FULL_BINDIR@/daylayer
 Terminal=false
 Categories=Utility;
-StartupNotify=false
+StartupNotify=true

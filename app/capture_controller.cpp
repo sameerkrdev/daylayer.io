@@ -98,12 +98,10 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
     : QObject(parent), m_palette(palette), m_studio(studio), m_appId(std::move(appId)),
       m_frames(new FrozenFrames) {
     m_palette.engine().addImageProvider(QStringLiteral("daylayer-capture"), m_frames);
-    m_barTimer.setSingleShot(true);
-    connect(&m_barTimer, &QTimer::timeout, this, [this] {
-        if (m_bar != nullptr) {
-            m_bar->hide();
-        }
-    });
+    m_toolbarTimer.setSingleShot(true);
+    connect(&m_toolbarTimer, &QTimer::timeout, &m_toolbar, &RecordingToolbar::hide);
+    connect(&m_toolbar, &RecordingToolbar::stopRequested, this, &CaptureController::stopRecording);
+    connect(&m_toolbar, &RecordingToolbar::pauseRequested, this, &CaptureController::setPaused);
     connect(&m_screenshot, &platform::ScreenshotPortal::captured, this,
             [this](const QImage& image) {
                 if (m_granting) {
@@ -336,8 +334,7 @@ void CaptureController::startRecording(int screen, const QRectF& selection) {
             [this](const QString& reason, bool /*cancelled*/) {
                 m_cast->deleteLater();
                 m_busy = false;
-                setStatus(reason);
-                showBar();
+                showToolbar(reason);
             });
     connect(m_cast, &platform::ScreenCastSession::closed, this, &CaptureController::stopRecording);
     const QSettings settings;
@@ -356,9 +353,8 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
         m_cast->close();
         m_cast->deleteLater();
         m_busy = false;
-        setStatus(tr("The desktop shared a different monitor. Start again and pick the monitor "
-                     "you selected on."));
-        showBar();
+        showToolbar(tr("The desktop shared a different monitor. Start again and pick the monitor "
+                       "you selected on."));
         return;
     }
     m_remote = remote;
@@ -406,31 +402,27 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
         endRecording(tr("Could not start daylayer-recorder."));
         return;
     }
-    setStatus({});
-    emit recordingChanged();
-    showBar();
+    showToolbar();
 }
 
 void CaptureController::endRecording(const QString& problem) {
-    setStatus(problem);
     m_recorder->deleteLater();
     m_recorder = nullptr;
-    if (m_paused) {
-        m_paused = false;
-        emit pausedChanged();
-    }
+    m_paused = false;
     m_remote = {};
     if (m_cast != nullptr) {
         m_cast->close();
         m_cast->deleteLater();
     }
     m_busy = false;
-    emit recordingChanged();
     if (!problem.isEmpty()) {
-        showBar();
-        m_barTimer.start(kProblemLingerMs);
-    } else if (!m_barTimer.isActive()) {
-        m_barTimer.start(kStopLingerMs); // Stopped by the desktop, not by Stop.
+        showToolbar(problem);
+        m_toolbarTimer.start(kProblemLingerMs);
+        return;
+    }
+    m_toolbar.update(toolbarState());
+    if (!m_toolbarTimer.isActive()) {
+        m_toolbarTimer.start(kStopLingerMs); // Stopped by the desktop, not by Stop.
     }
 }
 
@@ -462,7 +454,7 @@ QString CaptureController::colorAt(int screen, qreal x, qreal y) const {
 void CaptureController::stopRecording() {
     if (m_recorder != nullptr && m_recorder->state() != QProcess::NotRunning) {
         m_recorder->terminate(); // SIGTERM: the recorder finishes the file and exits.
-        m_barTimer.start(kStopLingerMs);
+        m_toolbarTimer.start(kStopLingerMs);
     } else if (m_cast != nullptr) {
         m_cast->close();
         m_cast->deleteLater();
@@ -479,41 +471,27 @@ void CaptureController::setPaused(bool paused) {
     // SIGUSR1 pauses the recorder and SIGUSR2 resumes it (see workers/recorder/main.cpp).
     if (::kill(static_cast<pid_t>(m_recorder->processId()), paused ? SIGUSR1 : SIGUSR2) == 0) {
         m_paused = paused;
-        emit pausedChanged();
+        m_toolbar.update(toolbarState());
     }
 }
 
-void CaptureController::setInputArea(const QRectF& area) {
-    if (m_bar != nullptr) {
-        m_bar->setMask(area.isEmpty() ? QRegion() : QRegion(area.toAlignedRect()));
-    }
+ToolbarState CaptureController::toolbarState(const QString& problem) const {
+    const QScreen* screen = QGuiApplication::screens().value(m_recordScreenIndex);
+    const QSizeF size = m_recordScreen.size();
+    const QRectF area = m_recordSelection;
+    return {.recording = isRecording(),
+            .paused = m_paused,
+            .problem = problem,
+            .screen = screen != nullptr ? screen->name() : QString(),
+            .area = size.isEmpty()
+                        ? QRectF()
+                        : QRectF(area.x() / size.width(), area.y() / size.height(),
+                                 area.width() / size.width(), area.height() / size.height())};
 }
 
-void CaptureController::setStatus(const QString& status) {
-    if (m_status != status) {
-        m_status = status;
-        emit statusChanged();
-    }
-}
-
-void CaptureController::showBar() {
-    m_barTimer.stop();
-    if (m_bar == nullptr) {
-        QQmlComponent component(&m_palette.engine(), "Daylayer", "RecordingBar");
-        m_bar.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
-            {{QStringLiteral("controller"), QVariant::fromValue(this)}})));
-        if (m_bar == nullptr) {
-            qWarning("Recording bar failed: %s", qPrintable(component.errorString()));
-            return;
-        }
-    }
-    // A transparent window over the recorded screen's work area: GNOME ignores where a window
-    // asks to be, so the toolbar is placed inside this one (see RecordingBar.qml). Maximized, not
-    // full screen: GNOME 50 paints black behind full-screen windows, which hides the desktop.
-    if (QScreen* screen = QGuiApplication::screens().value(m_recordScreenIndex)) {
-        m_bar->setScreen(screen);
-    }
-    m_bar->showMaximized();
+void CaptureController::showToolbar(const QString& problem) {
+    m_toolbarTimer.stop();
+    m_toolbar.show(toolbarState(problem));
 }
 
 } // namespace daylayer::app

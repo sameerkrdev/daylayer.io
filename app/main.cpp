@@ -7,6 +7,7 @@
 #include "platform/linux/global_shortcuts.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "recording_toolbar.h"
 #include "settings_window.h"
 #include "studio.h"
 #endif
@@ -21,12 +22,14 @@
 #include <QSGRendererInterface>
 #include <QTextStream>
 
+#include <optional>
 #include <span>
 #include <string_view>
 
 namespace {
 
 using daylayer::app::InstanceServer;
+using daylayer::core::Action;
 
 constexpr int kDefaultBenchRounds = 50;
 
@@ -99,13 +102,44 @@ void configureRendering() {
     }
 }
 
-int sendToggle() {
+int sendRequest(Action action) {
     QString error;
-    if (!InstanceServer::sendToggle(qEnvironmentVariable("XDG_ACTIVATION_TOKEN"), error)) {
+    if (!InstanceServer::send(
+            {.action = action, .activationToken = qEnvironmentVariable("XDG_ACTIVATION_TOKEN")},
+            error)) {
         QTextStream(stderr) << error << '\n';
         return 1;
     }
     return 0;
+}
+
+#ifdef Q_OS_LINUX
+// Modules turned off in the settings window leave the palette and ignore their shortcut.
+bool moduleEnabled(const QString& module) {
+    if (module == u"CAP") {
+        return daylayer::app::preferences::screenshotEnabled();
+    }
+    if (module == u"REC") {
+        return daylayer::app::preferences::recordingEnabled();
+    }
+    return true;
+}
+#endif
+
+// Makes this process the running instance. If there is one already, asks it to show the app window
+// unless `background`; the returned exit code then ends this process.
+std::optional<int> becomeInstance(InstanceServer& server, bool background) {
+    QString error;
+    switch (server.listen(error)) {
+    case InstanceServer::ListenResult::Listening:
+        break;
+    case InstanceServer::ListenResult::AlreadyRunning:
+        return background ? 0 : sendRequest(Action::Open);
+    case InstanceServer::ListenResult::Failed:
+        QTextStream(stderr) << error << '\n';
+        return 1;
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -118,7 +152,7 @@ int main(int argc, char* argv[]) {
     const std::span args(argv, static_cast<std::size_t>(argc));
     if (args.size() == 2 && std::string_view(args[1]) == "toggle") {
         const QCoreApplication app(argc, argv);
-        return sendToggle();
+        return sendRequest(Action::Toggle);
     }
 
     configureRendering();
@@ -134,10 +168,19 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationName(QStringLiteral("daylayer"));
     QCoreApplication::setApplicationVersion(QStringLiteral(DAYLAYER_VERSION));
 
+#ifdef Q_OS_LINUX
+    // Not for users: the resident process starts this one (see recording_toolbar.h).
+    if (args.size() == 2 && std::string_view(args[1]) == "recording-toolbar") {
+        QGuiApplication::setQuitOnLastWindowClosed(true);
+        const daylayer::app::RecordingBackend toolbar;
+        return QCoreApplication::exec();
+    }
+#endif
+
     QCommandLineParser parser;
     parser.setApplicationDescription(
-        QStringLiteral("Daylayer M0 prototype. Run once to start; then 'daylayer toggle' shows "
-                       "or hides the palette."));
+        QStringLiteral("Daylayer M0 prototype. Starts Daylayer and shows its window; "
+                       "'daylayer toggle' shows or hides the palette."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption benchOption(
@@ -145,6 +188,10 @@ int main(int argc, char* argv[]) {
         QStringLiteral("Measure palette show latency and idle memory, then exit."),
         QStringLiteral("rounds"), QString::number(kDefaultBenchRounds));
     parser.addOption(benchOption);
+    const QCommandLineOption backgroundOption(
+        QStringLiteral("background"),
+        QStringLiteral("Start without showing a window, as when you log in."));
+    parser.addOption(backgroundOption);
     parser.process(app);
 
     bool benchOk = true;
@@ -157,15 +204,8 @@ int main(int argc, char* argv[]) {
 
     InstanceServer server;
     if (benchRounds == 0) {
-        QString error;
-        switch (server.listen(error)) {
-        case InstanceServer::ListenResult::Listening:
-            break;
-        case InstanceServer::ListenResult::AlreadyRunning:
-            return sendToggle();
-        case InstanceServer::ListenResult::Failed:
-            QTextStream(stderr) << error << '\n';
-            return 1;
+        if (const auto exitCode = becomeInstance(server, parser.isSet(backgroundOption))) {
+            return *exitCode;
         }
     }
 
@@ -215,16 +255,8 @@ int main(int argc, char* argv[]) {
         palette.hide();
         settings.show({});
     });
-    // Modules turned off in the settings window leave the palette and ignore their shortcut.
-    palette.model().setModuleFilter([](const QString& module) {
-        if (module == u"CAP") {
-            return preferences::screenshotEnabled();
-        }
-        if (module == u"REC") {
-            return preferences::recordingEnabled();
-        }
-        return true;
-    });
+    QObject::connect(&server, &InstanceServer::openRequested, &settings, &SettingsWindow::show);
+    palette.model().setModuleFilter(moduleEnabled);
 
     GlobalShortcuts shortcuts({
         {.id = QStringLiteral("toggle-palette"),
@@ -261,6 +293,9 @@ int main(int argc, char* argv[]) {
                                "keyboard settings instead.\n";
     });
     shortcuts.start();
+    if (!parser.isSet(backgroundOption)) {
+        settings.show({});
+    }
 #endif
     return QCoreApplication::exec();
 }
