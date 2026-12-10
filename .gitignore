@@ -31,3 +31,6 @@ CMakeLists.txt.user*
 
 # Local agent settings
 .claude/settings.local.json
+
+# Local research notes (sources for doc/17-capture-research.md)
+/research_notes/

@@ -11,3 +11,4 @@ globs:
 ignores:
   - "LICENSE"
   - "CODE_OF_CONDUCT.md"  # upstream text, kept verbatim
+  - "research_notes/**"   # local, untracked

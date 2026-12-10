@@ -8,12 +8,12 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 
 | Capability | GNOME Wayland | KDE Wayland | X11 | Fallback / condition |
 |---|---|---|---|---|
-| Palette in own window, apps/files/calculator | Y | Y | Y | Desktop launcher or manual OS shortcut |
+| Palette in own window, apps/files/calculator | Y | Y | Y | Desktop launcher or manual OS shortcut. Position is the compositor's choice on Wayland: GNOME 50 ignored a requested position (verified 2026-12-10); it centred windows only because `org.gnome.mutter center-new-windows` was on |
 | Global hotkeys | C | C | Y | GlobalShortcuts portal (GNOME ≥48, KDE, Hyprland) with user approval; otherwise a desktop shortcut running `daylayer toggle`; no hidden key capture. GNOME 50 verified 2026-12-10 in the prototype: an unsandboxed app must register an app ID that has an installed `.desktop` file first; each press carries an activation token and the palette gets focus |
-| Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist |
+| Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist. GNOME 50 verified 2026-12-10: reads need a focused window; a write only reaches other apps when it follows a user key press; text survives the writing app's exit |
 | Persistent background clipboard | C | Y | Y | ext-data-control on KDE (unsandboxed) and most wlroots compositors; GNOME only with the optional companion extension; otherwise focused copies, Save Clipboard hotkey and own outputs |
 | Inject paste to other apps | N/C | C | C | Copy and user presses paste; no covert synthetic input |
-| Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture. GNOME 50 verified 2026-12-10: interactive capture only; non-interactive is refused for an unsandboxed app and GNOME Settings offers no switch to allow it. GNOME saves each capture in `~/Pictures/Screenshots` |
+| Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture. GNOME 50 verified 2026-12-10: interactive capture works; a non-interactive call from a windowless script was refused because gnome-shell shows the one-time permission dialog only for the focused app (journal: "Only the focused app is allowed to show a system access dialog"). Asking from a focused window should store a lasting grant (not tested, see [17-capture-research](17-capture-research.md)). GNOME Settings shows no switch for an unsandboxed app. GNOME saves each capture in `~/Pictures/Screenshots` |
 | Screen recording | C | C | Y | ScreenCast portal + PipeWire on Wayland, user selects sources, stop session explicitly. GNOME 50 verified 2026-12-10: picker once, then a restore token reopens the same source without a dialog; GNOME shows its sharing indicator while capturing |
 | System audio / mic / webcam | C | C | C | Explicit PipeWire source/device consent; no audio track if unavailable |
 | Continuous scrolling capture | N/C | N/C | C | User scrolls, capture approved stream and stitch; manual multiple-image stitching |

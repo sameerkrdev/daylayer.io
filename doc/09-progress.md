@@ -27,7 +27,7 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 
 - [x] M0: record OS/session versions, GPU drivers, portal implementations (see [15-architecture-research](15-architecture-research.md#test-machine-2026-12-10)); Wayland protocol list and portal versions recorded there too.
 - [x] Implement minimal Qt UI prototype with accessible keyboard list and warm startup benchmark. Orca not tested.
-- [ ] Test GNOME explicit clipboard import and placement limitations. Global shortcut, screenshot and screen recording portals done, see below.
+- [x] Test GNOME global shortcut, screenshot, screen recording, clipboard and window placement; results below.
 - [x] Choose the app ID: `io.daylayer.Daylayer` (user decided 2026-12-10).
 - [ ] Release blocker: own the daylayer.io domain before the first public release or Flathub submission; otherwise choose a new app ID first.
 - [ ] Confirm ADR 0001 with the M0 prototype (warm palette P95, idle memory); revisit only if targets fail. Memory missed with OpenGL; [ADR 0006](adr/0006-software-rendering.md) switched to software rendering; still about 5 MiB over.
@@ -112,6 +112,25 @@ Tested with a throwaway Python script registered as `io.daylayer.Daylayer` (Scre
 | While capturing | GNOME showed its screen-sharing indicator in the top bar |
 
 Consequences for REC: keep the restore token per source so later recordings skip the picker; set the stream properties above; handle a window source that sends no frames until it redraws (show "waiting for the window to change", do not time out as an error). Not tested: audio, recording to a file, cursor modes, KDE, X11, restore token after logout.
+
+### Clipboard on GNOME 50 Wayland — 2026-12-10
+
+Tested with a throwaway Qt 6.10 program (two processes, one writer and one reader). It compared clipboard text with a marker and printed only sizes and MIME type counts, never content.
+
+| Check | Result |
+|---|---|
+| Read with no focused window | Empty |
+| Read with a focused window | Current clipboard visible |
+| Write on window focus, without user input | Other apps did not see it |
+| Write right after a key press in the window | Other apps saw it while focused |
+| Read in another app without focus | Empty |
+| Read after the writing process exited | Text still available |
+
+Consequences for CLP: every copy must run from a user key press or click, not from a timer or background job; reading happens only when the palette or a Daylayer window has focus; background history stays with the optional companion ([ADR 0004](adr/0004-gnome-companion-extension.md)). The test overwrote the tester's clipboard; future tests should warn first. Not tested: images and other MIME types, primary selection, KDE, X11.
+
+### Window placement on GNOME 50 Wayland — 2026-12-10
+
+A frameless Qt window that requested position (40, 40) appeared in the centre of the screen; Qt reported (0, 0) because Wayland does not tell clients their position. The palette also appeared centred. Both followed `org.gnome.mutter center-new-windows`, which is `true` on the test machine; upstream GNOME's default is `false`, and no Ubuntu schema override sets it. Consequence: the palette cannot choose or rely on its position on GNOME Wayland; with the default setting it goes where Mutter's automatic placement puts it. Not tested: the default setting, multiple monitors, KDE, X11.
 
 Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
 
