@@ -1,6 +1,6 @@
 # CAP — Screenshot and image annotation studio
 
-**Status:** Not started. **References:** CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, PowerToys Text Extractor. See [competitors](../03-competitors.md) for source links.
+**Status:** In progress (2026-12-10): area selection and markup overlay in the resident app, see [progress](../09-progress.md#capture-and-recording-prototype--2026-12-10). Hand-tested on GNOME 50: the overlay opens on Ctrl+Alt+S, area selection, pen. Other tools, the saved PNG and multiple monitors are not tested. **References:** CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, PowerToys Text Extractor. See [competitors](../03-competitors.md) for source links.
 
 Fast capture and beautiful shareable screenshots, no cloud required.
 

@@ -47,7 +47,15 @@ QString PaletteModel::run(int row) {
         QCoreApplication::quit();
         return {};
     }
+    if (const auto action = m_actions.constFind(command.id); action != m_actions.cend()) {
+        (*action)();
+        return {};
+    }
     return tr("Not available yet: this M0 prototype only lists commands.");
+}
+
+void PaletteModel::addAction(const QString& id, const std::function<void()>& action) {
+    m_actions.insert(id, action);
 }
 
 } // namespace daylayer::app

@@ -19,8 +19,8 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); code CI builds with sanitizers, runs unit tests and C++/QML linters in an Ubuntu 26.04 container |
 | IPC, module registry, workers, DB | Not started |
-| Clipboard, capture, shortcut feasibility | Not tested |
-| All modules | Not started |
+| Clipboard, capture, shortcut feasibility | Tested on GNOME 50, results below |
+| All modules | CAP and REC in progress ([prototype](#capture-and-recording-prototype--2026-12-10)); others not started |
 | Packaging, CI, public release | Not started |
 
 ## Next actionable tasks
@@ -94,7 +94,7 @@ Tested with a throwaway Python script registered as `io.daylayer.Daylayer`, not 
 | `PickColor` | GNOME's picker opened; RGB returned after the user clicked (6.3 s including the choice) |
 | GNOME Settings → Apps → Daylayer | Shows Notifications, Autostart and Global Shortcuts only; no screenshot permission switch |
 
-Consequences: CAP on GNOME uses GNOME's own capture UI for every screenshot; no instant capture hotkey. Each capture is also saved by GNOME in `~/Pictures/Screenshots`, so Daylayer must not assume the file is temporary and must not delete it without the user. Not tested: KDE, X11, whether a stored permission (as Flatpak apps get) would work for a host app.
+Consequences at the time: CAP on GNOME would use GNOME's own capture UI for every screenshot. Superseded: asking from a focused Daylayer window stores a lasting grant, see [capture prototype](#capture-and-recording-prototype--2026-12-10). Each capture is also saved by GNOME in `~/Pictures/Screenshots`, so Daylayer must not assume the file is temporary and must not delete it without the user. Not tested: KDE, X11, whether a stored permission (as Flatpak apps get) would work for a host app.
 
 ### ScreenCast portal and PipeWire on GNOME 50 — 2026-12-10
 
@@ -133,6 +133,23 @@ Consequences for CLP: every copy must run from a user key press or click, not fr
 A frameless Qt window that requested position (40, 40) appeared in the centre of the screen; Qt reported (0, 0) because Wayland does not tell clients their position. The palette also appeared centred. Both followed `org.gnome.mutter center-new-windows`, which is `true` on the test machine; upstream GNOME's default is `false`, and no Ubuntu schema override sets it. Consequence: the palette cannot choose or rely on its position on GNOME Wayland; with the default setting it goes where Mutter's automatic placement puts it. Not tested: the default setting, multiple monitors, KDE, X11.
 
 Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
+
+## Capture and recording prototype — 2026-12-10
+
+Built per [ADR 0007](adr/0007-capture-and-recording-engine.md) and [17-capture-research](17-capture-research.md). Shortcuts: Ctrl+Alt+S (screenshot), Ctrl+Alt+R (record), both bound through the GlobalShortcuts portal and approved in GNOME's dialog.
+
+| Check | Result |
+|---|---|
+| Screenshot permission | The first capture asks from a focused palette window; GNOME then stores `yes` for `io.daylayer.Daylayer` in the permission store (table `screenshot`). Later captures run without a prompt; GNOME flashes the screen each time |
+| Portal file | The non-interactive capture writes a file in `~/Pictures`; Daylayer loads it as the frozen frame and deletes that file |
+| Overlay | Opens on Ctrl+Alt+S with the frozen screen; area selection and pen drawing hand-tested by the user. Rectangle, freeform and full-screen areas, the other markup tools, object editing and the saved PNG are not tested |
+| Closing the overlay | Quit the whole app at first (Qt quits when the last window closes); fixed with `setQuitOnLastWindowClosed(false)`, not re-tested |
+| Recorder, release build, 1920×1080 at 60 fps, 20 s | NVENC: 23% of one core, 259 MiB PSS, 1208 frames, stop in 0.26 s. x264 fallback: 205% of one core, 157 MiB PSS |
+| Recorder crop | 640×361 requested, 640×360 written (even sizes) |
+| Recorder killed with SIGKILL | Fragmented MP4 stayed playable up to the last fragment (6.7 of 8 s) |
+| NVENC in the sanitizer debug build | Fails with `CUDA_ERROR_OUT_OF_MEMORY`; release build works |
+
+Not tested: recording started from the overlay, multiple monitors, mixed DPI, KDE, X11, audio.
 
 ## File Florist scope update — 2026-12-10
 

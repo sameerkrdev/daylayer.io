@@ -6,6 +6,7 @@
 #include <QAbstractListModel>
 #include <QtQmlIntegration>
 
+#include <functional>
 #include <vector>
 
 namespace daylayer::app {
@@ -30,9 +31,13 @@ public:
     // Runs the command in the given row. Returns a message for the user, empty on success.
     Q_INVOKABLE QString run(int row);
 
+    // Makes the command `id` runnable from the palette.
+    void addAction(const QString& id, const std::function<void()>& action);
+
 private:
     const core::CommandRegistry& m_registry;
     std::vector<core::CommandDescriptor> m_results;
+    QHash<QString, std::function<void()>> m_actions;
 };
 
 } // namespace daylayer::app

@@ -1,0 +1,15 @@
+# The recorder sits on the PipeWire and FFmpeg C APIs: varargs property lists, pointer
+# arithmetic on mapped buffers, C casts inside SPA macros and plane arrays passed as pointers
+# are how those APIs are used. fprintf results are ignored: it only writes diagnostics.
+InheritParentConfig: true
+Checks: >
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-type-cstyle-cast,
+  -cppcoreguidelines-pro-type-union-access,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cert-err33-c,
+  -modernize-avoid-c-arrays,
+  -hicpp-vararg

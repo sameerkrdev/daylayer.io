@@ -1,6 +1,6 @@
 # REC — Screen recording and quick video editor
 
-**Status:** Not started. **References:** CleanShot X, OBS Studio, ShareX, Snipping Tool, Screen Studio. See [competitors](../03-competitors.md) for source links.
+**Status:** In progress (2026-12-10): area recording to MP4 through the ScreenCast portal and the `daylayer-recorder` helper ([ADR 0007](../adr/0007-capture-and-recording-engine.md)). The helper was measured with a test script; the flow from the overlay is not tested. No audio, pause or countdown yet. **References:** CleanShot X, OBS Studio, ShareX, Snipping Tool, Screen Studio. See [competitors](../03-competitors.md) for source links.
 
 Record demos and edit them in the same workflow, not a full professional NLE.
 

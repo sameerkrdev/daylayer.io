@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "platform/linux/global_shortcuts.h"
+#include "platform/linux/portal.h"
 
 #include <QTest>
 
 using daylayer::platform::portalRequestPath;
 
-class TestGlobalShortcuts : public QObject {
+class TestPortal : public QObject {
     Q_OBJECT
 
 private slots:
@@ -17,5 +17,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(TestGlobalShortcuts)
-#include "test_global_shortcuts.moc"
+QTEST_GUILESS_MAIN(TestPortal)
+#include "test_portal.moc"
