@@ -27,7 +27,7 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 
 - [x] M0: record OS/session versions, GPU drivers, portal implementations (see [15-architecture-research](15-architecture-research.md#test-machine-2026-12-10)); Wayland protocol list and portal versions recorded there too.
 - [x] Implement minimal Qt UI prototype with accessible keyboard list and warm startup benchmark. Orca not tested.
-- [ ] Test GNOME portal screenshot + screen recording, explicit clipboard import, placement limitations. Global shortcut done, see below.
+- [ ] Test GNOME explicit clipboard import and placement limitations. Global shortcut, screenshot and screen recording portals done, see below.
 - [x] Choose the app ID: `io.daylayer.Daylayer` (user decided 2026-12-10).
 - [ ] Release blocker: own the daylayer.io domain before the first public release or Flathub submission; otherwise choose a new app ID first.
 - [ ] Confirm ADR 0001 with the M0 prototype (warm palette P95, idle memory); revisit only if targets fail. Memory missed with OpenGL; [ADR 0006](adr/0006-software-rendering.md) switched to software rendering; still about 5 MiB over.
@@ -82,6 +82,36 @@ Then in Daylayer itself (`platform/linux/global_shortcuts.cpp`, app ID `io.dayla
 | First run after approval | User saw some presses not toggle; not reproduced in two instrumented runs (17 presses). Possibly presses before approval; open |
 
 Qt 6.10 also registers the app ID on its own D-Bus connection; with the GNOME platform theme that only works if `setDesktopFileName` runs before `QGuiApplication` is created. Not yet known: how a trigger changed in GNOME Settings is reported, and behavior after logout.
+
+### Screenshot portal on GNOME 50 — 2026-12-10
+
+Tested with a throwaway Python script registered as `io.daylayer.Daylayer`, not yet in Daylayer itself.
+
+| Call | Result |
+|---|---|
+| `Screenshot` with `interactive=false` | Refused after 6 ms (response 2), no prompt. The permission store has no `screenshot` entry, and approving an interactive capture does not create one |
+| `Screenshot` with `interactive=true` | GNOME's capture UI opened; after the user captured, a PNG URI arrived (3.9 s including the user's choice) |
+| `PickColor` | GNOME's picker opened; RGB returned after the user clicked (6.3 s including the choice) |
+| GNOME Settings → Apps → Daylayer | Shows Notifications, Autostart and Global Shortcuts only; no screenshot permission switch |
+
+Consequences: CAP on GNOME uses GNOME's own capture UI for every screenshot; no instant capture hotkey. Each capture is also saved by GNOME in `~/Pictures/Screenshots`, so Daylayer must not assume the file is temporary and must not delete it without the user. Not tested: KDE, X11, whether a stored permission (as Flatpak apps get) would work for a host app.
+
+### ScreenCast portal and PipeWire on GNOME 50 — 2026-12-10
+
+Tested with a throwaway Python script registered as `io.daylayer.Daylayer` (ScreenCast v5, source types monitor/window/virtual, all cursor modes; PipeWire 1.6.2, WirePlumber 0.5.13, GStreamer 1.28.2). Frames went to `fakesink`; nothing was recorded or saved.
+
+| Check | Result |
+|---|---|
+| `SelectSources` with `persist_mode=2`, then `Start` | GNOME's picker opened; after the user chose, one 1920×1080 stream and a restore token arrived |
+| New session with the restore token | `Start` returned in 7–20 ms with no dialog, three times in a row |
+| Source type reported | Monitor (1) or window (2), matching the user's pick after the first run; the first run reported monitor for a window pick, not explained |
+| Frames from a monitor source, default (DMA-BUF) | 3 frames in 75 ms |
+| Frames from a monitor source, forced system memory | 3 frames in 125 ms |
+| Frames from an idle window source | None within 15 s, in both modes. Probably no redraws in that window; not proven |
+| Consumer without `media.type` | WirePlumber script error, "target not found". Setting `media.type=Video`, `media.category=Capture`, `media.role=Screen` on the stream fixed it |
+| While capturing | GNOME showed its screen-sharing indicator in the top bar |
+
+Consequences for REC: keep the restore token per source so later recordings skip the picker; set the stream properties above; handle a window source that sends no frames until it redraws (show "waiting for the window to change", do not time out as an error). Not tested: audio, recording to a file, cursor modes, KDE, X11, restore token after logout.
 
 Decisions proposed by assistant: tagline, module IDs, priority assignments, palette/visual tokens and storage/IPC details. These can change without altering user-established scope. Research blockers: exact ClearShot domain refers to calendar AI; similar capture products are separately documented; Jellykit domain ambiguity; VideoSucks unavailable publicly; no hands-on tests. See sources.
 

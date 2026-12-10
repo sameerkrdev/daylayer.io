@@ -13,11 +13,11 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Read/write focused clipboard | Y | Y | Y | Explicit copy/import, focused window; MIME whitelist |
 | Persistent background clipboard | C | Y | Y | ext-data-control on KDE (unsandboxed) and most wlroots compositors; GNOME only with the optional companion extension; otherwise focused copies, Save Clipboard hotkey and own outputs |
 | Inject paste to other apps | N/C | C | C | Copy and user presses paste; no covert synthetic input |
-| Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture |
-| Screen recording | C | C | Y | ScreenCast portal + PipeWire on Wayland, user selects sources, stop session explicitly |
+| Screenshot full/region/window | C | C | Y | Screenshot portal or user-selected capture; import file; crop after capture. GNOME 50 verified 2026-12-10: interactive capture only; non-interactive is refused for an unsandboxed app and GNOME Settings offers no switch to allow it. GNOME saves each capture in `~/Pictures/Screenshots` |
+| Screen recording | C | C | Y | ScreenCast portal + PipeWire on Wayland, user selects sources, stop session explicitly. GNOME 50 verified 2026-12-10: picker once, then a restore token reopens the same source without a dialog; GNOME shows its sharing indicator while capturing |
 | System audio / mic / webcam | C | C | C | Explicit PipeWire source/device consent; no audio track if unavailable |
 | Continuous scrolling capture | N/C | N/C | C | User scrolls, capture approved stream and stitch; manual multiple-image stitching |
-| Color picking | C | C | Y | Portal PickColor if supported; pick from imported screenshot |
+| Color picking | C | C | Y | Portal PickColor if supported; pick from imported screenshot. GNOME 50 PickColor verified 2026-12-10 |
 | Global ruler/zoom/drawing overlay | N/C | C | C | Ruler/zoom/annotations inside capture editor; no system overlay guarantee |
 | Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise |
 | Enumerate other windows | N/C | C | Y | Protocol enumeration only if exposed; app launch list otherwise |
