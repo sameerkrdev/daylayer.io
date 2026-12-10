@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Design tokens from doc/05-design-system.md. Values are proposals there.
+// Design tokens from doc/05-design-system.md. Values are proposals there. Theme and accent
+// follow the user's choice in the settings window.
 pragma Singleton
 
 import QtQuick
+import Daylayer
 
 QtObject {
-    readonly property bool dark: Application.styleHints.colorScheme === Qt.ColorScheme.Dark
+    readonly property bool dark: Preferences.theme === "dark" || (Preferences.theme !== "light" && Application.styleHints.colorScheme === Qt.ColorScheme.Dark)
+    // Accent choices, [light, dark]. Blue is the focus colour of the design doc.
+    readonly property var accents: ({
+            blue: ["#356AC3", "#8EB9FF"],
+            green: ["#2F7D32", "#8FD694"],
+            teal: ["#0F7B72", "#7FDCCF"],
+            purple: ["#6E46B8", "#C4A7FF"],
+            pink: ["#B83C7E", "#FF9FCF"],
+            orange: ["#B5531A", "#FFB27A"]
+        })
 
     readonly property color canvas: dark ? "#121417" : "#F6F7F8"
     readonly property color surface: dark ? "#1B1E23" : "#FFFFFF"
@@ -15,7 +26,7 @@ QtObject {
     readonly property color border: dark ? "#353A43" : "#DCE0E4"
     readonly property color accent: dark ? "#CBEA9A" : "#3B6419"
     readonly property color error: dark ? "#FF9B91" : "#B42318"
-    readonly property color focus: dark ? "#8EB9FF" : "#356AC3"
+    readonly property color focus: (accents[Preferences.accent] || accents.blue)[dark ? 1 : 0]
 
     readonly property int space: 4
     readonly property int padSmall: 8
@@ -33,5 +44,5 @@ QtObject {
 
     readonly property int paletteWidth: 640
     readonly property int paletteRowHeight: 44
-    readonly property int paletteVisibleRows: 8
+    readonly property int paletteVisibleRows: Preferences.paletteRows
 }

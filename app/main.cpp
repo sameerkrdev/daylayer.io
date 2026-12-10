@@ -6,6 +6,8 @@
 #include "capture_controller.h"
 #include "platform/linux/global_shortcuts.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
+#include "settings_window.h"
 #endif
 #include "instance_server.h"
 #include "palette.h"
@@ -60,6 +62,11 @@ daylayer::core::CommandRegistry prototypeCommands() {
                   .module = QStringLiteral("FIL"),
                   .title = QStringLiteral("Batch rename files"),
                   .keywords = {QStringLiteral("files"), keywords}});
+    registry.add({.id = QStringLiteral("app.settings"),
+                  .module = QStringLiteral("App"),
+                  .title = QStringLiteral("Daylayer settings"),
+                  .keywords = {QStringLiteral("preferences"), QStringLiteral("shortcuts"),
+                               QStringLiteral("theme")}});
     registry.add({.id = QStringLiteral("app.quit"),
                   .module = QStringLiteral("App"),
                   .title = QStringLiteral("Quit Daylayer"),
@@ -110,6 +117,9 @@ int main(int argc, char* argv[]) {
     const QGuiApplication app(argc, argv);
     // Resident app: closing a capture overlay or the recording bar must not end the process.
     QGuiApplication::setQuitOnLastWindowClosed(false);
+    // Settings go to ~/.config/daylayer/daylayer.conf.
+    QCoreApplication::setOrganizationName(QStringLiteral("daylayer"));
+    QCoreApplication::setOrganizationDomain(QStringLiteral("daylayer.io"));
     QCoreApplication::setApplicationName(QStringLiteral("daylayer"));
     QCoreApplication::setApplicationVersion(QStringLiteral(DAYLAYER_VERSION));
 
@@ -172,12 +182,29 @@ int main(int argc, char* argv[]) {
         QTextStream(stdout) << "Could not register with the desktop portal: " << portalError
                             << '\n';
     }
+    using daylayer::app::SettingsWindow;
+    namespace preferences = daylayer::app::preferences;
     CaptureController capture(palette, QStringLiteral(DAYLAYER_APP_ID));
+    SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID));
     palette.model().addAction(QStringLiteral("capture.screenshot"), [&capture] {
         capture.begin(CaptureController::Mode::Screenshot, {});
     });
     palette.model().addAction(QStringLiteral("capture.record"),
                               [&capture] { capture.begin(CaptureController::Mode::Record, {}); });
+    palette.model().addAction(QStringLiteral("app.settings"), [&palette, &settings] {
+        palette.hide();
+        settings.show({});
+    });
+    // Modules turned off in the settings window leave the palette and ignore their shortcut.
+    palette.model().setModuleFilter([](const QString& module) {
+        if (module == u"CAP") {
+            return preferences::screenshotEnabled();
+        }
+        if (module == u"REC") {
+            return preferences::recordingEnabled();
+        }
+        return true;
+    });
 
     GlobalShortcuts shortcuts({
         {.id = QStringLiteral("toggle-palette"),
@@ -194,13 +221,16 @@ int main(int argc, char* argv[]) {
                      [&palette, &capture](const QString& id, const QString& token) {
                          if (id == u"toggle-palette") {
                              palette.toggle(token);
-                         } else if (id == u"capture-screenshot") {
+                         } else if (id == u"capture-screenshot" &&
+                                    preferences::screenshotEnabled()) {
                              capture.begin(CaptureController::Mode::Screenshot, token);
-                         } else if (id == u"capture-record") {
+                         } else if (id == u"capture-record" &&
+                                    (preferences::recordingEnabled() || capture.isRecording())) {
                              capture.begin(CaptureController::Mode::Record, token);
                          }
                      });
-    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [](const QVariantMap& triggers) {
+    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
+        settings.setShortcuts(triggers);
         for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
             QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
         }
