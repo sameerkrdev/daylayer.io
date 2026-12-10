@@ -42,8 +42,9 @@ namespace {
 // shortcut: a fixed wait for the compositor to drop the palette from the screen before the
 // capture; replace with a frame callback from the compositor if captures still show it.
 constexpr int kPaletteHideDelayMs = 200;
-constexpr int kBarLingerMs = 4000;
-constexpr int kRemoteFd = 3; // The recorder reads its PipeWire connection from fd 3.
+constexpr int kStopLingerMs = 500;     // The recording toolbar after Stop.
+constexpr int kProblemLingerMs = 4000; // The same, with a problem to read.
+constexpr int kRemoteFd = 3;           // The recorder reads its PipeWire connection from fd 3.
 
 core::PixelRect pixelRectOf(const QRect& rect) {
     return {.x = rect.x(), .y = rect.y(), .width = rect.width(), .height = rect.height()};
@@ -97,6 +98,12 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
     : QObject(parent), m_palette(palette), m_studio(studio), m_appId(std::move(appId)),
       m_frames(new FrozenFrames) {
     m_palette.engine().addImageProvider(QStringLiteral("daylayer-capture"), m_frames);
+    m_barTimer.setSingleShot(true);
+    connect(&m_barTimer, &QTimer::timeout, this, [this] {
+        if (m_bar != nullptr) {
+            m_bar->hide();
+        }
+    });
     connect(&m_screenshot, &platform::ScreenshotPortal::captured, this,
             [this](const QImage& image) {
                 if (m_granting) {
@@ -392,35 +399,39 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
             [this](int exitCode, QProcess::ExitStatus status) {
                 const bool ok = status == QProcess::NormalExit && exitCode == 0 &&
                                 QFileInfo(m_recordPath).size() > 0;
-                setStatus(ok ? tr("Saved %1").arg(QFileInfo(m_recordPath).fileName())
-                             : tr("Recording failed; see the terminal output."));
-                m_recorder->deleteLater();
-                m_recorder = nullptr;
-                if (m_paused) {
-                    m_paused = false;
-                    emit pausedChanged();
-                }
-                m_remote = {};
-                if (m_cast != nullptr) {
-                    m_cast->close();
-                    m_cast->deleteLater();
-                }
-                m_busy = false;
-                emit recordingChanged();
-                QTimer::singleShot(kBarLingerMs, this, [this] {
-                    if (!isRecording() && m_bar != nullptr) {
-                        m_bar->hide();
-                    }
-                });
+                endRecording(ok ? QString() : tr("Recording failed; see the terminal output."));
             });
     m_recorder->start(helperPath(QStringLiteral("daylayer-recorder")), arguments);
     if (!m_recorder->waitForStarted()) {
-        setStatus(tr("Could not start daylayer-recorder."));
-    } else {
-        setStatus({});
+        endRecording(tr("Could not start daylayer-recorder."));
+        return;
     }
+    setStatus({});
     emit recordingChanged();
     showBar();
+}
+
+void CaptureController::endRecording(const QString& problem) {
+    setStatus(problem);
+    m_recorder->deleteLater();
+    m_recorder = nullptr;
+    if (m_paused) {
+        m_paused = false;
+        emit pausedChanged();
+    }
+    m_remote = {};
+    if (m_cast != nullptr) {
+        m_cast->close();
+        m_cast->deleteLater();
+    }
+    m_busy = false;
+    emit recordingChanged();
+    if (!problem.isEmpty()) {
+        showBar();
+        m_barTimer.start(kProblemLingerMs);
+    } else if (!m_barTimer.isActive()) {
+        m_barTimer.start(kStopLingerMs); // Stopped by the desktop, not by Stop.
+    }
 }
 
 void CaptureController::chooseImage(int screen) {
@@ -451,6 +462,7 @@ QString CaptureController::colorAt(int screen, qreal x, qreal y) const {
 void CaptureController::stopRecording() {
     if (m_recorder != nullptr && m_recorder->state() != QProcess::NotRunning) {
         m_recorder->terminate(); // SIGTERM: the recorder finishes the file and exits.
+        m_barTimer.start(kStopLingerMs);
     } else if (m_cast != nullptr) {
         m_cast->close();
         m_cast->deleteLater();
@@ -485,6 +497,7 @@ void CaptureController::setStatus(const QString& status) {
 }
 
 void CaptureController::showBar() {
+    m_barTimer.stop();
     if (m_bar == nullptr) {
         QQmlComponent component(&m_palette.engine(), "Daylayer", "RecordingBar");
         m_bar.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(

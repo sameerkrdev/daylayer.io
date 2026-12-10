@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QQuickImageProvider>
+#include <QTimer>
 #include <QtQmlIntegration>
 
 #include <memory>
@@ -108,6 +109,8 @@ private:
     void onCastStarted(const QDBusUnixFileDescriptor& remote, uint node, const QRect& geometry,
                        const QString& restoreToken);
     void showBar();
+    // Cleans up after the recorder. `problem`, when not empty, is shown in the toolbar.
+    void endRecording(const QString& problem);
 
     Palette& m_palette;
     Studio& m_studio;
@@ -123,6 +126,7 @@ private:
     // Owned here rather than by a Qt parent, so that it is destroyed while this controller still
     // exists: its bindings read the controller.
     std::unique_ptr<QQuickWindow> m_bar;
+    QTimer m_barTimer; // Hides m_bar after a recording.
     QMetaObject::Connection m_waitForFocus;
 
     // Recording state.

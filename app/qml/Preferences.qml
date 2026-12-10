@@ -28,8 +28,14 @@ Settings {
     property string recordingFolder: "" // Empty: Videos/Screencasts.
     property string recordingEncoder: "auto" // auto or software
     property int recordingQuality: 23
-    // Where the recording toolbar starts: topLeft, top, topRight, bottomLeft, bottom or bottomRight.
+    // Where the recording toolbar starts: topLeft, top, topRight, left, right, bottomLeft, bottom
+    // or bottomRight.
     property string recordingBarPosition: "top"
+    property bool recordingBarVertical: false
+    // Disappearing drawings: how long they stay, and the tools that make them besides the
+    // disappearing pen (names from MarkupTools, separated by spaces).
+    property int drawingFadeSeconds: 3
+    property string drawingFadingTools: ""
 
     // Image editor frame (StudioWindow): background none, solid, gradient or image; the colour,
     // gradient preset and picture for each; padding in % of the picture's longer side; corner

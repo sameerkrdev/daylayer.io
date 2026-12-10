@@ -34,7 +34,6 @@ Column {
 
                 Stepper {
                     bordered: true
-                    showLabel: false
                     value: Preferences.paletteRows
                     from: 4
                     to: 12

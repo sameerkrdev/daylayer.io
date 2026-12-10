@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One choice out of a few, as joined buttons. `options` is a list of {value, label}.
+// One choice out of a few, as joined buttons that wrap when given a width. `options` is a list of
+// {value, label}.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
 
-Row {
+Flow {
     id: segmented
 
     property var options: []

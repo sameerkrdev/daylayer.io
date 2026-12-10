@@ -14,7 +14,7 @@ qt_add_executable(daylayer
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
 set_source_files_properties(qml/Preferences.qml qml/settings/SettingsModules.qml
-    qml/studio/FrameStyle.qml
+    qml/markup/MarkupTools.qml qml/studio/FrameStyle.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # QML folders (see app/qml/README.md): controls/ holds the shared building blocks, markup/ the
@@ -32,8 +32,10 @@ set(shared_qml
     qml/controls/SettingRow.qml
     qml/controls/Slider.qml
     qml/controls/Stepper.qml
+    qml/controls/Strip.qml
     qml/controls/TextArea.qml
     qml/controls/TextButton.qml
+    qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
     qml/palette/Palette.qml
 )
@@ -46,6 +48,7 @@ if(LINUX)
         qml/capture/RecordingBar.qml
         qml/markup/MarkupCanvas.qml
         qml/markup/MarkupToolbar.qml
+        qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
         qml/settings/DashboardPage.qml
         qml/settings/EnableCard.qml

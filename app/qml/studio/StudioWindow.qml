@@ -90,7 +90,6 @@ Window {
             IconButton {
                 icon: "folder"
                 label: qsTr("Open another image")
-                tipBelow: true
                 onActivated: root.backend.openFile()
             }
         }

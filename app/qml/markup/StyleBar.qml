@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Style controls for one mark or for the next mark a tool makes: colour, width, line style,
-// fill, size, bold, blur style and opacity. Only the fields `values` has are shown.
+// fill, size, bold, blur style and opacity. Only the fields `values` has are shown. Children
+// given to the bar, as ToolOptions, follow its own options.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -9,6 +10,7 @@ import Daylayer
 Column {
     id: bar
 
+    default property alias extra: options.data
     property var values: ({})
     property var colors: []
     property var colorNames: []
@@ -16,6 +18,7 @@ Column {
     property bool picking: false
     property bool canPick: true
     property bool paletteOpen: false
+    property bool vertical: false
     signal edited(string key, var value)
     signal pickRequested
     signal duplicateRequested
@@ -28,26 +31,44 @@ Column {
 
     spacing: Tokens.space
 
-    Row {
-        spacing: Tokens.space
+    Flow {
+        id: options
 
-        IconButton {
+        flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
+        spacing: bar.vertical ? Tokens.padSmall : Tokens.padMedium
+
+        ToolOption {
             visible: bar.has("color")
-            swatch: bar.has("color") ? bar.values.color : ""
+            vertical: bar.vertical
             label: qsTr("Colour")
-            checked: bar.paletteOpen
-            onActivated: bar.paletteOpen = !bar.paletteOpen
+            showLabel: false
+
+            IconButton {
+                swatch: bar.has("color") ? bar.values.color : ""
+                label: qsTr("Colour")
+                checked: bar.paletteOpen
+                onActivated: bar.paletteOpen = !bar.paletteOpen
+            }
         }
-        Stepper {
+        ToolOption {
             visible: bar.has("width")
+            vertical: bar.vertical
             label: qsTr("Width")
-            value: bar.has("width") ? bar.values.width : 0
-            from: 1
-            to: 60
-            onMoved: v => bar.edited("width", v)
+
+            Stepper {
+                compact: bar.vertical
+                label: qsTr("Width")
+                value: bar.has("width") ? bar.values.width : 0
+                from: 1
+                to: 60
+                onMoved: v => bar.edited("width", v)
+            }
         }
-        Row {
+        ToolOption {
             visible: bar.has("dash")
+            vertical: bar.vertical
+            label: qsTr("Line")
+            showLabel: false
 
             Repeater {
                 model: [
@@ -71,6 +92,7 @@ Column {
                 IconButton {
                     required property var modelData
 
+                    width: bar.vertical ? Tokens.toolWidthSmall : Tokens.toolWidth
                     icon: modelData.icon
                     label: modelData.label
                     checked: bar.has("dash") && bar.values.dash === modelData.dash
@@ -78,171 +100,224 @@ Column {
                 }
             }
         }
-        IconButton {
+        ToolOption {
             visible: bar.has("fill")
-            icon: "fill"
-            filledIcon: bar.has("fill") && bar.values.fill
+            vertical: bar.vertical
             label: qsTr("Fill")
-            checked: bar.has("fill") && bar.values.fill
-            onActivated: bar.edited("fill", !bar.values.fill)
-        }
-        Stepper {
-            visible: bar.has("size")
-            label: qsTr("Size")
-            value: bar.has("size") ? bar.values.size : 0
-            from: 4
-            to: 200
-            stepSize: 2
-            onMoved: v => bar.edited("size", v)
-        }
-        IconButton {
-            visible: bar.has("bold")
-            icon: "bold"
-            label: qsTr("Bold")
-            checked: bar.has("bold") && bar.values.bold
-            onActivated: bar.edited("bold", !bar.values.bold)
-        }
-        IconButton {
-            visible: bar.has("style")
-            icon: "blur"
-            text: qsTr("Pixelate")
-            label: text
-            checked: bar.has("style") && bar.values.style === "pixelate"
-            onActivated: bar.edited("style", "pixelate")
-        }
-        IconButton {
-            visible: bar.has("style")
-            icon: "redact"
-            filledIcon: true
-            text: qsTr("Redact")
-            label: text
-            checked: bar.has("style") && bar.values.style === "redact"
-            onActivated: bar.edited("style", "redact")
-        }
-        Repeater {
-            model: bar.has("stepStyle") ? [
-                {
-                    value: "number",
-                    text: "1",
-                    label: qsTr("Numbers: 1, 2, 3")
-                },
-                {
-                    value: "letter",
-                    text: "A",
-                    label: qsTr("Letters: A, B, C")
-                },
-                {
-                    value: "dot",
-                    text: "●",
-                    label: qsTr("Dots")
-                }
-            ] : []
+            showLabel: false
 
             IconButton {
-                required property var modelData
-
-                text: modelData.text
-                label: modelData.label
-                checked: bar.has("stepStyle") && bar.values.stepStyle === modelData.value
-                onActivated: bar.edited("stepStyle", modelData.value)
+                icon: "fill"
+                filledIcon: bar.has("fill") && bar.values.fill
+                label: qsTr("Fill")
+                checked: bar.has("fill") && bar.values.fill
+                onActivated: bar.edited("fill", !bar.values.fill)
             }
         }
-        Stepper {
+        ToolOption {
+            visible: bar.has("size")
+            vertical: bar.vertical
+            label: qsTr("Size")
+
+            Stepper {
+                compact: bar.vertical
+                label: qsTr("Size")
+                value: bar.has("size") ? bar.values.size : 0
+                from: 4
+                to: 200
+                stepSize: 2
+                onMoved: v => bar.edited("size", v)
+            }
+        }
+        ToolOption {
+            visible: bar.has("bold")
+            vertical: bar.vertical
+            label: qsTr("Bold")
+            showLabel: false
+
+            IconButton {
+                icon: "bold"
+                label: qsTr("Bold")
+                checked: bar.has("bold") && bar.values.bold
+                onActivated: bar.edited("bold", !bar.values.bold)
+            }
+        }
+        ToolOption {
+            visible: bar.has("style")
+            vertical: bar.vertical
+            label: qsTr("Effect")
+            showLabel: false
+
+            IconButton {
+                icon: "blur"
+                text: qsTr("Pixelate")
+                label: text
+                checked: bar.has("style") && bar.values.style === "pixelate"
+                onActivated: bar.edited("style", "pixelate")
+            }
+            IconButton {
+                icon: "redact"
+                filledIcon: true
+                text: qsTr("Redact")
+                label: text
+                checked: bar.has("style") && bar.values.style === "redact"
+                onActivated: bar.edited("style", "redact")
+            }
+        }
+        ToolOption {
+            visible: bar.has("stepStyle")
+            vertical: bar.vertical
+            label: qsTr("Marker")
+            showLabel: false
+
+            Repeater {
+                model: bar.has("stepStyle") ? [
+                    {
+                        value: "number",
+                        text: "1",
+                        label: qsTr("Numbers: 1, 2, 3")
+                    },
+                    {
+                        value: "letter",
+                        text: "A",
+                        label: qsTr("Letters: A, B, C")
+                    },
+                    {
+                        value: "dot",
+                        text: "●",
+                        label: qsTr("Dots")
+                    }
+                ] : []
+
+                IconButton {
+                    required property var modelData
+
+                    width: bar.vertical ? Tokens.toolWidthSmall : Tokens.toolWidth
+                    text: modelData.text
+                    label: modelData.label
+                    checked: bar.has("stepStyle") && bar.values.stepStyle === modelData.value
+                    onActivated: bar.edited("stepStyle", modelData.value)
+                }
+            }
+        }
+        ToolOption {
             visible: bar.has("opacity")
+            vertical: bar.vertical
             label: qsTr("Opacity")
-            value: bar.has("opacity") ? bar.values.opacity : 1
-            shown: value * 100
-            suffix: "%"
-            from: 0.1
-            to: 1
-            stepSize: 0.1
-            onMoved: v => bar.edited("opacity", v)
+
+            Stepper {
+                compact: bar.vertical
+                label: qsTr("Opacity")
+                value: bar.has("opacity") ? bar.values.opacity : 1
+                shown: value * 100
+                suffix: "%"
+                from: 0.1
+                to: 1
+                stepSize: 0.1
+                onMoved: v => bar.edited("opacity", v)
+            }
         }
-        Divider {
-            vertical: true
+        Row {
             visible: bar.actions
-        }
-        IconButton {
-            visible: bar.actions && bar.has("kind") && ["text", "callout", "step"].includes(bar.values.kind)
-            icon: "text"
-            label: bar.has("kind") && bar.values.kind === "step" ? qsTr("Edit the label (double-click)") : qsTr("Edit the text (double-click)")
-            onActivated: bar.editTextRequested()
-        }
-        IconButton {
-            visible: bar.actions
-            icon: "duplicate"
-            label: qsTr("Duplicate")
-            onActivated: bar.duplicateRequested()
-        }
-        IconButton {
-            visible: bar.actions
-            icon: "trash"
-            label: qsTr("Delete (Del)")
-            onActivated: bar.deleteRequested()
+            spacing: Tokens.space
+
+            Divider {
+                vertical: true
+            }
+            IconButton {
+                visible: bar.actions && bar.has("kind") && ["text", "callout", "step"].includes(bar.values.kind)
+                icon: "text"
+                label: bar.has("kind") && bar.values.kind === "step" ? qsTr("Edit the label (double-click)") : qsTr("Edit the text (double-click)")
+                onActivated: bar.editTextRequested()
+            }
+            IconButton {
+                icon: "duplicate"
+                label: qsTr("Duplicate")
+                onActivated: bar.duplicateRequested()
+            }
+            IconButton {
+                icon: "trash"
+                label: qsTr("Delete (Del)")
+                onActivated: bar.deleteRequested()
+            }
         }
     }
-    Row {
+    Flow {
         visible: bar.paletteOpen && bar.has("color")
+        flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
         spacing: Tokens.space
 
-        Repeater {
-            model: bar.colors.length
+        Strip {
+            vertical: bar.vertical
+            across: 3
+
+            Repeater {
+                model: bar.colors.length
+
+                Item {
+                    id: swatch
+
+                    required property int index
+                    readonly property bool checked: bar.has("color") && bar.values.color.toUpperCase() === bar.colors[index]
+
+                    width: bar.vertical ? Tokens.toolWidthSmall : 22
+                    height: 28
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: bar.colorNames[index]
+                    Accessible.checked: checked
+                    Accessible.onPressAction: bar.edited("color", bar.colors[index])
+
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 22
+                        height: 22
+                        radius: 11
+                        color: bar.colors[swatch.index]
+                        border.color: swatch.checked ? Tokens.focus : Tokens.border
+                        border.width: swatch.checked ? 3 : 1
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: bar.edited("color", bar.colors[swatch.index])
+                    }
+                }
+            }
+        }
+        Flow {
+            flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
+            spacing: Tokens.space
 
             Rectangle {
-                id: swatch
+                width: bar.vertical ? Tokens.toolColumn : 80
+                height: 28
+                radius: Tokens.radiusControl
+                color: Tokens.canvas
+                border.color: hexInput.activeFocus ? Tokens.focus : Tokens.border
 
-                required property int index
-                readonly property bool checked: bar.has("color") && bar.values.color.toUpperCase() === bar.colors[index]
+                TextInput {
+                    id: hexInput
 
-                y: 3
-                width: 22
-                height: 22
-                radius: 11
-                color: bar.colors[index]
-                border.color: checked ? Tokens.focus : Tokens.border
-                border.width: checked ? 3 : 1
-                Accessible.role: Accessible.RadioButton
-                Accessible.name: bar.colorNames[index]
-                Accessible.checked: checked
-                Accessible.onPressAction: bar.edited("color", bar.colors[index])
-
-                MouseArea {
                     anchors.fill: parent
-                    onClicked: bar.edited("color", bar.colors[swatch.index])
+                    anchors.leftMargin: 6
+                    verticalAlignment: TextInput.AlignVCenter
+                    text: bar.has("color") ? bar.values.color.toUpperCase() : ""
+                    color: Tokens.text
+                    font.pointSize: Tokens.textHint
+                    validator: RegularExpressionValidator {
+                        regularExpression: /#[0-9A-Fa-f]{6}/
+                    }
+                    Accessible.role: Accessible.EditableText
+                    Accessible.name: qsTr("Colour as hex, for example #E5484D")
+                    onAccepted: bar.edited("color", text.toUpperCase())
                 }
             }
-        }
-        Rectangle {
-            y: 2
-            width: 80
-            height: 24
-            radius: Tokens.radiusControl
-            color: Tokens.canvas
-            border.color: hexInput.activeFocus ? Tokens.focus : Tokens.border
-
-            TextInput {
-                id: hexInput
-
-                anchors.fill: parent
-                anchors.leftMargin: 6
-                verticalAlignment: TextInput.AlignVCenter
-                text: bar.has("color") ? bar.values.color.toUpperCase() : ""
-                color: Tokens.text
-                font.pointSize: Tokens.textHint
-                validator: RegularExpressionValidator {
-                    regularExpression: /#[0-9A-Fa-f]{6}/
-                }
-                Accessible.role: Accessible.EditableText
-                Accessible.name: qsTr("Colour as hex, for example #E5484D")
-                onAccepted: bar.edited("color", text.toUpperCase())
+            IconButton {
+                visible: bar.canPick
+                icon: "picker"
+                label: qsTr("Pick a colour from the picture")
+                checked: bar.picking
+                onActivated: bar.pickRequested()
             }
-        }
-        IconButton {
-            visible: bar.canPick
-            icon: "picker"
-            label: qsTr("Pick a colour from the picture")
-            checked: bar.picking
-            onActivated: bar.pickRequested()
         }
     }
 }
