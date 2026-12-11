@@ -154,7 +154,7 @@ Column {
             }
             Segmented {
                 x: 34
-                width: parent.width - x
+                wrapWidth: parent.width - x
                 options: [
                     {
                         value: "topLeft",

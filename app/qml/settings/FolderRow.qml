@@ -15,7 +15,7 @@ Item {
     property string fallback
 
     width: parent ? parent.width : 0
-    height: 30
+    height: 34
 
     Rectangle {
         x: 34

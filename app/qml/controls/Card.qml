@@ -11,7 +11,7 @@ Rectangle {
     signal clicked
 
     height: inner.childrenRect.height + 2 * Tokens.padLarge
-    radius: Tokens.radiusControl
+    radius: Tokens.radiusCard
     color: clickable && cardMouse.containsMouse ? Tokens.elevated : Tokens.surface
     border.color: Tokens.border
     Accessible.role: clickable ? Accessible.Button : Accessible.Grouping

@@ -20,6 +20,7 @@ Column {
         text: qsTr("Background")
     }
     Segmented {
+        wrapWidth: settings.width
         options: [
             {
                 value: "none",

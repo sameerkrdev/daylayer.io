@@ -10,7 +10,7 @@ Settings {
 
     // Appearance.
     property string theme: "system" // system, light or dark
-    property string accent: "blue"
+    property string accentColor: "orange" // A name in Tokens.accents.
 
     // Command palette.
     property int paletteRows: 8

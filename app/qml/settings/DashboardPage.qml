@@ -13,6 +13,11 @@ Column {
 
     spacing: Tokens.padMedium
 
+    FontMetrics {
+        id: lines
+
+        font.pointSize: Tokens.textHint
+    }
     SectionHeader {
         text: qsTr("Modules")
     }
@@ -56,7 +61,7 @@ Column {
                             text: moduleCard.modelData.name
                             color: Tokens.text
                             font.pointSize: Tokens.textBody
-                            font.bold: true
+                            font.weight: Font.DemiBold
                         }
                         Toggle {
                             anchors.right: parent.right
@@ -77,6 +82,7 @@ Column {
                     }
                     Text {
                         width: parent.width
+                        height: Math.max(implicitHeight, 2 * lines.lineSpacing) // Cards in a row are equally tall.
                         opacity: moduleCard.on ? 1 : 0.5
                         text: moduleCard.modelData.description
                         color: Tokens.muted

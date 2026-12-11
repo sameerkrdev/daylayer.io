@@ -31,7 +31,7 @@ Rectangle {
 
     width: (gripOnTop ? 0 : gripSize) + inner.childrenRect.width + 2 * Tokens.padSmall
     height: (gripOnTop ? gripSize : 0) + inner.childrenRect.height + 2 * Tokens.padSmall
-    radius: Tokens.radiusCard
+    radius: Tokens.radiusTransient - 2
     color: Tokens.surface
     border.color: Tokens.border
 

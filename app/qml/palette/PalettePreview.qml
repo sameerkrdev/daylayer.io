@@ -39,7 +39,7 @@ Rectangle {
         elide: Text.ElideMiddle
         color: Tokens.text
         font.pointSize: Tokens.textBody
-        font.bold: true
+        font.weight: Font.DemiBold
     }
     Item {
         id: middle

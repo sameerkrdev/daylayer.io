@@ -11,6 +11,7 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [Qt 6](https://doc.qt.io/qt-6/licensing.html) Core/Quick/GUI/DBus/Network/SQL, QtCore QML module (`Settings`, used for preferences) | Native UI and system integration | LGPL-3.0/GPL/commercial; some modules GPL-only, review exact modules |
 | [KSyntaxHighlighting](https://invent.kde.org/frameworks/syntax-highlighting) (KF6) | Code screenshots (CAP-027): syntax highlighting and colour themes, linked by the app on Linux; approved by the maintainer 2026-12-11 | MIT library; the bundled syntax definitions are data files under several licenses (MIT, LGPL, GPL and others), loaded at run time |
 | [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
+| [Figtree](https://github.com/erikdkennedy/figtree) | The interface font, `data/fonts/Figtree.ttf`, built into the app; approved by the maintainer 2026-12-11 | SIL OFL 1.1; copy in `data/fonts/LICENSE.Figtree` |
 | [Unicode emoji data](https://unicode.org/Public/emoji/16.0/) and [CLDR](https://cldr.unicode.org/) English annotations | Emoji picker (CMD-012): `data/emoji/emoji.tsv`, made from both, built into the app | Unicode License V3; copy in `data/emoji/LICENSE.Unicode` |
 | [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
 | [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | System service, called over QtDBus; libportal not used (Ubuntu 26.04 ships 0.9.1, without GlobalShortcuts) |
@@ -31,7 +32,7 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/) | Desktop credential store | LGPL-2.1-or-later, verify |
 | [NVML](https://developer.nvidia.com/management-library-nvml) | Optional NVIDIA stats via dynamic availability | Vendor API/driver terms; not a mandatory proprietary dependency in app distribution |
 | [GoogleTest](https://github.com/google/googletest) / Qt Test | Unit/UI test | BSD-3-Clause / Qt terms |
-| [Lucide](https://lucide.dev/) / [Inter](https://rsms.me/inter/) | Optional icons/font | ISC/MIT depending icon origin / SIL OFL-1.1 |
+| [Lucide](https://lucide.dev/) | Optional icons | ISC/MIT depending on icon origin |
 
 License entries are preliminary, not a completed legal audit or pinned build. Dependency versions, vulnerability scan, exact licenses, notice files, model redistribution and source obligations must be verified for each release. Avoid pulling entire stacks until needed. Qt Quick and worker process boundaries do not automatically eliminate copyleft obligations. Check LGPL relinking and source availability; no nonredistributable FFmpeg build. Prefer distribution-provided FFmpeg initially if compatible, optional bundled audited version later.
 

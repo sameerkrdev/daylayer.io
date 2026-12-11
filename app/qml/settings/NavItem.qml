@@ -15,9 +15,9 @@ Rectangle {
     signal selected
 
     width: parent ? parent.width : 0
-    height: 36
+    height: 40
     radius: Tokens.radiusControl
-    color: current ? Tokens.elevated : (navMouse.containsMouse ? Tokens.canvas : "transparent")
+    color: current ? Tokens.selected : (navMouse.containsMouse ? Tokens.elevated : "transparent")
     border.color: activeFocus ? Tokens.focus : "transparent"
     border.width: activeFocus ? Tokens.focusWidth : 0
     activeFocusOnTab: true
@@ -28,15 +28,6 @@ Rectangle {
     Keys.onSpacePressed: selected()
     Keys.onReturnPressed: selected()
 
-    Rectangle {
-        visible: navItem.current
-        x: 0
-        anchors.verticalCenter: parent.verticalCenter
-        width: 3
-        height: 16
-        radius: 2
-        color: Tokens.focus
-    }
     Icon {
         x: Tokens.padMedium
         anchors.verticalCenter: parent.verticalCenter
@@ -51,6 +42,7 @@ Rectangle {
         color: Tokens.text
         opacity: navItem.dimmed ? 0.5 : 1
         font.pointSize: Tokens.textBody
+        font.weight: navItem.current ? Font.DemiBold : Font.Normal
     }
     MouseArea {
         id: navMouse

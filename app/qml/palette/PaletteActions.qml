@@ -48,11 +48,9 @@ Panel {
                 required property var modelData
 
                 width: parent.width
-                height: 36
+                height: 40
                 radius: Tokens.radiusControl
-                color: index === root.current ? Tokens.canvas : "transparent"
-                border.color: Tokens.focus
-                border.width: index === root.current ? Tokens.focusWidth : 0
+                color: index === root.current ? Tokens.selected : "transparent"
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
                 Accessible.selected: index === root.current
@@ -61,7 +59,7 @@ Panel {
                     x: Tokens.padSmall
                     anchors.verticalCenter: parent.verticalCenter
                     name: action.modelData.icon
-                    color: action.modelData.confirm ? Tokens.error : Tokens.muted
+                    color: action.modelData.confirm ? Tokens.error : (action.index === root.current ? Tokens.focus : Tokens.muted)
                 }
                 Text {
                     x: 36

@@ -163,7 +163,7 @@ Window {
 
                 Item {
                     width: root.vertical ? buttons.width : status.width + Tokens.padMedium
-                    height: 28
+                    height: Tokens.toolHeight
 
                     Row {
                         id: status

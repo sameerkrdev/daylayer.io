@@ -16,16 +16,16 @@ Rectangle {
     property bool primary: false
     property bool bordered: false
     property bool filledIcon: false
-    property color iconColor: primary ? Tokens.surface : Tokens.text
+    property color iconColor: primary ? Tokens.surface : (checked ? Tokens.focus : Tokens.text)
     signal activated
 
-    width: Math.max(Tokens.toolWidth, content.implicitWidth + 2 * Tokens.padSmall)
-    height: 28
+    width: Math.max(Tokens.toolWidth, content.implicitWidth + 2 * (text === "" ? Tokens.padSmall : Tokens.padMedium))
+    height: Tokens.toolHeight
     radius: Tokens.radiusControl
     opacity: enabled ? 1 : 0.4
-    color: primary ? Tokens.focus : (checked ? Tokens.elevated : (mouse.containsMouse || bordered ? Tokens.canvas : "transparent"))
-    border.color: activeFocus || checked ? Tokens.focus : (bordered ? Tokens.border : "transparent")
-    border.width: activeFocus ? Tokens.focusWidth : (checked || bordered ? 1 : 0)
+    color: primary ? Tokens.focus : (checked ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : (bordered ? Tokens.canvas : "transparent")))
+    border.color: activeFocus ? (primary ? Tokens.text : Tokens.focus) : (bordered ? Tokens.border : "transparent")
+    border.width: activeFocus ? Tokens.focusWidth : (bordered ? 1 : 0)
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
     Accessible.name: label
@@ -38,7 +38,7 @@ Rectangle {
         id: content
 
         anchors.centerIn: parent
-        spacing: 4
+        spacing: 6
 
         Rectangle {
             visible: button.swatch !== ""
@@ -62,6 +62,7 @@ Rectangle {
             text: button.text
             color: button.primary ? Tokens.surface : Tokens.text
             font.pointSize: Tokens.textHint
+            font.weight: button.primary || button.checked ? Font.DemiBold : Font.Normal
         }
     }
     MouseArea {

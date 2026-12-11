@@ -1,22 +1,26 @@
 # Design system and experience
 
-Direction: premium desktop-native utility, calm like macOS, discoverable like Windows PowerToys, keyboard-efficient like Raycast. Do not copy proprietary brand assets or skin the entire GNOME shell. Design tokens below are proposals.
+Direction: premium desktop-native utility, calm like macOS, discoverable like Windows PowerToys, keyboard-efficient like Raycast. Do not copy proprietary brand assets or skin the entire GNOME shell.
 
-| Token | Light | Dark |
-|---|---|---|
-| Canvas | #F6F7F8 | #121417 |
-| Surface | #FFFFFF | #1B1E23 |
-| Elevated | #FFFFFF | #24282E |
-| Text | #202329 | #F0F2F4 |
-| Muted | #5C6570 | #AAB3BD |
-| Border | #DCE0E4 | #353A43 |
-| Accent | #3B6419 | #CBEA9A |
-| Error | #B42318 | #FF9B91 |
-| Focus | #356AC3 | #8EB9FF |
+The look is **Daybreak** (user decided 2026-12-11, from three directions): indigo surfaces, the orange of a sunrise, soft corners. The values live in [ui/tokens/Tokens.qml](../ui/tokens/Tokens.qml).
 
-Accent (user choice in Settings, light/dark): blue #356AC3/#8EB9FF (the Focus token, default), green #2F7D32/#8FD694, teal #0F7B72/#7FDCCF, purple #6E46B8/#C4A7FF, pink #B83C7E/#FF9FCF, orange #B5531A/#FFB27A. Theme follows the system unless the user picks Light or Dark.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| Canvas | #FAFAFD | #171A31 | Behind cards, in text boxes |
+| Side | #F1F1F9 | #1C1F38 | Navigation, tracks of controls |
+| Surface | #FFFFFF | #20233D | Cards, toolbars, palette; text on an accent |
+| Elevated | #F1F1F9 | #2A2E4E | Under the mouse |
+| Selected | #E6E5F6 | #373C66 | The chosen row or tool |
+| Text | #20233D | #F5F3FB | |
+| Muted | #5C5F7E | #B4B7D3 | |
+| Border | #DCDCEB | #3B4068 | |
+| Error | #B42318 | #FF9B91 | |
 
-Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. Use system UI font or open-source Inter fallback; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 8px controls, 12px cards, 16px transient surfaces. UI text 13–14px default with OS scale, title 20–28px, keyboard hints 11–12px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
+Accent (user choice in Settings, light/dark): orange #B04A08/#FFB866 (default), blue #356AC3/#8EB9FF, green #2F7D32/#8FD694, teal #0F7B72/#7FDCCF, purple #6E46B8/#C4A7FF, pink #B83C7E/#FF9FCF. It marks focus, switches, main buttons and the icon of what is chosen. Text and muted text have at least 4.5:1 on every surface above; accents at least 3:1 as icons. Theme follows the system unless the user picks Light or Dark.
+
+Logo: [data/icons/io.daylayer.Daylayer.svg](../data/icons/io.daylayer.Daylayer.svg) is the app icon; `Logo.qml` draws the same shapes in the app, also in one colour. Do not recolour or stretch it.
+
+Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. The interface font is Figtree, built into the app, with the system font for letters it lacks; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 10px controls, 14px cards, 20px transient surfaces. UI text 16px (12 pt) with OS scale, titles 28px, hints 14px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
 
 ## Surfaces / screen inventory
 

@@ -21,6 +21,8 @@
 #include <QCoreApplication>
 #include <QDBusConnection>
 #include <QElapsedTimer>
+#include <QFont>
+#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
@@ -51,6 +53,14 @@ void configureRendering() {
         qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(u"GNOME")) {
         qputenv("QT_QPA_PLATFORMTHEME", "gnome");
     }
+}
+
+// Figtree, with the system's font for what it lacks.
+void useInterfaceFont() {
+    QFontDatabase::addApplicationFont(QStringLiteral(":/daylayer/Figtree.ttf"));
+    QFont font = QGuiApplication::font();
+    font.setFamilies(QStringList{QStringLiteral("Figtree")} + font.families());
+    QGuiApplication::setFont(font);
 }
 
 int sendRequest(Action action, const QString& command = {}) {
@@ -222,6 +232,7 @@ int main(int argc, char* argv[]) {
     // platform theme makes the first portal call.
     QGuiApplication::setDesktopFileName(QStringLiteral(DAYLAYER_APP_ID));
     const QGuiApplication app(argc, argv);
+    useInterfaceFont();
     // Resident app: closing a capture overlay or the recording bar must not end the process.
     QGuiApplication::setQuitOnLastWindowClosed(false);
     // Settings go to ~/.config/daylayer/daylayer.conf.

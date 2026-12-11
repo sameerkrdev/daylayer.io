@@ -33,19 +33,19 @@ Row {
         font.pointSize: Tokens.textHint
     }
     Rectangle {
-        width: 40
-        height: 22
-        radius: 11
+        width: 44
+        height: 26
+        radius: 13
         color: toggle.checked ? Tokens.focus : "transparent"
-        border.color: toggle.activeFocus || toggle.checked ? Tokens.focus : Tokens.muted
+        border.color: toggle.activeFocus && toggle.checked ? Tokens.text : (toggle.activeFocus || toggle.checked ? Tokens.focus : Tokens.muted)
         border.width: toggle.activeFocus ? Tokens.focusWidth : 1
 
         Rectangle {
-            x: toggle.checked ? parent.width - width - 4 : 4
+            x: toggle.checked ? parent.width - width - 3 : 5
             anchors.verticalCenter: parent.verticalCenter
-            width: 14
-            height: 14
-            radius: 7
+            width: toggle.checked ? 20 : 16
+            height: width
+            radius: width / 2
             color: toggle.checked ? Tokens.surface : Tokens.muted
 
             Behavior on x {

@@ -36,7 +36,7 @@ Window {
     readonly property int handleSize: 10
     readonly property int grabMargin: 10
     readonly property color dimColor: "#80000000"
-    readonly property color selectionColor: "#FFFFFF"
+    readonly property color selectionColor: Tokens.bright
 
     function outlinePoints() {
         const s = root.selection;
@@ -248,13 +248,13 @@ Window {
     // Selection outline and handles.
     Rectangle {
         visible: root.hasSelection
-        x: root.selection.x - 1
-        y: root.selection.y - 1
-        width: root.selection.width + 2
-        height: root.selection.height + 2
+        x: root.selection.x - 2
+        y: root.selection.y - 2
+        width: root.selection.width + 4
+        height: root.selection.height + 4
         color: "transparent"
         border.color: root.selectionColor
-        border.width: 1
+        border.width: 2
         opacity: root.isFree ? 0.5 : 1
     }
     Rectangle {
@@ -287,8 +287,9 @@ Window {
             y: root.selection.y + spot[1] * root.selection.height - height / 2
             width: root.handleSize
             height: root.handleSize
+            radius: width / 2
             color: root.selectionColor
-            border.color: "#40000000"
+            border.color: "#80000000"
         }
     }
 
