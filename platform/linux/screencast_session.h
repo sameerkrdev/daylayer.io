@@ -7,7 +7,7 @@
 
 namespace daylayer::platform {
 
-// One ScreenCast portal session for a single monitor, with the cursor drawn into the frames.
+// One ScreenCast portal session for a single monitor.
 // The restore token lets later sessions skip the desktop's source picker.
 class ScreenCastSession : public QObject {
     Q_OBJECT
@@ -16,7 +16,8 @@ public:
     using QObject::QObject;
 
     // Asynchronous; ends with started() or failed().
-    void start(const QString& restoreToken);
+    // `showCursor` draws the mouse pointer into the frames.
+    void start(const QString& restoreToken, bool showCursor);
     void close();
 
 signals:
@@ -37,6 +38,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void opened(const QVariantMap& results);
 
     QString m_session;
+    bool m_showCursor = true;
 };
 
 } // namespace daylayer::platform

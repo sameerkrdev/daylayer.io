@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screen recording options: enable, shortcut, output, encoder, quality, toolbar layout and
-// disappearing drawings.
+// Screen recording options: enable, shortcut, output, encoder, quality, what is in the video,
+// toolbar layout and disappearing drawings.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -76,6 +76,41 @@ Column {
                     to: 40
                     label: qsTr("Quality")
                     onMoved: value => Preferences.recordingQuality = value
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("In the video")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "select"
+                title: qsTr("Mouse pointer")
+
+                Toggle {
+                    checked: Preferences.recordingCursor
+                    label: qsTr("Mouse pointer")
+                    onToggled: value => Preferences.recordingCursor = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "horizontal"
+                title: qsTr("Recording toolbar")
+                description: qsTr("When off, the toolbar hides if there is no room for it outside the recorded area, as with the full screen. The shortcut above then pauses and shows it; press it again to stop.")
+
+                Toggle {
+                    checked: Preferences.recordingToolbar
+                    label: qsTr("Recording toolbar in the video")
+                    onToggled: value => Preferences.recordingToolbar = value
                 }
             }
         }
