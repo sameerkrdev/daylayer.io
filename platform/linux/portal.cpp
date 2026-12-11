@@ -4,6 +4,7 @@
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
+#include <QDBusVariant>
 #include <QUuid>
 
 namespace daylayer::platform {
@@ -13,6 +14,7 @@ namespace {
 constexpr QLatin1StringView kService{"org.freedesktop.portal.Desktop"};
 constexpr QLatin1StringView kPath{"/org/freedesktop/portal/desktop"};
 constexpr QLatin1StringView kConnectionName{"daylayer-portal"};
+constexpr int kSettingTimeoutMs = 200;
 
 } // namespace
 
@@ -82,6 +84,16 @@ void PortalRequest::finish(uint code, const QVariantMap& results) {
     m_path.clear();
     emit finished(code, results);
     deleteLater();
+}
+
+bool animationsEnabled() {
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        kService, kPath, QStringLiteral("org.freedesktop.portal.Settings"),
+        QStringLiteral("ReadOne"));
+    call << QStringLiteral("org.gnome.desktop.interface") << QStringLiteral("enable-animations");
+    const QDBusMessage reply = portalBus().call(call, QDBus::Block, kSettingTimeoutMs);
+    return reply.type() != QDBusMessage::ReplyMessage ||
+           reply.arguments().value(0).value<QDBusVariant>().variant().toBool();
 }
 
 QString objectPathOf(const QVariant& value) {

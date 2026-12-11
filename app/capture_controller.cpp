@@ -2,6 +2,7 @@
 #include "capture_controller.h"
 
 #include "core/capture/crop.h"
+#include "launcher/companion.h"
 #include "markup_painter.h"
 #include "output_files.h"
 #include "palette.h"
@@ -196,7 +197,10 @@ void CaptureController::requestPermission() {
 
 void CaptureController::captureAfterPaletteHides() {
     m_palette.hide();
-    QTimer::singleShot(kPaletteHideDelayMs, this, [this] { m_screenshot.capture(); });
+    QTimer::singleShot(kPaletteHideDelayMs, this, [this] {
+        Companion::skipFlash();
+        m_screenshot.capture();
+    });
 }
 
 void CaptureController::showOverlays(const QImage& desktop) {
@@ -257,6 +261,10 @@ void CaptureController::closeOverlays() {
     m_overlays.clear();
     m_frames->set({});
     m_busy = false;
+}
+
+bool CaptureController::flashes() {
+    return platform::animationsEnabled();
 }
 
 void CaptureController::cancel() {
@@ -342,15 +350,14 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
         QGuiApplication::clipboard()->setImage(result);
     }
     if (!save) {
-        closeOverlays();
         return true;
     }
     const QString path =
         outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
                    QStringLiteral("Screenshots"), QStringLiteral(".png"));
     const bool saved = result.save(path, "PNG");
-    closeOverlays();
     if (!saved) {
+        closeOverlays();
         m_palette.show({});
         m_palette.setStatus(tr("Copied, but could not save %1.").arg(path));
     }

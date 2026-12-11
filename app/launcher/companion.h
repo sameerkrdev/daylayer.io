@@ -8,7 +8,7 @@
 namespace daylayer::app {
 
 // Windows, and every copied text, through Daylayer's optional GNOME extension (ADR 0004, ADR
-// 0007). Without it, there are none, and the rest of Daylayer works as before.
+// 0009). Without it, there are none, and the rest of Daylayer works as before.
 class Companion : public QObject {
     Q_OBJECT
 
@@ -24,6 +24,8 @@ public:
     [[nodiscard]] static QList<PaletteItem> commands();
     // Whether copied() reports what is copied.
     static void watchClipboard(bool on);
+    // GNOME does not flash for the next screenshot.
+    static void skipFlash();
     // For when the extension is not there: what it is, and how to turn it on.
     [[nodiscard]] static QList<PaletteItem> help();
 

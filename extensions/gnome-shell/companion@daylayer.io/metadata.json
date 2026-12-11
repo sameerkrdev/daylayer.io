@@ -1,7 +1,7 @@
 {
   "uuid": "companion@daylayer.io",
   "name": "Daylayer companion",
-  "description": "Lets Daylayer list, focus and arrange windows, and keep a clipboard history. Optional: Daylayer works without it.",
+  "description": "Lets Daylayer list, focus and arrange windows, keep a clipboard history, and flash the screen when a capture is taken instead of before. Optional: Daylayer works without it.",
   "shell-version": ["50"],
   "url": "https://daylayer.io"
 }
