@@ -1,0 +1,45 @@
+---
+description: Type a few letters of what you want. Press Enter.
+icon: magnifying-glass
+---
+
+# Find and start anything
+
+Open the palette with **Ctrl+Alt+Space**. It finds:
+
+* apps, and their extra actions such as "New private window"
+* files and folders in your home folder
+* Daylayer's own tools and system commands
+* pages of the system settings
+* your snippets, quick links, groups, projects and scripts
+* SSH hosts from `~/.ssh/config`
+* browser bookmarks, if you turn them on in Settings
+
+What you use most comes first. You do not need to type exact names: `vsc` finds Visual Studio Code.
+
+## Do more with a result
+
+Press **Ctrl+K** for all actions. For an app, for example:
+
+| Action | What it does |
+|---|---|
+| Open with arguments... | Starts the app with extra words, such as a file or an option |
+| Add to favourites | Keeps it at the top |
+| Set an alias... | Gives it a short name |
+| Set a keyboard shortcut... | Gives it keys |
+| Add to a group... | Starts several things together |
+| Uninstall... | Removes the app, after asking |
+
+## Groups
+
+A group starts several apps, files or links at once, for example everything you need for work. Press **Ctrl+K** on the first one, choose **Add to a group...** and type a name. Then search for that name.
+
+Windows open where your desktop puts them; a group does not remember positions.
+
+## Quick links
+
+A quick link is an address or folder with a name. Search for **New quick link**. Put `{query}` in the address where your words should go:
+
+```text
+https://github.com/search?q={query}
+```

@@ -1,0 +1,41 @@
+---
+description: Type a calculation or a question. Enter copies the answer.
+icon: calculator
+---
+
+# Answers and calculations
+
+<figure><img src="../.gitbook/assets/palette-answer.png" alt="The palette shows 19.6 as the answer to 12% of 80 + 10"><figcaption></figcaption></figure>
+
+| Type | You get |
+|---|---|
+| `12% of 80 + 10` | The result |
+| `10 km in miles`, `72 F in C` | Another unit |
+| `255 in hex` | Another number base |
+| `20 usd in eur` | Money. Rates are downloaded from the European Central Bank when you choose the row |
+| `time in tokyo` | The time elsewhere |
+| `days until 25 dec` | A number of days |
+| `#356ac3` | A colour's codes |
+| `unix 1700000000` | A date from a Unix time |
+| `weather delhi` | The weather, from open-meteo.com |
+| `define serendipity` | What a word means, from dictionaryapi.dev |
+
+Daylayer asks the internet only when you press **Enter** on a row that says so.
+
+**Calculator history** in the palette lists your past answers.
+
+## Make something
+
+| Type | You get |
+|---|---|
+| `password 24` | A password with 24 characters |
+| `uuid` | A UUID |
+| `lorem` | Placeholder text |
+| `2d6`, `coin` | Dice, or a coin |
+| `pick tea, coffee` | One of them |
+
+## Emoji
+
+Search for **Emoji and symbols**. **Enter** copies.
+
+<figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji page with a grid of emoji"><figcaption></figcaption></figure>

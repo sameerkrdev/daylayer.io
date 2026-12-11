@@ -1,0 +1,46 @@
+---
+description: Give any command, app or script its own keys or a short name.
+icon: keyboard
+---
+
+# Shortcuts and short names
+
+## Set a shortcut
+
+{% tabs %}
+
+{% tab title="In the palette" %}
+
+1. Find the command, app or script.
+2. Press **Ctrl+K** and choose **Set a keyboard shortcut...**
+3. Press the keys together, for example **Ctrl+Alt+E**, then **Enter**.
+
+{% endtab %}
+
+{% tab title="In Settings" %}
+
+1. Open **Settings**, then **Shortcuts**.
+2. Search for the command, app or script.
+3. Click its **Keys** box and press the keys together. **Backspace** removes them.
+
+{% endtab %}
+
+{% endtabs %}
+
+<figure><img src="../.gitbook/assets/settings-shortcuts.png" alt="The Shortcuts page with a short name and keys for each command"><figcaption><p>Every command in one list.</p></figcaption></figure>
+
+The keys work at once while the palette is open. To make them work everywhere, GNOME shows a window and asks you to allow them.
+
+{% hint style="info" %}
+
+Two commands cannot share the same keys. The last one you set keeps them.
+
+{% endhint %}
+
+## Set a short name
+
+A short name is a word you type in the palette, such as `sc` for **Take a screenshot**. Set it in the same two places.
+
+## Change the three main shortcuts
+
+They belong to your desktop. Change them in **GNOME Settings**, **Apps**, **Daylayer**.
