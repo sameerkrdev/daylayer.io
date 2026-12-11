@@ -69,6 +69,10 @@
 | FIL-059 | P2 | Capture/download/recording completion triggers and shared palette/automation commands |
 | FIL-060 | P2 | Recent activity widget, privacy-safe notification and one-action undo |
 | FIL-061 | P2 | Export/import rules and index reset/rebuild; no personal content included in recipe exports |
+| FIL-062 | P2 | Sort new screenshots into folders by app or by month; off by default |
+| FIL-063 | P2 | Per-app rules: one app's screenshots get their own name prefix and folder |
+| FIL-064 | P2 | Cleanup review also lists screenshots never opened in Daylayer |
+| FIL-065 | P2 | Move screenshots older than a chosen age (30 days) to the Trash unless starred; off by default, never erases |
 
 ## User experience and implementation
 
@@ -87,3 +91,5 @@ See [technology matrix](../07-tech-libraries.md), [platform support](../04-platf
 ## File Florist expansion
 
 FIL-028–039: M3 safe organizer foundation. FIL-040–053: M5 intelligent document/media processing. FIL-054–061: M6 watched rules and ecosystem automation. See [detailed plan](../16-smart-files.md) for pipeline, requirements, dependencies and acceptance gates. Existing FIL-021 watcher execution belongs to M6; FIL-019/020/023/025/026 belong to M5. FIL-024 deterministic subset may ship in M3; OCR-based rules require M5 and unattended execution requires M6.
+
+FIL-062–065 come from [Clevershot](../20-clevershot-research.md). FIL-062, FIL-063 and FIL-065 run unattended, so they belong to M6; FIL-064 belongs to M3.

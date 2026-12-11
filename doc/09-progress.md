@@ -16,6 +16,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); built with clipboard and windows ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)), tested in a headless GNOME 50 |
 | Community extension store | User wants it, like Raycast's; proposed in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); not started |
 | Public documentation site | Written in `site/` for GitBook; not published yet |
+| Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
 | Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
@@ -354,3 +355,36 @@ The user chose the Daybreak direction out of three drawn ones. Built: the logo (
 | Release build, 50 rounds offscreen, before and after | Warm show P50 11.3 ms both; idle RSS 68 MiB before, 69 MiB after |
 
 Not tested: the windows and the app icon on the real desktop, text at other scales, and whether the logo is like an existing trademark.
+
+## Recording sources, webcam and sound — 2026-12-11
+
+Built per [ADR 0011](adr/0011-webcam-and-sound.md). The capture screen and Settings, Screen recording offer what to record (area, screen, window, all screens, no screen), the webcam, the microphone and the computer's sound, and the video's frame rate, quality, largest size, format and countdown.
+
+GNOME shares whole monitors and single windows only; OBS Studio uses the same dialog. So an app is recorded by picking all its windows, which go side by side in one video, and a workspace by recording the screen. Changed on 2026-12-12, as the user asked: the recording does not pause while another workspace shows. The video keeps the last picture of the recorded one, and sound and webcam go on.
+
+Tested mostly in a debug build, in a private PipeWire session with made-up screens, webcam, microphone and speaker. The real webcam and microphone were not opened.
+
+| Check | Result |
+|---|---|
+| From the capture screen, with a stand-in for GNOME's sharing portal: area + webcam + microphone + sound; screen; window + webcam; two screens + microphone; webcam + microphone; microphone + sound | Six playable files with the expected size and sound |
+| A screen and windows of a private headless GNOME 50, without the portal | Recorded; a window without its shadow, two windows side by side. Closing one of them does not end the recording; its last picture stays |
+| Workspace, in the same GNOME, with the real toolbar | The toolbar hides the screen 0.05 to 0.07 s after the change, and shows it again about 0.5 s after the return. Length and sound are complete |
+| A red window on the other workspace, in the same GNOME (2026-12-12) | Changes as a shortcut makes them: no red picture among 560. A simulated touchpad swipe: red during the 0.5 s of the swipe only |
+| Webcam on the screen, in the same GNOME | The recorder's webcam covers it: it is in the video once |
+| Mute and separate tracks | Three tracks; a muted source is silent on its own track and gone from the mix |
+| Moving the webcam while recording (command to the recorder) | It moves in the video |
+| GIF (5.6 s at 852×480) | Saved beside the video, 8.8 MB for a test picture that changes everywhere |
+| 15 frames a second, H.265, AV1, 480p | As asked; the video formats with the software encoders |
+| Release build, 1920×1080 at 60 fps with round webcam, microphone and sound, 5 s each | H.264 and H.265 with the graphics card's encoder, and AV1: 302 frames each |
+| Countdown, and stopping during it | Counts down; stopping leaves no file and no message |
+| Sharing refused; sharing ended by the desktop | No recording; the recording so far is kept |
+| Webcam or microphone missing | Nothing is recorded; a message names the device |
+| Quitting Daylayer while recording | The file is finished and playable |
+| Dragging the webcam on the capture screen; webcam only; sound only (offscreen) | As intended |
+| Webcam size and pictures (2026-12-12, offscreen): a half-transparent PNG added, dragged and put under the webcam; the webcam resized by a corner on the capture screen and while recording | Both in the video where they were; the recorder follows the new size |
+| Recorder with two pictures and live `webcam` sizes; a missing picture | Layer order as asked; exit code 13 with a message |
+| Release build, 1920×1080 at 60 fps, x264, 4.5 s, with a 15% wide logo; with half-transparent pictures over most of the video | 4 frames dropped (3 without); about 50 dropped |
+
+Sound starts about 0.06 s late and ends up to 0.09 s early.
+
+Not tested: a real webcam, microphone and computer sound; resizing the webcam and pictures by hand with a mouse, and pictures on screens with scaling; GNOME's own dialog for windows and several screens, and what it does when one of several shared windows closes; dragging the webcam by hand while recording; workspaces with several monitors, a real touchpad swipe and the memory used at 4K; whether AV1 uses the graphics card's encoder; resizing a window while it is recorded; unplugging a device during a recording; whether sound and picture stay together in long recordings.

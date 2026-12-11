@@ -7,14 +7,19 @@
 
 #include <QDBusUnixFileDescriptor>
 #include <QImage>
+#include <QList>
 #include <QMutex>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
 #include <QQuickImageProvider>
+#include <QSize>
+#include <QTemporaryDir>
 #include <QTimer>
+#include <QVariantMap>
 #include <QtQmlIntegration>
 
+#include <memory>
 #include <vector>
 
 class QQuickWindow;
@@ -73,7 +78,9 @@ public:
     // Like finishScreenshot(), but opens the result in the image editor to frame and export it.
     Q_INVOKABLE void openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
                                   const QVariantList& outline);
-    Q_INVOKABLE void startRecording(int screen, const QRectF& selection);
+    // `options` is Preferences.recordingOptions(); `selection` matters when its source is "area".
+    Q_INVOKABLE void startRecording(int screen, const QRectF& selection,
+                                    const QVariantMap& options);
     // Opens the desktop's file chooser; imageChosen() follows if the user picks a file.
     Q_INVOKABLE void chooseImage(int screen);
     // The frozen frame's colour at overlay point (x, y), as "#rrggbb".
@@ -100,8 +107,19 @@ private:
     void captureAfterPaletteHides();
     void showOverlays(const QImage& desktop);
     void closeOverlays();
-    void onCastStarted(const QDBusUnixFileDescriptor& remote, uint node, const QRect& geometry,
+    void startCast();
+    void onCastStarted(const QDBusUnixFileDescriptor& remote,
+                       const QList<platform::ScreenCastSession::Stream>& streams,
                        const QString& restoreToken);
+    void closeCast();
+    void countDown();
+    void startRecorder();
+    void makeGif(const QString& video);
+    [[nodiscard]] QString recordSource() const; // Preferences.recordSource
+    [[nodiscard]] QStringList recorderArguments() const;
+    // Writes the pictures on the video for the recorder and sets m_layerArguments. Returns the
+    // name of one that cannot be read, or nothing.
+    QString writeLayers();
     [[nodiscard]] ToolbarState toolbarState(const QString& problem = {}) const;
     void showToolbar(const QString& problem = {});
     // Cleans up after the recorder. `problem`, when not empty, is shown in the toolbar.
@@ -123,13 +141,22 @@ private:
     QMetaObject::Connection m_waitForFocus;
 
     // Recording state.
+    QVariantMap m_recordOptions;
     QPointer<platform::ScreenCastSession> m_cast;
     QDBusUnixFileDescriptor m_remote;
+    QList<platform::ScreenCastSession::Stream> m_streams;
     QRect m_recordScreen;
     int m_recordScreenIndex = 0;
+    QRect m_recordSelection; // On that screen; empty when no part of it is recorded as such.
+    QTimer m_countdownTimer;
+    int m_countdown = 0;
     bool m_paused = false;
-    QRect m_recordSelection;
+    bool m_stopping = false;
+    bool m_started = false; // The recorder has everything it needs.
     QString m_recordPath;
+    std::unique_ptr<QTemporaryDir> m_layerFiles; // The pictures, as the recorder reads them.
+    QStringList m_layerArguments;
+    QSize m_videoSize; // As the recorder says, once it records.
     QProcess* m_recorder = nullptr;
 };
 

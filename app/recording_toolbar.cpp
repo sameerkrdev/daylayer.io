@@ -20,7 +20,10 @@
 
 #include <array>
 #include <cstdio>
+#include <cstring>
+#include <optional>
 #include <utility>
+#include <vector>
 
 namespace daylayer::app {
 
@@ -28,6 +31,7 @@ namespace {
 
 constexpr int kExitTimeoutMs = 1000;
 constexpr int kFocusDelayMs = 500;
+constexpr int kWorkspaceMs = 50; // Between looks at which workspace shows.
 constexpr std::size_t kReadSize = 4096;
 
 QByteArray toLine(const ToolbarState& state) {
@@ -35,20 +39,25 @@ QByteArray toLine(const ToolbarState& state) {
     const QJsonObject message{
         {QStringLiteral("recording"), state.recording},
         {QStringLiteral("paused"), state.paused},
+        {QStringLiteral("starting"), state.starting},
+        {QStringLiteral("countdown"), state.countdown},
         {QStringLiteral("problem"), state.problem},
         {QStringLiteral("screen"), state.screen},
-        {QStringLiteral("area"), QJsonArray{area.x(), area.y(), area.width(), area.height()}}};
+        {QStringLiteral("area"), QJsonArray{area.x(), area.y(), area.width(), area.height()}},
+        {QStringLiteral("options"), QJsonObject::fromVariantMap(state.options)},
+        {QStringLiteral("videoSize"),
+         QJsonArray{state.videoSize.width(), state.videoSize.height()}}};
     return QJsonDocument(message).toJson(QJsonDocument::Compact) + '\n';
 }
 
-void sendCommand(const char* command) {
+void sendCommand(const QString& command) {
     QTextStream(stdout) << command << Qt::endl;
 }
 
 // Sets where an X11 window takes pointer input; false when this is not X11. QWindow::setMask()
 // cannot do it: on X11 that also cuts off what the window shows. Qt's X11 plugin links this
 // library, so it is already loaded and asking for it by name adds no dependency.
-bool setX11InputArea(const QWindow& window, const QRect& area) {
+bool setX11InputAreas(const QWindow& window, const QList<QRect>& areas) {
     auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
     if (x11 == nullptr || x11->connection() == nullptr) {
         return false;
@@ -70,15 +79,74 @@ bool setX11InputArea(const QWindow& window, const QRect& area) {
     constexpr quint8 kInput = 2;     // XCB_SHAPE_SK_INPUT
     constexpr quint8 kUnordered = 0; // XCB_CLIP_ORDERING_UNSORTED
     const qreal scale = window.devicePixelRatio();
-    const QRect pixels =
-        QRectF(area.topLeft() * scale, QSizeF(area.size()) * scale).toAlignedRect();
-    const Rectangle rectangle{.x = static_cast<qint16>(pixels.x()),
+    std::vector<Rectangle> rectangles;
+    for (const QRect& area : areas) {
+        const QRect pixels =
+            QRectF(area.topLeft() * scale, QSizeF(area.size()) * scale).toAlignedRect();
+        rectangles.push_back({.x = static_cast<qint16>(pixels.x()),
                               .y = static_cast<qint16>(pixels.y()),
                               .width = static_cast<quint16>(pixels.width()),
-                              .height = static_cast<quint16>(pixels.height())};
+                              .height = static_cast<quint16>(pixels.height())});
+    }
     shapeRectangles(x11->connection(), kSet, kInput, kUnordered,
-                    static_cast<quint32>(window.winId()), 0, 0, 1, &rectangle);
+                    static_cast<quint32>(window.winId()), 0, 0,
+                    static_cast<quint32>(rectangles.size()), rectangles.data());
     return true;
+}
+
+// Whether `window` is an X11 window on another workspace than the one that shows, or not an X11
+// window, so that nobody can tell. Desktops tell X11 programs both numbers (_NET_CURRENT_DESKTOP
+// and _NET_WM_DESKTOP of the EWMH standard). As above, Qt has loaded the library.
+bool isOnOtherWorkspace(const QWindow& window) {
+    auto* x11 = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (x11 == nullptr || x11->display() == nullptr) {
+        return true;
+    }
+    using Id = unsigned long; // Atom and Window
+    using InternAtom = Id (*)(Display*, const char* name, int onlyIfExists);
+    using RootWindow = Id (*)(Display*);
+    using GetProperty = int (*)(Display*, Id window, Id property, long offset, long length,
+                                int remove, Id wantedType, Id* type, int* format,
+                                unsigned long* count, unsigned long* left, unsigned char** value);
+    using Free = int (*)(void*);
+    const auto resolve = [](const char* name) {
+        return QLibrary::resolve(QStringLiteral("X11"), 6, name);
+    };
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast): how a symbol is looked up.
+    static const auto internAtom = reinterpret_cast<InternAtom>(resolve("XInternAtom"));
+    static const auto rootWindow = reinterpret_cast<RootWindow>(resolve("XDefaultRootWindow"));
+    static const auto getProperty = reinterpret_cast<GetProperty>(resolve("XGetWindowProperty"));
+    static const auto release = reinterpret_cast<Free>(resolve("XFree"));
+    // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
+    if (internAtom == nullptr || rootWindow == nullptr || getProperty == nullptr ||
+        release == nullptr) {
+        return true;
+    }
+    Display* display = x11->display();
+    const auto number = [display](Id of, const char* property) -> std::optional<unsigned long> {
+        constexpr Id kCardinal = 6;   // XA_CARDINAL
+        constexpr int kLongBits = 32; // Xlib gives 32-bit values as longs.
+        Id type = 0;
+        int format = 0;
+        unsigned long count = 0;
+        unsigned long left = 0;
+        unsigned char* value = nullptr;
+        std::optional<unsigned long> result;
+        if (getProperty(display, of, internAtom(display, property, 0), 0, 1, 0, kCardinal, &type,
+                        &format, &count, &left, &value) == 0 &&
+            format == kLongBits && count == 1) {
+            std::memcpy(&result.emplace(), value, sizeof(unsigned long));
+        }
+        if (value != nullptr) {
+            release(value);
+        }
+        return result;
+    };
+    constexpr unsigned long kEveryWorkspace = 0xFFFFFFFF;
+    const auto shown = number(rootWindow(display), "_NET_CURRENT_DESKTOP");
+    const auto own = number(window.winId(), "_NET_WM_DESKTOP");
+    // GNOME sets the first one at the first change only. The window may not be there yet.
+    return shown && own && (*own & kEveryWorkspace) != kEveryWorkspace && *own != *shown;
 }
 
 } // namespace
@@ -142,6 +210,9 @@ void RecordingToolbar::start() {
                 emit pauseRequested(command == "pause");
             } else if (command == "hidden" || command == "shown") {
                 m_hidden = command == "hidden";
+            } else if (command.startsWith("mute ") || command.startsWith("webcam ") ||
+                       command.startsWith("hide ")) {
+                emit recorderCommand(command);
             }
         }
     });
@@ -174,6 +245,8 @@ void RecordingToolbar::start() {
 RecordingBackend::RecordingBackend(QObject* parent)
     : QObject(parent), m_notifier(STDIN_FILENO, QSocketNotifier::Read) {
     connect(&m_notifier, &QSocketNotifier::activated, this, &RecordingBackend::readInput);
+    m_workspaceTimer.setInterval(kWorkspaceMs);
+    connect(&m_workspaceTimer, &QTimer::timeout, this, &RecordingBackend::checkWorkspace);
 }
 
 RecordingBackend::~RecordingBackend() = default;
@@ -183,24 +256,44 @@ bool RecordingBackend::placed() {
 }
 
 void RecordingBackend::stopRecording() {
-    sendCommand("stop");
+    sendCommand(QStringLiteral("stop"));
 }
 
 void RecordingBackend::setPaused(bool paused) {
-    sendCommand(paused ? "pause" : "resume");
+    sendCommand(paused ? QStringLiteral("pause") : QStringLiteral("resume"));
 }
 
 void RecordingBackend::setHidden(bool hidden) {
-    sendCommand(hidden ? "hidden" : "shown");
+    sendCommand(hidden ? QStringLiteral("hidden") : QStringLiteral("shown"));
 }
 
-void RecordingBackend::setInputArea(const QRectF& area) {
+void RecordingBackend::tellRecorder(const QString& command) {
+    sendCommand(command);
+}
+
+void RecordingBackend::setInputAreas(const QList<QRectF>& areas) {
     if (m_window == nullptr) {
         return;
     }
-    const QRect rect = area.toAlignedRect();
-    if (!setX11InputArea(*m_window, rect.isEmpty() ? QRect({}, m_window->size()) : rect)) {
-        m_window->setMask(rect.isEmpty() ? QRegion() : QRegion(rect));
+    QRegion region;
+    QList<QRect> rects;
+    for (const QRectF& area : areas) {
+        rects.append(area.toAlignedRect());
+        region += rects.last();
+    }
+    if (rects.isEmpty()) {
+        rects.append(QRect({}, m_window->size()));
+    }
+    if (!setX11InputAreas(*m_window, rects)) {
+        m_window->setMask(region);
+    }
+}
+
+void RecordingBackend::checkWorkspace() {
+    const bool away = m_window != nullptr && isOnOtherWorkspace(*m_window);
+    if (away != m_away) {
+        m_away = away;
+        emit awayChanged();
     }
 }
 
@@ -222,10 +315,20 @@ void RecordingBackend::apply(const QJsonObject& message) {
     const QJsonArray area = message.value(QStringLiteral("area")).toArray();
     m_state = {.recording = message.value(QStringLiteral("recording")).toBool(),
                .paused = message.value(QStringLiteral("paused")).toBool(),
+               .starting = message.value(QStringLiteral("starting")).toBool(),
+               .countdown = message.value(QStringLiteral("countdown")).toInt(),
                .problem = message.value(QStringLiteral("problem")).toString(),
                .screen = message.value(QStringLiteral("screen")).toString(),
                .area = QRectF(area.at(0).toDouble(), area.at(1).toDouble(), area.at(2).toDouble(),
-                              area.at(3).toDouble())};
+                              area.at(3).toDouble()),
+               .options = message.value(QStringLiteral("options")).toObject().toVariantMap(),
+               .videoSize =
+                   QSize(message.value(QStringLiteral("videoSize")).toArray().at(0).toInt(),
+                         message.value(QStringLiteral("videoSize")).toArray().at(1).toInt())};
+    const bool watch = m_state.options.value(QStringLiteral("source")).toString() == u"workspace";
+    if (watch && !m_workspaceTimer.isActive()) {
+        m_workspaceTimer.start();
+    }
     if (m_window == nullptr) {
         showWindow();
     }

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // − value + for a number, also changed with the mouse wheel over the value. `shown` lets the
 // value be displayed differently from how it is stored (opacity 0.4 shown as 40%). `compact`
-// fits it in the options column of a vertical toolbar.
+// fits it in the options column of a vertical toolbar. With `editable` a number can be typed
+// into it; that needs `shown` to be `value`.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -19,6 +20,8 @@ Row {
     property string suffix
     property bool bordered: false
     property bool compact: false
+    property bool editable: false
+    property real boxWidth: compact ? 36 : 40
     signal moved(real value)
 
     function nudge(steps) {
@@ -45,7 +48,7 @@ Row {
         by: -1
     }
     Rectangle {
-        width: stepper.compact ? 36 : 40
+        width: stepper.boxWidth
         height: stepper.compact ? 24 : Tokens.toolHeight
         radius: Tokens.radiusControl
         color: stepper.bordered ? Tokens.canvas : "transparent"
@@ -53,17 +56,44 @@ Row {
         Accessible.role: Accessible.SpinBox
         Accessible.name: stepper.label
         Accessible.description: valueText.text
+        Accessible.editable: stepper.editable
 
-        Text {
+        TextInput {
             id: valueText
 
+            function restore() {
+                text = Qt.binding(() => Math.round(stepper.shown) + (activeFocus ? "" : stepper.suffix));
+            }
+
             anchors.centerIn: parent
-            text: Math.round(stepper.shown) + stepper.suffix
+            width: parent.width - 4
+            horizontalAlignment: TextInput.AlignHCenter
+            readOnly: !stepper.editable
+            activeFocusOnTab: stepper.editable
+            selectByMouse: stepper.editable
+            inputMethodHints: Qt.ImhFormattedNumbersOnly
+            text: Math.round(stepper.shown) + (activeFocus ? "" : stepper.suffix)
             color: Tokens.text
+            selectionColor: Tokens.selected
+            selectedTextColor: Tokens.text
             font.pointSize: stepper.compact ? 10 : Tokens.textHint
+            onActiveFocusChanged: if (activeFocus && stepper.editable)
+                selectAll()
+            onEditingFinished: {
+                const typed = parseFloat(text);
+                if (!isNaN(typed))
+                    stepper.moved(Math.max(stepper.from, Math.min(stepper.to, typed)));
+                restore();
+                focus = false;
+            }
+            Keys.onEscapePressed: {
+                restore();
+                focus = false;
+            }
         }
         MouseArea {
             anchors.fill: parent
+            acceptedButtons: Qt.NoButton
             onWheel: wheel => stepper.nudge(wheel.angleDelta.y > 0 ? 1 : -1)
         }
     }

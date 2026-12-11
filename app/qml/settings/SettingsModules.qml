@@ -29,7 +29,7 @@ QtObject {
             page: "recording",
             icon: "film",
             name: qsTr("Screen recording"),
-            description: qsTr("Record an area of the screen to an MP4 video, with pause and drawing."),
+            description: qsTr("Record an area, a screen or a window, with the webcam and sound, pause and drawing."),
             shortcut: "capture-record",
             setting: "recordingEnabled"
         }

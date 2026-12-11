@@ -41,6 +41,8 @@ Small focused tools with common drag/drop batch queue and export.
 | MED-031 | P2 | target bitrate/size advanced |
 | MED-032 | P2 | batch rename output |
 | MED-033 | P2 | reusable recipes |
+| MED-034 | P1 | join pictures side by side or top to bottom into one |
+| MED-035 | P2 | HEIC and TIFF conversion where the codec and its license allow |
 
 ## User experience and implementation
 

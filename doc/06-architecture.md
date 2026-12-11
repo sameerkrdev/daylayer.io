@@ -22,6 +22,7 @@ flowchart TD
 
 - `daylayer`: single-instance resident process started at login (systemd user service or Background portal), restarted by systemd on crash. Holds the UI, command registry, settings, SQLite (single writer), job scheduler, shortcut registry and capability probe. Only the palette window is pre-built; other windows load on demand and unload on close. No root; runs only enabled monitors; never accepts network connections.
 - `daylayer-worker`: isolated media, OCR and model jobs with bounded RAM/threads, timeouts, cancellation and restart; external programs launched with argv, no shell interpolation. Separate worker per risky job or pool after measurement.
+- `daylayer-recorder`: one process per recording; gets screens through the ScreenCast portal, and the webcam and sound from PipeWire ([ADR 0007](adr/0007-capture-and-recording-engine.md), [ADR 0011](adr/0011-webcam-and-sound.md)). It also lists devices and shows the webcam before a recording.
 - Recording toolbar: while recording, the same binary as `daylayer recording-toolbar`, an X11 client on GNOME Wayland so that it stays on top ([ADR 0008](adr/0008-recording-toolbar-x11.md)).
 - Clipboard watcher: helper process where background clipboard access exists (ext-data-control, X11, or the optional GNOME companion); restarted when it stops answering keep-alives.
 - Extension processes: later, per [ADR 0005](adr/0005-extension-model.md).

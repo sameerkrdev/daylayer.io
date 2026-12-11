@@ -50,11 +50,13 @@ References: CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, Power
 
 **P2:** AI redaction suggestions; background removal; smart names/tags; global zoom/drawing conditional; auto-tidy rules and duplicate suggestions.
 
+**Clevershot additions (CAP-045–051):** **P1:** card after each screenshot; copy the newest screenshot; screenshots from other apps; highlights that snap to words; search that forgives typing mistakes. **P2:** hide private information in copies; bug reports. See [Clevershot comparison](20-clevershot-research.md).
+
 ### REC — Screen recording and quick video editor
 
 References: CleanShot X, OBS Studio, ShareX, Snipping Tool, Screen Studio.
 
-**P1:** Fullscreen/window recording through consent; region crop on selected stream; mic/system audio where exposed; webcam overlay; recording countdown; pause/resume; stop control; timer; quality/FPS selection; cursor inclusion where backend supports; GIF recording; trim/crop; split/merge; playback speed; remove audio; add audio; volume/fades; export MP4/WebM/GIF; video compression; recording history; audio-only recording.
+**P1:** Fullscreen/window recording through consent; region crop on selected stream; mic/system audio where exposed; webcam overlay; pictures on the video (logo); recording countdown; pause/resume; stop control; timer; quality/FPS selection; cursor inclusion where backend supports; GIF recording; trim/crop; split/merge; playback speed; remove audio; add audio; volume/fades; export MP4/WebM/GIF; video compression; recording history; audio-only recording.
 
 **P2:** Automatic subtitles with editable transcript and SRT/VTT; manual/automatic zoom keyframes; cursor highlight and smoothing where data available; keyboard visualization limited to explicitly authorized input; blur sensitive regions; transitions; webcam positioning; waveform; multiple tracks; timeline undo; background noise reduction; presets; proxies; recording recovery.
 
@@ -65,6 +67,8 @@ References: Jellykit, HandBrake, ShareX, ImageMagick-style tools.
 **P1:** Image compression; resize by dimensions/percentage; crop/rotate/flip; PNG/JPEG/WebP/GIF/BMP/SVG conversion where supported; batch processing; remove EXIF; watermark; image-to-PDF/PDF-to-image; video compression; resize/crop/rotate; container/codec conversion; extract audio; merge videos; video-to-GIF; extract frames/thumbnails; audio conversion; normalize audio; trim audio/video; inspect media metadata; remove audio; audio join; playback speed; subtitle extraction; output presets and size estimate.
 
 **P2:** Background removal; image upscaling; contact sheets; animated image tools; advanced audio fades, silence removal, stereo/mono, waveform/spectrogram; PDF merge/split/compress where dependency approved; target bitrate/size advanced; batch rename output; reusable recipes.
+
+**Clevershot additions (MED-034–035):** **P1:** join pictures into one. **P2:** HEIC and TIFF conversion.
 
 ### DWN — Media downloader
 
@@ -117,6 +121,8 @@ References: PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clev
 **M5 (P2):** Content-aware PDF, scanned document, screenshot, photo and audio/video naming; Extract document type, issuer, date and optional amount/currency with page evidence; Configurable categories such as Finance, Travel, Education, Work, Screenshots and Media; Combine deterministic rules, OCR/classifier and optional local model; abstain on uncertainty; Explain proposed name/category using confidence and supporting evidence, not hidden model reasoning; Local full-text plus semantic retrieval with type/date/folder filters and source previews; Ask selected files questions with citations to pages, passages or timecodes; abstain if not supported; Search audio/video transcripts and open matching timestamp; On-demand document summaries and translation with source retained; Receipt/invoice/tax/travel grouping and user-reviewed ZIP export; configurable fiscal year; Near-duplicate image clusters and best-shot suggestions; manual review only; Multilingual OCR and naming, starting with validated English and Hindi fixtures; Corrections stored as editable local category preferences; no silent training; Optional photo grouping using dates/EXIF; calendar/contact context only with explicit grant later.
 
 **M6 (P2):** Watch selected folders with debouncing, stable-file checks, periodic reconciliation and restart recovery; Opt-in background auto-sort for deterministic, preapproved low-risk rules only; review AI proposals; Natural-language rule drafting translated into visible typed predicates/actions with preview and approval; Watch exclusions, schedules, pause, quiet notifications and per-folder rate limits; Camera/card import and explicitly selected locally synced folders, no cloud hydration; Capture/download/recording completion triggers and shared palette/automation commands; Recent activity widget, privacy-safe notification and one-action undo; Export/import rules and index reset/rebuild; no personal content included in recipe exports.
+
+**Clevershot additions (FIL-062–065, P2):** Sort screenshots by app or month; per-app rules; never-opened screenshots in the cleanup review; old screenshots to the Trash unless starred.
 
 ### NOT — Notepad, notebooks, tasks and widgets
 

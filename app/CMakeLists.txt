@@ -29,6 +29,7 @@ set(shared_qml
     qml/controls/KeyField.qml
     qml/controls/Logo.qml
     qml/controls/Panel.qml
+    qml/controls/ResizeHandles.qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
     qml/controls/SettingRow.qml
@@ -50,7 +51,16 @@ if(LINUX)
     # Linux-only for now.
     set(capture_qml
         qml/capture/CaptureOverlay.qml
+        qml/capture/LayerList.qml
+        qml/capture/LayerPicture.qml
         qml/capture/RecordingBar.qml
+        qml/capture/RecordingSetup.qml
+        qml/capture/RecordingSources.qml
+        qml/capture/SizeEditor.qml
+        qml/capture/SoundOptions.qml
+        qml/capture/VideoOptions.qml
+        qml/capture/WebcamBubble.qml
+        qml/capture/WebcamOptions.qml
         qml/markup/MarkupCanvas.qml
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
@@ -86,7 +96,8 @@ if(LINUX)
         launcher/sources.h launcher/system_commands.cpp
         launcher/text_page.cpp launcher/text_page.h launcher/web.cpp launcher/web.h
         markup_painter.cpp
-        markup_painter.h output_files.h preferences.h recording_toolbar.cpp recording_toolbar.h
+        markup_painter.h output_files.h preferences.h helper_path.h recording_devices.cpp
+        recording_devices.h recording_toolbar.cpp recording_toolbar.h
         settings_window.cpp settings_window.h studio.cpp studio.h)
 endif()
 

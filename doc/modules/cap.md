@@ -52,6 +52,13 @@ Fast capture and beautiful shareable screenshots, no cloud required.
 | CAP-042 | P2 | smart names/tags |
 | CAP-043 | P2 | global zoom/drawing conditional |
 | CAP-044 | P2 | auto-tidy rules and duplicate suggestions |
+| CAP-045 | P1 | card after each screenshot: copy, copy and delete (to the Trash), copy text, edit, rename, pin, drag into an app |
+| CAP-046 | P1 | shortcut that copies the newest screenshot |
+| CAP-047 | P1 | include screenshots taken with other apps, from folders the user picks |
+| CAP-048 | P1 | highlights that snap to words (needs CAP-020) |
+| CAP-049 | P2 | hide private information in everything Daylayer copies; off by default (needs CAP-020) |
+| CAP-050 | P2 | bug report from a screenshot for GitHub, Linear or Slack, sent only by the user |
+| CAP-051 | P1 | screenshot search that forgives typing mistakes, marks matches on the picture and finds similar ones (needs CAP-035) |
 
 ## User experience and implementation
 

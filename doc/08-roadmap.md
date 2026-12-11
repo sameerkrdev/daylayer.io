@@ -13,6 +13,16 @@ No committed dates. Deliver a thin vertical slice before expanding. P0 means des
 | M6 Ecosystem | Automation recipes, Smart Files watched folder rules and controlled auto-sort (FIL-054–061), community modules, additional Linux adapters | permission scoping, watcher restart/reconcile, deterministic preapproval and undo, untrusted script isolation, versioned manifest/API, documentation and compatibility tests |
 | M7 Cross-platform | Windows/macOS adapters | platform capability matrix, native OS permissions, signed installers, regression suite |
 
+## Screenshot manager order (proposed)
+
+The [Clevershot](20-clevershot-research.md) features, in the order to build them. No dates.
+
+1. **Quick wins, no new dependency:** the card after each screenshot (CAP-045), pin (CAP-026), timer (CAP-002), repeat last area (CAP-024), window capture (CAP-001), pixel ruler (CAP-030), magnifier (CAP-039), copy the newest screenshot (CAP-046). The card's "copy text" waits for step 3.
+2. **Library:** CAP-021, screenshots from other apps (CAP-047), join pictures (MED-034), pictures to PDF (MED-008), shrink to a size (MED-031).
+3. **Reading text (OCR):** CAP-020, then search (CAP-035, CAP-051), word-snapping highlights (CAP-048), hiding private information (CAP-049), names (FIL-019) and bug reports (CAP-050). Needs a new dependency, so it needs the maintainer's approval.
+4. **Tidy:** renaming and templates (FIL-029, FIL-030, FIL-036), cleanup review (FIL-034, FIL-064), sorting and rules (FIL-062, FIL-063), old screenshots to the Trash (FIL-065).
+5. **Later:** scrolling capture (CAP-025), cut out the subject (CAP-041), HEIC and TIFF (MED-035).
+
 ## Tests
 
 Unit: command validation, ranking, duration and units, clipboard dedupe/retention, path sanitization, rename cycles/conflicts, note recovery, timestamp conversions, subtitle generation, capability logic. Integration: portal mock and actual sessions, IPC auth, SQLite migrations, worker cancel/restart, FFmpeg fixture outputs, image redaction flattening, no network during offline jobs. UI: keyboard navigation, focus restoration, IME, high DPI, dark/light, reduced motion, screen reader, drag/drop. Platform: Ubuntu GNOME Wayland fresh profile with no extensions, mixed DPI and multi-monitor, sleep/lock, missing portal, KDE Wayland and X11 separately. Security: malicious media, filenames, oversized inputs, symlinks, unexpected downloader URLs, stale model manifests, race conditions. Release: clean install/update/rollback/uninstall; no root persistent daemon; docs and licenses available.
