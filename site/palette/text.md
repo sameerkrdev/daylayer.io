@@ -1,0 +1,47 @@
+---
+description: Change selected or copied text, save snippets, keep a clipboard history.
+icon: clipboard
+---
+
+# Text and clipboard
+
+## Change some text
+
+Select text in any app, open the palette and press **Ctrl+T**. If your desktop does not share the selection, copy the text and choose **Use the copied text**.
+
+<figure><img src="../.gitbook/assets/palette-text.png" alt="Actions for a copied piece of JSON"><figcaption></figcaption></figure>
+
+You can clean up spaces, change upper and lower case, sort lines, format JSON, encode Base64, find links, count words, make a QR code, show it in large letters, translate it, and more. The result goes to the clipboard. Press **Ctrl+V** to paste it.
+
+You can also type the tool before the text: `upper hello`, `sha256 hello`.
+
+## Snippets
+
+A snippet is text that you use often. Search for **New snippet**, give it a name, then type that name whenever you need it.
+
+| Placeholder | Becomes |
+|---|---|
+| `{date}`, `{time}` | Today's date, the time |
+| `{date+3}`, `{date-1}` | The date in three days, yesterday |
+| `{clipboard}` | What you copied last |
+| `{uuid}` | A new UUID |
+| `{argument}` | A word that Daylayer asks you for |
+
+Example:
+
+```text
+Hello {argument}, I will send it by {date+3}.
+```
+
+{% hint style="info" %}
+
+Snippets do not expand while you type in other apps. That would mean reading every key you press.
+
+{% endhint %}
+
+## Clipboard history
+
+It is off at first. Turn it on in **Settings**, **Command palette**. Then search for **Clipboard history**.
+
+* It keeps text in memory and forgets it when Daylayer ends.
+* To have everything you copy, turn on the [GNOME extension](../get-started/gnome-extension.md).

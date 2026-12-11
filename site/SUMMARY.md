@@ -1,0 +1,58 @@
+# Table of contents
+
+* [Introduction](README.md)
+
+## Get started
+
+* [Install Daylayer](get-started/install.md)
+* [First steps](get-started/first-steps.md)
+* [Shortcuts and short names](get-started/shortcuts.md)
+* [Turn on the GNOME extension](get-started/gnome-extension.md)
+
+## Command palette
+
+* [Find and start anything](palette/basics.md)
+* [Answers and calculations](palette/answers.md)
+* [Search the web and sites](palette/web.md)
+* [Files](palette/files.md)
+* [Text and clipboard](palette/text.md)
+* [Windows](palette/windows.md)
+* [System and devices](palette/system.md)
+* [Timers, focus, to-do and notes](palette/time.md)
+* [Ask AI](palette/ai.md)
+* [Developer tools](palette/developer.md)
+
+## Capture
+
+* [Screenshots](capture/screenshots.md)
+* [Image editor](capture/image-editor.md)
+* [Code screenshots](capture/code-screenshots.md)
+* [Screen recording](capture/recording.md)
+
+## Build for Daylayer
+
+* [Build your own tools](build/README.md)
+* [Create your first script](build/first-script.md)
+* [Script reference](build/script-reference.md)
+* [Example scripts](build/examples.md)
+* [Fix a script](build/debug.md)
+* [Share a script](build/share.md)
+* [Use the command line](build/command-line.md)
+
+## Extension store (planned)
+
+* [How the store will work](store/README.md)
+* [Publish an extension](store/publish.md)
+* [Store rules](store/rules.md)
+* [Review an extension](store/review.md)
+* [Manifest (draft)](store/manifest.md)
+* [Protocol (draft)](store/protocol.md)
+* [Extension security](store/security.md)
+
+## Help
+
+* [Privacy](help/privacy.md)
+* [Supported desktops](help/platforms.md)
+* [Troubleshooting](help/troubleshooting.md)
+* [Questions and answers](help/faq.md)
+* [Contribute](help/contribute.md)

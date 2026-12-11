@@ -1,0 +1,6 @@
+# The public documentation site, published by GitBook (doc/19-documentation-site.md).
+root: ./site/
+
+structure:
+  readme: README.md
+  summary: SUMMARY.md
