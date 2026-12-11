@@ -1,3 +1,5 @@
+<img src="data/icons/io.daylayer.Daylayer.svg" alt="The Daylayer logo" width="96">
+
 # Daylayer
 
 **The missing layer of your desktop.** — daylayer.io (chosen brand; ownership not verified)

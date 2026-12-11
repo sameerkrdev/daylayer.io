@@ -15,7 +15,7 @@ Rectangle {
     signal captured(string key)
 
     width: 92
-    height: 28
+    height: 30
     radius: Tokens.radiusControl
     color: Tokens.canvas
     border.color: activeFocus ? Tokens.focus : Tokens.border

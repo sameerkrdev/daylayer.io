@@ -17,8 +17,8 @@ Window {
     property bool previewing: false
     readonly property int current: paletteModel.grid ? grid.currentIndex : list.currentIndex
     readonly property var currentRow: paletteModel.grid ? grid.currentItem : list.currentItem
-    readonly property int headerHeight: 60
-    readonly property int footerHeight: 38
+    readonly property int headerHeight: 68
+    readonly property int footerHeight: 48
 
     // Types `query`, for C++.
     function search(query: string): void {
@@ -207,9 +207,9 @@ Window {
 
     title: qsTr("Daylayer")
     width: Tokens.paletteWidth
-    height: headerHeight + Tokens.paletteVisibleRows * Tokens.paletteRowHeight + footerHeight
+    height: headerHeight + Tokens.paletteVisibleRows * Tokens.paletteRowHeight + 2 * Tokens.space + footerHeight
     flags: Qt.FramelessWindowHint
-    color: Tokens.surface
+    color: "transparent"
     visible: false
 
     onVisibleChanged: {
@@ -258,6 +258,12 @@ Window {
         target: root.paletteModel
     }
 
+    Rectangle {
+        anchors.fill: parent
+        radius: Tokens.radiusTransient
+        color: Tokens.surface
+    }
+
     // Search field.
     Item {
         id: header
@@ -268,7 +274,7 @@ Window {
         Row {
             id: back
 
-            x: Tokens.padMedium
+            x: Tokens.padLarge + Tokens.space
             anchors.verticalCenter: parent.verticalCenter
             spacing: Tokens.padSmall
 
@@ -282,11 +288,12 @@ Window {
                     input.forceActiveFocus();
                 }
             }
-            Icon {
+            Logo {
                 visible: !root.paletteModel.onPage
                 anchors.verticalCenter: parent.verticalCenter
-                name: "search"
-                color: Tokens.muted
+                width: 28
+                height: 28
+                mono: true
             }
         }
         TextInput {
@@ -299,7 +306,8 @@ Window {
             height: parent.height
             color: Tokens.text
             selectionColor: Tokens.focus
-            font.pointSize: Tokens.textTitle * 0.75
+            selectedTextColor: Tokens.surface
+            font.pointSize: Tokens.textTitle * 0.8
             verticalAlignment: TextInput.AlignVCenter
             clip: true
             Accessible.role: Accessible.EditableText
@@ -357,6 +365,7 @@ Window {
             anchors.leftMargin: Tokens.padSmall
             anchors.rightMargin: Tokens.padSmall
             anchors.topMargin: Tokens.space
+            anchors.bottomMargin: Tokens.space
             visible: !root.paletteModel.grid
             clip: true
             model: root.paletteModel
@@ -377,7 +386,7 @@ Window {
                 text: section
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint * 0.9
-                font.bold: true
+                font.weight: Font.DemiBold
                 Accessible.role: Accessible.Heading
                 Accessible.name: section
             }
@@ -397,10 +406,8 @@ Window {
 
                 width: ListView.view.width
                 height: Tokens.paletteRowHeight
-                radius: Tokens.radiusControl
-                color: chosen ? Tokens.canvas : "transparent"
-                border.color: Tokens.focus
-                border.width: chosen ? Tokens.focusWidth : 0
+                radius: Tokens.radiusCard
+                color: chosen ? Tokens.selected : "transparent"
                 Accessible.role: Accessible.ListItem
                 Accessible.name: row.title
                 Accessible.description: row.subtitle
@@ -412,6 +419,7 @@ Window {
                     x: Tokens.padSmall
                     anchors.verticalCenter: parent.verticalCenter
                     source: row.icon
+                    iconColor: row.chosen ? Tokens.focus : Tokens.muted
                 }
                 Text {
                     id: titleText
@@ -425,6 +433,7 @@ Window {
                     color: Tokens.text
                     elide: Text.ElideRight
                     font.pointSize: Tokens.textBody
+                    font.weight: row.chosen ? Font.DemiBold : Font.Normal
                 }
                 Text {
                     anchors.left: titleText.right
@@ -516,10 +525,8 @@ Window {
 
                 width: GridView.view.cellWidth
                 height: GridView.view.cellHeight
-                radius: Tokens.radiusControl
-                color: chosen ? Tokens.canvas : "transparent"
-                border.color: Tokens.focus
-                border.width: chosen ? Tokens.focusWidth : 0
+                radius: Tokens.radiusCard
+                color: chosen ? Tokens.selected : "transparent"
                 Accessible.role: Accessible.ListItem
                 Accessible.name: cell.title
                 Accessible.selected: cell.chosen
@@ -645,6 +652,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
+        radius: Tokens.radiusTransient
         color: "transparent"
         border.color: Tokens.border
     }

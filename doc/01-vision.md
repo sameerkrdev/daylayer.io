@@ -6,7 +6,7 @@
 - Domain: daylayer.io (chosen; registration and trademarks not checked)
 - Primary tagline: The missing layer of your desktop.
 - Secondary copy: Your desktop. Supercharged. / All the tools you need. One native application.
-- Brand character: quiet, capable, precise, approachable, not gimmicky. A layered geometric mark and restrained lime accent are proposed, not finalized.
+- Brand character: quiet, capable, precise, approachable, not gimmicky. The logo is a D made of the layers of a sunrise, on indigo (user decided 2026-12-11; not checked against trademarks). See [the design system](05-design-system.md).
 
 ## Problem
 

@@ -53,7 +53,7 @@ Window {
 
         width: 248
         height: parent.height
-        color: Tokens.surface
+        color: Tokens.side
 
         Rectangle {
             anchors.right: parent.right
@@ -65,32 +65,24 @@ Window {
         Column {
             anchors.fill: parent
             anchors.margins: Tokens.padSmall
-            spacing: 2
+            spacing: 3
 
             Row {
-                height: 52
+                height: 60
                 leftPadding: Tokens.padSmall
-                spacing: Tokens.padSmall
+                spacing: Tokens.padMedium
 
-                Rectangle {
+                Logo {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 28
-                    height: 28
-                    radius: Tokens.radiusControl
-                    color: Tokens.focus
-
-                    Icon {
-                        anchors.centerIn: parent
-                        name: "grid"
-                        color: Tokens.surface
-                    }
+                    width: 36
+                    height: 36
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Daylayer Settings")
+                    text: qsTr("Daylayer")
                     color: Tokens.text
-                    font.pointSize: Tokens.textBody
-                    font.bold: true
+                    font.pointSize: 14
+                    font.weight: Font.Bold
                 }
             }
             NavItem {
@@ -150,7 +142,7 @@ Window {
             Text {
                 text: root.pageTitle(root.page)
                 color: Tokens.text
-                font.pointSize: 24
+                font.pointSize: 22
                 font.bold: true
                 Accessible.role: Accessible.Heading
                 Accessible.name: text

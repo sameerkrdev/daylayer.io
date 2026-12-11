@@ -10,12 +10,12 @@ Column {
 
     required property SettingsBackend backend
     readonly property var accentNames: ({
+            orange: qsTr("Orange"),
             blue: qsTr("Blue"),
             green: qsTr("Green"),
             teal: qsTr("Teal"),
             purple: qsTr("Purple"),
-            pink: qsTr("Pink"),
-            orange: qsTr("Orange")
+            pink: qsTr("Pink")
         })
 
     spacing: Tokens.padMedium
@@ -70,25 +70,32 @@ Column {
                             id: accentSwatch
 
                             required property string modelData
-                            readonly property bool checked: Preferences.accent === modelData
+                            readonly property bool checked: Preferences.accentColor === modelData
 
-                            width: 24
-                            height: 24
-                            radius: 12
-                            color: Tokens.accents[modelData][Tokens.dark ? 1 : 0]
-                            border.color: checked ? Tokens.text : Tokens.border
-                            border.width: checked ? 3 : 1
+                            width: 30
+                            height: 30
+                            radius: 15
+                            color: "transparent"
+                            border.color: activeFocus ? Tokens.text : (checked ? Tokens.focus : "transparent")
+                            border.width: Tokens.focusWidth
                             activeFocusOnTab: true
                             Accessible.role: Accessible.RadioButton
                             Accessible.name: page.accentNames[modelData]
                             Accessible.checked: checked
-                            Accessible.onPressAction: Preferences.accent = modelData
-                            Keys.onSpacePressed: Preferences.accent = modelData
+                            Accessible.onPressAction: Preferences.accentColor = modelData
+                            Keys.onSpacePressed: Preferences.accentColor = modelData
 
+                            Rectangle {
+                                anchors.centerIn: parent
+                                width: 22
+                                height: 22
+                                radius: 11
+                                color: Tokens.accents[accentSwatch.modelData][Tokens.dark ? 1 : 0]
+                            }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: Preferences.accent = accentSwatch.modelData
+                                onClicked: Preferences.accentColor = accentSwatch.modelData
                             }
                         }
                     }

@@ -9,7 +9,7 @@ Item {
     property bool vertical: false
 
     width: vertical ? 1 : (parent ? parent.width : 0)
-    height: vertical ? 28 : 1
+    height: vertical ? Tokens.toolHeight : 1
 
     Rectangle {
         anchors.fill: parent

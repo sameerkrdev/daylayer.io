@@ -50,7 +50,7 @@ Card {
                     elide: Text.ElideRight
                     color: Tokens.text
                     font.pointSize: Tokens.textBody
-                    font.bold: true
+                    font.weight: Font.DemiBold
                 }
                 Text {
                     x: 108

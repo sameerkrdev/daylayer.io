@@ -307,7 +307,7 @@ Column {
                     readonly property bool checked: bar.has("color") && bar.values.color.toUpperCase() === bar.colors[index]
 
                     width: bar.vertical ? Tokens.toolWidthSmall : 22
-                    height: 28
+                    height: Tokens.toolHeight
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: bar.colorNames[index]
                     Accessible.checked: checked
@@ -336,7 +336,7 @@ Column {
 
             Rectangle {
                 width: bar.vertical ? Tokens.toolColumn : 80
-                height: 28
+                height: Tokens.toolHeight
                 radius: Tokens.radiusControl
                 color: Tokens.canvas
                 border.color: hexInput.activeFocus ? Tokens.focus : Tokens.border

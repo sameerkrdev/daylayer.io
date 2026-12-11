@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- The same shapes are drawn by app/qml/controls/Logo.qml. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#2A2F5B"/>
+  <path fill="#F0664F" d="M17 9H26A23 23 0 0 1 26 55H17A1.5 1.5 0 0 1 15.5 53.5V10.5A1.5 1.5 0 0 1 17 9Z"/>
+  <path fill="#FFA552" d="M15.5 16.7H26A15.3 15.3 0 0 1 26 47.3H15.5Z"/>
+  <path fill="#FFE6AA" d="M15.5 24.3H26A7.7 7.7 0 0 1 26 39.7H15.5Z"/>
+</svg>

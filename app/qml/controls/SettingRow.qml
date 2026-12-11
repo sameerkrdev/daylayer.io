@@ -32,6 +32,7 @@ Item {
             color: Tokens.text
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textBody
+            font.weight: Font.Medium
         }
         Text {
             visible: row.description !== ""

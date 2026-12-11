@@ -27,6 +27,7 @@ set(shared_qml
     qml/controls/IconButton.qml
     qml/controls/KeyCombo.qml
     qml/controls/KeyField.qml
+    qml/controls/Logo.qml
     qml/controls/Panel.qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
@@ -103,6 +104,10 @@ qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data
 qt_add_resources(daylayer sites PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/sites
     FILES ${PROJECT_SOURCE_DIR}/data/sites/sites.tsv)
 
+# Figtree, the font of the interface; see data/fonts/LICENSE.Figtree.
+qt_add_resources(daylayer fonts PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/fonts
+    FILES ${PROJECT_SOURCE_DIR}/data/fonts/Figtree.ttf)
+
 target_link_libraries(daylayer PRIVATE
     daylayer_core
     daylayer_warnings
@@ -135,6 +140,8 @@ if(LINUX)
                    ${DAYLAYER_APP_ID}.desktop @ONLY)
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${DAYLAYER_APP_ID}.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES ${PROJECT_SOURCE_DIR}/data/icons/${DAYLAYER_APP_ID}.svg
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
     # The optional companion (ADR 0004). Off until the user turns it on.
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/extensions/gnome-shell/
             DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions)

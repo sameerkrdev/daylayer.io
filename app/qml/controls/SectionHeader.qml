@@ -7,7 +7,7 @@ Text {
     topPadding: Tokens.padSmall
     color: Tokens.text
     font.pointSize: Tokens.textBody
-    font.bold: true
+    font.weight: Font.DemiBold
     Accessible.role: Accessible.Heading
     Accessible.name: text
 }

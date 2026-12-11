@@ -342,3 +342,15 @@ Measured on the machine above, release build, offscreen platform:
 | Warm palette, show to frame, 50 rounds | P50 7.1 ms, P95 8.3 ms |
 | First file search (about 300,000 names) | 1.5 s; later searches 0.25 s; typing is not blocked |
 | Memory | 67 MiB RSS (35 MiB PSS) idle; 103 MiB RSS after a file search, until five minutes without one |
+
+## Logo and theme — 2026-12-11
+
+The user chose the Daybreak direction out of three drawn ones. Built: the logo (app icon, settings window, palette), the colours, the font Figtree, rounder windows and controls, and orange as the default accent in all windows. The accent is stored under a new name, so an earlier choice of accent is not kept.
+
+| Check | Result |
+|---|---|
+| Palette, emoji page, settings, capture overlay, recording toolbar and image editor, rendered offscreen | As intended in dark; settings, palette and overlay also in light |
+| Contrast of text and muted text on every surface | At least 4.5:1, calculated |
+| Release build, 50 rounds offscreen, before and after | Warm show P50 11.3 ms both; idle RSS 68 MiB before, 69 MiB after |
+
+Not tested: the windows and the app icon on the real desktop, text at other scales, and whether the logo is like an existing trademark.

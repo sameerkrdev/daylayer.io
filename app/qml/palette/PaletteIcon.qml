@@ -8,6 +8,7 @@ Item {
     id: root
 
     property string source
+    property color iconColor: Tokens.muted
     readonly property string kind: source.slice(0, source.indexOf(":"))
     readonly property string value: source.slice(source.indexOf(":") + 1)
 
@@ -18,7 +19,7 @@ Item {
         visible: root.kind === "icon"
         anchors.centerIn: parent
         name: visible ? root.value : ""
-        color: Tokens.muted
+        color: root.iconColor
     }
     Image {
         visible: root.kind === "app"

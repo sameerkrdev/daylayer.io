@@ -96,7 +96,7 @@ Column {
                 description: qsTr("The browser for links and web searches.")
 
                 Segmented {
-                    width: 360
+                    wrapWidth: 360
                     options: [
                         {
                             value: "",
@@ -114,7 +114,7 @@ Column {
                 description: qsTr("Nothing is sent until you choose a web search.")
 
                 Segmented {
-                    width: 360
+                    wrapWidth: 360
                     options: [
                         {
                             value: "browser",
@@ -148,7 +148,7 @@ Column {
                 description: qsTr("Claude needs its command line program and your account, and gets the text you send. Ollama works on this computer. Nothing is sent until you choose a row that says so.")
 
                 Segmented {
-                    width: 360
+                    wrapWidth: 360
                     options: [
                         {
                             value: "auto",

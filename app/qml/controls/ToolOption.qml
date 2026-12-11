@@ -13,7 +13,7 @@ Item {
     property bool showLabel: true // False: the control speaks for itself.
 
     width: vertical ? Tokens.toolColumn : slot.x + slot.width
-    height: vertical ? slot.y + slot.height : 28
+    height: vertical ? slot.y + slot.height : Tokens.toolHeight
 
     Text {
         id: caption

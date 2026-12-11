@@ -33,7 +33,7 @@ Row {
         property int by
 
         width: stepper.compact ? Tokens.toolWidthSmall : Tokens.toolWidth
-        height: stepper.compact ? 24 : 28
+        height: stepper.compact ? 24 : Tokens.toolHeight
         icon: by > 0 ? "plus" : "minus"
         label: (by > 0 ? qsTr("More %1") : qsTr("Less %1")).arg(stepper.label)
         bordered: stepper.bordered
@@ -46,7 +46,7 @@ Row {
     }
     Rectangle {
         width: stepper.compact ? 36 : 40
-        height: stepper.compact ? 24 : 28
+        height: stepper.compact ? 24 : Tokens.toolHeight
         radius: Tokens.radiusControl
         color: stepper.bordered ? Tokens.canvas : "transparent"
         border.color: stepper.bordered ? Tokens.border : "transparent"

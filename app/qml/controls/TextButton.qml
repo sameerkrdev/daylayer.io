@@ -12,10 +12,10 @@ Rectangle {
     signal clicked
 
     width: buttonRow.implicitWidth + 2 * Tokens.padMedium
-    height: 30
+    height: 34
     radius: Tokens.radiusControl
     opacity: enabled ? 1 : 0.45
-    color: buttonMouse.containsMouse ? Tokens.elevated : Tokens.canvas
+    color: buttonMouse.containsMouse ? Tokens.elevated : Tokens.surface
     border.color: activeFocus ? Tokens.focus : Tokens.border
     border.width: activeFocus ? Tokens.focusWidth : 1
     activeFocusOnTab: true
