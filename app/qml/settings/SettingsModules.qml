@@ -13,7 +13,7 @@ QtObject {
             page: "palette",
             icon: "search",
             name: qsTr("Command palette"),
-            description: qsTr("Find and run any Daylayer command from the keyboard."),
+            description: qsTr("Find apps, files and commands, and get answers, from the keyboard."),
             shortcut: "toggle-palette",
             setting: ""
         },

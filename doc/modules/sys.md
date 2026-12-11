@@ -1,6 +1,6 @@
 # SYS — System utilities, resource monitor and dock/favorites
 
-**Status:** Not started. **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
 
 Convenient system information and small desktop actions.
 

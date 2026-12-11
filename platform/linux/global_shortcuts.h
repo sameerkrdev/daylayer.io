@@ -26,6 +26,8 @@ public:
 
     // Asynchronous; ends with ready() or unavailable().
     void start();
+    // Asks for `shortcuts` in place of the ones so far. If the user refuses, those come back.
+    void rebind(const QList<Shortcut>& shortcuts);
 
 signals:
     // Trigger descriptions by shortcut id, as the desktop reports them.
@@ -39,8 +41,10 @@ private slots:
 
 private: // NOLINT(readability-redundant-access-specifiers)
     void bind();
+    void restart();
 
     QList<Shortcut> m_shortcuts;
+    QList<Shortcut> m_previous; // While others are asked for.
     QString m_session;
 };
 

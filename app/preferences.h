@@ -34,6 +34,27 @@ inline bool screenshotToolbar() {
 inline bool recordingCursor() {
     return value("recordingCursor", true).toBool();
 }
+inline bool paletteFiles() {
+    return value("paletteFiles", true).toBool();
+}
+inline bool paletteBookmarks() {
+    return value("paletteBookmarks", false).toBool();
+}
+inline bool paletteClipboard() {
+    return value("paletteClipboard", false).toBool();
+}
+// "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
+inline QString paletteSearch() {
+    return value("paletteSearchWith", QStringLiteral("browser")).toString();
+}
+// Who answers questions: "auto" (the first that is installed), "off", "claude" or "ollama".
+inline QString paletteAssistant() {
+    return value("paletteAssistant", QStringLiteral("auto")).toString();
+}
+// The .desktop file of the browser that opens links; empty for the desktop's default.
+inline QString paletteBrowser() {
+    return value("paletteBrowser", QString()).toString();
+}
 // Empty means the default folder.
 inline QString screenshotFolder() {
     return value("screenshotFolder", QString()).toString();

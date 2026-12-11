@@ -1,6 +1,6 @@
 # WRK — Window and workspace manager
 
-**Status:** Not started. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi. See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. No window of its own. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
 
 Save app groups and layouts; automate window positioning only when supported.
 

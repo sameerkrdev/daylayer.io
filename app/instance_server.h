@@ -31,6 +31,7 @@ public:
 signals:
     void toggleRequested(const QString& activationToken);
     void openRequested(const QString& activationToken);
+    void runRequested(const QString& command, const QString& activationToken);
 
 private:
     void handleConnection();

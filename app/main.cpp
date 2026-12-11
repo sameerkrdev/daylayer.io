@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "benchmark.h"
-#include "core/commands/command_registry.h"
+#include "core/palette/palette_store.h"
+#include "core/palette/trigger.h"
 
 #ifdef Q_OS_LINUX
 #include "capture_controller.h"
+#include "launcher/launcher.h"
+#include "launcher/sources.h"
 #include "platform/linux/global_shortcuts.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
@@ -16,12 +19,15 @@
 
 #include <QCommandLineParser>
 #include <QCoreApplication>
+#include <QDBusConnection>
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QSGRendererInterface>
+#include <QStandardPaths>
 #include <QTextStream>
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -32,61 +38,6 @@ using daylayer::app::InstanceServer;
 using daylayer::core::Action;
 
 constexpr int kDefaultBenchRounds = 50;
-
-// shortcut: placeholder commands so the M0 palette has something to filter. The ids use the
-// "prototype." prefix because they are not stable; replace them as real modules land.
-daylayer::core::CommandRegistry prototypeCommands() {
-    daylayer::core::CommandRegistry registry;
-    const QString keywords = QStringLiteral("prototype");
-    registry.add({.id = QStringLiteral("capture.screenshot"),
-                  .module = QStringLiteral("CAP"),
-                  .title = QStringLiteral("Take screenshot"),
-                  .keywords = {QStringLiteral("capture"), QStringLiteral("snip")}});
-    registry.add({.id = QStringLiteral("capture.open-image"),
-                  .module = QStringLiteral("CAP"),
-                  .title = QStringLiteral("Open an image in the editor"),
-                  .keywords = {QStringLiteral("beautify"), QStringLiteral("frame"),
-                               QStringLiteral("background"), QStringLiteral("annotate")}});
-    registry.add({.id = QStringLiteral("capture.code"),
-                  .module = QStringLiteral("CAP"),
-                  .title = QStringLiteral("Code screenshot"),
-                  .keywords = {QStringLiteral("snippet"), QStringLiteral("source"),
-                               QStringLiteral("syntax"), QStringLiteral("highlight")}});
-    registry.add({.id = QStringLiteral("capture.record"),
-                  .module = QStringLiteral("REC"),
-                  .title = QStringLiteral("Record screen"),
-                  .keywords = {QStringLiteral("video"), QStringLiteral("stop recording")}});
-    registry.add({.id = QStringLiteral("prototype.clipboard"),
-                  .module = QStringLiteral("CLP"),
-                  .title = QStringLiteral("Clipboard history"),
-                  .keywords = {QStringLiteral("paste"), keywords}});
-    registry.add({.id = QStringLiteral("prototype.note"),
-                  .module = QStringLiteral("NOT"),
-                  .title = QStringLiteral("New sticky note"),
-                  .keywords = {QStringLiteral("memo"), keywords}});
-    registry.add({.id = QStringLiteral("prototype.color"),
-                  .module = QStringLiteral("SYS"),
-                  .title = QStringLiteral("Pick color"),
-                  .keywords = {QStringLiteral("eyedropper"), keywords}});
-    registry.add({.id = QStringLiteral("prototype.awake"),
-                  .module = QStringLiteral("SYS"),
-                  .title = QStringLiteral("Keep awake"),
-                  .keywords = {QStringLiteral("caffeine"), keywords}});
-    registry.add({.id = QStringLiteral("prototype.rename"),
-                  .module = QStringLiteral("FIL"),
-                  .title = QStringLiteral("Batch rename files"),
-                  .keywords = {QStringLiteral("files"), keywords}});
-    registry.add({.id = QStringLiteral("app.settings"),
-                  .module = QStringLiteral("App"),
-                  .title = QStringLiteral("Daylayer settings"),
-                  .keywords = {QStringLiteral("preferences"), QStringLiteral("shortcuts"),
-                               QStringLiteral("theme")}});
-    registry.add({.id = QStringLiteral("app.quit"),
-                  .module = QStringLiteral("App"),
-                  .title = QStringLiteral("Quit Daylayer"),
-                  .keywords = {QStringLiteral("exit")}});
-    return registry;
-}
 
 // ADR 0006: software rendering keeps GPU drivers out of the resident process, and Qt's
 // built-in GNOME theme reads the colour scheme from the portal without loading GTK.
@@ -102,11 +53,16 @@ void configureRendering() {
     }
 }
 
-int sendRequest(Action action) {
+int sendRequest(Action action, const QString& command = {}) {
     QString error;
-    if (!InstanceServer::send(
-            {.action = action, .activationToken = qEnvironmentVariable("XDG_ACTIVATION_TOKEN")},
-            error)) {
+    if (action == Action::Run && !daylayer::core::isValidCommand(command)) {
+        QTextStream(stderr) << "That is not the name of a command.\n";
+        return 2;
+    }
+    if (!InstanceServer::send({.action = action,
+                               .activationToken = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),
+                               .command = command},
+                              error)) {
         QTextStream(stderr) << error << '\n';
         return 1;
     }
@@ -114,15 +70,93 @@ int sendRequest(Action action) {
 }
 
 #ifdef Q_OS_LINUX
-// Modules turned off in the settings window leave the palette and ignore their shortcut.
-bool moduleEnabled(const QString& module) {
-    if (module == u"CAP") {
-        return daylayer::app::preferences::screenshotEnabled();
+using daylayer::app::CaptureController;
+using daylayer::app::Palette;
+using daylayer::app::PaletteItem;
+using daylayer::app::SettingsWindow;
+using daylayer::app::Studio;
+
+PaletteItem command(const QString& id, const QString& title, const QString& icon,
+                    const QStringList& keywords, const std::function<void()>& run) {
+    PaletteItem result = daylayer::app::sources::item(
+        id, title, QStringLiteral("icon:") + icon,
+        {{.title = QStringLiteral("Run"), .icon = QStringLiteral("play"), .run = [run] {
+              run();
+              return QString();
+          }}});
+    result.kind = QStringLiteral("Daylayer");
+    result.keywords = keywords;
+    return result;
+}
+
+// What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
+QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, Studio& studio,
+                                  SettingsWindow& settings) {
+    using Mode = CaptureController::Mode;
+    namespace preferences = daylayer::app::preferences;
+    QList<PaletteItem> result;
+    if (preferences::screenshotEnabled()) {
+        result << command(QStringLiteral("capture.screenshot"), QStringLiteral("Take a screenshot"),
+                          QStringLiteral("camera"), {QStringLiteral("capture snip")},
+                          [&capture] { capture.begin(Mode::Screenshot, {}); });
+        result << command(QStringLiteral("capture.open-image"),
+                          QStringLiteral("Open an image in the editor"), QStringLiteral("image"),
+                          {QStringLiteral("beautify frame background annotate")},
+                          [&palette, &studio] {
+                              palette.hide();
+                              studio.openFile();
+                          });
+        result << command(QStringLiteral("capture.code"), QStringLiteral("Code screenshot"),
+                          QStringLiteral("text"), {QStringLiteral("source syntax highlight")},
+                          [&palette, &studio] {
+                              palette.hide();
+                              studio.openCode({});
+                          });
     }
-    if (module == u"REC") {
-        return daylayer::app::preferences::recordingEnabled();
+    if (preferences::recordingEnabled()) {
+        result << command(QStringLiteral("capture.record"), QStringLiteral("Record the screen"),
+                          QStringLiteral("record"), {QStringLiteral("video stop recording")},
+                          [&capture] { capture.begin(Mode::Record, {}); });
     }
-    return true;
+    result << command(QStringLiteral("app.settings"), QStringLiteral("Daylayer settings"),
+                      QStringLiteral("sliders"), {QStringLiteral("preferences shortcuts theme")},
+                      [&palette, &settings] {
+                          palette.hide();
+                          settings.show({});
+                      });
+    result << command(QStringLiteral("app.quit"), QStringLiteral("Quit Daylayer"),
+                      QStringLiteral("power"), {QStringLiteral("exit close")},
+                      [] { QCoreApplication::quit(); });
+    return result;
+}
+
+void connectShortcuts(daylayer::platform::GlobalShortcuts& shortcuts, Palette& palette,
+                      CaptureController& capture, SettingsWindow& settings) {
+    using daylayer::platform::GlobalShortcuts;
+    namespace preferences = daylayer::app::preferences;
+    QObject::connect(&shortcuts, &GlobalShortcuts::activated,
+                     [&palette, &capture](const QString& id, const QString& token) {
+                         if (id == u"toggle-palette") {
+                             palette.toggle(token);
+                         } else if (id == u"capture-screenshot" &&
+                                    preferences::screenshotEnabled()) {
+                             capture.begin(CaptureController::Mode::Screenshot, token);
+                         } else if (id == u"capture-record" &&
+                                    (preferences::recordingEnabled() || capture.isRecording())) {
+                             capture.begin(CaptureController::Mode::Record, token);
+                         }
+                     });
+    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
+        settings.setShortcuts(triggers);
+        for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
+            QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
+        }
+    });
+    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
+        QTextStream(stdout) << "No global shortcut (" << reason
+                            << "). Bind 'daylayer toggle' in the desktop "
+                               "keyboard settings instead.\n";
+    });
 }
 #endif
 
@@ -142,6 +176,30 @@ std::optional<int> becomeInstance(InstanceServer& server, bool background) {
     return std::nullopt;
 }
 
+#ifdef Q_OS_LINUX
+// The built-in shortcuts and those that the user gave to commands.
+QList<daylayer::platform::GlobalShortcuts::Shortcut>
+shortcutList(const daylayer::core::PaletteStore& store) {
+    QList<daylayer::platform::GlobalShortcuts::Shortcut> all{
+        {.id = QStringLiteral("toggle-palette"),
+         .description = QStringLiteral("Show or hide the Daylayer palette"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+space")},
+        {.id = QStringLiteral("capture-screenshot"),
+         .description = QStringLiteral("Take a screenshot"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+s")},
+        {.id = QStringLiteral("capture-record"),
+         .description = QStringLiteral("Start or stop screen recording"),
+         .preferredTrigger = QStringLiteral("CTRL+ALT+r")},
+    };
+    for (const auto& shortcut : store.shortcuts()) {
+        all.append({.id = shortcut.id,
+                    .description = shortcut.title,
+                    .preferredTrigger = daylayer::core::portalTrigger(shortcut.keys)});
+    }
+    return all;
+}
+#endif
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -153,6 +211,10 @@ int main(int argc, char* argv[]) {
     if (args.size() == 2 && std::string_view(args[1]) == "toggle") {
         const QCoreApplication app(argc, argv);
         return sendRequest(Action::Toggle);
+    }
+    if (args.size() == 3 && std::string_view(args[1]) == "run") {
+        const QCoreApplication app(argc, argv);
+        return sendRequest(Action::Run, QString::fromLocal8Bit(args[2]));
     }
 
     configureRendering();
@@ -180,7 +242,8 @@ int main(int argc, char* argv[]) {
     QCommandLineParser parser;
     parser.setApplicationDescription(
         QStringLiteral("Daylayer M0 prototype. Starts Daylayer and shows its window; "
-                       "'daylayer toggle' shows or hides the palette."));
+                       "'daylayer toggle' shows or hides the palette and 'daylayer run <id>' "
+                       "runs one of its commands."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption benchOption(
@@ -209,12 +272,17 @@ int main(int argc, char* argv[]) {
         }
     }
 
-    const daylayer::core::CommandRegistry registry = prototypeCommands();
-    daylayer::app::Palette palette(registry);
+    daylayer::core::PaletteStore store(
+        QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+        QStringLiteral("/daylayer/palette.json"));
+    daylayer::app::Palette palette(store);
     if (!palette.load()) {
         QTextStream(stderr) << "Could not load the palette window.\n";
         return 1;
     }
+#ifdef Q_OS_LINUX
+    daylayer::app::Launcher launcher(palette, store);
+#endif
     QObject::connect(&server, &InstanceServer::toggleRequested, &palette,
                      &daylayer::app::Palette::toggle);
 
@@ -226,72 +294,51 @@ int main(int argc, char* argv[]) {
 
     QTextStream(stdout) << "Daylayer is running. Run 'daylayer toggle' to show the palette.\n";
 #ifdef Q_OS_LINUX
-    using daylayer::app::CaptureController;
     using daylayer::platform::GlobalShortcuts;
     QString portalError;
     if (!daylayer::platform::registerPortalApp(QStringLiteral(DAYLAYER_APP_ID), portalError)) {
         QTextStream(stdout) << "Could not register with the desktop portal: " << portalError
                             << '\n';
     }
-    using daylayer::app::SettingsWindow;
-    namespace preferences = daylayer::app::preferences;
-    daylayer::app::Studio studio(palette.engine());
+    // The companion extension answers the program that has this name (ADR 0009).
+    QDBusConnection::sessionBus().registerService(QStringLiteral(DAYLAYER_APP_ID));
+    Studio studio(palette.engine());
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
-    SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID));
-    palette.model().addAction(QStringLiteral("capture.screenshot"), [&capture] {
-        capture.begin(CaptureController::Mode::Screenshot, {});
-    });
-    palette.model().addAction(QStringLiteral("capture.open-image"), [&palette, &studio] {
-        palette.hide();
-        studio.openFile();
-    });
-    palette.model().addAction(QStringLiteral("capture.code"), [&palette, &studio] {
-        palette.hide();
-        studio.openCode({});
-    });
-    palette.model().addAction(QStringLiteral("capture.record"),
-                              [&capture] { capture.begin(CaptureController::Mode::Record, {}); });
-    palette.model().addAction(QStringLiteral("app.settings"), [&palette, &settings] {
-        palette.hide();
-        settings.show({});
-    });
+    SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
+                            store);
+    const auto listCommands = [&] {
+        palette.model().setGroup(QStringLiteral("Daylayer"),
+                                 moduleCommands(palette, capture, studio, settings),
+                                 daylayer::app::PaletteModel::Home::Listed);
+        palette.model().setGroup(QStringLiteral("Tools"), launcher.commands(),
+                                 daylayer::app::PaletteModel::Home::Listed);
+    };
+    listCommands();
+    QObject::connect(&palette, &Palette::aboutToShow, listCommands);
+    const auto runCommand = [&palette](const QString& id, const QString& token) {
+        // Pages open in the palette.
+        const bool page = id.startsWith(u"page.");
+        if (page) {
+            palette.show(token);
+        }
+        if (!palette.model().runById(id) && !page) {
+            palette.show(token);
+        }
+    };
+    QObject::connect(&server, &InstanceServer::runRequested, runCommand);
     QObject::connect(&server, &InstanceServer::openRequested, &settings, &SettingsWindow::show);
-    palette.model().setModuleFilter(moduleEnabled);
 
-    GlobalShortcuts shortcuts({
-        {.id = QStringLiteral("toggle-palette"),
-         .description = QStringLiteral("Show or hide the Daylayer palette"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+space")},
-        {.id = QStringLiteral("capture-screenshot"),
-         .description = QStringLiteral("Take a screenshot"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+s")},
-        {.id = QStringLiteral("capture-record"),
-         .description = QStringLiteral("Start or stop screen recording"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+r")},
-    });
+    const auto allShortcuts = [&store] { return shortcutList(store); };
+    GlobalShortcuts shortcuts(allShortcuts());
+    QObject::connect(&palette.model(), &daylayer::app::PaletteModel::shortcutsChanged,
+                     [&] { shortcuts.rebind(allShortcuts()); });
     QObject::connect(&shortcuts, &GlobalShortcuts::activated,
-                     [&palette, &capture](const QString& id, const QString& token) {
-                         if (id == u"toggle-palette") {
-                             palette.toggle(token);
-                         } else if (id == u"capture-screenshot" &&
-                                    preferences::screenshotEnabled()) {
-                             capture.begin(CaptureController::Mode::Screenshot, token);
-                         } else if (id == u"capture-record" &&
-                                    (preferences::recordingEnabled() || capture.isRecording())) {
-                             capture.begin(CaptureController::Mode::Record, token);
+                     [&store, runCommand](const QString& id, const QString& token) {
+                         if (!store.keysOf(id).isEmpty()) {
+                             runCommand(id, token);
                          }
                      });
-    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
-        settings.setShortcuts(triggers);
-        for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
-            QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
-        }
-    });
-    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
-        QTextStream(stdout) << "No global shortcut (" << reason
-                            << "). Bind 'daylayer toggle' in the desktop "
-                               "keyboard settings instead.\n";
-    });
+    connectShortcuts(shortcuts, palette, capture, settings);
     shortcuts.start();
     if (!parser.isSet(backgroundOption)) {
         settings.show({});

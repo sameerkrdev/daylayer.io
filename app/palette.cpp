@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "palette.h"
 
+#include "launcher/icon_provider.h"
+
 #include <QQuickWindow>
 
 namespace daylayer::app {
 
-Palette::Palette(const core::CommandRegistry& registry, QObject* parent)
-    : QObject(parent), m_model(registry) {}
+Palette::Palette(core::PaletteStore& store, QObject* parent) : QObject(parent), m_model(store) {
+    m_engine.addImageProvider(QStringLiteral("app-icon"), new IconProvider);
+}
 
 bool Palette::load() {
     m_engine.setInitialProperties(
@@ -28,6 +31,7 @@ bool Palette::load() {
 }
 
 void Palette::show(const QString& activationToken) {
+    emit aboutToShow();
     m_showTimer.start();
     m_waitingForFrame = true;
     if (!activationToken.isEmpty()) {
@@ -39,8 +43,16 @@ void Palette::show(const QString& activationToken) {
     m_window->requestActivate();
 }
 
+void Palette::search(const QString& query) {
+    QMetaObject::invokeMethod(m_window, "search", query);
+}
+
 void Palette::setStatus(const QString& status) {
     m_window->setProperty("statusText", status);
+}
+
+bool Palette::isVisible() const {
+    return m_window != nullptr && m_window->isVisible();
 }
 
 void Palette::hide() {

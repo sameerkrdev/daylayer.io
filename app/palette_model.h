@@ -1,47 +1,145 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include "core/commands/command_registry.h"
+#include "core/palette/palette_store.h"
+#include "launcher/palette_item.h"
 
 #include <QAbstractListModel>
+#include <QQmlEngine>
 #include <QtQmlIntegration>
 
+#include <cstdint>
 #include <functional>
 #include <vector>
 
 namespace daylayer::app {
 
-// Search results of the command registry, as shown in the palette.
+// What the palette shows: search results, or the home list (favourites, recent, commands, apps)
+// when nothing is typed, or the items of a page. Sources in launcher/ supply the items.
 class PaletteModel : public QAbstractListModel {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Created in C++")
+    Q_PROPERTY(bool onPage READ onPage NOTIFY pageChanged)
+    Q_PROPERTY(bool takesKeys READ takesKeys NOTIFY pageChanged)
+    Q_PROPERTY(bool grid READ isGrid NOTIFY pageChanged)
+    Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
+    Q_PROPERTY(QString placeholder READ placeholder NOTIFY pageChanged)
 
 public:
     static constexpr int kTitleRole = Qt::UserRole + 1;
-    static constexpr int kModuleRole = Qt::UserRole + 2;
+    static constexpr int kSubtitleRole = Qt::UserRole + 2;
+    static constexpr int kKindRole = Qt::UserRole + 3;
+    static constexpr int kIconRole = Qt::UserRole + 4;
+    static constexpr int kSectionRole = Qt::UserRole + 5;
+    static constexpr int kAliasRole = Qt::UserRole + 6;
+    static constexpr int kActionRole = Qt::UserRole + 7; // The first action's title.
 
-    explicit PaletteModel(const core::CommandRegistry& registry, QObject* parent = nullptr);
+    enum class Home : std::uint8_t { Listed, SearchOnly };
+    enum class Place : std::uint8_t { BeforeResults, AfterResults };
+    using Source = std::function<QList<PaletteItem>(const QString& query)>;
+
+    explicit PaletteModel(core::PaletteStore& store, QObject* parent = nullptr);
 
     [[nodiscard]] int rowCount(const QModelIndex& parent = {}) const override;
     [[nodiscard]] QVariant data(const QModelIndex& index, int role) const override;
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
+    [[nodiscard]] bool onPage() const { return !m_pages.empty(); }
+    [[nodiscard]] bool takesKeys() const { return onPage() && m_pages.back().page.keys; }
+    [[nodiscard]] bool isGrid() const { return onPage() && m_pages.back().page.grid; }
+    [[nodiscard]] QString pageTitle() const { return onPage() ? m_pages.back().page.title : ""; }
+    [[nodiscard]] QString placeholder() const;
+
     Q_INVOKABLE void setQuery(const QString& query);
-    // Runs the command in the given row. Returns a message for the user, empty on success.
-    Q_INVOKABLE QString run(int row);
+    // Leaves all pages and starts an empty search; for when the palette opens.
+    Q_INVOKABLE void reset();
+    Q_INVOKABLE void popPage();
+    // The actions of a row: [{title, icon, confirm}]. The row's own come first.
+    [[nodiscard]] Q_INVOKABLE QVariantList actions(int row);
+    // Runs one of them. {message: text for the user, hide: the palette should close}.
+    Q_INVOKABLE QVariantMap run(int row, int action);
+    Q_INVOKABLE void toggleFavorite(int row);
+    Q_INVOKABLE void runCommand(const QString& id) { runById(id); }
+    Q_INVOKABLE static void copy(const QString& text);
 
-    // Makes the command `id` runnable from the palette.
-    void addAction(const QString& id, const std::function<void()>& action);
+    // Shortcuts and aliases, for the palette and the settings window.
+    // Keys as text, "Ctrl+Alt+E"; empty for ones that cannot be a shortcut.
+    [[nodiscard]] Q_INVOKABLE static QString keysText(int key, int modifiers);
+    // Runs the command that has these keys. {found, hide, message}.
+    Q_INVOKABLE QVariantMap runKeys(int key, int modifiers);
+    Q_INVOKABLE void setKeys(const QString& id, const QString& keys);
+    Q_INVOKABLE void setAlias(const QString& id, const QString& alias);
+    // Commands that fit `query`, those with keys or an alias first:
+    // [{id, title, kind, alias, keys}].
+    [[nodiscard]] Q_INVOKABLE QVariantList commands(const QString& query) const;
+    // A look at a row, for PalettePreview.qml.
+    [[nodiscard]] Q_INVOKABLE QVariantMap preview(int row) const;
 
-    // Commands whose module this returns false for are left out of the results.
-    void setModuleFilter(const std::function<bool(const QString& module)>& visible);
+    // Runs the first action of the item `id` as Enter would. False when there is no such item or
+    // it wants to be confirmed.
+    bool runById(const QString& id);
+
+    // Items found by search, as a group with a heading on the home list. Replaces the group.
+    void setGroup(const QString& heading, const QList<PaletteItem>& items, Home home);
+    // Items worked out from the query: before the results (answers) or after (files).
+    void addSource(const QString& heading, Place place, const Source& source);
+    // Queries that start with `prefix` go to `source` alone, without the prefix.
+    void addPrefix(const QString& prefix, const QString& heading, const Source& source);
+    void pushPage(const PalettePage& page);
+    // Asks the sources or the page again, for example when a file search has finished.
+    void refresh();
+
+signals:
+    void pageChanged();
+    // Show this over the palette, until a key is pressed (see launcher/preview.h).
+    void presented(const QVariantMap& preview);
+    // The store's groups have changed.
+    void groupsChanged();
+    // The store's shortcuts have changed.
+    void shortcutsChanged();
 
 private:
-    const core::CommandRegistry& m_registry;
-    std::vector<core::CommandDescriptor> m_results;
-    QHash<QString, std::function<void()>> m_actions;
-    std::function<bool(const QString&)> m_moduleVisible;
+    struct Row {
+        PaletteItem item;
+        QString section;
+    };
+    struct Group {
+        QString heading;
+        QList<PaletteItem> items;
+        Home home = Home::Listed;
+    };
+    struct DynamicSource {
+        QString heading;
+        QString prefix; // Not empty: only for queries that start with it.
+        Place place = Place::BeforeResults;
+        Source source;
+    };
+    struct OpenPage {
+        PalettePage page;
+        QList<PaletteItem> items; // Of a filtered page.
+        QString query;            // What was typed before the page opened.
+    };
+
+    void rebuild();
+    [[nodiscard]] std::vector<Row> homeRows() const;
+    [[nodiscard]] std::vector<Row> resultRows() const;
+    [[nodiscard]] std::vector<Row> pageRows() const;
+    void appendSources(std::vector<Row>& rows, Place place) const;
+    [[nodiscard]] int scoreOf(const PaletteItem& item, const QDateTime& now) const;
+    [[nodiscard]] const PaletteItem* find(const QString& id) const;
+    [[nodiscard]] QList<PaletteAction> actionsOf(const PaletteItem& item);
+    [[nodiscard]] PaletteAction aliasAction(const QString& id, const QString& title);
+    [[nodiscard]] PaletteAction keysAction(const QString& id, const QString& title);
+    [[nodiscard]] PaletteAction groupAction(const QString& id, const QString& title);
+    void addToGroup(const QString& name, const QString& id);
+
+    core::PaletteStore& m_store;
+    std::vector<Group> m_groups;
+    std::vector<DynamicSource> m_sources;
+    std::vector<OpenPage> m_pages;
+    std::vector<Row> m_rows;
+    QString m_query;
 };
 
 } // namespace daylayer::app

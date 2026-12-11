@@ -45,7 +45,7 @@ QtObject {
     readonly property real textTitle: 20
     readonly property real textHint: 11
 
-    readonly property int paletteWidth: 640
+    readonly property int paletteWidth: 720
     readonly property int paletteRowHeight: 44
     readonly property int paletteVisibleRows: Preferences.paletteRows
 }

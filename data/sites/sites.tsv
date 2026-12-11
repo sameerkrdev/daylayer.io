@@ -1,0 +1,95 @@
+g	Google	https://www.google.com/search?q={query}
+b	Bing	https://www.bing.com/search?q={query}
+d	DuckDuckGo	https://duckduckgo.com/?q={query}
+brave	Brave Search	https://search.brave.com/search?q={query}
+yt	YouTube	https://www.youtube.com/results?search_query={query}
+ytm	YouTube Music	https://music.youtube.com/search?q={query}
+img	Google Images	https://www.google.com/search?udm=2&q={query}
+vid	Google Videos	https://www.google.com/search?udm=7&q={query}
+news	Google News	https://news.google.com/search?q={query}
+shop	Google Shopping	https://www.google.com/search?udm=28&q={query}
+maps	Google Maps	https://www.google.com/maps/search/{query}
+tr	Google Translate	https://translate.google.com/?text={query}
+trends	Google Trends	https://trends.google.com/trends/explore?q={query}
+scholar	Google Scholar	https://scholar.google.com/scholar?q={query}
+gmail	Gmail	https://mail.google.com/mail/u/0/#search/{query}
+drive	Google Drive	https://drive.google.com/drive/search?q={query}
+play	Google Play	https://play.google.com/store/search?q={query}
+ai	ChatGPT	https://chatgpt.com/?q={query}
+claude	Claude	https://claude.ai/new?q={query}
+pplx	Perplexity	https://www.perplexity.ai/search?q={query}
+grok	Grok	https://grok.com/?q={query}
+w	Wikipedia	https://en.wikipedia.org/w/index.php?search={query}
+def	Wiktionary	https://en.wiktionary.org/wiki/{query}
+wolf	Wolfram Alpha	https://www.wolframalpha.com/input?i={query}
+imdb	IMDb	https://www.imdb.com/find/?q={query}
+archive	Wayback Machine	https://web.archive.org/web/*/{query}
+osm	OpenStreetMap	https://www.openstreetmap.org/search?query={query}
+r	Reddit	https://www.reddit.com/search/?q={query}
+x	X (Twitter)	https://x.com/search?q={query}
+li	LinkedIn	https://www.linkedin.com/search/results/all/?keywords={query}
+fb	Facebook	https://www.facebook.com/search/top?q={query}
+ig	Instagram	https://www.instagram.com/explore/search/keyword/?q={query}
+pin	Pinterest	https://www.pinterest.com/search/pins/?q={query}
+bsky	Bluesky	https://bsky.app/search?q={query}
+quora	Quora	https://www.quora.com/search?q={query}
+medium	Medium	https://medium.com/search?q={query}
+hn	Hacker News	https://hn.algolia.com/?q={query}
+ph	Product Hunt	https://www.producthunt.com/search?q={query}
+sp	Spotify	https://open.spotify.com/search/{query}
+sc	SoundCloud	https://soundcloud.com/search?q={query}
+nf	Netflix	https://www.netflix.com/search?q={query}
+prime	Prime Video	https://www.primevideo.com/search?phrase={query}
+tw	Twitch	https://www.twitch.tv/search?term={query}
+steam	Steam	https://store.steampowered.com/search/?term={query}
+proton	ProtonDB	https://www.protondb.com/search?q={query}
+a	Amazon	https://www.amazon.com/s?k={query}
+ain	Amazon India	https://www.amazon.in/s?k={query}
+fk	Flipkart	https://www.flipkart.com/search?q={query}
+ebay	eBay	https://www.ebay.com/sch/i.html?_nkw={query}
+ali	AliExpress	https://www.aliexpress.com/w/wholesale-{query}.html
+gh	GitHub	https://github.com/search?q={query}
+ghc	GitHub code	https://github.com/search?type=code&q={query}
+gl	GitLab	https://gitlab.com/search?search={query}
+so	Stack Overflow	https://stackoverflow.com/search?q={query}
+mdn	MDN web docs	https://developer.mozilla.org/en-US/search?q={query}
+npm	npm	https://www.npmjs.com/search?q={query}
+pypi	PyPI	https://pypi.org/search/?q={query}
+crates	crates.io	https://crates.io/search?q={query}
+rs	Rust docs	https://docs.rs/releases/search?query={query}
+go	Go packages	https://pkg.go.dev/search?q={query}
+gems	RubyGems	https://rubygems.org/search?query={query}
+pkgist	Packagist	https://packagist.org/?query={query}
+mvn	Maven Central	https://central.sonatype.com/search?q={query}
+pub	pub.dev	https://pub.dev/packages?q={query}
+docker	Docker Hub	https://hub.docker.com/search?q={query}
+hf	Hugging Face	https://huggingface.co/search/full-text?q={query}
+kaggle	Kaggle	https://www.kaggle.com/search?q={query}
+py	Python docs	https://docs.python.org/3/search.html?q={query}
+cpp	cppreference	site:en.cppreference.com
+qt	Qt docs	https://doc.qt.io/search-results.html?q={query}
+w3	W3Schools	site:www.w3schools.com
+gfg	GeeksforGeeks	https://www.geeksforgeeks.org/search/?gq={query}
+lc	LeetCode	https://leetcode.com/problemset/?search={query}
+ciu	Can I use	https://caniuse.com/?search={query}
+devto	DEV	https://dev.to/search?q={query}
+aw	ArchWiki	https://wiki.archlinux.org/index.php?search={query}
+aur	AUR	https://aur.archlinux.org/packages?K={query}
+ubuntu	Ubuntu packages	https://packages.ubuntu.com/search?keywords={query}
+fh	Flathub	https://flathub.org/apps/search?q={query}
+snap	Snapcraft	https://snapcraft.io/search?q={query}
+gext	GNOME extensions	https://extensions.gnome.org/?search={query}
+alt	AlternativeTo	https://alternativeto.net/browse/search/?q={query}
+ico	Iconify	https://icon-sets.iconify.design/?query={query}
+fonts	Google Fonts	https://fonts.google.com/?query={query}
+unsplash	Unsplash	https://unsplash.com/s/photos/{query}
+pexels	Pexels	https://www.pexels.com/search/{query}/
+drib	Dribbble	https://dribbble.com/search/{query}
+figma	Figma Community	https://www.figma.com/community/search?query={query}
+udemy	Udemy	https://www.udemy.com/courses/search/?q={query}
+cour	Coursera	https://www.coursera.org/search?query={query}
+arxiv	arXiv	https://arxiv.org/search/?searchtype=all&query={query}
+pubmed	PubMed	https://pubmed.ncbi.nlm.nih.gov/?term={query}
+books	Goodreads	https://www.goodreads.com/search?q={query}
+jobs	LinkedIn Jobs	https://www.linkedin.com/jobs/search/?keywords={query}
+food	Zomato	https://www.zomato.com/search?q={query}

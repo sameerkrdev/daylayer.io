@@ -15,6 +15,12 @@ Settings {
     // Command palette.
     property int paletteRows: 8
     property bool paletteClearQuery: true
+    property bool paletteFiles: true // File names in the results.
+    property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
+    property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.
+    property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
+    property string paletteAssistant: "auto" // auto, off, claude or ollama
+    property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
 
     // Screenshot.
     property bool screenshotEnabled: true

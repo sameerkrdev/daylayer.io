@@ -5,6 +5,7 @@
 
 using daylayer::core::Action;
 using daylayer::core::formatRequest;
+using daylayer::core::isValidCommand;
 using daylayer::core::kMaxRequestLine;
 using daylayer::core::parseRequest;
 using daylayer::core::Request;
@@ -34,8 +35,27 @@ private slots:
         QCOMPARE(request.value_or(Request{}).activationToken, token);
     }
 
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.
+    void acceptsCommands() {
+        const Request sent{
+            .action = Action::Run, .activationToken = "tok-1", .command = "app:org.x.desktop"};
+        const Request received = parseRequest(formatRequest(sent)).value_or(Request{});
+        QCOMPARE(received.action, Action::Run);
+        QCOMPARE(received.command, sent.command);
+        QCOMPARE(received.activationToken, sent.activationToken);
+        QCOMPARE(parseRequest("run page.emoji\n").value_or(Request{}).command,
+                 QString("page.emoji"));
+        QVERIFY(isValidCommand("page.emoji"));
+        QVERIFY(!isValidCommand(""));
+        QVERIFY(!isValidCommand("two words"));
+        QVERIFY(!isValidCommand("line\nbreak"));
+        QVERIFY(!isValidCommand(QString::fromUtf8("日本")));
+    }
+
     void rejectsMalformed_data() {
         QTest::addColumn<QByteArray>("line");
+        QTest::newRow("run nothing") << QByteArray("run\n");
+        QTest::newRow("run two") << QByteArray("run a b c\n");
         QTest::newRow("no newline") << QByteArray("toggle");
         QTest::newRow("unknown") << QByteArray("quit\n");
         QTest::newRow("prefix") << QByteArray("toggles\n");
@@ -55,17 +75,19 @@ private slots:
 
     void formatRoundTripsAndDropsInvalidToken() {
         QCOMPARE(formatRequest({}), QByteArray("toggle\n"));
-        QCOMPARE(formatRequest({.action = Action::Open, .activationToken = {}}),
+        QCOMPARE(formatRequest({.action = Action::Open, .activationToken = {}, .command = {}}),
                  QByteArray("open\n"));
-        const Request sent{.action = Action::Open, .activationToken = "tok-1"};
+        const Request sent{.action = Action::Open, .activationToken = "tok-1", .command = {}};
         const Request received = parseRequest(formatRequest(sent)).value_or(Request{});
         QCOMPARE(received.action, sent.action);
         QCOMPARE(received.activationToken, sent.activationToken);
-        QCOMPARE(formatRequest({.action = Action::Toggle, .activationToken = "bad token"}),
+        QCOMPARE(formatRequest(
+                     {.action = Action::Toggle, .activationToken = "bad token", .command = {}}),
                  QByteArray("toggle\n"));
-        QCOMPARE(
-            formatRequest({.action = Action::Toggle, .activationToken = QString::fromUtf8("é")}),
-            QByteArray("toggle\n"));
+        QCOMPARE(formatRequest({.action = Action::Toggle,
+                                .activationToken = QString::fromUtf8("é"),
+                                .command = {}}),
+                 QByteArray("toggle\n"));
     }
 };
 

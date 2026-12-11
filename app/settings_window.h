@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/palette/palette_store.h"
+#include "palette_model.h"
+
 #include <QObject>
 #include <QPointer>
 #include <QVariantMap>
@@ -23,9 +26,15 @@ class SettingsWindow : public QObject {
     Q_PROPERTY(bool runAtLogin READ runAtLogin WRITE setRunAtLogin NOTIFY runAtLoginChanged)
     Q_PROPERTY(bool canEditShortcuts READ canEditShortcuts CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
+    // Installed browsers, for a Segmented: [{value, label}].
+    Q_PROPERTY(QVariantList browsers READ browsers CONSTANT)
+    Q_PROPERTY(daylayer::app::PaletteModel* palette READ palette CONSTANT)
+    // The user's own sites to search: [{key, link}].
+    Q_PROPERTY(QVariantList sites READ sites NOTIFY sitesChanged)
 
 public:
-    SettingsWindow(QQmlEngine& engine, QString appId, QObject* parent = nullptr);
+    SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
+                   core::PaletteStore& store, QObject* parent = nullptr);
 
     // activationToken is an xdg-activation token from the caller, or empty.
     void show(const QString& activationToken);
@@ -45,10 +54,19 @@ public:
     Q_INVOKABLE void chooseFolder(const QString& key);
 
     [[nodiscard]] static QString version();
+    [[nodiscard]] static QVariantList browsers();
+
+    [[nodiscard]] PaletteModel* palette() const { return &m_palette; }
+    [[nodiscard]] QVariantList sites() const;
+    // `kind`: "parameter", "path" or "within" (see web::QueryKind). Returns a problem, or nothing.
+    Q_INVOKABLE QString addSite(const QString& key, const QString& address, const QString& kind,
+                                const QString& parameter);
+    Q_INVOKABLE void removeSite(const QString& key);
 
 signals:
     void shortcutsChanged();
     void runAtLoginChanged();
+    void sitesChanged();
     void folderChosen(const QString& key, const QString& path);
     // A problem to show in the window, such as an autostart file that could not be written.
     void failed(const QString& message);
@@ -58,6 +76,8 @@ private:
 
     QQmlEngine& m_engine;
     QString m_appId;
+    PaletteModel& m_palette;
+    core::PaletteStore& m_store;
     QPointer<QQuickWindow> m_window;
     QVariantMap m_shortcuts;
 };

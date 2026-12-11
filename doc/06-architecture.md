@@ -25,7 +25,7 @@ flowchart TD
 - Recording toolbar: while recording, the same binary as `daylayer recording-toolbar`, an X11 client on GNOME Wayland so that it stays on top ([ADR 0008](adr/0008-recording-toolbar-x11.md)).
 - Clipboard watcher: helper process where background clipboard access exists (ext-data-control, X11, or the optional GNOME companion); restarted when it stops answering keep-alives.
 - Extension processes: later, per [ADR 0005](adr/0005-extension-model.md).
-- CLI: the same `daylayer` binary with subcommands (`toggle`, which shows the palette; none, which shows the app window; `run <action>`, `jobs`, `capabilities`) talking to the running instance; structured output; sensitive content not printed by default. `daylayer toggle` is the hotkey fallback when the GlobalShortcuts portal is unavailable.
+- CLI: the same `daylayer` binary with subcommands (`toggle`, which shows the palette; none, which shows the app window; `run <id>`, which runs one palette command, `jobs`, `capabilities`) talking to the running instance; structured output; sensitive content not printed by default. `daylayer toggle` is the hotkey fallback when the GlobalShortcuts portal is unavailable.
 - The core is a library under `core/` that does not link Qt GUI or QML, so a headless daemon can be split out later.
 
 ## Contracts

@@ -84,10 +84,16 @@ void InstanceServer::handleConnection() {
             socket->write(request ? "ok\n" : "error\n");
             socket->disconnectFromServer();
             if (request) {
-                if (request->action == core::Action::Open) {
+                switch (request->action) {
+                case core::Action::Open:
                     emit openRequested(request->activationToken);
-                } else {
+                    break;
+                case core::Action::Run:
+                    emit runRequested(request->command, request->activationToken);
+                    break;
+                case core::Action::Toggle:
                     emit toggleRequested(request->activationToken);
+                    break;
                 }
             }
         });
