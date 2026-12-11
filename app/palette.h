@@ -18,7 +18,7 @@ class Palette : public QObject {
     Q_OBJECT
 
 public:
-    explicit Palette(const core::CommandRegistry& registry, QObject* parent = nullptr);
+    explicit Palette(core::PaletteStore& store, QObject* parent = nullptr);
 
     // Builds the hidden window. Returns false if QML failed to load.
     [[nodiscard]] bool load();
@@ -28,6 +28,10 @@ public:
     void hide();
     void toggle(const QString& activationToken);
 
+    [[nodiscard]] bool isVisible() const;
+    // Types `query` into the open palette.
+    void search(const QString& query);
+
     // Shows a message under the results while the palette is visible.
     void setStatus(const QString& status);
 
@@ -36,6 +40,7 @@ public:
     [[nodiscard]] PaletteModel& model() { return m_model; }
 
 signals:
+    void aboutToShow();
     // Time from show() to the first frame presented after it.
     void shown(std::chrono::nanoseconds latency);
 

@@ -1,6 +1,6 @@
 # AI — Local AI, OCR, speech and vision
 
-**Status:** Not started. **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. File Florist. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started, apart from asking Claude's command line or Ollama from the palette (AI-023 in part). **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. File Florist. See [competitors](../03-competitors.md) for source links.
 
 Optional models that improve existing workflows without forcing a cloud account.
 

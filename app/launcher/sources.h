@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include "core/palette/desktop_entry.h"
+#include "palette_item.h"
+
+#include <QCoreApplication>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+
+#include <functional>
+
+// Where the palette's items come from, apart from those in launcher.cpp, which need the palette.
+namespace daylayer::app::sources {
+
+inline QString tr(const char* text) {
+    return QCoreApplication::translate("palette", text);
+}
+
+inline PaletteItem item(const QString& id, const QString& title, const QString& icon,
+                        const QList<PaletteAction>& actions) {
+    PaletteItem result;
+    result.id = id;
+    result.title = title;
+    result.icon = icon;
+    result.actions = actions;
+    return result;
+}
+
+// Puts the text on the clipboard and closes the palette.
+[[nodiscard]] PaletteAction copyAction(const QString& title, const QString& text);
+
+struct InstalledEntry {
+    QString id; // The .desktop file's name.
+    core::DesktopEntry entry;
+};
+// Every app's .desktop file, hidden ones too.
+[[nodiscard]] QList<InstalledEntry> desktopEntries();
+// Apps that open `target`, a file or a link; Enter opens it there.
+[[nodiscard]] QList<PaletteItem> openWith(const QUrl& target);
+
+// What an app's item id starts, without a file; empty if it is gone.
+[[nodiscard]] QStringList appCommand(const QString& itemId);
+// How to remove the app again, where that is known (Debian and Snap packages).
+[[nodiscard]] QStringList uninstallCommand(const QString& itemId);
+
+struct Apps {
+    QList<PaletteItem> apps;
+    QList<PaletteItem> settings; // Pages of GNOME Settings.
+};
+[[nodiscard]] Apps installedApps();
+[[nodiscard]] QStringList appFolders();
+
+// Lock, sleep, sound, appearance and so on, where the desktop has them.
+[[nodiscard]] QList<PaletteItem> systemCommands();
+// Hosts named in ~/.ssh/config.
+[[nodiscard]] QList<PaletteItem> sshHosts();
+// What a script needs from the palette: to ask for an argument, and to show text.
+struct ScriptHost {
+    using Next = std::function<QString(const QString&)>;
+    std::function<void(const QString& title, const QString& prompt, const Next& next)> ask;
+    std::function<void(const QString& title, const QString& text)> show;
+    QObject* context = nullptr;
+};
+// Executable files in scriptFolder(), with Raycast's script-command comments.
+[[nodiscard]] QList<PaletteItem> scripts(const ScriptHost& host);
+[[nodiscard]] QString scriptFolder();
+// Bookmarks of Chromium-based browsers.
+[[nodiscard]] QList<PaletteItem> bookmarks();
+[[nodiscard]] PaletteItem file(const QString& path, bool folder);
+// The contents of a folder, for a path being typed: "~/Doc" lists ~/Documents.
+[[nodiscard]] QList<PaletteItem> filesAt(const QString& typed);
+// A command typed after ">".
+[[nodiscard]] QList<PaletteItem> terminalCommand(const QString& typed);
+
+[[nodiscard]] QList<PaletteItem> emoji();
+// The user's own running programs.
+[[nodiscard]] QList<PaletteItem> processes();
+// Network ports that programs of this computer listen on.
+[[nodiscard]] QList<PaletteItem> ports();
+// The computer's name, memory, disk, battery, addresses and so on.
+[[nodiscard]] QList<PaletteItem> systemInfo();
+[[nodiscard]] QList<PaletteItem> wifiNetworks();
+[[nodiscard]] QList<PaletteItem> bluetoothDevices();
+// Speakers and microphones.
+[[nodiscard]] QList<PaletteItem> soundDevices();
+// Docker's.
+[[nodiscard]] QList<PaletteItem> containers();
+// The user's own systemd services.
+[[nodiscard]] QList<PaletteItem> services();
+// Media players and what they play.
+[[nodiscard]] QList<PaletteItem> players();
+// Folders with a Git repository, not deep in the home folder.
+[[nodiscard]] QList<PaletteItem> projects();
+// Files that apps opened lately, from the desktop's own list.
+[[nodiscard]] QList<PaletteItem> recentFiles();
+
+} // namespace daylayer::app::sources

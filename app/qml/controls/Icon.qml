@@ -11,6 +11,12 @@ Canvas {
     property color color: Tokens.text
     property bool filled: false
     readonly property var paths: ({
+            star: "M12 3 L14.7 9 L21 9.7 L16.2 14 L17.6 20.5 L12 17.2 L6.4 20.5 L7.8 14 L3 9.7 L9.3 9 Z",
+            bell: "M6 17 L6 11 Q6 5 12 5 Q18 5 18 11 L18 17 Z M4 17 L20 17 M10 20 L14 20",
+            sound: "M4 10 L8 10 L13 5 L13 19 L8 14 L4 14 Z M16 9 Q18 12 16 15 M18.5 6.5 Q22 12 18.5 17.5",
+            calculator: "M6 3 L18 3 L18 21 L6 21 Z M9 7 L15 7 M9 12 L9.2 12 M12 12 L12.2 12 M15 12 L15.2 12 M9 16 L9.2 16 M12 16 L12.2 16 M15 16 L15.2 16",
+            link: "M10 14 L14 10 M11 7 L13 5 Q16 3 19 6 Q21 9 19 11 L17 13 M13 17 L11 19 Q8 21 5 18 Q3 15 5 13 L7 11",
+            back: "M15 5 L8 12 L15 19",
             select: "M6 3 L6 19 L10 15 L13 21 L15.5 20 L12.5 14 L18 14 Z",
             pen: "M4 20 L5 15 L16 4 L20 8 L9 19 Z M14 6 L18 10",
             ink: "M11 14 L12 10 L18 3 L22 7 L15 13 Z M2 20 L2.2 20 M6 20 L6.2 20 M10 19 L14 18",

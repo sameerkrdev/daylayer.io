@@ -2,8 +2,11 @@
 #include "global_shortcuts.h"
 
 #include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
+#include <QDBusPendingCall>
 #include <QUuid>
 
 #include <utility>
@@ -50,6 +53,23 @@ void GlobalShortcuts::start() {
     });
 }
 
+void GlobalShortcuts::rebind(const QList<Shortcut>& shortcuts) {
+    m_previous = m_shortcuts;
+    m_shortcuts = shortcuts;
+    restart();
+}
+
+// The portal binds shortcuts once per session.
+void GlobalShortcuts::restart() {
+    if (!m_session.isEmpty()) {
+        portalBus().asyncCall(QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.portal.Desktop"), m_session,
+            QStringLiteral("org.freedesktop.portal.Session"), QStringLiteral("Close")));
+        m_session.clear();
+    }
+    start();
+}
+
 void GlobalShortcuts::bind() {
     portalBus().connect(QStringLiteral("org.freedesktop.portal.Desktop"),
                         QStringLiteral("/org/freedesktop/portal/desktop"), kInterface,
@@ -67,10 +87,15 @@ void GlobalShortcuts::bind() {
                                          QVariant::fromValue(shortcuts), QString(), QVariantMap()});
     connect(request, &PortalRequest::finished, this, [this](uint code, const QVariantMap& results) {
         if (code != 0) {
+            if (!m_previous.isEmpty()) {
+                m_shortcuts = std::exchange(m_previous, {});
+                restart();
+            }
             emit unavailable(code == 1 ? tr("The shortcuts were not approved.")
                                        : tr("The portal could not bind the shortcuts."));
             return;
         }
+        m_previous.clear();
         emit ready(triggersOf(results));
     });
 }

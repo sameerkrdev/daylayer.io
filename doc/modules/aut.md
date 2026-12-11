@@ -1,6 +1,6 @@
 # AUT — Automation, community modules and developer tools
 
-**Status:** Not started. **References:** Raycast/Vicinae scripts, PowerToys, Kando, BetterTouchTool. See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: scripts, aliases, groups, projects, ports, containers (AUT-006 to AUT-010, AUT-012, AUT-014 in part). Community store: proposed. **References:** Raycast/Vicinae scripts, PowerToys, Kando, BetterTouchTool. [How extension stores work](../18-launcher-research.md#how-other-stores-work), [ADR 0010](../adr/0010-community-extension-store.md). See [competitors](../03-competitors.md) for source links.
 
 Reuse commands as workflows and make the ecosystem extensible.
 

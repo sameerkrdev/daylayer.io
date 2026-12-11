@@ -1,6 +1,6 @@
 # Project status and decision log
 
-Snapshot 2026-12-10. Documentation and open-source project files created; repository published at github.com/sameerkrdev/daylayer.io. An M0 palette prototype exists (see [results](#m0-palette-prototype--2026-12-10)); no feature, platform validation or domain verification is claimed.
+Snapshot 2026-12-11. Documentation and open-source project files created; repository published at github.com/sameerkrdev/daylayer.io. An M0 palette prototype exists (see [results](#m0-palette-prototype--2026-12-10)); no feature, platform validation or domain verification is claimed.
 
 | Workstream | Status |
 |---|---|
@@ -13,14 +13,16 @@ Snapshot 2026-12-10. Documentation and open-source project files created; reposi
 | Initial Ubuntu GNOME Wayland | Proposed test target; actual version unknown |
 | Qt/C++/QML stack | User decided ([ADR 0001](adr/0001-stack.md)); M0 prototype measured; renderer set by [ADR 0006](adr/0006-software-rendering.md): latency target met, idle memory close (about 55 MiB RSS vs <50) |
 | Process model: one resident app + helpers | User decided ([ADR 0003](adr/0003-process-model.md)) |
-| Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); not started |
+| Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); built with clipboard and windows ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)), tested in a headless GNOME 50 |
+| Community extension store | User wants it, like Raycast's; proposed in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); not started |
+| Public documentation site | Written in `site/` for GitBook; not published yet |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
 | Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); code CI builds with sanitizers, runs unit tests and C++/QML linters in an Ubuntu 26.04 container |
 | IPC, module registry, workers, DB | Not started |
 | Clipboard, capture, shortcut feasibility | Tested on GNOME 50, results below |
-| All modules | CAP and REC in progress ([prototype](#capture-and-recording-prototype--2026-12-10)); others not started |
+| All modules | CAP and REC ([prototype](#capture-and-recording-prototype--2026-12-10)) and CMD ([palette](#command-palette--2026-12-11)) in progress; others not started |
 | Packaging, CI, public release | Not started |
 
 ## Next actionable tasks
@@ -273,3 +275,62 @@ Not tested by hand: the window on screen, dark theme, the folder chooser, run at
 - [ ] Implement watcher reconciliation and explicit rule consent after journal verification.
 
 Decision: keep the existing 13 modules, extend FIL under Smart Files and reuse AI/AUT; new priorities and phase allocation are proposals. No code or tests completed.
+
+## Command palette — 2026-12-11
+
+Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vicinae and Spotlight, taken together. "Yes" means built and checked offscreen unless a limit is named. Nothing here is hand-tested yet.
+
+| What competitors offer | Daylayer |
+|---|---|
+| Start apps, and their extra actions | Yes |
+| Fuzzy ranking, most used first, favourites, recent, aliases | Yes |
+| Files and folders, with open, show, copy path, trash | Yes, by name in the home folder; and inside files where the desktop keeps an index (GNOME) |
+| Browse a path (`~/`, `/`) | Yes |
+| Calculator and its history | Yes |
+| Units, number bases, dates, time zones, colours | Yes |
+| Web search, addresses, quick links with `{query}` | Yes, in the default or a chosen browser, with that browser's own search engine or a chosen one; 95 sites by letters such as `!yt`, and the user's own. Links that really open a browser are not tested |
+| Browser bookmarks | Yes, Chromium-based browsers, off by default; not tested |
+| Commands (`>`) with a preview, script folder | Yes; no shell syntax |
+| SSH hosts | Yes; connecting not tested |
+| System commands (lock, sleep, power, sound, dark mode, media, Wi-Fi, Bluetooth, power mode, trash) | Yes; listed, not run in tests |
+| Pages of the system settings | Yes |
+| Emoji and symbols | Yes |
+| Snippets with `{date+3}`, `{time}`, `{uuid}`, `{clipboard}`, `{argument}` | Yes, copied; no expansion while typing (Wayland) |
+| Running programs: find and quit | Yes; quitting not tested |
+| Pick a colour from the screen | Yes; not tested |
+| Action panel, nested pages, everything by keyboard | Yes |
+| A shortcut per command | Yes, set in the palette or in Settings; outside the palette GNOME asks first, which is not tested |
+| Clipboard history | Yes with the GNOME companion (text, in memory, tested headless); without it, only what is on the clipboard while a Daylayer window is focused |
+| Switch, move and tile windows | Yes with the GNOME companion; tested headless |
+| Currency | Yes, European Central Bank rates, downloaded only on request |
+| Weather, word meanings | Yes, only on request; flights and stocks: no |
+| AI answers | Yes, with the user's own Claude command line (one real answer checked) or Ollama (not tested); no chat history |
+| Extension store | No: after the core is stable ([ADR 0005](adr/0005-extension-model.md)) |
+| File preview | Yes: images, text, folders, and the file manager's thumbnails |
+| Act on selected text (Alfred Universal Actions, PowerToys Advanced Paste) | Yes, by opening the palette and pressing Ctrl+T: search, translate on the web, 34 text changes; the result is copied, not pasted (Wayland). Selected text on Wayland is not tested |
+| Developer text tools (DevToys): JSON, JWT, Base64, hashes, case | Yes |
+| Open with another app | Yes; starting it not tested |
+| Timers and reminders | Yes; checked on a private message bus |
+| Keep the computer awake (Amphetamine, PowerToys Awake) | Yes; checked on a private message bus |
+| Start several things together (PowerToys Workspaces) | Yes; no window positions (Wayland) |
+| Network ports in use, and quit what uses them | Yes; quitting not tested |
+| Computer facts (memory, disk, battery, IP address) | Yes |
+| Git projects, recent files | Yes |
+| QR code, large type, passwords, UUIDs, dice | Yes; QR codes were read back with OpenCV |
+| Calendar | No (CMD-029) |
+| Script commands with arguments, as Raycast's | Yes |
+| File tools: rename, move, convert, compress, extract, join PDFs, checksum; act on several | Yes; video and PDF tools not tested |
+| Wi-Fi networks, Bluetooth and sound devices | Yes; listing checked, switching not tested |
+| Docker containers, background services, installing packages | Yes; listing checked, the rest not tested |
+| Focus time, to-do list, quick notes | Yes; focus time not tested |
+| App arguments, uninstalling apps | Yes; uninstalling not tested |
+
+That is 40 of 42 rows; a calendar and an extension store are missing. The rows were chosen by this project, so the share is a guide, not a measurement.
+
+Measured on the machine above, release build, offscreen platform:
+
+| Check | Result |
+|---|---|
+| Warm palette, show to frame, 50 rounds | P50 7.1 ms, P95 8.3 ms |
+| First file search (about 300,000 names) | 1.5 s; later searches 0.25 s; typing is not blocked |
+| Memory | 67 MiB RSS (35 MiB PSS) idle; 103 MiB RSS after a file search, until five minutes without one |

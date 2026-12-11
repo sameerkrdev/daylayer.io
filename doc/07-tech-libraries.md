@@ -11,6 +11,7 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [Qt 6](https://doc.qt.io/qt-6/licensing.html) Core/Quick/GUI/DBus/Network/SQL, QtCore QML module (`Settings`, used for preferences) | Native UI and system integration | LGPL-3.0/GPL/commercial; some modules GPL-only, review exact modules |
 | [KSyntaxHighlighting](https://invent.kde.org/frameworks/syntax-highlighting) (KF6) | Code screenshots (CAP-027): syntax highlighting and colour themes, linked by the app on Linux; approved by the maintainer 2026-12-11 | MIT library; the bundled syntax definitions are data files under several licenses (MIT, LGPL, GPL and others), loaded at run time |
 | [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
+| [Unicode emoji data](https://unicode.org/Public/emoji/16.0/) and [CLDR](https://cldr.unicode.org/) English annotations | Emoji picker (CMD-012): `data/emoji/emoji.tsv`, made from both, built into the app | Unicode License V3; copy in `data/emoji/LICENSE.Unicode` |
 | [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
 | [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | System service, called over QtDBus; libportal not used (Ubuntu 26.04 ships 0.9.1, without GlobalShortcuts) |
 | [PipeWire](https://pipewire.org/) (libpipewire-0.3) | Screen/audio streams; linked by `daylayer-recorder` ([ADR 0007](adr/0007-capture-and-recording-engine.md)) | MIT core, audit selected components |

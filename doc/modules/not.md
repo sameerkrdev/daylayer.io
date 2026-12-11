@@ -1,6 +1,6 @@
 # NOT — Notepad, notebooks, tasks and widgets
 
-**Status:** Not started. **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started, apart from palette commands: "note" adds to one Markdown file, "todo" keeps a list, and reminders (NOT-001 in part, NOT-025). **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky, [Raycast Notes](https://www.raycast.com/core-features/notes). See [competitors](../03-competitors.md) for source links.
 
 Fast plain-text editor and lightweight structured local productivity system.
 

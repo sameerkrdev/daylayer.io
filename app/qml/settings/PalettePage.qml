@@ -30,7 +30,7 @@ Column {
             SettingRow {
                 icon: "search"
                 title: qsTr("Results shown before scrolling")
-                description: qsTr("How tall the palette grows.")
+                description: qsTr("How tall the palette is.")
 
                 Stepper {
                     bordered: true
@@ -53,6 +53,132 @@ Column {
                     onToggled: value => Preferences.paletteClearQuery = value
                 }
             }
+            Divider {}
+            SettingRow {
+                icon: "folder"
+                title: qsTr("Files")
+                description: qsTr("Find files and folders in your home folder by name. Names are read when you search and stay in memory.")
+
+                Toggle {
+                    checked: Preferences.paletteFiles
+                    label: qsTr("Files")
+                    onToggled: value => Preferences.paletteFiles = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "link"
+                title: qsTr("Bookmarks")
+                description: qsTr("Find the bookmarks of Chrome, Chromium, Brave, Edge and Vivaldi.")
+
+                Toggle {
+                    checked: Preferences.paletteBookmarks
+                    label: qsTr("Bookmarks")
+                    onToggled: value => Preferences.paletteBookmarks = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "clipboard"
+                title: qsTr("Clipboard history")
+                description: qsTr("Remember copied text until Daylayer ends. GNOME lets Daylayer see only what is on the clipboard when a Daylayer window opens, unless its optional extension is on.")
+
+                Toggle {
+                    checked: Preferences.paletteClipboard
+                    label: qsTr("Clipboard history")
+                    onToggled: value => Preferences.paletteClipboard = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "link"
+                title: qsTr("Open links in")
+                description: qsTr("The browser for links and web searches.")
+
+                Segmented {
+                    width: 360
+                    options: [
+                        {
+                            value: "",
+                            label: qsTr("System default")
+                        }
+                    ].concat(page.backend.browsers)
+                    current: Preferences.paletteBrowser
+                    onChosen: value => Preferences.paletteBrowser = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "search"
+                title: qsTr("Search the web with")
+                description: qsTr("Nothing is sent until you choose a web search.")
+
+                Segmented {
+                    width: 360
+                    options: [
+                        {
+                            value: "browser",
+                            label: qsTr("Browser's own")
+                        },
+                        {
+                            value: "google",
+                            label: qsTr("Google")
+                        },
+                        {
+                            value: "bing",
+                            label: qsTr("Bing")
+                        },
+                        {
+                            value: "duckduckgo",
+                            label: qsTr("DuckDuckGo")
+                        },
+                        {
+                            value: "brave",
+                            label: qsTr("Brave")
+                        }
+                    ]
+                    current: Preferences.paletteSearchWith
+                    onChosen: value => Preferences.paletteSearchWith = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "emoji"
+                title: qsTr("Answer questions with")
+                description: qsTr("Claude needs its command line program and your account, and gets the text you send. Ollama works on this computer. Nothing is sent until you choose a row that says so.")
+
+                Segmented {
+                    width: 360
+                    options: [
+                        {
+                            value: "auto",
+                            label: qsTr("What is installed")
+                        },
+                        {
+                            value: "claude",
+                            label: "Claude"
+                        },
+                        {
+                            value: "ollama",
+                            label: "Ollama"
+                        },
+                        {
+                            value: "off",
+                            label: qsTr("Off")
+                        }
+                    ]
+                    current: Preferences.paletteAssistant
+                    onChosen: value => Preferences.paletteAssistant = value
+                }
+            }
         }
+    }
+
+    SectionHeader {
+        text: qsTr("Sites to search")
+    }
+    SitesCard {
+        width: parent.width
+        backend: page.backend
     }
 }

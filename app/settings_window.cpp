@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_window.h"
 
+#include "launcher/web.h"
 #include "platform/linux/portal.h"
 
 #include <QCoreApplication>
@@ -31,8 +32,13 @@ QString quotedExec(const QString& path) {
 
 } // namespace
 
-SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, QObject* parent)
-    : QObject(parent), m_engine(engine), m_appId(std::move(appId)) {}
+SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
+                               core::PaletteStore& store, QObject* parent)
+    : QObject(parent), m_engine(engine), m_appId(std::move(appId)), m_palette(palette),
+      m_store(store) {
+    // QML must not take it for its own.
+    QQmlEngine::setObjectOwnership(&m_palette, QQmlEngine::CppOwnership);
+}
 
 void SettingsWindow::show(const QString& activationToken) {
     if (!activationToken.isEmpty()) {
@@ -119,6 +125,44 @@ void SettingsWindow::chooseFolder(const QString& key) {
                 m_window->requestActivate();
             }
         });
+}
+
+QVariantList SettingsWindow::browsers() {
+    QVariantList result;
+    const QList<web::Browser> installed = web::browsers();
+    for (const web::Browser& browser : installed) {
+        result.append(QVariantMap{{QStringLiteral("value"), browser.id},
+                                  {QStringLiteral("label"), browser.name}});
+    }
+    return result;
+}
+
+QVariantList SettingsWindow::sites() const {
+    QVariantList result;
+    for (const core::PaletteStore::Entry& site : m_store.sites()) {
+        result.append(
+            QVariantMap{{QStringLiteral("key"), site.name}, {QStringLiteral("link"), site.value}});
+    }
+    return result;
+}
+
+QString SettingsWindow::addSite(const QString& key, const QString& address, const QString& kind,
+                                const QString& parameter) {
+    using Kind = web::QueryKind;
+    Kind how = Kind::Parameter;
+    if (kind == u"path") {
+        how = Kind::Path;
+    } else if (kind == u"within") {
+        how = Kind::Within;
+    }
+    QString problem = web::addSite(m_store, key, address, how, parameter);
+    emit sitesChanged();
+    return problem;
+}
+
+void SettingsWindow::removeSite(const QString& key) {
+    m_store.removeSite(key);
+    emit sitesChanged();
 }
 
 QString SettingsWindow::version() {

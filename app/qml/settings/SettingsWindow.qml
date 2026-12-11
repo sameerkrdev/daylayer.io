@@ -20,6 +20,8 @@ Window {
             return qsTr("Dashboard");
         if (name === "general")
             return qsTr("General");
+        if (name === "shortcuts")
+            return qsTr("Shortcuts");
         const module = SettingsModules.find(name);
         return module ? module.name : "";
     }
@@ -103,6 +105,12 @@ Window {
                 current: root.page === "general"
                 onSelected: root.page = "general"
             }
+            NavItem {
+                icon: "keyboard"
+                label: qsTr("Shortcuts")
+                current: root.page === "shortcuts"
+                onSelected: root.page = "shortcuts"
+            }
             Divider {}
             Repeater {
                 model: SettingsModules.all
@@ -173,6 +181,7 @@ Window {
                 sourceComponent: ({
                         dashboard: dashboardPage,
                         general: generalPage,
+                        shortcuts: shortcutsPage,
                         palette: palettePage,
                         screenshot: screenshotPage,
                         recording: recordingPage
@@ -205,6 +214,13 @@ Window {
         id: generalPage
 
         GeneralPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: shortcutsPage
+
+        ShortcutsPage {
             backend: root.backend
         }
     }

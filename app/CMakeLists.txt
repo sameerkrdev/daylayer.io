@@ -39,6 +39,9 @@ set(shared_qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
     qml/palette/Palette.qml
+    qml/palette/PaletteActions.qml
+    qml/palette/PaletteIcon.qml
+    qml/palette/PalettePreview.qml
 )
 
 if(LINUX)
@@ -62,11 +65,25 @@ if(LINUX)
         qml/settings/SettingsModules.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
+    qml/settings/ShortcutsPage.qml
+    qml/settings/SitesCard.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
         qml/studio/StudioWindow.qml
     )
     set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
+        launcher/apps.cpp launcher/companion.cpp launcher/companion.h launcher/computer.cpp
+        launcher/currency.cpp launcher/currency.h launcher/devices.cpp
+        launcher/file_index.cpp launcher/file_index.h launcher/files.cpp
+        launcher/icon_provider.h
+        launcher/launch.cpp launcher/launch.h launcher/launcher.cpp launcher/launcher.h
+        launcher/launcher_pages.cpp launcher/launcher_tools.cpp
+        launcher/lookup.cpp launcher/lookup.h
+        launcher/lists.cpp launcher/palette_item.h
+        launcher/preview.cpp launcher/preview.h
+        launcher/program_search.cpp launcher/program_search.h launcher/reminders.cpp launcher/reminders.h
+        launcher/sources.h launcher/system_commands.cpp
+        launcher/text_page.cpp launcher/text_page.h launcher/web.cpp launcher/web.h
         markup_painter.cpp
         markup_painter.h output_files.h preferences.h recording_toolbar.cpp recording_toolbar.h
         settings_window.cpp settings_window.h studio.cpp studio.h)
@@ -77,6 +94,14 @@ qt_add_qml_module(daylayer
     QML_FILES ${shared_qml} ${tokens_qml} ${capture_qml}
     SOURCES palette_model.cpp palette_model.h ${capture_sources}
 )
+
+target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
+qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
+    FILES ${PROJECT_SOURCE_DIR}/data/emoji/emoji.tsv)
+# Sites to search with "!": what is typed, the name and the address.
+qt_add_resources(daylayer sites PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/sites
+    FILES ${PROJECT_SOURCE_DIR}/data/sites/sites.tsv)
 
 target_link_libraries(daylayer PRIVATE
     daylayer_core
@@ -110,6 +135,9 @@ if(LINUX)
                    ${DAYLAYER_APP_ID}.desktop @ONLY)
     install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${DAYLAYER_APP_ID}.desktop
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    # The optional companion (ADR 0004). Off until the user turns it on.
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/extensions/gnome-shell/
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions)
 endif()
 # The import scan links static QML plugins; distro Qt is shared, so there is nothing to link.
 set_target_properties(daylayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
