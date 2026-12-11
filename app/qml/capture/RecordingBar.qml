@@ -9,7 +9,9 @@
 //
 // The toolbar starts where Preferences.recordingBarPosition says, in a row or (recordingBarVertical)
 // a narrow block, moved off the recorded area when there is room, and its grip drags it. Anything
-// inside the recorded area is in the video, the toolbar and drawings included.
+// inside the recorded area is in the video, drawings included, and GNOME cannot leave a window out
+// of it. So with Preferences.recordingToolbar off, the toolbar hides while it would be recorded:
+// over the recorded area, unless paused. C++ then makes the recording shortcut pause.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -31,7 +33,12 @@ Window {
     readonly property point origin: backend.placed ? Qt.point(x - Screen.virtualX, y - Screen.virtualY) : Qt.point(Screen.width - width, Screen.height - height)
     // The recorded area in this window's coordinates.
     readonly property rect area: Qt.rect(backend.recordArea.x - origin.x, backend.recordArea.y - origin.y, backend.recordArea.width, backend.recordArea.height)
-    readonly property rect inputArea: drawing ? Qt.rect(0, 0, 0, 0) : Qt.rect(bar.x, bar.y, bar.width, bar.height)
+    readonly property bool covering: bar.x < area.x + area.width && bar.x + bar.width > area.x && bar.y < area.y + area.height && bar.y + bar.height > area.y
+    property bool resuming: false // Hiding the toolbar, before the recording goes on.
+    readonly property bool intruding: !Preferences.recordingToolbar && covering && backend.recording && (!backend.paused || resuming) && !problem
+    readonly property bool hidden: intruding && !bar.dragging
+    // Empty: the whole window. Hidden: a spot outside it, so that all clicks pass through.
+    readonly property rect inputArea: drawing ? Qt.rect(0, 0, 0, 0) : (hidden ? Qt.rect(-1, -1, 1, 1) : Qt.rect(bar.x, bar.y, bar.width, bar.height))
 
     function clock(total) {
         const pad = n => String(n).padStart(2, "0");
@@ -62,11 +69,25 @@ Window {
         return free === undefined ? Qt.point(x, y) : free;
     }
 
+    function placeBar() {
+        bar.moved = false;
+        bar.x = Qt.binding(() => root.homePosition().x);
+        bar.y = Qt.binding(() => root.homePosition().y);
+    }
+
+    function setPaused(paused) {
+        if (paused || Preferences.recordingToolbar || !covering)
+            backend.setPaused(paused);
+        else
+            resuming = true;
+    }
+
     title: qsTr("Daylayer recording")
     flags: Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint
     color: "transparent"
     onInputAreaChanged: backend.setInputArea(inputArea)
     onVisibleChanged: backend.setInputArea(inputArea)
+    onHiddenChanged: backend.setHidden(hidden)
     // Settings changed in Daylayer's settings window, which is in another process.
     onActiveChanged: if (active)
         Preferences.reload()
@@ -84,6 +105,21 @@ Window {
         repeat: true
         running: root.backend.recording && !root.backend.paused
         onTriggered: root.seconds += 1
+    }
+
+    // Time for the desktop to take the toolbar off the screen.
+    Timer {
+        interval: 200
+        running: root.resuming
+        onTriggered: root.backend.setPaused(false)
+    }
+    Connections {
+        function onChanged() {
+            if (!root.backend.paused)
+                root.resuming = false;
+        }
+
+        target: root.backend
     }
 
     MarkupCanvas {
@@ -105,6 +141,11 @@ Window {
     Panel {
         id: bar
 
+        opacity: root.hidden ? 0 : 1 // Not `visible`, which would change its size.
+        enabled: !root.hidden
+        // Dropped where it would hide: back to its place instead.
+        onDraggingChanged: if (!dragging && root.intruding)
+            root.placeBar()
         movable: true
         gripOnTop: root.vertical
         x: root.homePosition().x
@@ -162,7 +203,7 @@ Window {
                         visible: !root.problem
                         icon: root.backend.paused ? "play" : "pause"
                         label: root.backend.paused ? qsTr("Resume") : qsTr("Pause")
-                        onActivated: root.backend.setPaused(!root.backend.paused)
+                        onActivated: root.setPaused(!root.backend.paused)
                     }
                     IconButton {
                         visible: !root.problem

@@ -153,6 +153,17 @@ Window {
         target: root.controller
     }
 
+    // Where the pointer first is over the overlay is where it was at the capture, or close to it.
+    HoverHandler {
+        onPointChanged: {
+            if (hovered && root.controller.placePointer(root.screenIndex, point.position.x, point.position.y)) {
+                // New names, so that both pictures are fetched again.
+                root.imageSource += "+";
+                root.pixelatedSource += "+";
+            }
+        }
+    }
+
     Image {
         anchors.fill: parent
         source: root.imageSource
@@ -385,6 +396,9 @@ Window {
 
     // Mode bar, top centre.
     Panel {
+        id: modeBar
+
+        objectName: "captureToolbar"
         anchors.horizontalCenter: parent.horizontalCenter
         y: Tokens.padLarge
 
@@ -453,8 +467,24 @@ Window {
         }
     }
 
+    Panel {
+        visible: root.mode === "record" && !Preferences.recordingToolbar
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: modeBar.y + modeBar.height + Tokens.padSmall
+
+        Text {
+            text: qsTr("The toolbar hides if it would be in the video. The recording shortcut pauses and shows it.")
+            color: Tokens.text
+            font.pointSize: Tokens.textHint
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+    }
+
     // Markup toolbar under the selection (above it when there is no room below).
     Panel {
+        objectName: "captureToolbar" // C++ finds toolbars by it, for Preferences.screenshotToolbar.
+
         readonly property real below: root.selection.y + root.selection.height + Tokens.padMedium
         readonly property real above: root.selection.y - height - Tokens.padMedium
 
@@ -499,6 +529,7 @@ Window {
     // Frame settings, at the right edge while the Frame button is on. Captures use them; the
     // image editor (Edit) shows them with a preview.
     Panel {
+        objectName: "captureToolbar"
         visible: markup.active && Preferences.screenshotFrame && !["select", "resize", "move"].includes(root.gesture)
         x: root.width - width - Tokens.padLarge
         y: Math.max(Tokens.padLarge, (root.height - height) / 2)

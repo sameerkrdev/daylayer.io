@@ -187,6 +187,19 @@ Code screenshots (CAP-027, palette command "Code screenshot") use the same windo
 
 Not tested: the window on a real desktop, the file choosers, Copy, JPEG and WebP files, the Edit button in the overlay, a picture as background, large pictures (the preview is re-rendered on each change), long code. The overlay does not preview the frame; the editor does. OCR (CAP-020) is left for later.
 
+## Pointer and toolbars in captures — 2026-12-11
+
+Four switches in Settings. Defaults keep what captures had before.
+
+| Switch | Default | How it works |
+|---|---|---|
+| Pointer in videos | On | The ScreenCast portal's cursor mode, embedded or hidden |
+| Toolbar in videos | On | GNOME cannot leave a window out of a recording. When off, the toolbar hides while it would cover the recorded area; the recording shortcut then pauses, which shows it, and a second press stops |
+| Pointer in screenshots | Off | The Screenshot portal has no option, so Daylayer draws an arrow where the pointer first is over the overlay. It does not know the pointer's real shape |
+| Toolbars in screenshots | Off | The capture toolbars are painted where they are over the area |
+
+Checked offscreen: the pointer and toolbars in the picture that goes to the editor; a full-screen recording (with a stand-in for the recorder) that starts hidden, pauses and shows on the shortcut, hides before it resumes, and stops on the second press; a toolbar dropped on the area goes back. **Not tested:** real recordings with the pointer left out, how close the drawn pointer is on a real desktop, several monitors.
+
 ## Markup layers and pointer shapes — 2026-12-11
 
 Marks are drawn in one order, the last on top, by the canvas and by `markup_painter.cpp`; before, both drew blur and images, then shapes, then text, so a shape could not cover a text. A selected mark's Layer button and Ctrl+] / Ctrl+[ (with Shift: to the front or back) move it. A blur or redaction now hides the drawings under it.

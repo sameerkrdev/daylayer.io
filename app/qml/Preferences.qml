@@ -22,6 +22,8 @@ Settings {
     property bool screenshotSave: true
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
     property string screenshotTool: "pen"
+    property bool screenshotCursor: false // The mouse pointer is in screenshots.
+    property bool screenshotToolbar: false // So are the overlay's toolbars, where they are over the area.
     // Drawing tool keys that differ from the ones in MarkupTools, as "tool=key" separated by
     // spaces; no key after the "=" means the tool has none.
     property string toolKeys: ""
@@ -31,6 +33,9 @@ Settings {
     property string recordingFolder: "" // Empty: Videos/Screencasts.
     property string recordingEncoder: "auto" // auto or software
     property int recordingQuality: 23
+    property bool recordingCursor: true // The mouse pointer is in videos.
+    // False: the toolbar hides while it would be in the video.
+    property bool recordingToolbar: true
     // Where the recording toolbar starts: topLeft, top, topRight, left, right, bottomLeft, bottom
     // or bottomRight.
     property string recordingBarPosition: "top"

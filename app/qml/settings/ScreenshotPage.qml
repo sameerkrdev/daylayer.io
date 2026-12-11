@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screenshot options: enable, shortcut, copy and save, and the starting markup tool.
+// Screenshot options: enable, shortcut, copy and save, what is in the picture, and the starting
+// markup tool.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -61,6 +62,42 @@ Column {
                 key: "screenshotFolder"
                 path: Preferences.screenshotFolder
                 fallback: qsTr("Pictures/Screenshots (default)")
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("In the picture")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "select"
+                title: qsTr("Mouse pointer")
+                description: qsTr("Drawn as an arrow where the pointer was.")
+
+                Toggle {
+                    checked: Preferences.screenshotCursor
+                    label: qsTr("Mouse pointer")
+                    onToggled: value => Preferences.screenshotCursor = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "horizontal"
+                title: qsTr("Daylayer's toolbars")
+                description: qsTr("The capture toolbars, where they are over the selected area.")
+
+                Toggle {
+                    checked: Preferences.screenshotToolbar
+                    label: qsTr("Daylayer's toolbars")
+                    onToggled: value => Preferences.screenshotToolbar = value
+                }
             }
         }
     }

@@ -25,6 +25,15 @@ inline bool screenshotCopy() {
 inline bool screenshotSave() {
     return value("screenshotSave", true).toBool();
 }
+inline bool screenshotCursor() {
+    return value("screenshotCursor", false).toBool();
+}
+inline bool screenshotToolbar() {
+    return value("screenshotToolbar", false).toBool();
+}
+inline bool recordingCursor() {
+    return value("recordingCursor", true).toBool();
+}
 // Empty means the default folder.
 inline QString screenshotFolder() {
     return value("screenshotFolder", QString()).toString();

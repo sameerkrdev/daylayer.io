@@ -33,6 +33,8 @@ public:
     void set(const std::vector<QImage>& frames);
     [[nodiscard]] QImage frame(int screen) const;
     [[nodiscard]] QImage pixelated(int screen) const;
+    // Draws a mouse pointer with its tip at `tip`, in pixels.
+    void paintPointer(int screen, const QPointF& tip, qreal scale);
 
 private:
     mutable QMutex m_mutex;
@@ -54,7 +56,8 @@ public:
     ~CaptureController() override;
     Q_DISABLE_COPY_MOVE(CaptureController)
 
-    // Starts a capture from a shortcut or the palette. While recording, Record stops it.
+    // Starts a capture from a shortcut or the palette. While recording, Record stops it, or, with
+    // the toolbar hidden, pauses it to show the toolbar.
     void begin(Mode mode, const QString& activationToken);
 
     [[nodiscard]] bool isRecording() const { return m_recorder != nullptr; }
@@ -74,6 +77,9 @@ public:
     Q_INVOKABLE void chooseImage(int screen);
     // The frozen frame's colour at overlay point (x, y), as "#rrggbb".
     [[nodiscard]] Q_INVOKABLE QString colorAt(int screen, qreal x, qreal y) const;
+    // Puts the mouse pointer into the frozen frame at overlay point (x, y), once per capture.
+    // True when the frame changed. The Screenshot portal has no option for the pointer.
+    Q_INVOKABLE bool placePointer(int screen, qreal x, qreal y);
     Q_INVOKABLE void cancel();
 
 signals:
@@ -105,6 +111,7 @@ private:
     QString m_activationToken;
     bool m_busy = false;
     bool m_granting = false;
+    bool m_pointerPlaced = false;
     platform::ScreenshotPortal m_screenshot;
     FrozenFrames* m_frames = nullptr; // Owned by the QML engine.
     QList<QPointer<QQuickWindow>> m_overlays;

@@ -22,7 +22,7 @@ Tested on GNOME 50.1 (Wayland, one 1920×1080 screen, scale 1): with the X11 win
 Option B.
 
 - The resident process starts its own executable as `daylayer recording-toolbar` when a recording starts, with `QT_QPA_PLATFORM=xcb` when it is itself on Wayland and `DISPLAY` is set.
-- The two talk over the child's stdin and stdout. The resident process writes one JSON object per line (recording, paused, problem, screen name, recorded area as fractions of the screen); the toolbar writes `stop`, `pause` or `resume` lines. The toolbar ends when its stdin closes, so it cannot outlive the resident process.
+- The two talk over the child's stdin and stdout. The resident process writes one JSON object per line (recording, paused, problem, screen name, recorded area as fractions of the screen); the toolbar writes `stop`, `pause` or `resume` lines, and `hidden` or `shown` when it keeps itself out of the video. The toolbar ends when its stdin closes, so it cannot outlive the resident process.
 - If it fails to run on X11 it is started again on Wayland, where it works as before but can be covered.
 - Clicks outside the toolbar reach the apps below through an X11 input shape, set with `xcb_shape_rectangles` from the library that Qt's X11 plugin already loads. Qt has no call for it, and no build dependency is added.
 - No extension, no root, no synthetic input and no keyboard hooks. The toolbar gets keys only while its own window has the keyboard.

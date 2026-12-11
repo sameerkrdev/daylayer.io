@@ -18,8 +18,9 @@
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QPainter>
-#include <QPainterPath>
+#include <QPolygonF>
 #include <QQmlComponent>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QSettings>
@@ -54,6 +55,19 @@ QString helperPath(const QString& name) {
     const QString local = QCoreApplication::applicationDirPath() + u'/' + name;
     return QFileInfo(local).isExecutable() ? local
                                            : QStringLiteral(DAYLAYER_HELPER_DIR) + u'/' + name;
+}
+
+// Paints the overlay's toolbars as they are on the screen, in the overlay's coordinates.
+void paintToolbars(QPainter& painter, QQuickWindow& overlay) {
+    const QImage shown = overlay.grabWindow();
+    const qreal ratio = shown.devicePixelRatio();
+    const auto toolbars = overlay.findChildren<QQuickItem*>(QStringLiteral("captureToolbar"));
+    for (const QQuickItem* toolbar : toolbars) {
+        if (toolbar->isVisible()) {
+            const QRectF area = toolbar->mapRectToScene(toolbar->boundingRect());
+            painter.drawImage(area, shown, QRectF(area.topLeft() * ratio, area.size() * ratio));
+        }
+    }
 }
 
 } // namespace
@@ -93,6 +107,25 @@ QImage FrozenFrames::pixelated(int screen) const {
                : QImage();
 }
 
+// shortcut: always an arrow, whatever shape the pointer had; Wayland tells no app the shape.
+void FrozenFrames::paintPointer(int screen, const QPointF& tip, qreal scale) {
+    const QMutexLocker lock(&m_mutex);
+    if (screen < 0 || std::cmp_greater_equal(screen, m_frames.size())) {
+        return;
+    }
+    QImage& frame = m_frames.at(static_cast<std::size_t>(screen));
+    QPainter painter(&frame);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(tip);
+    painter.scale(scale, scale);
+    painter.setPen(QPen(Qt::white, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    painter.setBrush(Qt::black);
+    painter.drawPolygon(QPolygonF(
+        {{0, 0}, {0, 17}, {4, 13.5}, {6.8, 19.8}, {9.6, 18.6}, {6.8, 12.4}, {12.2, 12.2}}));
+    painter.end();
+    m_pixelated.at(static_cast<std::size_t>(screen)) = pixelate(frame);
+}
+
 CaptureController::CaptureController(Palette& palette, Studio& studio, QString appId,
                                      QObject* parent)
     : QObject(parent), m_palette(palette), m_studio(studio), m_appId(std::move(appId)),
@@ -123,7 +156,9 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
 
 void CaptureController::begin(Mode mode, const QString& activationToken) {
     if (isRecording() || m_cast != nullptr) {
-        if (mode == Mode::Record) {
+        if (mode == Mode::Record && m_toolbar.isHidden()) {
+            setPaused(true);
+        } else if (mode == Mode::Record) {
             stopRecording();
         }
         return;
@@ -176,6 +211,7 @@ void CaptureController::showOverlays(const QImage& desktop) {
         images.push_back(desktop.copy(pixels.x, pixels.y, pixels.width, pixels.height));
     }
     m_frames->set(images);
+    m_pointerPlaced = false;
 
     if (!m_activationToken.isEmpty()) {
         // Lets the first overlay take keyboard focus after a global shortcut.
@@ -251,6 +287,10 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
         const qreal scaleY = static_cast<qreal>(frame.height()) / logical.height();
         painter.scale(scaleX, scaleY);
         paintMarks(painter, marks, m_frames->pixelated(screen), scaleX, scaleY);
+        QQuickWindow* overlay = m_overlays.value(screen);
+        if (preferences::screenshotToolbar() && overlay != nullptr) {
+            paintToolbars(painter, *overlay);
+        }
     }
     if (outline.size() >= 6) {
         // A freeform area: everything outside the outline becomes transparent.
@@ -338,7 +378,8 @@ void CaptureController::startRecording(int screen, const QRectF& selection) {
             });
     connect(m_cast, &platform::ScreenCastSession::closed, this, &CaptureController::stopRecording);
     const QSettings settings;
-    m_cast->start(settings.value(QStringLiteral("capture/screencastRestoreToken")).toString());
+    m_cast->start(settings.value(QStringLiteral("capture/screencastRestoreToken")).toString(),
+                  preferences::recordingCursor());
 }
 
 void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uint node,
@@ -449,6 +490,19 @@ QString CaptureController::colorAt(int screen, qreal x, qreal y) const {
     const int py =
         std::clamp(static_cast<int>(y * frame.height() / logical.height()), 0, frame.height() - 1);
     return frame.pixelColor(px, py).name();
+}
+
+bool CaptureController::placePointer(int screen, qreal x, qreal y) {
+    const QScreen* target = QGuiApplication::screens().value(screen);
+    const QImage frame = m_frames->frame(screen);
+    if (m_pointerPlaced || !preferences::screenshotCursor() || target == nullptr ||
+        frame.isNull()) {
+        return false;
+    }
+    m_pointerPlaced = true;
+    const qreal scale = static_cast<qreal>(frame.width()) / target->geometry().width();
+    m_frames->paintPointer(screen, QPointF(x, y) * scale, scale);
+    return true;
 }
 
 void CaptureController::stopRecording() {

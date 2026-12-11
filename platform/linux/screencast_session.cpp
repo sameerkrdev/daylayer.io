@@ -18,6 +18,7 @@ constexpr QLatin1StringView kInterface{"org.freedesktop.portal.ScreenCast"};
 constexpr QLatin1StringView kSessionInterface{"org.freedesktop.portal.Session"};
 
 constexpr uint kSourceMonitor = 1;
+constexpr uint kCursorHidden = 1;
 constexpr uint kCursorEmbedded = 2;
 constexpr uint kPersistUntilRevoked = 2;
 
@@ -33,7 +34,8 @@ QPoint pairOf(const QVariant& value) {
 
 } // namespace
 
-void ScreenCastSession::start(const QString& restoreToken) {
+void ScreenCastSession::start(const QString& restoreToken, bool showCursor) {
+    m_showCursor = showCursor;
     const QVariantMap options{
         {QStringLiteral("session_handle_token"),
          QStringLiteral("daylayer") + QUuid::createUuid().toString(QUuid::Id128)}};
@@ -52,10 +54,11 @@ void ScreenCastSession::start(const QString& restoreToken) {
 }
 
 void ScreenCastSession::selectSources(const QString& restoreToken) {
-    QVariantMap options{{QStringLiteral("types"), kSourceMonitor},
-                        {QStringLiteral("multiple"), false},
-                        {QStringLiteral("cursor_mode"), kCursorEmbedded},
-                        {QStringLiteral("persist_mode"), kPersistUntilRevoked}};
+    QVariantMap options{
+        {QStringLiteral("types"), kSourceMonitor},
+        {QStringLiteral("multiple"), false},
+        {QStringLiteral("cursor_mode"), m_showCursor ? kCursorEmbedded : kCursorHidden},
+        {QStringLiteral("persist_mode"), kPersistUntilRevoked}};
     if (!restoreToken.isEmpty()) {
         options.insert(QStringLiteral("restore_token"), restoreToken);
     }

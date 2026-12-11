@@ -112,6 +112,7 @@ void RecordingToolbar::update(const ToolbarState& state) {
 }
 
 void RecordingToolbar::hide() {
+    m_hidden = false;
     if (QProcess* process = std::exchange(m_process, nullptr)) {
         process->closeWriteChannel();
     }
@@ -124,6 +125,7 @@ void RecordingToolbar::send() {
 void RecordingToolbar::start() {
     auto* process = new QProcess(this);
     m_process = process;
+    m_hidden = false;
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.remove(QStringLiteral("XDG_ACTIVATION_TOKEN"));
     if (m_useX11) {
@@ -138,6 +140,8 @@ void RecordingToolbar::start() {
                 emit stopRequested();
             } else if (command == "pause" || command == "resume") {
                 emit pauseRequested(command == "pause");
+            } else if (command == "hidden" || command == "shown") {
+                m_hidden = command == "hidden";
             }
         }
     });
@@ -184,6 +188,10 @@ void RecordingBackend::stopRecording() {
 
 void RecordingBackend::setPaused(bool paused) {
     sendCommand(paused ? "pause" : "resume");
+}
+
+void RecordingBackend::setHidden(bool hidden) {
+    sendCommand(hidden ? "hidden" : "shown");
 }
 
 void RecordingBackend::setInputArea(const QRectF& area) {

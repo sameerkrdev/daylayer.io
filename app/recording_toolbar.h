@@ -20,8 +20,8 @@ namespace daylayer::app {
 // The recording toolbar runs as its own process, "daylayer recording-toolbar" (ADR 0008): on
 // GNOME Wayland that process is an X11 client, because GNOME keeps X11 windows on top when they
 // ask and Wayland windows cannot ask. The resident process writes one JSON object per line to the
-// toolbar's stdin; the toolbar writes "stop", "pause" or "resume" lines to its stdout. It ends
-// when its stdin closes, so it never outlives the resident process.
+// toolbar's stdin; the toolbar writes "stop", "pause", "resume", "hidden" or "shown" lines to its
+// stdout. It ends when its stdin closes, so it never outlives the resident process.
 
 struct ToolbarState {
     bool recording = false;
@@ -45,6 +45,8 @@ public:
     // Does nothing while the toolbar is not running.
     void update(const ToolbarState& state);
     void hide();
+    // It runs, but keeps itself out of the video (Preferences.recordingToolbar).
+    [[nodiscard]] bool isHidden() const { return m_hidden; }
 
 signals:
     void stopRequested();
@@ -57,6 +59,7 @@ private:
     QProcess* m_process = nullptr;
     ToolbarState m_state;
     bool m_useX11 = false;
+    bool m_hidden = false;
 };
 
 // The toolbar process's end, and the backend of RecordingBar.qml.
@@ -86,6 +89,8 @@ public:
     Q_INVOKABLE static void stopRecording();
     // Paused time is left out of the video.
     Q_INVOKABLE static void setPaused(bool paused);
+    // Tells the resident process, whose recording shortcut brings a hidden toolbar back.
+    Q_INVOKABLE static void setHidden(bool hidden);
     // Where the toolbar's window takes pointer input, in its own coordinates; clicks elsewhere
     // reach the windows below. An empty area means the whole window (drawing).
     Q_INVOKABLE void setInputArea(const QRectF& area);
