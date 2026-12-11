@@ -17,14 +17,14 @@ jobs:
     name: Markdown lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: npx --yes markdownlint-cli2@0.24.2
 
   scripts:
     name: Shell scripts
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/*.sh .githooks/*
       - run: scripts/test-lint-commit-msg.sh
 
@@ -46,6 +46,6 @@ jobs:
             qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qtcore clang-format clang-tidy \
             pkg-config libpipewire-0.3-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libkf6syntaxhighlighting-dev
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: scripts/check-code.sh
