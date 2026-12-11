@@ -122,13 +122,22 @@ Window {
     }
 
     function confirm() {
-        if (!root.hasSelection)
+        if (!root.hasSelection || flash.visible)
             return;
         markup.commitText();
+        if (root.mode === "record" || root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : [], Preferences.screenshotFrame ? FrameStyle.style : ({}))) {
+            if (root.controller.flashes())
+                flash.visible = true;
+            else
+                root.finish();
+        }
+    }
+
+    function finish() {
         if (root.mode === "record")
             root.controller.startRecording(root.screenIndex, root.selection);
         else
-            root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : [], Preferences.screenshotFrame ? FrameStyle.style : ({}));
+            root.controller.cancel();
     }
 
     title: qsTr("Daylayer capture")
@@ -540,6 +549,31 @@ Window {
             onPictureWanted: {
                 root.pickingBackground = true;
                 root.controller.chooseImage(root.screenIndex);
+            }
+        }
+    }
+
+    // The flash of a capture. It also stops clicks until the overlay closes.
+    MouseArea {
+        id: flash
+
+        anchors.fill: parent
+        visible: false
+
+        Rectangle {
+            x: root.selection.x
+            y: root.selection.y
+            width: root.selection.width
+            height: root.selection.height
+            color: "white"
+
+            NumberAnimation on opacity {
+                running: flash.visible
+                from: 0.9
+                to: 0
+                duration: 300
+                easing.type: Easing.OutQuad
+                onFinished: root.finish()
             }
         }
     }

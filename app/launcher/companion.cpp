@@ -164,6 +164,12 @@ void Companion::watchClipboard(bool on) {
     }
 }
 
+void Companion::skipFlash() {
+    if (isRunning()) {
+        QDBusConnection::sessionBus().asyncCall(companionCall(u"SkipFlash"_s));
+    }
+}
+
 QList<PaletteItem> Companion::help() {
     const PaletteItem about =
         item({}, tr("GNOME shows windows only to its own extensions. Daylayer has one."),

@@ -65,7 +65,8 @@ public:
     // Called by the overlay. `selection` is in the overlay window's coordinates, `marks` is the
     // markup and `outline`, when not empty, is a freeform area as [x0, y0, x1, y1, ...] in the same
     // coordinates. `frame`, when not empty, is a frame style (see composeFrame() in studio.h) to
-    // put the result on. Copies and saves the result; returns false on failure.
+    // put the result on. Copies and saves the result; returns false on failure. The overlay then
+    // flashes and calls cancel().
     Q_INVOKABLE bool finishScreenshot(int screen, const QRectF& selection,
                                       const QVariantList& marks, const QVariantList& outline,
                                       const QVariantMap& frame);
@@ -81,6 +82,8 @@ public:
     // True when the frame changed. The Screenshot portal has no option for the pointer.
     Q_INVOKABLE bool placePointer(int screen, qreal x, qreal y);
     Q_INVOKABLE void cancel();
+    // Whether the overlay flashes when it captures.
+    [[nodiscard]] Q_INVOKABLE static bool flashes();
 
 signals:
     void imageChosen(int screen, const QUrl& url);

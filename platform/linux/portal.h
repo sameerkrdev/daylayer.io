@@ -53,6 +53,9 @@ void chooseFile(QObject* context, const QString& title, bool directory,
                 const std::function<void(const QUrl&)>& done,
                 const std::function<void()>& closed = {});
 
+// Whether the user wants animations. True when the desktop does not say.
+[[nodiscard]] bool animationsEnabled();
+
 // session_handle is an object path in the spec; xdg-desktop-portal-gnome 50 sends a string.
 [[nodiscard]] QString objectPathOf(const QVariant& value);
 

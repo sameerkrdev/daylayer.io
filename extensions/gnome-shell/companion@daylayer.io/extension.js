@@ -7,13 +7,15 @@ import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
-import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
+import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {ScreenshotService} from 'resource:///org/gnome/shell/ui/screenshot.js';
 
 const DAYLAYER = 'io.daylayer.Daylayer';
 const NAME = 'io.daylayer.Companion';
 const PATH = '/io/daylayer/Companion';
 const MAX_CLIP = 100000;
+const SKIP_FLASH_MS = 2000;
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 
 const INTERFACE = `
@@ -30,6 +32,7 @@ const INTERFACE = `
     <method name="WatchClipboard">
       <arg type="b" name="on" direction="in"/>
     </method>
+    <method name="SkipFlash"/>
     <signal name="ClipboardText">
       <arg type="s" name="text"/>
     </signal>
@@ -98,6 +101,18 @@ function windows() {
 
 export default class DaylayerCompanion extends Extension {
     enable() {
+        this._skipFlashUntil = 0;
+        this._injections = new InjectionManager();
+        this._injections.overrideMethod(ScreenshotService.prototype, '_flashAsync',
+            original => {
+                const companion = this;
+                return function (...args) {
+                    if (GLib.get_monotonic_time() > companion._skipFlashUntil)
+                        return original.apply(this, args);
+                    companion._skipFlashUntil = 0;
+                    return Promise.resolve();
+                };
+            });
         this._object = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._object.export(Gio.DBus.session, PATH);
         this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME,
@@ -114,6 +129,8 @@ export default class DaylayerCompanion extends Extension {
     }
 
     disable() {
+        this._injections.clear();
+        this._injections = null;
         this._watchClipboard(false);
         Gio.bus_unwatch_name(this._watch);
         Gio.bus_unown_name(this._name);
@@ -170,6 +187,14 @@ export default class DaylayerCompanion extends Extension {
 
     WatchClipboardAsync([on], invocation) {
         this._reply(invocation, null, () => this._watchClipboard(on));
+    }
+
+    // Daylayer freezes the screen first and flashes when the picture is taken, so GNOME's flash
+    // and sound would come too early. Only the next screenshot, and only if it comes soon.
+    SkipFlashAsync(_parameters, invocation) {
+        this._reply(invocation, null, () => {
+            this._skipFlashUntil = GLib.get_monotonic_time() + SKIP_FLASH_MS * 1000;
+        });
     }
 
     _watchClipboard(on) {

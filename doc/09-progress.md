@@ -189,6 +189,14 @@ Code screenshots (CAP-027, palette command "Code screenshot") use the same windo
 
 Not tested: the window on a real desktop, the file choosers, Copy, JPEG and WebP files, the Edit button in the overlay, a picture as background, large pictures (the preview is re-rendered on each change), long code. The overlay does not preview the frame; the editor does. OCR (CAP-020) is left for later.
 
+## Flash at the capture — 2026-12-11
+
+GNOME flashes the whole screen whenever an app takes a screenshot through the portal, and answers only after the flash. Daylayer freezes the screen first, so this flash came as soon as a capture was started. The portal has no option for it. A frame from the ScreenCast portal would not flash, but GNOME then shows its sharing icon for at least five seconds (read in its source), also in full-screen pictures.
+
+- Daylayer now flashes the selected area itself after Capture, Enter or Start, for 0.3 seconds, unless the desktop's animations are off. Edit does not flash. Checked offscreen: the area only, not in the saved picture, and a second Enter takes no second picture.
+- The GNOME companion leaves out GNOME's own flash for Daylayer's next screenshot. Checked in a private headless GNOME 50: 0.3 instead of 0.5 seconds for a screenshot, and the one after flashes again. **Without the extension, GNOME's flash at the start stays.**
+- **Not tested:** by hand on a real desktop. Daylayer plays no shutter sound.
+
 ## Pointer and toolbars in captures — 2026-12-11
 
 Four switches in Settings. Defaults keep what captures had before.

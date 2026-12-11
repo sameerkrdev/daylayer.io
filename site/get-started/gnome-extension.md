@@ -1,5 +1,5 @@
 ---
-description: Optional. It lets Daylayer switch windows and remember everything you copy.
+description: Optional. It lets Daylayer switch windows, remember everything you copy and flash at the right time.
 icon: puzzle-piece
 ---
 
@@ -11,6 +11,7 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 |---|---|
 | Switch, move and tile windows | Not possible |
 | Clipboard history has everything you copy | Only what is copied while a Daylayer window is open |
+| The screen flashes when you take the picture | It also flashes when you press the screenshot or recording keys |
 
 {% stepper %}
 
