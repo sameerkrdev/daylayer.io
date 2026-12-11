@@ -66,8 +66,5 @@ inline QString recordingFolder() {
 inline QString recordingEncoder() {
     return value("recordingEncoder", QStringLiteral("auto")).toString();
 }
-inline int recordingQuality() {
-    return value("recordingQuality", 23).toInt();
-}
 
 } // namespace daylayer::app::preferences

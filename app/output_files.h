@@ -5,6 +5,7 @@
 #include <QDir>
 #include <QStandardPaths>
 #include <QString>
+#include <QStringList>
 
 namespace daylayer::app {
 
@@ -19,6 +20,22 @@ namespace daylayer::app {
     return dir.filePath(
         QStringLiteral("Daylayer ") +
         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + suffix);
+}
+
+// The FFmpeg command that makes a GIF of a video. Each picture gets its own colours: choosing
+// them for the whole video would keep all of it in memory.
+[[nodiscard]] inline QStringList gifCommand(const QString& video, const QString& gif) {
+    return {QStringLiteral("ffmpeg"),
+            QStringLiteral("-nostdin"),
+            QStringLiteral("-n"),
+            QStringLiteral("-loglevel"),
+            QStringLiteral("error"),
+            QStringLiteral("-i"),
+            QStringLiteral("file:") + video,
+            QStringLiteral("-vf"),
+            QStringLiteral("fps=12,scale='min(960,iw)':-1:flags=lanczos,split[a][b];"
+                           "[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1"),
+            QStringLiteral("file:") + gif};
 }
 
 } // namespace daylayer::app

@@ -25,6 +25,23 @@ Window {
     property var freePath: [] // Screen points of the outline being drawn.
     readonly property bool isFree: areaShape === "free" && outline.length >= 6 && hasSelection
     property bool pickingBackground: false // The next chosen image is the frame's background.
+    property bool pickingLayer: false // The next chosen image goes on the video.
+    property int chosenLayer: -1 // A picture on the video, chosen to resize it.
+    // The recorded part of this screen, and about how many pixels the video has.
+    readonly property rect video: picksArea ? selection : Qt.rect(0, 0, width, height)
+    readonly property size videoPixels: {
+        const w = video.width * Screen.devicePixelRatio, h = video.height * Screen.devicePixelRatio;
+        const most = Preferences.recordingMaxHeight;
+        return most > 0 && h > most ? Qt.size(Math.round(w * most / h), most) : Qt.size(Math.round(w), Math.round(h));
+    }
+    // What is recorded (Preferences.recordSource); a screenshot is always of an area.
+    readonly property string source: mode === "record" ? Preferences.recordSource : "area"
+    readonly property bool picksArea: source === "area"
+    readonly property bool ready: {
+        if (source === "area")
+            return hasSelection;
+        return source !== "none" || Preferences.recordWebcam || Preferences.recordMicrophone || Preferences.recordSystemAudio;
+    }
     readonly property bool hasSelection: selection.width >= 4 && selection.height >= 4
 
     // Pointer gesture state: "markup" (the canvas has it), "select", "move", "resize" or "".
@@ -43,6 +60,22 @@ Window {
         return root.outline.map((v, i) => i % 2 === 0 ? s.x + v * s.width : s.y + v * s.height);
     }
 
+    // A new picture on the video, a fifth as wide as it, in the middle and on top.
+    function addLayer(url) {
+        const size = RecordingDevices.imageSize(url);
+        const w = 0.2, h = size.width > 0 ? w * size.height / size.width : w;
+        const list = Preferences.layers();
+        list.push({
+            file: url.toString(),
+            x: 0.5 - w / 2,
+            y: 0.5 - h * root.video.width / Math.max(1, root.video.height) / 2,
+            width: w,
+            height: h
+        });
+        Preferences.setLayers(list, Preferences.webcamLayer);
+        root.chosenLayer = list.length - 1;
+    }
+
     function startArea(shape) {
         markup.reset();
         root.areaShape = shape;
@@ -55,6 +88,15 @@ Window {
         root.areaShape = "rect";
         root.outline = [];
         root.selection = Qt.rect(0, 0, root.width, root.height);
+    }
+
+    // The whole screen looks selected when it is recorded. A window is picked later, in the
+    // desktop's own dialog.
+    function applySource() {
+        if (source === "screen" || source === "workspace" || source === "desktop")
+            fullScreenArea();
+        else
+            startArea("rect");
     }
 
     // The grip above the selection's top-left corner that moves the area.
@@ -100,6 +142,8 @@ Window {
     }
 
     function cursorAt(p) {
+        if (!root.picksArea)
+            return Qt.ArrowCursor;
         if (root.gesture === "select")
             return Qt.CrossCursor;
         if (root.gesture === "move")
@@ -122,11 +166,11 @@ Window {
     }
 
     function confirm() {
-        if (!root.hasSelection || flash.visible)
+        if (!root.ready || flash.visible)
             return;
         markup.commitText();
         if (root.mode === "record" || root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : [], Preferences.screenshotFrame ? FrameStyle.style : ({}))) {
-            if (root.controller.flashes())
+            if (root.controller.flashes() && root.hasSelection)
                 flash.visible = true;
             else
                 root.finish();
@@ -135,7 +179,7 @@ Window {
 
     function finish() {
         if (root.mode === "record")
-            root.controller.startRecording(root.screenIndex, root.selection);
+            root.controller.startRecording(root.screenIndex, root.selection, Preferences.recordingOptions());
         else
             root.controller.cancel();
     }
@@ -145,18 +189,25 @@ Window {
     color: "black"
     onSelectionChanged: dimCanvas.requestPaint()
     onOutlineChanged: dimCanvas.requestPaint()
+    onSourceChanged: applySource()
+    onWidthChanged: if (!picksArea)
+        applySource()
+    Component.onCompleted: RecordingDevices.refresh()
 
     Connections {
         function onImageChosen(screen: int, url: url) {
             if (screen !== root.screenIndex)
                 return;
-            if (root.pickingBackground) {
+            if (root.pickingLayer) {
+                root.addLayer(url);
+            } else if (root.pickingBackground) {
                 Preferences.studioImage = url.toString().replace(/^file:\/\//, "");
                 Preferences.studioBackground = "image";
             } else {
                 markup.addImage(url);
             }
             root.pickingBackground = false;
+            root.pickingLayer = false;
         }
 
         target: root.controller
@@ -260,7 +311,7 @@ Window {
     Rectangle {
         readonly property rect grip: root.gripRect()
 
-        visible: root.hasSelection && root.gesture !== "select"
+        visible: root.hasSelection && root.picksArea && root.gesture !== "select"
         x: grip.x
         y: grip.y
         width: grip.width
@@ -277,7 +328,7 @@ Window {
         }
     }
     Repeater {
-        model: root.hasSelection ? 8 : 0
+        model: root.hasSelection && root.picksArea ? 8 : 0
 
         Rectangle {
             required property int index
@@ -296,7 +347,16 @@ Window {
     Text {
         anchors.centerIn: parent
         visible: !root.hasSelection && root.gesture === ""
-        text: qsTr("Drag to select an area. Esc cancels.")
+        horizontalAlignment: Text.AlignHCenter
+        text: {
+            if (root.source === "window")
+                return qsTr("Press Start, then choose a window in the desktop's dialog.\nFor a whole app, choose all of its windows.");
+            if (root.source !== "none")
+                return qsTr("Drag to select an area. Esc cancels.");
+            if (Preferences.recordWebcam)
+                return webcam.visible ? "" : qsTr("Only the webcam will be recorded.");
+            return root.ready ? qsTr("Only sound will be recorded.") : qsTr("Turn on the webcam, the microphone or the computer's sound.");
+        }
         color: "#FFFFFF"
         style: Text.Outline
         styleColor: "#80000000"
@@ -312,6 +372,8 @@ Window {
 
         onPressed: mouse => {
             const p = Qt.point(mouse.x, mouse.y);
+            if (!root.picksArea)
+                return;
             root.pressPoint = p;
             root.pressSelection = root.selection;
             root.gesture = "";
@@ -404,6 +466,69 @@ Window {
         }
     }
 
+    // Pictures under the webcam, then the webcam, then pictures over it.
+    component Pictures: Repeater {
+        id: pictures
+
+        property bool over
+
+        model: root.mode === "record" && root.source !== "none" && root.video.width >= 80 && root.gesture === "" ? Preferences.layers().length : 0
+
+        delegate: LayerPicture {
+            required property int index
+
+            // A count as the model: a change of a picture must not make new items mid-drag.
+            visible: Preferences.recordWebcam ? (index >= Preferences.webcamLayer) === pictures.over : pictures.over
+            video: root.video
+            entry: Preferences.layers()[index] ?? {}
+            chosen: root.chosenLayer === index
+            onPicked: root.chosenLayer = index
+            onEdited: changed => Preferences.setLayer(index, changed)
+        }
+    }
+    Pictures {
+        over: false
+    }
+
+    // The webcam, where it will be in the video. It is dragged here; its corners and the wheel
+    // resize it.
+    WebcamBubble {
+        id: webcam
+
+        readonly property bool alone: root.source === "none"
+        readonly property real largeWidth: Math.min(root.width * 0.6, root.height * 0.6 * 16 / 9)
+
+        visible: root.mode === "record" && Preferences.recordWebcam && (alone || (video.width >= 80 && video.height >= 80)) && root.gesture === ""
+        video: root.video
+        placeX: Preferences.webcamX
+        placeY: Preferences.webcamY
+        partWidth: Preferences.webcamWidth
+        partHeight: Preferences.webcamHeight
+        shape: Preferences.webcamShape
+        movable: !alone
+        resizable: !alone
+        keepShape: Preferences.webcamRatioLocked
+        device: Preferences.recordingOptions().webcamDevice
+        x: alone ? (root.width - width) / 2 : place.x
+        y: alone ? (root.height - height) / 2 : place.y
+        width: alone ? largeWidth : place.width
+        height: alone ? largeWidth * 9 / 16 : place.height
+        radius: alone ? Tokens.radiusTransient : shapeRadius
+        onMoved: (x, y) => {
+            Preferences.webcamX = x;
+            Preferences.webcamY = y;
+        }
+        onResized: (x, y, w, h) => {
+            Preferences.webcamX = x;
+            Preferences.webcamY = y;
+            Preferences.webcamWidth = w;
+            Preferences.webcamHeight = h;
+        }
+    }
+    Pictures {
+        over: true
+    }
+
     // Mode bar, top centre.
     Panel {
         id: modeBar
@@ -441,6 +566,7 @@ Window {
                 vertical: true
             }
             IconButton {
+                visible: root.picksArea
                 icon: "box"
                 label: qsTr("Rectangle area: drag a new one")
                 checked: root.areaShape === "rect"
@@ -454,6 +580,7 @@ Window {
                 onActivated: root.startArea("free")
             }
             IconButton {
+                visible: root.picksArea
                 icon: "fullscreen"
                 label: qsTr("Full screen")
                 onActivated: root.fullScreenArea()
@@ -463,7 +590,7 @@ Window {
                 primary: true
                 text: qsTr("Start")
                 label: text
-                enabled: root.hasSelection
+                enabled: root.ready
                 onActivated: root.confirm()
             }
             Divider {
@@ -478,9 +605,33 @@ Window {
     }
 
     Panel {
-        visible: root.mode === "record" && !Preferences.recordingToolbar
+        id: setupPanel
+
+        visible: root.mode === "record"
         anchors.horizontalCenter: parent.horizontalCenter
         y: modeBar.y + modeBar.height + Tokens.padSmall
+
+        RecordingSetup {
+            maxHeight: root.height - setupPanel.y - 60 - 2 * Tokens.padLarge
+            videoSize: root.videoPixels
+            chosenLayer: root.chosenLayer
+            onLayerChosen: index => {
+                root.chosenLayer = index;
+                if (index >= 0)
+                    open = true;
+            }
+            onPictureWanted: {
+                root.pickingLayer = true;
+                root.pickingBackground = false;
+                root.controller.chooseImage(root.screenIndex);
+            }
+        }
+    }
+
+    Panel {
+        visible: root.mode === "record" && !Preferences.recordingToolbar
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: setupPanel.y + setupPanel.height + Tokens.padSmall
 
         Text {
             text: qsTr("The toolbar hides if it would be in the video. The recording shortcut pauses and shows it.")

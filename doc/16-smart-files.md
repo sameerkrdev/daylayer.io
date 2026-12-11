@@ -74,7 +74,7 @@ Implement scoped, restart-safe watchers, deterministic rule builder and opt-in a
 - **Search:** palette result and full file workspace share one scoped index. Filters for type, dates, category and folder. Ask view shows source passages/pages/timecodes, opens original, and admits insufficient evidence.
 - **Rules:** readable typed conditions, selected destination and template, preview on sample files, expected actions and opt-in toggle. Pause and revoke in one place. No silent adaptation: user corrections suggest editable preferences.
 - **History:** inspect plan, per-file status, timestamp, old/new path, undo selected or batch; clear partial failures and conflicts; offer safe recovery location when original path is occupied.
-- **Cleanup:** inspect exact duplicate groups, suggested near-duplicates, large files and old items. Explain size estimate and avoid treating last-access timestamp as reliable on all mounts. Never automatically erase originals; allow manual review and separate explicit OS Trash action where supported.
+- **Cleanup:** inspect exact duplicate groups, suggested near-duplicates, large files and old items. Explain size estimate and avoid treating last-access timestamp as reliable on all mounts. Never automatically erase originals; allow manual review and separate explicit OS Trash action where supported. The only unattended Trash action is the opt-in one for old screenshots ([FIL-065](modules/fil.md)).
 
 Illustrative examples (synthetic data, naming is configurable):
 

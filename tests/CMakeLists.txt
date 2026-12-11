@@ -13,6 +13,7 @@ daylayer_add_test(test_request)
 daylayer_add_test(test_bench_stats)
 daylayer_add_test(test_crop)
 daylayer_add_test(test_frame)
+daylayer_add_test(test_recording)
 
 if(LINUX)
     daylayer_add_test(test_portal)

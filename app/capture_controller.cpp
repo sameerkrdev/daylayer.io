@@ -2,7 +2,9 @@
 #include "capture_controller.h"
 
 #include "core/capture/crop.h"
+#include "helper_path.h"
 #include "launcher/companion.h"
+#include "launcher/launch.h"
 #include "markup_painter.h"
 #include "output_files.h"
 #include "palette.h"
@@ -12,17 +14,21 @@
 
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDataStream>
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QGuiApplication>
+#include <QHash>
+#include <QImageReader>
 #include <QPainter>
 #include <QPolygonF>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
@@ -33,6 +39,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <utility>
@@ -46,16 +53,17 @@ namespace {
 constexpr int kPaletteHideDelayMs = 200;
 constexpr int kStopLingerMs = 500;     // The recording toolbar after Stop.
 constexpr int kProblemLingerMs = 4000; // The same, with a problem to read.
-constexpr int kRemoteFd = 3;           // The recorder reads its PipeWire connection from fd 3.
+constexpr std::chrono::minutes kGifLimit{30};
+constexpr int kFinishTimeoutMs = 3000; // For the recorder, when Daylayer quits.
+constexpr int kSecondMs = 1000;
+constexpr int kRemoteFd = 3; // The recorder reads its PipeWire connection from fd 3.
+// The recorder counts places in thousandths and sizes in 10000ths (workers/recorder/options.h).
+constexpr double kPlaceSteps = 1000;
+constexpr double kSizeSteps = 10000;
+constexpr int kLayerSide = 2048; // Pictures larger than this are made smaller for the recorder.
 
 core::PixelRect pixelRectOf(const QRect& rect) {
     return {.x = rect.x(), .y = rect.y(), .width = rect.width(), .height = rect.height()};
-}
-
-QString helperPath(const QString& name) {
-    const QString local = QCoreApplication::applicationDirPath() + u'/' + name;
-    return QFileInfo(local).isExecutable() ? local
-                                           : QStringLiteral(DAYLAYER_HELPER_DIR) + u'/' + name;
 }
 
 // Paints the overlay's toolbars as they are on the screen, in the overlay's coordinates.
@@ -69,6 +77,13 @@ void paintToolbars(QPainter& painter, QQuickWindow& overlay) {
             painter.drawImage(area, shown, QRectF(area.topLeft() * ratio, area.size() * ratio));
         }
     }
+}
+
+// The setting that remembers which monitor the user shared, so that the desktop asks only once.
+// shortcut: by the monitor's name; a monitor that moves to another socket is asked for again.
+QString castTokenKey(const QString& source, const QScreen* screen) {
+    const QString name = source == u"desktop" || screen == nullptr ? source : screen->name();
+    return QStringLiteral("capture/screencastToken-") + name;
 }
 
 } // namespace
@@ -134,8 +149,23 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
     m_palette.engine().addImageProvider(QStringLiteral("daylayer-capture"), m_frames);
     m_toolbarTimer.setSingleShot(true);
     connect(&m_toolbarTimer, &QTimer::timeout, &m_toolbar, &RecordingToolbar::hide);
+    m_countdownTimer.setInterval(kSecondMs);
+    connect(&m_countdownTimer, &QTimer::timeout, this, [this] {
+        if (--m_countdown > 0) {
+            m_toolbar.update(toolbarState());
+            return;
+        }
+        m_countdownTimer.stop();
+        startRecorder();
+    });
     connect(&m_toolbar, &RecordingToolbar::stopRequested, this, &CaptureController::stopRecording);
     connect(&m_toolbar, &RecordingToolbar::pauseRequested, this, &CaptureController::setPaused);
+    connect(&m_toolbar, &RecordingToolbar::recorderCommand, this,
+            [this](const QByteArray& command) {
+                if (isRecording()) {
+                    m_recorder->write(command + '\n');
+                }
+            });
     connect(&m_screenshot, &platform::ScreenshotPortal::captured, this,
             [this](const QImage& image) {
                 if (m_granting) {
@@ -156,7 +186,7 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
 }
 
 void CaptureController::begin(Mode mode, const QString& activationToken) {
-    if (isRecording() || m_cast != nullptr) {
+    if (isRecording() || m_cast != nullptr || m_countdownTimer.isActive()) {
         if (mode == Mode::Record && m_toolbar.isHidden()) {
             setPaused(true);
         } else if (mode == Mode::Record) {
@@ -364,17 +394,38 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     return saved;
 }
 
-void CaptureController::startRecording(int screen, const QRectF& selection) {
+QString CaptureController::recordSource() const {
+    return m_recordOptions.value(QStringLiteral("source")).toString();
+}
+
+void CaptureController::startRecording(int screen, const QRectF& selection,
+                                       const QVariantMap& options) {
     const QScreen* target = QGuiApplication::screens().value(screen);
-    if (target == nullptr || selection.isEmpty()) {
+    m_recordOptions = options;
+    const QString source = recordSource();
+    if (target == nullptr || (source == u"area" && selection.isEmpty())) {
         return;
     }
     m_recordScreen = target->geometry();
     m_recordScreenIndex = screen;
-    m_recordSelection = selection.toAlignedRect();
+    m_recordSelection = {};
+    if (source == u"area") {
+        m_recordSelection = selection.toAlignedRect();
+    } else if (source == u"screen" || source == u"workspace" || source == u"desktop") {
+        m_recordSelection = QRect({}, m_recordScreen.size());
+    }
     // Close the overlay first: the desktop's source picker must not sit behind it.
     closeOverlays();
     m_busy = true;
+    if (source == u"none") {
+        countDown();
+    } else {
+        startCast();
+    }
+}
+
+void CaptureController::startCast() {
+    using Kind = platform::ScreenCastSession::Kind;
     m_cast = new platform::ScreenCastSession(this);
     connect(m_cast, &platform::ScreenCastSession::started, this, &CaptureController::onCastStarted);
     connect(m_cast, &platform::ScreenCastSession::failed, this,
@@ -384,68 +435,208 @@ void CaptureController::startRecording(int screen, const QRectF& selection) {
                 showToolbar(reason);
             });
     connect(m_cast, &platform::ScreenCastSession::closed, this, &CaptureController::stopRecording);
+    const QString source = recordSource();
+    Kind kind = Kind::Monitor;
+    if (source == u"window") {
+        kind = Kind::Windows;
+    } else if (source == u"desktop") {
+        kind = Kind::Monitors;
+    }
     const QSettings settings;
-    m_cast->start(settings.value(QStringLiteral("capture/screencastRestoreToken")).toString(),
-                  preferences::recordingCursor());
+    const QString token =
+        settings.value(castTokenKey(source, QGuiApplication::screens().value(m_recordScreenIndex)))
+            .toString();
+    m_cast->start(kind, token, preferences::recordingCursor());
 }
 
-void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uint node,
-                                      const QRect& geometry, const QString& restoreToken) {
-    QSettings settings; // NOLINT(misc-const-correctness): setValue and remove below.
-    settings.setValue(QStringLiteral("capture/screencastRestoreToken"), restoreToken);
-    const QRect source = geometry.isEmpty() ? m_recordScreen : geometry;
-    if (source != m_recordScreen) {
-        // shortcut: one remembered monitor; with several monitors the user may need to pick
-        // again. Store a token per monitor when multi-monitor support is tested.
-        settings.remove(QStringLiteral("capture/screencastRestoreToken"));
+void CaptureController::closeCast() {
+    if (m_cast != nullptr) {
         m_cast->close();
         m_cast->deleteLater();
-        m_busy = false;
+    }
+    m_busy = false;
+}
+
+void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote,
+                                      const QList<platform::ScreenCastSession::Stream>& streams,
+                                      const QString& restoreToken) {
+    const QString source = recordSource();
+    m_streams = streams;
+    QRect& shared = m_streams.first().geometry;
+    if (source != u"window" && shared.isEmpty()) {
+        shared = m_recordScreen;
+    }
+    if (source == u"area" && shared != m_recordScreen) {
+        closeCast();
         showToolbar(tr("The desktop shared a different monitor. Start again and pick the monitor "
                        "you selected on."));
         return;
     }
+    if ((source == u"screen" || source == u"workspace") && shared != m_recordScreen) {
+        // The user picked another one in the desktop's dialog: record that.
+        const QList<QScreen*> screens = QGuiApplication::screens();
+        for (qsizetype i = 0; i < screens.size(); ++i) {
+            if (screens.at(i)->geometry() == shared) {
+                m_recordScreenIndex = static_cast<int>(i);
+            }
+        }
+        m_recordScreen = shared;
+        m_recordSelection = QRect({}, shared.size());
+    }
+    if (!restoreToken.isEmpty()) {
+        QSettings settings;
+        settings.setValue(
+            castTokenKey(source, QGuiApplication::screens().value(m_recordScreenIndex)),
+            restoreToken);
+    }
     m_remote = remote;
-    m_recordPath = outputPath(preferences::recordingFolder(), QStandardPaths::MoviesLocation,
-                              QStringLiteral("Screencasts"), QStringLiteral(".mp4"));
-    const QRect& crop = m_recordSelection;
-    const QStringList arguments{
-        QStringLiteral("--node"),
-        QString::number(node),
-        QStringLiteral("--source-size"),
-        QStringLiteral("%1x%2").arg(source.width()).arg(source.height()),
-        QStringLiteral("--crop"),
-        QStringLiteral("%1,%2,%3,%4")
-            .arg(crop.x())
-            .arg(crop.y())
-            .arg(crop.width())
-            .arg(crop.height()),
-        QStringLiteral("--output"),
-        m_recordPath,
-        QStringLiteral("--encoder"),
-        preferences::recordingEncoder() == u"software" ? QStringLiteral("software")
-                                                       : QStringLiteral("auto"),
-        QStringLiteral("--quality"),
-        QString::number(std::clamp(preferences::recordingQuality(), 10, 40))};
+    countDown();
+}
 
+void CaptureController::countDown() {
+    m_countdown = std::clamp(m_recordOptions.value(QStringLiteral("countdown")).toInt(), 0, 60);
+    if (m_countdown == 0) {
+        startRecorder();
+        return;
+    }
+    m_countdownTimer.start();
+    showToolbar();
+}
+
+QStringList CaptureController::recorderArguments() const {
+    const auto text = [this](const char* key) {
+        return m_recordOptions.value(QLatin1StringView(key)).toString();
+    };
+    const auto number = [this](const char* key, int low, int high) {
+        return QString::number(
+            std::clamp(m_recordOptions.value(QLatin1StringView(key)).toInt(), low, high));
+    };
+    const auto isOn = [this](const char* key) {
+        return m_recordOptions.value(QLatin1StringView(key)).toBool();
+    };
+    const auto rect = [](const QRect& r) {
+        return QStringLiteral("%1,%2,%3,%4").arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height());
+    };
+    const QString source = recordSource();
+    QStringList arguments{QStringLiteral("--output"),
+                          m_recordPath,
+                          QStringLiteral("--encoder"),
+                          preferences::recordingEncoder() == u"software"
+                              ? QStringLiteral("software")
+                              : QStringLiteral("auto"),
+                          QStringLiteral("--quality"),
+                          number("quality", 10, 40),
+                          QStringLiteral("--fps"),
+                          number("fps", 1, 240),
+                          QStringLiteral("--codec"),
+                          text("codec")};
+    if (const QString height = text("maxHeight"); height.toInt() > 0) {
+        arguments << QStringLiteral("--max-height") << height;
+    }
+    if (source != u"none") {
+        for (const auto& stream : m_streams) {
+            // One monitor is its own desktop, starting at 0, 0 like the selection.
+            const QRect area =
+                source == u"desktop" ? stream.geometry : QRect({}, stream.geometry.size());
+            arguments << QStringLiteral("--screen")
+                      << QString::number(stream.node) + u',' + rect(area);
+        }
+    }
+    if (source == u"area") {
+        arguments << QStringLiteral("--crop") << rect(m_recordSelection);
+    }
+    if (source == u"workspace") {
+        arguments << QStringLiteral("--hideable") << QStringLiteral("on");
+    }
+    if (isOn("webcam")) {
+        const auto part = [this](const char* key, double steps) {
+            return qRound(
+                std::clamp(m_recordOptions.value(QLatin1StringView(key)).toDouble(), 0.0, 1.0) *
+                steps);
+        };
+        arguments << QStringLiteral("--webcam") << text("webcamDevice")
+                  << QStringLiteral("--webcam-place")
+                  << QStringLiteral("%1,%2,%3,%4,%5")
+                         .arg(part("webcamX", kPlaceSteps))
+                         .arg(part("webcamY", kPlaceSteps))
+                         .arg(std::max(1, part("webcamWidth", kSizeSteps)))
+                         .arg(std::max(1, part("webcamHeight", kSizeSteps)))
+                         .arg(text("webcamShape"));
+    }
+    arguments << m_layerArguments;
+    if (isOn("microphone")) {
+        arguments << QStringLiteral("--microphone") << text("microphoneDevice");
+    }
+    if (isOn("systemAudio")) {
+        arguments << QStringLiteral("--system-audio") << QStringLiteral("on");
+    }
+    if (isOn("separateTracks")) {
+        arguments << QStringLiteral("--separate-tracks") << QStringLiteral("on");
+    }
+    return arguments;
+}
+
+void CaptureController::startRecorder() {
+    const bool hasPicture =
+        recordSource() != u"none" || m_recordOptions.value(QStringLiteral("webcam")).toBool();
+    m_recordPath = outputPath(preferences::recordingFolder(), QStandardPaths::MoviesLocation,
+                              QStringLiteral("Screencasts"),
+                              hasPicture ? QStringLiteral(".mp4") : QStringLiteral(".m4a"));
+    m_started = false;
+    m_stopping = false;
+    m_videoSize = {};
+    if (const QString bad = hasPicture ? writeLayers() : QString(); !bad.isEmpty()) {
+        closeCast();
+        showToolbar(tr("Could not read %1. Take it off the video or pick it again.").arg(bad));
+        m_toolbarTimer.start(kProblemLingerMs);
+        return;
+    }
     m_recorder = new QProcess(this);
     m_recorder->setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    const int fd = m_remote.fileDescriptor();
-    m_recorder->setChildProcessModifier([fd] {
-        // In the child after fork: hand the PipeWire connection over as fd 3, without CLOEXEC.
-        if (fd == kRemoteFd) {
-            ::fcntl(fd, F_SETFD, 0);
-        } else {
-            ::dup2(fd, kRemoteFd);
+    if (recordSource() != u"none") {
+        const int fd = m_remote.fileDescriptor();
+        m_recorder->setChildProcessModifier([fd] {
+            // In the child after fork: hand the PipeWire connection over as fd 3, without CLOEXEC.
+            if (fd == kRemoteFd) {
+                ::fcntl(fd, F_SETFD, 0);
+            } else {
+                ::dup2(fd, kRemoteFd);
+            }
+        });
+    }
+    connect(m_recorder, &QProcess::readyReadStandardOutput, this, [this] {
+        const QByteArray output = m_recorder->readAllStandardOutput();
+        if (output.contains("recording")) {
+            static const QRegularExpression kSize(QStringLiteral("recording (\\d+)x(\\d+)"));
+            const QRegularExpressionMatch size = kSize.match(QString::fromUtf8(output));
+            if (size.hasMatch()) {
+                m_videoSize = {size.captured(1).toInt(), size.captured(2).toInt()};
+            }
+            m_started = true;
+            m_toolbar.update(toolbarState());
         }
     });
     connect(m_recorder, &QProcess::finished, this,
             [this](int exitCode, QProcess::ExitStatus status) {
                 const bool ok = status == QProcess::NormalExit && exitCode == 0 &&
                                 QFileInfo(m_recordPath).size() > 0;
-                endRecording(ok ? QString() : tr("Recording failed; see the terminal output."));
+                if (ok || (m_stopping && !m_started)) {
+                    endRecording({});
+                    if (ok && m_recordOptions.value(QStringLiteral("gif")).toBool()) {
+                        makeGif(m_recordPath);
+                    }
+                    return;
+                }
+                // The codes are the recorder's (workers/recorder/main.cpp).
+                static const QHash<int, QString> kProblems{
+                    {10, tr("The webcam did not start. Is another app using it?")},
+                    {11, tr("The microphone did not start. Choose another one.")},
+                    {12, tr("The computer's sound could not be recorded.")},
+                    {13, tr("A picture for the video could not be read.")}};
+                endRecording(
+                    kProblems.value(exitCode, tr("Recording failed; see the terminal output.")));
             });
-    m_recorder->start(helperPath(QStringLiteral("daylayer-recorder")), arguments);
+    m_recorder->start(helperPath(QStringLiteral("daylayer-recorder")), recorderArguments());
     if (!m_recorder->waitForStarted()) {
         endRecording(tr("Could not start daylayer-recorder."));
         return;
@@ -453,16 +644,63 @@ void CaptureController::onCastStarted(const QDBusUnixFileDescriptor& remote, uin
     showToolbar();
 }
 
+QString CaptureController::writeLayers() {
+    static_assert(Q_BYTE_ORDER == Q_LITTLE_ENDIAN, "ARGB32 pixels must be BGRA in memory");
+    m_layerArguments.clear();
+    m_layerFiles.reset();
+    const QVariantList layers = m_recordOptions.value(QStringLiteral("layers")).toList();
+    if (layers.isEmpty()) {
+        return {};
+    }
+    m_layerFiles = std::make_unique<QTemporaryDir>();
+    for (qsizetype i = 0; i < layers.size(); ++i) {
+        const QVariantMap layer = layers.at(i).toMap();
+        const QString file = QUrl(layer.value(QStringLiteral("file")).toString()).toLocalFile();
+        QImageReader reader(file);
+        reader.setAutoTransform(true);
+        // A drawing (SVG) is made as large as allowed; a photo only smaller.
+        const QSize size = reader.size();
+        const QSize limit(kLayerSide, kLayerSide);
+        if (size.isValid() &&
+            (reader.format() == "svg" || size.width() > kLayerSide || size.height() > kLayerSide)) {
+            reader.setScaledSize(size.scaled(limit, Qt::KeepAspectRatio));
+        }
+        const QImage image = reader.read().convertToFormat(QImage::Format_ARGB32);
+        QByteArray bytes;
+        QDataStream header(&bytes, QIODevice::WriteOnly);
+        header.setByteOrder(QDataStream::LittleEndian);
+        header << qint32{image.width()} << qint32{image.height()};
+        for (int row = 0; row < image.height(); ++row) {
+            bytes.append(QByteArrayView(image.constScanLine(row), qsizetype{image.width()} * 4));
+        }
+        QFile out(m_layerFiles->filePath(QString::number(i)));
+        if (image.isNull() || !out.open(QIODevice::WriteOnly) || out.write(bytes) != bytes.size()) {
+            m_layerArguments.clear();
+            return QFileInfo(file).fileName();
+        }
+        const auto steps = [&layer](const char* key) {
+            return QString::number(
+                qRound(layer.value(QLatin1StringView(key)).toDouble() * kSizeSteps));
+        };
+        m_layerArguments << QStringLiteral("--layer")
+                         << QStringList{steps("x"), steps("y"), steps("width"), steps("height"),
+                                        out.fileName()}
+                                .join(u',');
+    }
+    m_layerArguments << QStringLiteral("--webcam-layer")
+                     << QString::number(
+                            m_recordOptions.value(QStringLiteral("webcamLayer")).toInt());
+    return {};
+}
+
 void CaptureController::endRecording(const QString& problem) {
     m_recorder->deleteLater();
     m_recorder = nullptr;
+    m_layerFiles.reset();
+    m_started = false;
     m_paused = false;
     m_remote = {};
-    if (m_cast != nullptr) {
-        m_cast->close();
-        m_cast->deleteLater();
-    }
-    m_busy = false;
+    closeCast();
     if (!problem.isEmpty()) {
         showToolbar(problem);
         m_toolbarTimer.start(kProblemLingerMs);
@@ -472,6 +710,19 @@ void CaptureController::endRecording(const QString& problem) {
     if (!m_toolbarTimer.isActive()) {
         m_toolbarTimer.start(kStopLingerMs); // Stopped by the desktop, not by Stop.
     }
+}
+
+void CaptureController::makeGif(const QString& video) {
+    if (!video.endsWith(u".mp4")) {
+        return; // Sound only.
+    }
+    const QString gif = video.chopped(4) + QStringLiteral(".gif");
+    launch::run(
+        {.command = gifCommand(video, gif), .input = {}, .directory = {}, .limit = kGifLimit}, this,
+        [gif](const QString& text, bool ok) {
+            launch::notify(ok ? tr("GIF saved") : tr("Could not make the GIF"), ok ? gif : text,
+                           false);
+        });
 }
 
 void CaptureController::chooseImage(int screen) {
@@ -514,19 +765,27 @@ bool CaptureController::placePointer(int screen, qreal x, qreal y) {
 
 void CaptureController::stopRecording() {
     if (m_recorder != nullptr && m_recorder->state() != QProcess::NotRunning) {
+        m_stopping = true;
         m_recorder->terminate(); // SIGTERM: the recorder finishes the file and exits.
         m_toolbarTimer.start(kStopLingerMs);
-    } else if (m_cast != nullptr) {
-        m_cast->close();
-        m_cast->deleteLater();
-        m_busy = false;
+    } else if (m_cast != nullptr || m_countdownTimer.isActive()) {
+        m_countdownTimer.stop();
+        closeCast();
+        m_toolbar.hide();
     }
 }
 
-CaptureController::~CaptureController() = default;
+CaptureController::~CaptureController() {
+    if (m_recorder != nullptr) {
+        m_recorder->disconnect(this);
+        m_recorder->terminate(); // It finishes the file.
+        m_recorder->waitForFinished(kFinishTimeoutMs);
+    }
+}
 
 void CaptureController::setPaused(bool paused) {
-    if (m_recorder == nullptr || m_recorder->state() != QProcess::Running || paused == m_paused) {
+    if (m_recorder == nullptr || m_recorder->state() != QProcess::Running || !m_started ||
+        paused == m_paused) {
         return;
     }
     // SIGUSR1 pauses the recorder and SIGUSR2 resumes it (see workers/recorder/main.cpp).
@@ -540,14 +799,19 @@ ToolbarState CaptureController::toolbarState(const QString& problem) const {
     const QScreen* screen = QGuiApplication::screens().value(m_recordScreenIndex);
     const QSizeF size = m_recordScreen.size();
     const QRectF area = m_recordSelection;
-    return {.recording = isRecording(),
+    const bool counting = m_countdownTimer.isActive();
+    return {.recording = m_started,
             .paused = m_paused,
+            .starting = counting || (isRecording() && !m_started),
+            .countdown = counting ? m_countdown : 0,
             .problem = problem,
             .screen = screen != nullptr ? screen->name() : QString(),
             .area = size.isEmpty()
                         ? QRectF()
                         : QRectF(area.x() / size.width(), area.y() / size.height(),
-                                 area.width() / size.width(), area.height() / size.height())};
+                                 area.width() / size.width(), area.height() / size.height()),
+            .options = m_recordOptions,
+            .videoSize = m_videoSize};
 }
 
 void CaptureController::showToolbar(const QString& problem) {

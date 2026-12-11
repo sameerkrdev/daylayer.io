@@ -4,6 +4,7 @@
 pragma Singleton
 
 import QtCore
+import Daylayer
 
 Settings {
     category: "preferences"
@@ -38,7 +39,34 @@ Settings {
     property bool recordingEnabled: true
     property string recordingFolder: "" // Empty: Videos/Screencasts.
     property string recordingEncoder: "auto" // auto or software
-    property int recordingQuality: 23
+    property int recordingQuality: 23 // The H.264 quantizer; lower is better and larger.
+    property int recordingFps: 60
+    property int recordingMaxHeight: 0 // Larger videos are made smaller; 0 for no limit.
+    property string recordingCodec: "h264" // h264, hevc or av1
+    property int recordingCountdown: 0 // Seconds.
+    property bool recordingGif: false // A GIF as well as the video.
+    property bool recordingSeparateTracks: false // The microphone and the computer's sound also apart.
+    property bool recordingWebcamView: true // The webcam shows on the screen while it is recorded.
+    // What is recorded: area, screen, workspace, window, desktop (all screens) or none (no screen), and with
+    // it the webcam, the microphone and the computer's sound.
+    property string recordSource: "area"
+    property bool recordWebcam: false
+    property bool recordMicrophone: false
+    property bool recordSystemAudio: false
+    property string webcamDevice: "" // Device names; empty for automatic.
+    property string microphoneDevice: ""
+    property string webcamShape: "rounded" // rounded, circle or rectangle
+    // The webcam's width and height, both as parts of the recording's width (core::WebcamPlace).
+    property real webcamWidth: 0.25
+    property real webcamHeight: 0.140625
+    property bool webcamRatioLocked: true
+    property string recordingSizeUnit: "px" // px or %, for sizes on the video.
+    // Pictures on the video, from the bottom up, as JSON; see layers(). webcamLayer of them lie
+    // under the webcam.
+    property string recordingLayers: "[]"
+    property int webcamLayer: 0
+    property real webcamX: 1 // From 0 (left, top) to 1 (right, bottom).
+    property real webcamY: 1
     property bool recordingCursor: true // The mouse pointer is in videos.
     // False: the toolbar hides while it would be in the video.
     property bool recordingToolbar: true
@@ -69,6 +97,59 @@ Settings {
     // itself is not stored.
     property string codeLanguage: "Python"
     property string codeTheme: "GitHub Dark"
+
+    // For CaptureController.startRecording(). Given to C++ as they are now, because Settings
+    // writes its file a little later.
+    function recordingOptions() {
+        const webcams = RecordingDevices.webcams;
+        return {
+            source: recordSource,
+            webcam: recordWebcam,
+            // Not "default": PipeWire may then give a shared screen. "none" does not start.
+            webcamDevice: webcamDevice || (webcams.length > 0 ? webcams[0].value : "none"),
+            webcamShape: webcamShape,
+            webcamWidth: webcamWidth,
+            webcamHeight: webcamHeight,
+            layers: layers(),
+            webcamLayer: webcamLayer,
+            webcamX: webcamX,
+            webcamY: webcamY,
+            microphone: recordMicrophone,
+            microphoneDevice: microphoneDevice || "default",
+            systemAudio: recordSystemAudio,
+            fps: recordingFps,
+            maxHeight: recordingMaxHeight,
+            codec: recordingCodec,
+            quality: recordingQuality,
+            countdown: recordingCountdown,
+            gif: recordingGif,
+            separateTracks: recordingSeparateTracks
+        };
+    }
+
+    // The pictures on the video: {file (a URL), x, y, width, height, free}. x and y are the top
+    // left as parts of the recording's width and height; width and height are parts of its width
+    // (core::LayerPlace). `free`: their proportion may change.
+    function layers() {
+        try {
+            const list = JSON.parse(recordingLayers);
+            return Array.isArray(list) ? list : [];
+        } catch (error) {
+            return [];
+        }
+    }
+    function setLayers(list, under) {
+        recordingLayers = JSON.stringify(list);
+        webcamLayer = Math.max(0, Math.min(list.length, under));
+    }
+    // Changes some fields of one picture.
+    function setLayer(index, changes) {
+        const list = layers();
+        if (index < 0 || index >= list.length)
+            return;
+        list[index] = Object.assign({}, list[index], changes);
+        recordingLayers = JSON.stringify(list);
+    }
 
     // Reads what Daylayer's other process wrote: the recording toolbar and the settings window
     // are in different ones and both change these.

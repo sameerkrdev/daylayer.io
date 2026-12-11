@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <span>
 
 namespace daylayer::core {
 
@@ -40,6 +43,42 @@ struct PixelRect {
         result.height -= result.height % 2;
     }
     return result.isEmpty() ? PixelRect{} : result;
+}
+
+// `part` without see-through edges such as a window's shadow, judged by its middle row and
+// column; all of it if those have nothing opaque. `pixels` has four bytes a pixel, alpha last.
+[[nodiscard]] inline PixelRect opaquePart(std::span<const std::uint8_t> pixels, std::size_t stride,
+                                          const PixelRect& part, bool even) {
+    constexpr int kOpaque = 128;
+    const auto opaque = [&](int x, int y) {
+        const std::size_t at =
+            (static_cast<std::size_t>(y) * stride) + (static_cast<std::size_t>(x) * 4) + 3;
+        return at < pixels.size() && pixels[at] >= kOpaque;
+    };
+    const int row = part.y + (part.height / 2);
+    const int column = part.x + (part.width / 2);
+    int left = part.x;
+    int right = part.x + part.width;
+    int top = part.y;
+    int bottom = part.y + part.height;
+    while (left < right && !opaque(left, row)) {
+        ++left;
+    }
+    while (right > left && !opaque(right - 1, row)) {
+        --right;
+    }
+    while (top < bottom && !opaque(column, top)) {
+        ++top;
+    }
+    while (bottom > top && !opaque(column, bottom - 1)) {
+        --bottom;
+    }
+    PixelRect result{.x = left, .y = top, .width = right - left, .height = bottom - top};
+    if (even) {
+        result.width -= result.width % 2;
+        result.height -= result.height % 2;
+    }
+    return result.isEmpty() ? part : result;
 }
 
 } // namespace daylayer::core

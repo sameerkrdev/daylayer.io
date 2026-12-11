@@ -2,6 +2,7 @@
 // The palette's bigger tools: working on files, asking an AI, focus time, things to do.
 #include "launch.h"
 #include "launcher.h"
+#include "output_files.h"
 #include "palette.h"
 #include "palette_model.h"
 #include "preferences.h"
@@ -379,7 +380,11 @@ QList<PaletteItem> Launcher::mediaTools(const QString& path) {
             add(tr("Make a smaller MP4"), u".mp4"_s,
                 {u"-c:v"_s, u"libx264"_s, u"-crf"_s, u"28"_s, u"-preset"_s, u"fast"_s, u"-vf"_s,
                  u"scale='min(1280,iw)':-2"_s});
-            add(tr("Make a GIF"), u".gif"_s, {u"-vf"_s, u"fps=12,scale=640:-1"_s});
+            result << row(tr("Make a GIF"), u"film"_s, [this, path] {
+                const QString target = freePathBeside(path, u".gif"_s);
+                work(gifCommand(path, target), {}, tr("Saved %1").arg(target));
+                return QString();
+            });
         }
     }
     return result;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screen recording options: enable, shortcut, output, encoder, quality, what is in the video,
-// toolbar layout and disappearing drawings.
+// Screen recording options: enable, shortcut, what is recorded, the video, output, the toolbar and
+// disappearing drawings.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,6 +12,20 @@ Column {
     required property SettingsBackend backend
 
     spacing: Tokens.padMedium
+    Component.onCompleted: RecordingDevices.refresh()
+
+    // Something to record or not; `setting` is its key in Preferences.
+    component Choice: SettingRow {
+        id: choice
+
+        property string setting
+
+        Toggle {
+            checked: Preferences[choice.setting]
+            label: choice.title
+            onToggled: value => Preferences[choice.setting] = value
+        }
+    }
 
     EnableCard {
         module: SettingsModules.find("recording")
@@ -19,6 +33,78 @@ Column {
     ShortcutCard {
         backend: page.backend
         shortcut: "capture-record"
+    }
+
+    SectionHeader {
+        text: qsTr("What to record")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "monitor"
+                title: qsTr("Screen")
+                description: qsTr("All of this can also be changed on the capture screen, before each recording.")
+            }
+            RecordingSources {
+                x: 34
+                wrapWidth: parent.width - x
+            }
+            Divider {}
+            Choice {
+                icon: "webcam"
+                title: qsTr("Webcam")
+                setting: "recordWebcam"
+            }
+            Divider {}
+            Choice {
+                icon: "microphone"
+                title: qsTr("Microphone")
+                setting: "recordMicrophone"
+            }
+            Divider {}
+            Choice {
+                icon: "sound"
+                title: qsTr("Computer sound")
+                description: qsTr("What the computer plays.")
+                setting: "recordSystemAudio"
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Video")
+    }
+    Card {
+        width: parent.width
+
+        VideoOptions {
+            width: parent.width
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Webcam and microphone")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            WebcamOptions {
+                width: parent.width
+            }
+            Divider {}
+            SoundOptions {
+                width: parent.width
+            }
+        }
     }
 
     SectionHeader {
@@ -34,7 +120,7 @@ Column {
             SettingRow {
                 icon: "folder"
                 title: qsTr("Save recordings to")
-                description: qsTr("Saved as MP4 (H.264).")
+                description: qsTr("Videos are saved as MP4, recordings of sound only as M4A.")
             }
             FolderRow {
                 backend: page.backend
@@ -46,7 +132,7 @@ Column {
             SettingRow {
                 icon: "film"
                 title: qsTr("Encoder")
-                description: qsTr("Automatic uses the graphics card's encoder (NVIDIA NVENC) when there is one, and the processor otherwise. Processor only uses more CPU.")
+                description: qsTr("Automatic uses the graphics card's encoder (NVIDIA) when there is one, and the processor otherwise. Processor only uses more CPU.")
 
                 Segmented {
                     options: [
@@ -61,21 +147,6 @@ Column {
                     ]
                     current: Preferences.recordingEncoder
                     onChosen: value => Preferences.recordingEncoder = value
-                }
-            }
-            Divider {}
-            SettingRow {
-                icon: "quality"
-                title: qsTr("Quality")
-                description: qsTr("Lower numbers look better and make larger files. Default 23.")
-
-                Stepper {
-                    bordered: true
-                    value: Preferences.recordingQuality
-                    from: 10
-                    to: 40
-                    label: qsTr("Quality")
-                    onMoved: value => Preferences.recordingQuality = value
                 }
             }
         }

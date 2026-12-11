@@ -18,11 +18,15 @@ constexpr QLatin1StringView kInterface{"org.freedesktop.portal.ScreenCast"};
 constexpr QLatin1StringView kSessionInterface{"org.freedesktop.portal.Session"};
 
 constexpr uint kSourceMonitor = 1;
+constexpr uint kSourceWindow = 2;
 constexpr uint kCursorHidden = 1;
 constexpr uint kCursorEmbedded = 2;
 constexpr uint kPersistUntilRevoked = 2;
 
 QPoint pairOf(const QVariant& value) {
+    if (!value.canConvert<QDBusArgument>()) {
+        return {};
+    }
     const auto arg = value.value<QDBusArgument>();
     int first = 0;
     int second = 0;
@@ -34,7 +38,8 @@ QPoint pairOf(const QVariant& value) {
 
 } // namespace
 
-void ScreenCastSession::start(const QString& restoreToken, bool showCursor) {
+void ScreenCastSession::start(Kind kind, const QString& restoreToken, bool showCursor) {
+    m_kind = kind;
     m_showCursor = showCursor;
     const QVariantMap options{
         {QStringLiteral("session_handle_token"),
@@ -55,11 +60,13 @@ void ScreenCastSession::start(const QString& restoreToken, bool showCursor) {
 
 void ScreenCastSession::selectSources(const QString& restoreToken) {
     QVariantMap options{
-        {QStringLiteral("types"), kSourceMonitor},
-        {QStringLiteral("multiple"), false},
-        {QStringLiteral("cursor_mode"), m_showCursor ? kCursorEmbedded : kCursorHidden},
-        {QStringLiteral("persist_mode"), kPersistUntilRevoked}};
-    if (!restoreToken.isEmpty()) {
+        {QStringLiteral("types"), m_kind == Kind::Windows ? kSourceWindow : kSourceMonitor},
+        {QStringLiteral("multiple"), m_kind != Kind::Monitor},
+        {QStringLiteral("cursor_mode"), m_showCursor ? kCursorEmbedded : kCursorHidden}};
+    if (m_kind != Kind::Windows) {
+        options.insert(QStringLiteral("persist_mode"), kPersistUntilRevoked);
+    }
+    if (m_kind != Kind::Windows && !restoreToken.isEmpty()) {
         options.insert(QStringLiteral("restore_token"), restoreToken);
     }
     auto* request = PortalRequest::call(kInterface, QStringLiteral("SelectSources"),
@@ -91,16 +98,23 @@ void ScreenCastSession::startStream() {
 }
 
 void ScreenCastSession::opened(const QVariantMap& results) {
-    const auto streams = results.value(QStringLiteral("streams")).value<QDBusArgument>();
-    uint node = 0;
-    QVariantMap properties;
-    streams.beginArray();
-    if (!streams.atEnd()) {
-        streams.beginStructure();
-        streams >> node >> properties;
-        streams.endStructure();
+    const auto list = results.value(QStringLiteral("streams")).value<QDBusArgument>();
+    QList<Stream> streams;
+    list.beginArray();
+    while (!list.atEnd()) {
+        Stream stream;
+        QVariantMap properties;
+        list.beginStructure();
+        list >> stream.node >> properties;
+        list.endStructure();
+        const QPoint size = pairOf(properties.value(QStringLiteral("size")));
+        if (m_kind != Kind::Windows) {
+            stream.geometry = QRect(pairOf(properties.value(QStringLiteral("position"))),
+                                    QSize(size.x(), size.y()));
+        }
+        streams.append(stream);
     }
-    streams.endArray();
+    list.endArray();
 
     QDBusMessage call =
         QDBusMessage::createMethodCall(kService, QStringLiteral("/org/freedesktop/portal/desktop"),
@@ -108,15 +122,12 @@ void ScreenCastSession::opened(const QVariantMap& results) {
     call.setArguments({QVariant::fromValue(QDBusObjectPath(m_session)), QVariantMap()});
     const QDBusMessage reply = portalBus().call(call);
     const auto remote = reply.arguments().value(0).value<QDBusUnixFileDescriptor>();
-    if (node == 0 || !remote.isValid()) {
+    if (streams.isEmpty() || !remote.isValid()) {
         emit failed(tr("The desktop did not provide a screen stream."), false);
         close();
         return;
     }
-    const QRect geometry(pairOf(properties.value(QStringLiteral("position"))),
-                         QSize(pairOf(properties.value(QStringLiteral("size"))).x(),
-                               pairOf(properties.value(QStringLiteral("size"))).y()));
-    emit started(remote, node, geometry, results.value(QStringLiteral("restore_token")).toString());
+    emit started(remote, streams, results.value(QStringLiteral("restore_token")).toString());
 }
 
 void ScreenCastSession::close() {

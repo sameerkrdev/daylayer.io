@@ -1,44 +1,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// daylayer-recorder: reads one ScreenCast PipeWire stream, crops it and writes H.264 into a
-// fragmented MP4 (ADR 0007). The parent passes the portal's PipeWire connection as fd 3.
+// daylayer-recorder: records screens, a webcam and sound into a fragmented MP4 (ADR 0007, ADR
+// 0011). kUsage below lists its options. The parent passes the portal's PipeWire connection as
+// fd 3 when there are screens.
 //
-//   daylayer-recorder --node N --source-size WxH --crop X,Y,W,H --output FILE
-//                     [--encoder auto|software] [--quality 10..40]
-//
-// --quality is the H.264 quantizer (lower is better and larger; default 23). --encoder software
-// skips NVENC.
-//
-// --source-size and --crop are logical pixels of the shared monitor; frames may be larger
-// (HiDPI). SIGTERM or SIGINT finishes the file. Exit code 0 means the file is complete.
-// SIGUSR1 pauses and SIGUSR2 resumes: frames that arrive while paused are dropped and the paused
-// time is left out of the file.
+// It prints "recording", with the video's size as "recording 1920x1080", when the recording begins,
+// after everything asked for has delivered. On stdin it takes "mute microphone on", "mute
+// system-audio off", "webcam X,Y,WIDTH,HEIGHT" (as --webcam-place counts) and, with
+// --hideable, "hide on", one a line.
+// SIGTERM or SIGINT finishes the file. SIGUSR1 pauses and SIGUSR2 resumes; paused time is left
+// out. Exit code 0 means the file is complete; kNoWebcam and the like say what is missing.
 
-#include "core/capture/crop.h"
+#include "core/capture/earlier.h"
+#include "encoder.h"
+#include "options.h"
+#include "streams.h"
 
 #include <pipewire/pipewire.h>
-#include <spa/param/buffers.h>
-#include <spa/param/video/format-utils.h>
-#include <spa/pod/builder.h>
 
 extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavformat/avformat.h>
-#include <libavutil/opt.h>
-#include <libswscale/swscale.h>
+#include <libavutil/log.h>
 }
 
+#include <poll.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+
+#include <algorithm>
 #include <array>
 #include <atomic>
-#include <charconv>
 #include <chrono>
-#include <condition_variable>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <fstream>
 #include <mutex>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -47,584 +47,822 @@ extern "C" {
 
 namespace {
 
+using namespace daylayer::recorder;
+using daylayer::core::AudioMixer;
 using daylayer::core::PixelRect;
 
-constexpr int kRemoteFd = 3;
-constexpr std::size_t kMaxQueuedFrames = 4;
-constexpr int kBytesPerPixel = 4;
-constexpr int kGopFrames = 120; // A keyframe, and so an MP4 fragment, about every 2 s.
-constexpr int kNominalFps = 60;
-constexpr int kDefaultQuality = 23;
-constexpr int kMinQuality = 10;
-constexpr int kMaxQuality = 40;
-constexpr int kMaxFrameSide = 16384;
-constexpr int kMaxFramerate = 360;
-constexpr std::int64_t kMicrosecond = 1000;
-constexpr std::int64_t kMicrosecondsPerSecond = 1000000;
+constexpr const char* kUsage =
+    "usage: daylayer-recorder --output FILE [what] [how]\n"
+    "       daylayer-recorder --list-devices\n"
+    "       daylayer-recorder --preview WEBCAM   (pictures on stdout)\n"
+    "what:  --screen NODE,X,Y,WIDTH,HEIGHT       (logical pixels; 0,0,0,0 for a window;\n"
+    "                                             PipeWire connection on fd 3; repeatable)\n"
+    "       --crop X,Y,WIDTH,HEIGHT              (a part of the screens)\n"
+    "       --hideable on|off                    (\"hide on\" on stdin keeps the screens' last\n"
+    "                                             picture while all else goes on)\n"
+    "       --separate-tracks on|off             (also the microphone and the computer's sound\n"
+    "                                             each on its own)\n"
+    "       --webcam NAME|default  --microphone NAME|default  --system-audio on|off\n"
+    "       --webcam-place X,Y,WIDTH,HEIGHT,rounded|circle|rectangle\n"
+    "                                            (X and Y 0 to 1000; WIDTH and HEIGHT in\n"
+    "                                             10000ths of the video's width)\n"
+    "       --layer X,Y,WIDTH,HEIGHT,FILE        (a picture on the video, from the bottom up;\n"
+    "                                             10000ths of the video's width, X and Y of its\n"
+    "                                             width and height; FILE: width and height as\n"
+    "                                             32-bit numbers, then BGRA pixels)\n"
+    "       --webcam-layer N                     (how many pictures lie under the webcam)\n"
+    "how:   --fps 1..240  --max-height PIXELS  --codec h264|hevc|av1  --quality 10..40\n"
+    "       --encoder auto|software\n";
 
-// Set by SIGTERM/SIGINT and by the stream ending; a signal handler can only reach a global.
+// Exit codes; the parent tells the user (app/capture_controller.cpp).
+constexpr int kFailed = 1;
+constexpr int kBadUsage = 2;
+constexpr int kNoWebcam = 10;
+constexpr int kNoMicrophone = 11;
+constexpr int kNoSystemAudio = 12;
+constexpr int kNoLayer = 13;
+
+constexpr std::int64_t kUsPerSecond = 1000000;
+constexpr std::int64_t kStartTimeoutUs = 8 * kUsPerSecond; // Some webcams take seconds.
+// Sound is encoded this late, so that slow sources still get into the mix.
+constexpr std::int64_t kSoundDelayUs = kUsPerSecond / 4;
+// A picture that does not change is written this often, so that players and the file keep up.
+constexpr std::int64_t kRepeatUs = kUsPerSecond;
+// With --hideable, pictures go into the recording this late: "hide on" arrives up to about
+// 0.1 s after what it hides.
+// shortcut: this keeps 0.2 s of raw pictures, 400 MB at 4K and 60 a second; encode them first
+// and drop the packets if that is too much.
+constexpr std::int64_t kHideLagUs = kUsPerSecond / 5;
+constexpr int kBytesPerPixel = 4;
+constexpr int kMaxOpaque = 255;
+constexpr double kRounding = 0.12; // Corner radius of the webcam, as a part of its height.
+constexpr int kPreviewWidth = 480;
+constexpr std::int64_t kPreviewIntervalUs = kUsPerSecond / 15;
+
+// Set by signals; a signal handler can only reach globals.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::atomic<bool> stopRequested{false};
-
-// Pause state, set by SIGUSR1 and SIGUSR2. `resumes` counts resumptions so the encoder can close
-// the gap even when a pause is shorter than its polling interval.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::atomic<bool> paused{false};
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
-std::atomic<int> resumes{0};
-static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free,
+std::atomic<bool> pauseRequested{false};
+static_assert(std::atomic<bool>::is_always_lock_free,
               "signal handlers may only touch lock-free atomics");
 
 void onSignal(int signal) {
-    if (signal == SIGUSR1) {
-        paused = true;
-    } else if (signal == SIGUSR2) {
-        if (paused.exchange(false)) {
-            ++resumes;
-        }
+    if (signal == SIGUSR1 || signal == SIGUSR2) {
+        pauseRequested = signal == SIGUSR1;
     } else {
         stopRequested = true;
     }
 }
 
-// Parses `count` integers separated by `separator`, such as "1920x1080" or "0,0,640,360".
-bool parseInts(std::string_view text, char separator, std::span<int> out) {
-    for (std::size_t i = 0; i < out.size(); ++i) {
-        const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), out[i]);
-        if (error != std::errc()) {
-            return false;
-        }
-        text.remove_prefix(static_cast<std::size_t>(end - text.data()));
-        const bool last = i + 1 == out.size();
-        if (last != text.empty() || (!last && text.front() != separator)) {
-            return false;
-        }
-        if (!last) {
-            text.remove_prefix(1);
-        }
-    }
-    return true;
-}
-
-struct Options {
-    std::uint32_t node = 0;
-    int sourceWidth = 0;
-    int sourceHeight = 0;
-    PixelRect crop;
-    std::string output;
-    bool softwareOnly = false;
-    int quality = kDefaultQuality;
-};
-
-std::optional<Options> parseOptions(std::span<char*> args) {
-    Options options;
-    for (std::size_t i = 1; i + 1 < args.size(); i += 2) {
-        const std::string_view key(args[i]);
-        const std::string_view value(args[i + 1]);
-        bool ok = true;
-        if (key == "--node") {
-            const auto [end, error] =
-                std::from_chars(value.data(), value.data() + value.size(), options.node);
-            ok = error == std::errc() && end == value.data() + value.size();
-        } else if (key == "--source-size") {
-            std::array<int, 2> size{};
-            ok = parseInts(value, 'x', size);
-            options.sourceWidth = size[0];
-            options.sourceHeight = size[1];
-        } else if (key == "--crop") {
-            std::array<int, 4> crop{};
-            ok = parseInts(value, ',', crop);
-            options.crop = {.x = crop[0], .y = crop[1], .width = crop[2], .height = crop[3]};
-        } else if (key == "--output") {
-            options.output = value;
-        } else if (key == "--encoder") {
-            ok = value == "auto" || value == "software";
-            options.softwareOnly = value == "software";
-        } else if (key == "--quality") {
-            const auto [end, error] =
-                std::from_chars(value.data(), value.data() + value.size(), options.quality);
-            ok = error == std::errc() && end == value.data() + value.size() &&
-                 options.quality >= kMinQuality && options.quality <= kMaxQuality;
-        } else {
-            ok = false;
-        }
-        if (!ok) {
-            return std::nullopt;
-        }
-    }
-    if (options.node == 0 || options.sourceWidth <= 0 || options.sourceHeight <= 0 ||
-        options.crop.isEmpty() || options.output.empty()) {
+// A picture file from the parent: width and height (32 bits each), then BGRA pixels.
+std::optional<Picture> readLayer(const std::string& path) {
+    constexpr std::int32_t kMaxSide = 8192;
+    std::ifstream file(path, std::ios::binary);
+    std::array<std::int32_t, 2> size{};
+    if (!file.read(reinterpret_cast<char*>(size.data()), sizeof(size))) {
         return std::nullopt;
     }
-    return options;
+    const auto [width, height] = size;
+    if (width < 1 || height < 1 || width > kMaxSide || height > kMaxSide) {
+        return std::nullopt;
+    }
+    Picture picture{.bytes = std::vector<std::uint8_t>(static_cast<std::size_t>(width) *
+                                                       static_cast<std::size_t>(height) *
+                                                       kBytesPerPixel),
+                    .width = width,
+                    .height = height,
+                    .format = AV_PIX_FMT_BGRA};
+    if (!file.read(reinterpret_cast<char*>(picture.bytes.data()),
+                   static_cast<std::streamsize>(picture.bytes.size()))) {
+        return std::nullopt;
+    }
+    return picture;
 }
 
-struct Frame {
-    std::vector<std::uint8_t> pixels; // Cropped, tightly packed, 4 bytes per pixel.
-    int width = 0;
-    int height = 0;
-    AVPixelFormat format = AV_PIX_FMT_NONE;
-    std::int64_t timeUs = 0;
-};
-
-// Owns the PipeWire side. Callbacks run on the PipeWire thread and push frames to the queue.
-struct Capture {
-    Options options;
-    pw_thread_loop* loop = nullptr;
-    pw_context* context = nullptr;
-    pw_core* core = nullptr;
-    pw_stream* stream = nullptr;
-    spa_hook listener{};
-    spa_video_info_raw format{};
-
-    std::mutex mutex;
-    std::condition_variable ready;
-    std::deque<Frame> queue;
-    std::uint64_t dropped = 0;
-};
-
-AVPixelFormat avFormatOf(spa_video_format format) {
-    switch (format) {
-    case SPA_VIDEO_FORMAT_BGRx:
-    case SPA_VIDEO_FORMAT_BGRA:
-        return AV_PIX_FMT_BGR0;
-    case SPA_VIDEO_FORMAT_RGBx:
-    case SPA_VIDEO_FORMAT_RGBA:
-        return AV_PIX_FMT_RGB0;
-    default:
-        return AV_PIX_FMT_NONE;
-    }
+// "webcam X,Y,WIDTH,HEIGHT" from the parent, as --webcam-place counts.
+daylayer::core::WebcamPlace webcamPlaceOf(const std::array<int, 4>& numbers, bool circle) {
+    return {.x = numbers[0] / kPlaceSteps,
+            .y = numbers[1] / kPlaceSteps,
+            .width = std::max(1, numbers[2]) / kSizeSteps,
+            .height = std::max(1, numbers[3]) / kSizeSteps,
+            .circle = circle};
 }
 
-std::int64_t monotonicUs() {
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now().time_since_epoch())
-        .count();
-}
-
-void onParamChanged(void* data, std::uint32_t id, const spa_pod* param) {
-    auto* capture = static_cast<Capture*>(data);
-    if (param == nullptr || id != SPA_PARAM_Format) {
-        return;
-    }
-    if (spa_format_video_raw_parse(param, &capture->format) < 0) {
-        return;
-    }
-    std::uint8_t buffer[256];
-    spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-    // shortcut: shared-memory buffers only, so frames cross the CPU once; import DMA-BUF
-    // (zero-copy, as OBS does) when GPU-side cropping and encoding are added.
-    const spa_pod* params[] = {
-        static_cast<const spa_pod*>(spa_pod_builder_add_object(
-            &builder, SPA_TYPE_OBJECT_ParamBuffers, SPA_PARAM_Buffers, SPA_PARAM_BUFFERS_dataType,
-            SPA_POD_CHOICE_FLAGS_Int((1 << SPA_DATA_MemFd) | (1 << SPA_DATA_MemPtr)))),
-        static_cast<const spa_pod*>(
-            spa_pod_builder_add_object(&builder, SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
-                                       SPA_PARAM_META_type, SPA_POD_Id(SPA_META_Header),
-                                       SPA_PARAM_META_size, SPA_POD_Int(sizeof(spa_meta_header)))),
-    };
-    pw_stream_update_params(capture->stream, params, 2);
-}
-
-void onStateChanged(void* /*data*/, pw_stream_state /*old*/, pw_stream_state state,
-                    const char* error) {
-    if (state == PW_STREAM_STATE_ERROR) {
-        std::fprintf(stderr, "daylayer-recorder: stream error: %s\n",
-                     error != nullptr ? error : "unknown");
-        stopRequested = true;
-    } else if (state == PW_STREAM_STATE_UNCONNECTED) {
-        stopRequested = true; // The desktop ended the screen share.
-    }
-}
-
-void onProcess(void* data) {
-    auto* capture = static_cast<Capture*>(data);
-    pw_buffer* buffer = pw_stream_dequeue_buffer(capture->stream);
-    if (buffer == nullptr) {
-        return;
-    }
-    if (paused) {
-        pw_stream_queue_buffer(capture->stream, buffer);
-        return;
-    }
-    const spa_buffer* spa = buffer->buffer;
-    const spa_data& plane = spa->datas[0];
-    const AVPixelFormat format = avFormatOf(capture->format.format);
-    if (plane.data != nullptr && plane.chunk->size > 0 &&
-        (static_cast<std::uint32_t>(plane.chunk->flags) & SPA_CHUNK_FLAG_CORRUPTED) == 0 &&
-        format != AV_PIX_FMT_NONE) {
-        const int frameWidth = static_cast<int>(capture->format.size.width);
-        const int frameHeight = static_cast<int>(capture->format.size.height);
-        const PixelRect crop = daylayer::core::toFramePixels(
-            capture->options.crop, capture->options.sourceWidth, capture->options.sourceHeight,
-            frameWidth, frameHeight, true);
-        const auto* header = static_cast<const spa_meta_header*>(
-            spa_buffer_find_meta_data(spa, SPA_META_Header, sizeof(spa_meta_header)));
-        const std::int64_t stride = plane.chunk->stride;
-        const auto* bytes = static_cast<const std::uint8_t*>(plane.data) + plane.chunk->offset;
-        const std::int64_t needed = ((crop.y + crop.height - 1) * stride) +
-                                    (std::int64_t{crop.x + crop.width} * kBytesPerPixel);
-        if (!crop.isEmpty() && std::cmp_less_equal(needed, plane.chunk->size)) {
-            Frame frame{.pixels = {},
-                        .width = crop.width,
-                        .height = crop.height,
-                        .format = format,
-                        .timeUs = header != nullptr && header->pts > 0 ? header->pts / kMicrosecond
-                                                                       : monotonicUs()};
-            const auto rowBytes = static_cast<std::size_t>(crop.width) * kBytesPerPixel;
-            frame.pixels.resize(rowBytes * static_cast<std::size_t>(crop.height));
-            for (int row = 0; row < crop.height; ++row) {
-                std::memcpy(frame.pixels.data() + (static_cast<std::size_t>(row) * rowBytes),
-                            bytes + ((crop.y + row) * stride) +
-                                (std::int64_t{crop.x} * kBytesPerPixel),
-                            rowBytes);
-            }
-            const std::scoped_lock lock(capture->mutex);
-            if (capture->queue.size() >= kMaxQueuedFrames) {
-                capture->queue.pop_front(); // The encoder fell behind: keep the newest frames.
-                ++capture->dropped;
-            }
-            capture->queue.push_back(std::move(frame));
-            capture->ready.notify_one();
-        }
-    }
-    pw_stream_queue_buffer(capture->stream, buffer);
-}
-
-bool startCapture(Capture& capture) {
-    capture.loop = pw_thread_loop_new("daylayer-recorder", nullptr);
-    capture.context = pw_context_new(pw_thread_loop_get_loop(capture.loop), nullptr, 0);
-    if (capture.loop == nullptr || capture.context == nullptr ||
-        pw_thread_loop_start(capture.loop) < 0) {
-        return false;
-    }
-    pw_thread_loop_lock(capture.loop);
-    // Takes ownership of the portal's PipeWire connection.
-    capture.core = pw_context_connect_fd(capture.context, kRemoteFd, nullptr, 0);
-    if (capture.core == nullptr) {
-        pw_thread_loop_unlock(capture.loop);
-        return false;
-    }
-    // WirePlumber only links a screen stream to a consumer that declares these (M0 finding).
-    capture.stream =
-        pw_stream_new(capture.core, "daylayer-recorder",
-                      pw_properties_new(PW_KEY_MEDIA_TYPE, "Video", PW_KEY_MEDIA_CATEGORY,
-                                        "Capture", PW_KEY_MEDIA_ROLE, "Screen", nullptr));
-    static const pw_stream_events events = [] {
-        pw_stream_events e{};
-        e.version = PW_VERSION_STREAM_EVENTS;
-        e.state_changed = onStateChanged;
-        e.param_changed = onParamChanged;
-        e.process = onProcess;
-        return e;
-    }();
-    pw_stream_add_listener(capture.stream, &capture.listener, &events, &capture);
-
-    std::uint8_t buffer[1024];
-    spa_pod_builder builder = SPA_POD_BUILDER_INIT(buffer, sizeof(buffer));
-    const spa_rectangle defaultSize{.width = 1920, .height = 1080};
-    const spa_rectangle minSize{.width = 1, .height = 1};
-    const spa_rectangle maxSize{.width = kMaxFrameSide, .height = kMaxFrameSide};
-    const spa_fraction defaultRate{.num = 0, .denom = 1};
-    const spa_fraction minRate{.num = 0, .denom = 1};
-    const spa_fraction maxRate{.num = kMaxFramerate, .denom = 1};
-    const spa_pod* params[] = {static_cast<const spa_pod*>(spa_pod_builder_add_object(
-        &builder, SPA_TYPE_OBJECT_Format, SPA_PARAM_EnumFormat, SPA_FORMAT_mediaType,
-        SPA_POD_Id(SPA_MEDIA_TYPE_video), SPA_FORMAT_mediaSubtype,
-        SPA_POD_Id(SPA_MEDIA_SUBTYPE_raw), SPA_FORMAT_VIDEO_format,
-        SPA_POD_CHOICE_ENUM_Id(5, SPA_VIDEO_FORMAT_BGRx, SPA_VIDEO_FORMAT_BGRx,
-                               SPA_VIDEO_FORMAT_BGRA, SPA_VIDEO_FORMAT_RGBx, SPA_VIDEO_FORMAT_RGBA),
-        SPA_FORMAT_VIDEO_size, SPA_POD_CHOICE_RANGE_Rectangle(&defaultSize, &minSize, &maxSize),
-        SPA_FORMAT_VIDEO_framerate,
-        SPA_POD_CHOICE_RANGE_Fraction(&defaultRate, &minRate, &maxRate)))};
-    // PipeWire's stream flags are a bit mask, so a combination is not a named enumerator.
-    // NOLINTBEGIN(clang-analyzer-optin.core.EnumCastOutOfRange)
-    const auto flags =
-        static_cast<pw_stream_flags>(PW_STREAM_FLAG_AUTOCONNECT | PW_STREAM_FLAG_MAP_BUFFERS);
-    // NOLINTEND(clang-analyzer-optin.core.EnumCastOutOfRange)
-    const int result = pw_stream_connect(capture.stream, PW_DIRECTION_INPUT, capture.options.node,
-                                         flags, params, 1);
-    pw_thread_loop_unlock(capture.loop);
-    return result >= 0;
-}
-
-void stopCapture(Capture& capture) {
-    if (capture.loop == nullptr) {
-        return;
-    }
-    pw_thread_loop_stop(capture.loop);
-    if (capture.stream != nullptr) {
-        pw_stream_destroy(capture.stream);
-    }
-    if (capture.core != nullptr) {
-        pw_core_disconnect(capture.core);
-    }
-    if (capture.context != nullptr) {
-        pw_context_destroy(capture.context);
-    }
-    pw_thread_loop_destroy(capture.loop);
-}
-
-// Owns the FFmpeg side: encoder, scaler (software fallback only) and MP4 muxer.
-class Encoder {
+// The pictures of the recording: screens, or the webcam alone, with the webcam on top.
+class Canvas {
 public:
-    Encoder(bool softwareOnly, int quality) : m_softwareOnly(softwareOnly), m_quality(quality) {}
-    Encoder(const Encoder&) = delete;
-    Encoder& operator=(const Encoder&) = delete;
-    Encoder(Encoder&&) = delete;
-    Encoder& operator=(Encoder&&) = delete;
+    explicit Canvas(const Options& options)
+        : m_options(options), m_webcamPlace(options.webcamPlace) {}
 
-    ~Encoder() {
-        sws_freeContext(m_scaler);
-        av_frame_free(&m_converted);
-        avcodec_free_context(&m_codec);
-        if (m_muxer != nullptr && (m_muxer->oformat->flags & AVFMT_NOFILE) == 0) {
-            avio_closep(&m_muxer->pb);
-        }
-        avformat_free_context(m_muxer);
+    [[nodiscard]] const Picture& picture() const { return m_picture; }
+    [[nodiscard]] bool isReady() const {
+        return m_options.screens.empty()
+                   ? !m_picture.bytes.empty()
+                   : std::ranges::none_of(m_screens,
+                                          [](const Picture& p) { return p.bytes.empty(); }) &&
+                         (m_options.webcam.empty() || m_webcamSeen);
     }
 
-    bool open(const Frame& first, const std::string& path) {
-        m_width = first.width;
-        m_height = first.height;
-        m_inputFormat = first.format;
-        if ((m_softwareOnly || !openCodec("h264_nvenc", first.format)) &&
-            !openCodec("libx264", AV_PIX_FMT_YUV420P)) {
-            std::fprintf(stderr, "daylayer-recorder: no H.264 encoder could be opened\n");
-            return false;
-        }
-        if (avformat_alloc_output_context2(&m_muxer, nullptr, "mp4", path.c_str()) < 0) {
-            return false;
-        }
-        AVStream* stream = avformat_new_stream(m_muxer, nullptr);
-        if (stream == nullptr || avcodec_parameters_from_context(stream->codecpar, m_codec) < 0) {
-            return false;
-        }
-        stream->time_base = m_codec->time_base;
-        if (avio_open(&m_muxer->pb, path.c_str(), AVIO_FLAG_WRITE) < 0) {
-            std::fprintf(stderr, "daylayer-recorder: cannot write %s\n", path.c_str());
-            return false;
-        }
-        // Fragmented MP4: a crash or kill still leaves a playable file up to the last fragment.
-        AVDictionary* options = nullptr; // NOLINT(misc-const-correctness): FFmpeg fills it.
-        av_dict_set(&options, "movflags", "frag_keyframe+empty_moov+default_base_moof", 0);
-        const int result = avformat_write_header(m_muxer, &options);
-        av_dict_free(&options);
-        if (result < 0) {
-            return false;
-        }
-        m_headerWritten = true;
-        std::printf("recording %s %dx%d\n", m_codec->codec->name, m_width, m_height);
-        std::fflush(stdout);
-        return true;
+    [[nodiscard]] bool hasWebcam() const {
+        return m_webcamSeen || (m_options.screens.empty() && !m_picture.bytes.empty());
     }
 
-    bool encode(Frame& frame) {
-        if (frame.width != m_width || frame.height != m_height || frame.format != m_inputFormat) {
-            return true; // shortcut: a mid-recording resize is dropped; restart to pick it up.
-        }
-        if (m_firstUs < 0) {
-            m_firstUs = frame.timeUs;
-        }
-        if (const int seen = resumes; seen != m_resumes) {
-            // First frame after a pause: shift later frames so it follows the last one directly.
-            m_resumes = seen;
-            m_firstUs = frame.timeUs - (m_lastPts + (kMicrosecondsPerSecond / kNominalFps));
-        }
-        std::int64_t pts = frame.timeUs - m_firstUs;
-        if (pts <= m_lastPts) {
-            pts = m_lastPts + 1; // Timestamps must increase strictly.
-        }
-        m_lastPts = pts;
+    // Before the recording begins: keeps the newest picture of each screen.
+    void keep(Picture&& picture) {
+        const std::size_t screen = picture.screen;
+        m_screens.at(screen) = std::move(picture);
+    }
 
-        AVFrame* input = av_frame_alloc();
-        input->format = frame.format;
-        input->width = frame.width;
-        input->height = frame.height;
-        input->data[0] = frame.pixels.data();
-        input->linesize[0] = frame.width * kBytesPerPixel;
-        AVFrame* send = input;
-        if (m_scaler != nullptr) {
-            if (av_frame_make_writable(m_converted) < 0) {
-                av_frame_free(&input);
-                return false;
+    // Fixes the size of the recording, from the pictures kept.
+    void begin() {
+        if (m_options.screens.empty()) {
+            return;
+        }
+        const PixelRect whole = wholeArea();
+        const bool single = m_screens.size() == 1;
+        for (std::size_t i = 0; i < m_screens.size(); ++i) {
+            const PixelRect part = screenPart(i);
+            if (!part.isEmpty()) {
+                m_scale = std::max(m_scale, m_screens[i].width / static_cast<double>(part.width));
             }
-            sws_scale(m_scaler, input->data, input->linesize, 0, frame.height, m_converted->data,
-                      m_converted->linesize);
-            send = m_converted;
         }
-        send->pts = pts;
-        const int result = avcodec_send_frame(m_codec, send);
-        av_frame_free(&input);
-        return result >= 0 && drain();
+        m_picture.format = m_screens.front().format;
+        if (m_options.screens.front().area.isEmpty()) {
+            layOutWindows();
+        } else {
+            m_picture.width = single ? m_screens.front().width : scaled(whole.width);
+            m_picture.height = single ? m_screens.front().height : scaled(whole.height);
+        }
+        clear();
+        for (Picture& screen : m_screens) {
+            place(std::exchange(screen, {}));
+        }
+        setWebcamPlace(m_webcamPlace);
     }
 
-    bool finish() {
-        if (!m_headerWritten) {
-            return false;
+    // `place` has the webcam's new place and size.
+    void setWebcamPlace(const daylayer::core::WebcamPlace& place) {
+        m_webcamPlace = place;
+        m_webcamArea = daylayer::core::webcamRect(m_picture.width, m_picture.height, m_webcamPlace);
+        if (m_webcamArea.width != m_webcam.width || m_webcamArea.height != m_webcam.height) {
+            m_webcam = {};
+            if (!m_webcamRaw.bytes.empty()) {
+                setWebcam(m_webcamRaw);
+            }
         }
-        avcodec_send_frame(m_codec, nullptr);
-        const bool drained = drain();
-        return av_write_trailer(m_muxer) >= 0 && drained;
+    }
+
+    // Pictures on the recording, from the bottom up; Options::webcamLayer of them lie under
+    // the webcam.
+    void addLayer(const daylayer::core::LayerPlace& place, Picture&& picture) {
+        m_layers.push_back({.place = place, .source = std::move(picture), .fitted = {}});
+    }
+
+    void place(Picture&& screen) {
+        if (m_screens.size() == 1 && screen.width == m_picture.width &&
+            screen.height == m_picture.height && screen.format == m_picture.format) {
+            m_picture = std::move(screen);
+            return;
+        }
+        const PixelRect target = targetOf(screen);
+        Picture fitted{.bytes = {},
+                       .width = target.width,
+                       .height = target.height,
+                       .format = m_picture.format};
+        if (m_converter.convert(screen, fitted)) {
+            copyRows(fitted, target, m_picture);
+        }
+    }
+
+    // Shows `picture` in place of the screens, or black.
+    void hide(const Picture* picture) {
+        if (picture != nullptr) {
+            m_picture = *picture;
+        } else {
+            clear();
+        }
+    }
+
+    // Returns false for a picture that could not be read.
+    bool setWebcam(const Picture& webcam) {
+        if (m_options.screens.empty()) {
+            m_picture.format = AV_PIX_FMT_BGR0;
+            return m_converter.convert(webcam, m_picture);
+        }
+        m_webcamSeen = true;
+        if (&webcam != &m_webcamRaw) {
+            m_webcamRaw = webcam; // For a change of its size.
+        }
+        m_webcam = {.bytes = {},
+                    .width = m_webcamArea.width,
+                    .height = m_webcamArea.height,
+                    .format = m_picture.format};
+        // Not begun yet: there is no size to make it.
+        return m_webcamArea.isEmpty() || m_webcamConverter.convert(webcam, m_webcam);
+    }
+
+    // Puts the pictures and the webcam on the screens' picture; uncover() takes them off again.
+    void cover() {
+        const auto webcam = [this] {
+            if (m_webcam.bytes.empty() || m_webcam.width != m_webcamArea.width) {
+                return;
+            }
+            double radius = m_options.webcamRounded ? m_webcamArea.height * kRounding : 0;
+            if (m_webcamPlace.circle) {
+                radius = m_webcamArea.height / 2.0;
+            }
+            const PixelRect& area = m_webcamArea;
+            paint(area, m_webcam, [&](int x, int y, const std::uint8_t* /*pixel*/) {
+                return static_cast<int>(std::lround(
+                    daylayer::core::roundedCoverage(x, y, area.width, area.height, radius) *
+                    kMaxOpaque));
+            });
+        };
+        const std::size_t under = std::min(m_options.webcamLayer, m_layers.size());
+        for (std::size_t i = 0; i < m_layers.size(); ++i) {
+            if (i == under) {
+                webcam();
+            }
+            Layer& layer = m_layers[i];
+            const PixelRect area =
+                daylayer::core::layerRect(m_picture.width, m_picture.height, layer.place);
+            if (area.width != layer.fitted.width || area.height != layer.fitted.height) {
+                // RGB0 pictures get RGBA layers: the same order, with the alpha in the fourth byte.
+                layer.fitted = {.bytes = {},
+                                .width = area.width,
+                                .height = area.height,
+                                .format = m_picture.format == AV_PIX_FMT_RGB0 ? AV_PIX_FMT_RGBA
+                                                                              : AV_PIX_FMT_BGRA};
+                if (!m_layerConverter.convert(layer.source, layer.fitted)) {
+                    layer.fitted = {};
+                    continue;
+                }
+            }
+            paint(area, layer.fitted, [](int /*x*/, int /*y*/, const std::uint8_t* pixel) {
+                return static_cast<int>(pixel[kBytesPerPixel - 1]);
+            });
+        }
+        if (under >= m_layers.size()) {
+            webcam();
+        }
+    }
+    void uncover() {
+        for (const auto& [area, bytes] : std::ranges::reverse_view(m_under)) {
+            const std::size_t rowBytes = bytesOf(area.width);
+            for (int row = 0; row < area.height; ++row) {
+                std::memcpy(at(area.x, area.y + row),
+                            bytes.data() + (rowBytes * static_cast<std::size_t>(row)), rowBytes);
+            }
+        }
+        m_under.clear();
     }
 
 private:
-    bool openCodec(const char* name, AVPixelFormat pixelFormat) {
-        const AVCodec* codec = avcodec_find_encoder_by_name(name);
-        if (codec == nullptr) {
+    struct Layer {
+        daylayer::core::LayerPlace place;
+        Picture source; // BGRA.
+        Picture fitted; // As large as it is on the recording.
+    };
+
+    static std::size_t bytesOf(int pixels) {
+        return static_cast<std::size_t>(pixels) * kBytesPerPixel;
+    }
+
+    // Lays `top`, as large as `area`, on the picture; `opacity(x, y, pixel)` says how much of
+    // each of its pixels shows, 0 to kMaxOpaque. What it covers is kept for uncover(). Parts
+    // outside the picture are left out.
+    // shortcut: one pixel at a time on the CPU; pictures over most of a 1080p60 video drop about
+    // a fifth of the frames (2026-12-12), a logo none. Use SIMD or a thread if that matters.
+    void paint(const PixelRect& area, const Picture& top, const auto& opacity) {
+        const int left = std::max(area.x, 0);
+        const int topRow = std::max(area.y, 0);
+        const int right = std::min(area.x + area.width, m_picture.width);
+        const int bottom = std::min(area.y + area.height, m_picture.height);
+        if (left >= right || topRow >= bottom || top.width != area.width ||
+            top.height != area.height) {
+            return;
+        }
+        const PixelRect shown{
+            .x = left, .y = topRow, .width = right - left, .height = bottom - topRow};
+        const std::size_t rowBytes = bytesOf(shown.width);
+        std::vector<std::uint8_t>& kept =
+            m_under.emplace_back(shown, std::vector<std::uint8_t>{}).second;
+        kept.resize(rowBytes * static_cast<std::size_t>(shown.height));
+        for (int row = 0; row < shown.height; ++row) {
+            const int y = shown.y - area.y + row;
+            std::uint8_t* to = at(shown.x, shown.y + row);
+            const std::uint8_t* from = top.bytes.data() +
+                                       (bytesOf(top.width) * static_cast<std::size_t>(y)) +
+                                       bytesOf(shown.x - area.x);
+            std::memcpy(kept.data() + (rowBytes * static_cast<std::size_t>(row)), to, rowBytes);
+            for (int x = 0; x < shown.width; ++x) {
+                const std::uint8_t* pixel = from + bytesOf(x);
+                const int alpha = opacity(shown.x - area.x + x, y, pixel);
+                std::uint8_t* under = to + bytesOf(x);
+                if (alpha == 0) {
+                    continue; // Most pixels of a logo or a round webcam's corners.
+                }
+                if (alpha == kMaxOpaque) {
+                    std::memcpy(under, pixel, kBytesPerPixel - 1);
+                    continue;
+                }
+                for (int byte = 0; byte < kBytesPerPixel - 1; ++byte) {
+                    under[byte] = static_cast<std::uint8_t>(
+                        ((pixel[byte] * alpha) + (under[byte] * (kMaxOpaque - alpha))) /
+                        kMaxOpaque);
+                }
+            }
+        }
+    }
+    std::uint8_t* at(int x, int y) {
+        return m_picture.bytes.data() + (bytesOf(m_picture.width) * static_cast<std::size_t>(y)) +
+               bytesOf(x);
+    }
+    [[nodiscard]] int scaled(int length) const {
+        return static_cast<int>(std::lround(length * m_scale));
+    }
+    void clear() {
+        m_picture.bytes.assign(
+            bytesOf(m_picture.width) * static_cast<std::size_t>(m_picture.height), 0);
+    }
+
+    // Windows have no place on the desktop: they go in a grid, each as large as the largest.
+    void layOutWindows() {
+        int width = 0;
+        int height = 0;
+        for (const Picture& window : m_screens) {
+            width = std::max(width, window.width + (window.width % 2));
+            height = std::max(height, window.height + (window.height % 2));
+        }
+        const auto count = static_cast<int>(m_screens.size());
+        const auto columns = static_cast<int>(std::ceil(std::sqrt(count)));
+        for (int i = 0; i < count; ++i) {
+            m_cells.push_back({.x = (i % columns) * width,
+                               .y = (i / columns) * height,
+                               .width = width,
+                               .height = height});
+        }
+        m_picture.width = columns * width;
+        m_picture.height = m_cells.back().y + height;
+    }
+
+    // The part of the desktop in the recording, in logical pixels; empty for a window.
+    [[nodiscard]] PixelRect wholeArea() const {
+        if (!m_options.crop.isEmpty()) {
+            return m_options.crop;
+        }
+        PixelRect all = m_options.screens.front().area;
+        for (const Options::Screen& screen : m_options.screens) {
+            const PixelRect& area = screen.area;
+            const int right = std::max(all.x + all.width, area.x + area.width);
+            const int bottom = std::max(all.y + all.height, area.y + area.height);
+            all.x = std::min(all.x, area.x);
+            all.y = std::min(all.y, area.y);
+            all.width = right - all.x;
+            all.height = bottom - all.y;
+        }
+        return all;
+    }
+    // The part of one screen in the recording, in logical pixels of the desktop.
+    [[nodiscard]] PixelRect screenPart(std::size_t screen) const {
+        const PixelRect area = m_options.screens.at(screen).area;
+        const PixelRect whole = wholeArea();
+        const int x = std::max(area.x, whole.x);
+        const int y = std::max(area.y, whole.y);
+        return {.x = x,
+                .y = y,
+                .width = std::min(area.x + area.width, whole.x + whole.width) - x,
+                .height = std::min(area.y + area.height, whole.y + whole.height) - y};
+    }
+    // Where a screen's picture goes: its place on the desktop or, for a window, inside its cell.
+    // One window alone fills the recording whatever its size becomes.
+    PixelRect targetOf(const Picture& screen) {
+        const PixelRect whole = wholeArea();
+        const PixelRect part = screenPart(screen.screen);
+        if (!part.isEmpty()) {
+            const PixelRect target{.x = scaled(part.x - whole.x),
+                                   .y = scaled(part.y - whole.y),
+                                   .width = scaled(part.width),
+                                   .height = scaled(part.height)};
+            return {.x = target.x,
+                    .y = target.y,
+                    .width = std::min(target.width, m_picture.width - target.x),
+                    .height = std::min(target.height, m_picture.height - target.y)};
+        }
+        const PixelRect& cell = m_cells.at(screen.screen);
+        const std::vector<std::uint8_t> blank(bytesOf(cell.width), 0);
+        for (int row = 0; row < cell.height; ++row) {
+            std::ranges::copy(blank, at(cell.x, cell.y + row));
+        }
+        const double room = std::min(cell.width / static_cast<double>(screen.width),
+                                     cell.height / static_cast<double>(screen.height));
+        const double fit = m_cells.size() > 1 ? std::min(room, 1.0) : room;
+        const int width = std::clamp(static_cast<int>(screen.width * fit), 1, cell.width);
+        const int height = std::clamp(static_cast<int>(screen.height * fit), 1, cell.height);
+        return {.x = cell.x + ((cell.width - width) / 2),
+                .y = cell.y + ((cell.height - height) / 2),
+                .width = width,
+                .height = height};
+    }
+    static void copyRows(const Picture& from, const PixelRect& target, Picture& to) {
+        const std::size_t rowBytes = bytesOf(target.width);
+        for (int row = 0; row < target.height; ++row) {
+            std::memcpy(to.bytes.data() +
+                            (bytesOf(to.width) * static_cast<std::size_t>(target.y + row)) +
+                            bytesOf(target.x),
+                        from.bytes.data() + (rowBytes * static_cast<std::size_t>(row)), rowBytes);
+        }
+    }
+
+    const Options& m_options;
+    Picture m_picture;
+    std::vector<Picture> m_screens = std::vector<Picture>(m_options.screens.size());
+    std::vector<PixelRect> m_cells; // Of windows.
+    double m_scale = 0;             // Pixels of the recording per logical pixel.
+    Converter m_converter;
+
+    Picture m_webcam;
+    Picture m_webcamRaw; // As it came.
+    daylayer::core::WebcamPlace m_webcamPlace;
+    PixelRect m_webcamArea;
+    bool m_webcamSeen = false;
+    Converter m_webcamConverter; // Apart, so that each keeps its scaler.
+    std::vector<Layer> m_layers;
+    Converter m_layerConverter;
+    // What the webcam and the pictures cover, in the order they were laid.
+    std::vector<std::pair<PixelRect, std::vector<std::uint8_t>>> m_under;
+};
+
+class Recorder {
+public:
+    explicit Recorder(const Options& options)
+        : m_options(options), m_canvas(options), m_streams(options, m_inbox), m_encoder(options) {
+        m_inbox.mixers.resize(options.soundTracks());
+    }
+
+    int run() {
+        for (const Options::Layer& layer : m_options.layers) {
+            std::optional<Picture> picture = readLayer(layer.file);
+            if (!picture) {
+                std::fprintf(stderr, "daylayer-recorder: cannot read a picture for the video\n");
+                return kNoLayer;
+            }
+            m_canvas.addLayer(layer.place, std::move(*picture));
+        }
+        if (!m_streams.start()) {
+            std::fprintf(stderr, "daylayer-recorder: cannot connect to PipeWire\n");
+            return kFailed;
+        }
+        const std::int64_t deadline = monotonicUs() + kStartTimeoutUs;
+        while (!stopRequested) {
+            readCommands();
+            const std::optional<std::int64_t> made = collect();
+            if (!m_began) {
+                if (isReady() && !pauseRequested) {
+                    if (!begin()) {
+                        return kFailed;
+                    }
+                } else if (const int code = missing(monotonicUs() > deadline); code != 0) {
+                    return code;
+                }
+            } else if (!step(made)) {
+                std::fprintf(stderr, "daylayer-recorder: encoding failed\n");
+                m_encoder.finish();
+                return kFailed;
+            }
+        }
+        m_streams.stop();
+        return m_began && finish() ? 0 : kFailed;
+    }
+
+private:
+    // Follows the commands on stdin, without waiting for any.
+    void readCommands() {
+        pollfd input{.fd = m_inputOpen ? STDIN_FILENO : -1, .events = POLLIN, .revents = 0};
+        std::array<char, 256> chunk{};
+        while (m_inputOpen && poll(&input, 1, 0) > 0) {
+            const ssize_t size = read(STDIN_FILENO, chunk.data(), chunk.size());
+            m_inputOpen = size > 0;
+            m_input.append(chunk.data(), static_cast<std::size_t>(std::max<ssize_t>(size, 0)));
+        }
+        for (auto end = m_input.find('\n'); end != std::string::npos; end = m_input.find('\n')) {
+            follow(std::string_view(m_input).substr(0, end));
+            m_input.erase(0, end + 1);
+        }
+    }
+
+    void follow(std::string_view command) {
+        constexpr std::string_view kWebcam = "webcam ";
+        std::array<int, 4> place{};
+        if (command.starts_with(kWebcam) && parseInts(command.substr(kWebcam.size()), ',', place)) {
+            m_canvas.setWebcamPlace(webcamPlaceOf(place, m_options.webcamPlace.circle));
+            m_dirty = true;
+            return;
+        }
+        const bool on = command.ends_with(" on");
+        if (command.starts_with("hide ") && m_options.hideable) {
+            setHidden(on);
+            return;
+        }
+        const std::scoped_lock lock(m_inbox.mutex);
+        if (command.starts_with("mute microphone ")) {
+            m_inbox.muted.at(static_cast<std::size_t>(Source::Microphone)) = on;
+        } else if (command.starts_with("mute system-audio ")) {
+            m_inbox.muted.at(static_cast<std::size_t>(Source::SystemAudio)) = on;
+        }
+    }
+
+    // While hidden, the recording shows what the screens showed before. Not the newest picture:
+    // a swipe to another workspace shows that one before the desktop tells.
+    void setHidden(bool hidden) {
+        if (hidden == m_hidden) {
+            return;
+        }
+        m_hidden = hidden;
+        if (hidden && m_began) {
+            m_canvas.hide(m_earlier.goBack());
+            m_dirty = true;
+        } else if (m_unseen) {
+            m_canvas.place(std::move(*m_unseen));
+            m_dirty = true;
+        }
+        m_unseen.reset();
+    }
+
+    [[nodiscard]] std::int64_t lag() const {
+        return m_options.hideable && m_began ? kHideLagUs : 0;
+    }
+
+    // The next picture that is old enough, after taking one from `arrived` to `waiting`.
+    std::optional<Picture> next(std::deque<Picture>& arrived, std::deque<Picture>& waiting) const {
+        if (!arrived.empty()) {
+            waiting.push_back(std::move(arrived.front()));
+            arrived.pop_front();
+        }
+        if (waiting.empty() || waiting.front().timeUs > monotonicUs() - lag()) {
+            return std::nullopt;
+        }
+        Picture picture = std::move(waiting.front());
+        waiting.pop_front();
+        return picture;
+    }
+
+    // Waits for pictures and takes them. Returns when the newest screen picture was made, as a
+    // place in the recording.
+    std::optional<std::int64_t> collect() {
+        using std::chrono::milliseconds;
+        std::optional<Picture> screen;
+        std::optional<Picture> webcam;
+        std::optional<std::int64_t> made;
+        {
+            std::unique_lock lock(m_inbox.mutex);
+            const bool busy =
+                m_dirty || m_options.hasSound() || !m_lateScreens.empty() || !m_lateWebcam.empty();
+            m_inbox.ready.wait_for(lock, milliseconds(busy ? 5 : 50), [this] {
+                return !m_inbox.screens.empty() || !m_inbox.webcam.empty();
+            });
+            screen = next(m_inbox.screens, m_lateScreens);
+            webcam = next(m_inbox.webcam, m_lateWebcam);
+            if (screen && !m_hidden) {
+                made = m_inbox.clock.placeOf(screen->timeUs);
+            }
+            if (m_inbox.hasFailed(Source::Screen)) {
+                stopRequested = true; // The desktop ended the screen share.
+            }
+        }
+        if (screen && m_began && m_hidden) {
+            m_unseen = std::move(screen); // Shows when hiding ends, if nothing changes by then.
+        } else if (screen) {
+            m_began ? m_canvas.place(std::move(*screen)) : m_canvas.keep(std::move(*screen));
+            m_dirty = true;
+        }
+        if (webcam && m_canvas.setWebcam(*webcam)) {
+            m_dirty = true;
+        }
+        return made;
+    }
+
+    bool isReady() {
+        const std::scoped_lock lock(m_inbox.mutex);
+        return (!m_options.hasPicture() || m_canvas.isReady()) &&
+               (m_options.microphone.empty() || m_inbox.hasHeard(Source::Microphone)) &&
+               (!m_options.systemAudio || m_inbox.hasHeard(Source::SystemAudio));
+    }
+
+    // The exit code for what did not start; 0 when all of it may still start.
+    int missing(bool timedOut) {
+        const std::scoped_lock lock(m_inbox.mutex);
+        const auto lost = [&](Source source, bool wanted, bool arrived) {
+            return wanted && (m_inbox.hasFailed(source) || (timedOut && !arrived));
+        };
+        if (lost(Source::Webcam, !m_options.webcam.empty(), m_canvas.hasWebcam())) {
+            return kNoWebcam;
+        }
+        if (lost(Source::Microphone, !m_options.microphone.empty(),
+                 m_inbox.hasHeard(Source::Microphone))) {
+            return kNoMicrophone;
+        }
+        if (lost(Source::SystemAudio, m_options.systemAudio,
+                 m_inbox.hasHeard(Source::SystemAudio))) {
+            return kNoSystemAudio;
+        }
+        return timedOut ? kFailed : 0;
+    }
+
+    bool begin() {
+        m_canvas.begin();
+        if (m_hidden) {
+            m_canvas.hide(nullptr); // Nothing that may be shown came yet.
+        }
+        if (!m_encoder.open(m_options.hasPicture() ? &m_canvas.picture() : nullptr)) {
             return false;
         }
-        AVCodecContext* context = avcodec_alloc_context3(codec);
-        context->width = m_width;
-        context->height = m_height;
-        context->pix_fmt = pixelFormat;
-        context->time_base = {.num = 1, .den = 1000000}; // Microseconds: frames arrive irregularly.
-        context->framerate = {.num = kNominalFps, .den = 1};
-        context->gop_size = kGopFrames;
-        context->max_b_frames = 0;
-        context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER; // MP4 keeps SPS/PPS in the header.
-        if (std::string_view(name) == "h264_nvenc") {
-            av_opt_set(context->priv_data, "preset", "p4", 0);
-            av_opt_set(context->priv_data, "rc", "constqp", 0);
-            av_opt_set_int(context->priv_data, "qp", m_quality, 0);
+        {
+            const std::scoped_lock lock(m_inbox.mutex);
+            m_inbox.clock.start(monotonicUs());
+        }
+        m_began = true;
+        if (m_options.hasPicture()) {
+            const auto [width, height] = m_encoder.pictureSize();
+            std::printf("recording %dx%d\n", width, height);
         } else {
-            // zerolatency drops the lookahead that made software x264 use over 1 GiB (M0).
-            av_opt_set(context->priv_data, "preset", "veryfast", 0);
-            av_opt_set(context->priv_data, "tune", "zerolatency", 0);
-            av_opt_set_int(context->priv_data, "crf", m_quality, 0);
+            std::printf("recording\n");
         }
-        if (avcodec_open2(context, codec, nullptr) < 0) {
-            avcodec_free_context(&context);
-            return false;
+        std::fflush(stdout);
+        return !m_options.hasPicture() || write(0);
+    }
+
+    // How long the recording is now, after following the pause signals.
+    std::int64_t length() {
+        const std::scoped_lock lock(m_inbox.mutex);
+        const std::int64_t now = monotonicUs();
+        if (pauseRequested) {
+            m_inbox.clock.pause(now);
+        } else {
+            m_inbox.clock.resume(now);
         }
-        m_codec = context;
-        if (pixelFormat != m_inputFormat) {
-            m_scaler = sws_getContext(m_width, m_height, m_inputFormat, m_width, m_height,
-                                      pixelFormat, SWS_BILINEAR, nullptr, nullptr, nullptr);
-            m_converted = av_frame_alloc();
-            m_converted->format = pixelFormat;
-            m_converted->width = m_width;
-            m_converted->height = m_height;
-            if (m_scaler == nullptr || av_frame_get_buffer(m_converted, 0) < 0) {
+        return m_inbox.clock.length(now);
+    }
+
+    bool step(std::optional<std::int64_t> made) {
+        const std::int64_t now = length();
+        if (pauseRequested) {
+            return true;
+        }
+        if (m_options.hideable && !m_hidden) {
+            m_earlier.keep(now, m_canvas.picture());
+        }
+        // Pictures go in when they are due: at most `fps` a second. One that came too early
+        // waits here, and goes in on time unless a newer one replaced it.
+        const std::int64_t interval = kUsPerSecond / m_options.fps;
+        const std::int64_t place = made.value_or(now - lag());
+        if (m_options.hasPicture() &&
+            ((m_dirty && place >= m_due - (interval / 4)) || place - m_lastPlace >= kRepeatUs)) {
+            if (!write(place)) {
                 return false;
+            }
+        }
+        return writeSound(now - kSoundDelayUs);
+    }
+
+    bool write(std::int64_t place) {
+        const std::int64_t interval = kUsPerSecond / m_options.fps;
+        place = std::max(place, m_lastPlace + 1);
+        m_due = place > m_due + interval ? place + interval : m_due + interval;
+        m_lastPlace = place;
+        m_dirty = false;
+        m_canvas.cover();
+        const bool ok = m_encoder.addPicture(m_canvas.picture(), place);
+        m_canvas.uncover();
+        return ok;
+    }
+
+    // Encodes the sound up to `until`.
+    bool writeSound(std::int64_t until) {
+        constexpr auto kBlock = static_cast<std::int64_t>(Encoder::kSoundBlock);
+        const std::int64_t end = until * AudioMixer::kRate / kUsPerSecond;
+        std::array<float, Encoder::kSoundBlock * AudioMixer::kChannels> block{};
+        for (std::size_t track = 0; m_options.hasSound() && track < m_inbox.mixers.size();
+             ++track) {
+            while (true) {
+                {
+                    const std::scoped_lock lock(m_inbox.mutex);
+                    AudioMixer& mixer = m_inbox.mixers.at(track);
+                    if (mixer.taken() + kBlock > end) {
+                        break;
+                    }
+                    mixer.take(block);
+                }
+                if (!m_encoder.addSound(track, block)) {
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    bool drain() {
-        AVPacket* packet = av_packet_alloc();
-        bool ok = true;
-        while (true) {
-            const int result = avcodec_receive_packet(m_codec, packet);
-            if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
-                break;
-            }
-            if (result < 0) {
-                ok = false;
-                break;
-            }
-            av_packet_rescale_ts(packet, m_codec->time_base, m_muxer->streams[0]->time_base);
-            packet->stream_index = 0;
-            if (av_interleaved_write_frame(m_muxer, packet) < 0) {
-                ok = false;
-                break;
-            }
+    bool finish() {
+        const std::int64_t end = length();
+        // The last picture, at the end, gives the video its length.
+        bool ok = !m_options.hasPicture() || write(end);
+        constexpr std::int64_t kBlockUs =
+            static_cast<std::int64_t>(Encoder::kSoundBlock) * kUsPerSecond / AudioMixer::kRate;
+        ok = writeSound(end + kBlockUs) && ok;
+        ok = m_encoder.finish() && ok;
+        if (m_inbox.dropped > 0) {
+            std::fprintf(stderr, "daylayer-recorder: dropped %llu frames\n",
+                         static_cast<unsigned long long>(m_inbox.dropped));
         }
-        av_packet_free(&packet);
         return ok;
     }
 
-    bool m_softwareOnly;
-    int m_quality;
-    AVCodecContext* m_codec = nullptr;
-    AVFormatContext* m_muxer = nullptr;
-    SwsContext* m_scaler = nullptr;
-    AVFrame* m_converted = nullptr;
-    AVPixelFormat m_inputFormat = AV_PIX_FMT_NONE;
-    int m_width = 0;
-    int m_height = 0;
-    std::int64_t m_firstUs = -1;
-    std::int64_t m_lastPts = -1;
-    int m_resumes = 0; // Value of `resumes` when the last frame was encoded.
-    bool m_headerWritten = false;
+    const Options& m_options;
+    Inbox m_inbox;
+    Canvas m_canvas;
+    Streams m_streams; // After the inbox, which it writes to.
+    Encoder m_encoder;
+    std::string m_input;
+    bool m_inputOpen = true;
+    bool m_began = false;
+    bool m_hidden = false;
+    std::deque<Picture> m_lateScreens; // Not old enough yet; see kHideLagUs.
+    std::deque<Picture> m_lateWebcam;
+    std::optional<Picture> m_unseen; // The newest one that came while hidden.
+    daylayer::core::Earlier<Picture> m_earlier;
+    bool m_dirty = false; // The canvas has something that is not in the recording yet.
+    std::int64_t m_due = 0;
+    std::int64_t m_lastPlace = -1;
 };
+
+// Sends small webcam pictures to stdout, each as its width and height (32 bits each) and BGR0
+// pixels, until a signal ends it or nobody reads them.
+int preview(const Options& options) {
+    Inbox inbox;
+    Streams streams(options, inbox);
+    if (!streams.start()) {
+        return kFailed;
+    }
+    Converter converter;
+    Picture small{.bytes = {}, .format = AV_PIX_FMT_BGR0};
+    std::int64_t next = monotonicUs();
+    while (true) {
+        std::optional<Picture> picture;
+        {
+            std::unique_lock lock(inbox.mutex);
+            inbox.ready.wait_for(lock, std::chrono::milliseconds(200),
+                                 [&] { return !inbox.webcam.empty(); });
+            if (inbox.hasFailed(Source::Webcam)) {
+                return kNoWebcam;
+            }
+            if (!inbox.webcam.empty()) {
+                picture = std::move(inbox.webcam.front());
+                inbox.webcam.pop_front();
+            }
+        }
+        if (!picture || monotonicUs() < next || picture->width <= 0) {
+            continue;
+        }
+        next = monotonicUs() + kPreviewIntervalUs;
+        small.width = std::min(kPreviewWidth, picture->width);
+        small.height = std::max(1, picture->height * small.width / picture->width);
+        if (!converter.convert(*picture, small)) {
+            continue;
+        }
+        const std::array<std::int32_t, 2> size{small.width, small.height};
+        std::fwrite(size.data(), sizeof(size), 1, stdout);
+        std::fwrite(small.bytes.data(), 1, small.bytes.size(), stdout);
+        if (std::fflush(stdout) != 0) {
+            return 0;
+        }
+    }
+}
 
 } // namespace
 
 int main(int argc, char* argv[]) {
-    const auto options = parseOptions(std::span(argv, static_cast<std::size_t>(argc)));
+    const std::span args(argv, static_cast<std::size_t>(argc));
+    pw_init(&argc, &argv);
+    if (args.size() == 2 && std::string_view(args[1]) == "--list-devices") {
+        return Streams::listDevices();
+    }
+    const auto options = parseOptions(args);
     if (!options) {
-        std::fprintf(stderr, "usage: daylayer-recorder --node N --source-size WxH "
-                             "--crop X,Y,W,H --output FILE [--encoder auto|software] "
-                             "[--quality 10..40]  (PipeWire connection on fd 3)\n");
-        return 2;
+        std::fputs(kUsage, stderr);
+        return kBadUsage;
+    }
+    // Never goes on recording without Daylayer, which shows that it records.
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    av_log_set_level(AV_LOG_ERROR); // FFmpeg reports encoder details at info level.
+    if (options->preview) {
+        return preview(*options); // A signal ends it at once: there is no file to finish.
     }
     struct sigaction action{};
     action.sa_handler = onSignal;
-    sigaction(SIGTERM, &action, nullptr);
-    sigaction(SIGINT, &action, nullptr);
-    sigaction(SIGUSR1, &action, nullptr);
-    sigaction(SIGUSR2, &action, nullptr);
-
-    av_log_set_level(AV_LOG_ERROR); // FFmpeg reports encoder details at info level.
-    pw_init(&argc, &argv);
-    Capture capture;
-    capture.options = *options;
-    int status = 0;
-    if (!startCapture(capture)) {
-        std::fprintf(stderr, "daylayer-recorder: cannot connect to the screen stream\n");
-        status = 1;
+    for (const int signal : {SIGTERM, SIGINT, SIGUSR1, SIGUSR2}) {
+        sigaction(signal, &action, nullptr);
     }
-
-    {
-        Encoder encoder(options->softwareOnly, options->quality);
-        bool opened = false;
-        bool capturing = status == 0;
-        while (status == 0) {
-            if (stopRequested && capturing) {
-                stopCapture(capture); // No new frames from here; the loop drains the queue.
-                capturing = false;
-            }
-            std::optional<Frame> frame;
-            {
-                std::unique_lock lock(capture.mutex);
-                capture.ready.wait_for(lock, std::chrono::milliseconds(100),
-                                       [&] { return !capture.queue.empty(); });
-                if (!capture.queue.empty()) {
-                    frame = std::move(capture.queue.front());
-                    capture.queue.pop_front();
-                }
-            }
-            if (frame) {
-                if (!opened) {
-                    opened = encoder.open(*frame, options->output);
-                }
-                if (!opened) {
-                    status = 1;
-                } else if (!encoder.encode(*frame)) {
-                    std::fprintf(stderr, "daylayer-recorder: encoding failed\n");
-                    status = 1;
-                }
-            } else if (!capturing) {
-                break;
-            }
-        }
-        if (capturing) {
-            stopCapture(capture);
-        }
-        if (opened && !encoder.finish()) {
-            status = 1;
-        }
-        if (!opened && status == 0) {
-            std::fprintf(stderr, "daylayer-recorder: no frames arrived\n");
-            status = 1;
-        }
-    }
-    if (capture.dropped > 0) {
-        std::fprintf(stderr, "daylayer-recorder: dropped %llu frames\n",
-                     static_cast<unsigned long long>(capture.dropped));
-    }
+    const int status = Recorder(*options).run();
     pw_deinit();
     return status;
 }
