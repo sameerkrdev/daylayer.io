@@ -22,6 +22,8 @@ Window {
             return qsTr("General");
         if (name === "shortcuts")
             return qsTr("Shortcuts");
+        if (name === "extensions")
+            return qsTr("Extensions");
         const module = SettingsModules.find(name);
         return module ? module.name : "";
     }
@@ -96,6 +98,12 @@ Window {
                 label: qsTr("General")
                 current: root.page === "general"
                 onSelected: root.page = "general"
+            }
+            NavItem {
+                icon: "layers"
+                label: qsTr("Extensions")
+                current: root.page === "extensions"
+                onSelected: root.page = "extensions"
             }
             NavItem {
                 icon: "keyboard"
@@ -174,6 +182,7 @@ Window {
                         dashboard: dashboardPage,
                         general: generalPage,
                         shortcuts: shortcutsPage,
+                        extensions: extensionsPage,
                         palette: palettePage,
                         screenshot: screenshotPage,
                         recording: recordingPage
@@ -208,6 +217,11 @@ Window {
         GeneralPage {
             backend: root.backend
         }
+    }
+    Component {
+        id: extensionsPage
+
+        ExtensionsPage {}
     }
     Component {
         id: shortcutsPage

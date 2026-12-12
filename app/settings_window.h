@@ -36,8 +36,9 @@ public:
     SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
                    core::PaletteStore& store, QObject* parent = nullptr);
 
-    // activationToken is an xdg-activation token from the caller, or empty.
-    void show(const QString& activationToken);
+    // activationToken is an xdg-activation token from the caller, or empty. `page` is a page
+    // name of SettingsWindow.qml, such as "extensions"; empty keeps the current one.
+    void show(const QString& activationToken, const QString& page = {});
 
     [[nodiscard]] QVariantMap shortcuts() const { return m_shortcuts; }
     void setShortcuts(const QVariantMap& shortcuts);

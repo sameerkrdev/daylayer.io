@@ -21,6 +21,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHash>
 #include <QMimeData>
 
 #include <chrono>
@@ -39,6 +40,47 @@ constexpr qsizetype kMaxClips = 50;
 constexpr qsizetype kMaxClipSize = 100'000;
 
 const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
+
+// The extension (ADR 0012) of a palette command; empty for commands that are always there.
+QString extensionOf(const QString& id) {
+    static const QHash<QString, QString> table{
+        {u"page.files"_s, u"files"_s},
+        {u"page.inside-files"_s, u"files"_s},
+        {u"page.recent-files"_s, u"files"_s},
+        {u"page.collection"_s, u"files"_s},
+        {u"page.computer"_s, u"systemCommands"_s},
+        {u"page.media"_s, u"systemCommands"_s},
+        {u"page.sound"_s, u"systemCommands"_s},
+        {u"page.wifi"_s, u"systemCommands"_s},
+        {u"page.bluetooth"_s, u"systemCommands"_s},
+        {u"page.calculations"_s, u"calculator"_s},
+        {u"page.captures"_s, u"screenshot"_s},
+        {u"page.docker"_s, u"docker"_s},
+        {u"page.install"_s, u"terminal"_s},
+        {u"palette.scripts"_s, u"terminal"_s},
+        {u"page.text"_s, u"developer"_s},
+        {u"page.copied"_s, u"developer"_s},
+        {u"page.projects"_s, u"developer"_s},
+        {u"page.processes"_s, u"developer"_s},
+        {u"page.ports"_s, u"developer"_s},
+        {u"page.services"_s, u"developer"_s},
+        {u"palette.pick-color"_s, u"developer"_s},
+        {u"page.clipboard"_s, u"clipboard"_s},
+        {u"page.windows"_s, u"windows"_s},
+        {u"page.new-link"_s, u"web"_s},
+        {u"page.new-site"_s, u"web"_s},
+        {u"page.ask"_s, u"ai"_s},
+        {u"page.emoji"_s, u"everyday"_s},
+        {u"page.snippets"_s, u"everyday"_s},
+        {u"page.new-snippet"_s, u"everyday"_s},
+        {u"page.reminders"_s, u"everyday"_s},
+        {u"page.awake"_s, u"everyday"_s},
+        {u"page.focus"_s, u"everyday"_s},
+        {u"page.todo"_s, u"everyday"_s},
+        {u"palette.notes"_s, u"everyday"_s},
+    };
+    return table.value(id);
+}
 
 QDBusMessage screenSaverCall(const QString& method) {
     return QDBusMessage::createMethodCall(kScreenSaver, u"/org/freedesktop/ScreenSaver"_s,
@@ -507,7 +549,12 @@ QList<PaletteItem> Launcher::commands() {
             return QString();
         },
         After::Hide);
-    return result + toolCommands();
+    result += toolCommands();
+    result.removeIf([](const PaletteItem& entry) {
+        const QString extension = extensionOf(entry.id);
+        return !extension.isEmpty() && !preferences::extensionOn(extension);
+    });
+    return result;
 }
 
 void Launcher::pickColor() {
