@@ -124,6 +124,7 @@ private:
     QTimer m_reload;
     QElapsedTimer m_loaded;
     bool m_withBookmarks = false;
+    QString m_extensions; // Which extensions were on when the groups were loaded.
     // In memory only.
     QStringList m_clips;
     QStringList m_calculations;
