@@ -18,6 +18,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Public documentation site | Written in `site/` for GitBook; not published yet |
 | Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
+| Every feature is an extension; only system extensions on at first, the rest turned on by the user (like Raycast) | User decided 2026-12-13 ([ADR 0012](adr/0012-features-as-extensions.md)); the split is a proposal; not implemented |
 | Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); code CI builds with sanitizers, runs unit tests and C++/QML linters in an Ubuntu 26.04 container |

@@ -19,3 +19,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0009](0009-companion-windows-and-clipboard.md) | Windows and clipboard through the GNOME companion | Proposed |
 | [0010](0010-community-extension-store.md) | Community extension store | Proposed |
 | [0011](0011-webcam-and-sound.md) | Webcam and sound in recordings | Proposed |
+| [0012](0012-features-as-extensions.md) | Every feature is an extension, few are on at first | Accepted |
