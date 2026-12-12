@@ -54,7 +54,6 @@ QString extensionOf(const QString& id) {
         {u"page.wifi"_s, u"systemCommands"_s},
         {u"page.bluetooth"_s, u"systemCommands"_s},
         {u"page.calculations"_s, u"calculator"_s},
-        {u"page.captures"_s, u"screenshot"_s},
         {u"page.docker"_s, u"docker"_s},
         {u"page.install"_s, u"terminal"_s},
         {u"palette.scripts"_s, u"terminal"_s},
@@ -551,6 +550,9 @@ QList<PaletteItem> Launcher::commands() {
         After::Hide);
     result += toolCommands();
     result.removeIf([](const PaletteItem& entry) {
+        if (entry.id == u"page.captures") { // Belongs to both.
+            return !preferences::screenshotEnabled() && !preferences::recordingEnabled();
+        }
         const QString extension = extensionOf(entry.id);
         return !extension.isEmpty() && !preferences::extensionOn(extension);
     });

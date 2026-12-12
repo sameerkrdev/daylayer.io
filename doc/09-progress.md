@@ -399,5 +399,8 @@ Every palette command, group and answer now belongs to one of 15 extensions ([AD
 | New settings file: `docker`, `screenshot`, `github.com` | Only "Turn on extensions" for the first two, nothing for the address; `2+3` answers 5, `wifi` and `lock` find the system commands |
 | Docker, screenshot, web, everyday and terminal on, apps off | Their commands, SSH hosts and web searches appear; apps such as Clocks are gone |
 | Extensions page | Renders with the five system switches on and the rest off; Screenshot and Screen recording are dimmed in the navigation |
+| Only one of Screenshot and Screen recording on, or neither | "Screenshots and recordings" is listed while either is on; each one's commands only while it is on |
+
+The capture screen offers the Screenshot and Record buttons only when both extensions are on, so one that is off cannot be reached from the other's shortcut. Not run: the capture screen needs the desktop's screenshot portal, so this is checked by qmllint only.
 
 Limits: a prefix of an extension that is off (`>` for the terminal, `!` and `??` for the web, `/` and `~/` for files) still takes the query and shows nothing. Searching for a feature that is off finds only "Turn on extensions" when its keywords match; there is no hint per feature. "What can I type?" still lists examples of extensions that are off. Not tested by hand: the switches on screen and changing them while Daylayer runs.
