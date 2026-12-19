@@ -135,6 +135,13 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           palette.hide();
                           settings.show({});
                       });
+    result << command(QStringLiteral("app.extensions"), QStringLiteral("Turn on extensions"),
+                      QStringLiteral("grid"),
+                      {QStringLiteral("enable features docker screenshot clipboard store")},
+                      [&palette, &settings] {
+                          palette.hide();
+                          settings.show({}, QStringLiteral("extensions"));
+                      });
     result << command(QStringLiteral("app.quit"), QStringLiteral("Quit Daylayer"),
                       QStringLiteral("power"), {QStringLiteral("exit close")},
                       [] { QCoreApplication::quit(); });
@@ -403,7 +410,8 @@ int main(int argc, char* argv[]) {
         }
     };
     QObject::connect(&server, &InstanceServer::runRequested, runCommand);
-    QObject::connect(&server, &InstanceServer::openRequested, &settings, &SettingsWindow::show);
+    QObject::connect(&server, &InstanceServer::openRequested, &settings,
+                     [&settings](const QString& token) { settings.show(token); });
 
     GlobalShortcuts shortcuts({});
     const QDBusServiceWatcher companionWatcher(daylayer::app::Companion::busName(),

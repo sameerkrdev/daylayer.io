@@ -42,6 +42,25 @@ constexpr auto kMaxAge = 5min; // Of what no watcher covers: bookmarks, SSH host
 constexpr qsizetype kMaxFilesInResults = 6;
 constexpr qsizetype kMaxCalculations = 20;
 
+bool on(const QString& extension) {
+    return preferences::extensionOn(extension);
+}
+
+// The items, or none when their extension is off.
+QList<PaletteItem> ifOn(const QString& extension, const QList<PaletteItem>& items) {
+    return on(extension) ? items : QList<PaletteItem>();
+}
+
+// Which extensions are on, to notice a change.
+QString extensionState() {
+    QString state;
+    for (const QString& id : {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
+                              u"web"_s, u"windows"_s, u"clipboard"_s}) {
+        state += on(id) ? u'1' : u'0';
+    }
+    return state;
+}
+
 } // namespace
 
 Launcher::Launcher(Palette& palette, core::PaletteStore& store)
@@ -54,9 +73,11 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);
     connect(&m_companion, &Companion::copied, this, &Launcher::keepClip);
     connect(&m_companion, &Companion::windowsChanged, this, [this] {
-        m_model.setGroup(tr("Windows"), m_companion.windows(), PaletteModel::Home::SearchOnly);
+        m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
+                         PaletteModel::Home::SearchOnly);
         m_model.setGroup(tr("Window"),
-                         Companion::isRunning() ? Companion::commands() : QList<PaletteItem>(),
+                         Companion::isRunning() ? ifOn(u"windows"_s, Companion::commands())
+                                                : QList<PaletteItem>(),
                          PaletteModel::Home::SearchOnly);
         if (m_model.onPage()) {
             m_model.refresh();
@@ -77,7 +98,8 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     connect(&palette, &Palette::aboutToShow, this, [this] {
         m_companion.refresh();
         Companion::watchClipboard(preferences::paletteClipboard());
-        if (preferences::paletteBookmarks() != m_withBookmarks) {
+        if (preferences::paletteBookmarks() != m_withBookmarks ||
+            extensionState() != m_extensions) {
             loadGroups();
         } else if (m_loaded.isValid() && m_loaded.durationElapsed() > kMaxAge) {
             m_reload.start();
@@ -97,21 +119,27 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
 
 void Launcher::addSources() {
     using Place = PaletteModel::Place;
-    m_model.addPrefix(u">"_s, tr("Run a command"), sources::terminalCommand);
-    m_model.addPrefix(u"??"_s, tr("Web"), web::searchItems);
+    // shortcut: a prefix of an extension that is off still takes the query and shows nothing;
+    // let it fall through to the normal search if users trip over it.
+    m_model.addPrefix(u">"_s, tr("Run a command"), [](const QString& rest) {
+        return ifOn(u"terminal"_s, sources::terminalCommand(rest));
+    });
+    m_model.addPrefix(u"??"_s, tr("Web"),
+                      [](const QString& rest) { return ifOn(u"web"_s, web::searchItems(rest)); });
     m_model.addPrefix(u"!"_s, tr("Search a site"),
-                      [this](const QString& rest) { return siteSearch(rest); });
+                      [this](const QString& rest) { return ifOn(u"web"_s, siteSearch(rest)); });
     m_model.addPrefix(u"/"_s, tr("Files"), [this](const QString& rest) {
-        return withApps(sources::filesAt(u'/' + rest));
+        return on(u"files"_s) ? withApps(sources::filesAt(u'/' + rest)) : QList<PaletteItem>();
     });
     m_model.addPrefix(u"~/"_s, tr("Files"), [this](const QString& rest) {
-        return withApps(sources::filesAt(u"~/"_s + rest));
+        return on(u"files"_s) ? withApps(sources::filesAt(u"~/"_s + rest)) : QList<PaletteItem>();
     });
     m_model.addSource(tr("Answer"), Place::BeforeResults,
                       [this](const QString& query) { return answers(query); });
     m_model.addSource(tr("Files"), Place::AfterResults, [this](const QString& query) {
-        return preferences::paletteFiles() ? files(query).mid(0, kMaxFilesInResults)
-                                           : QList<PaletteItem>();
+        return on(u"files"_s) && preferences::paletteFiles()
+                   ? files(query).mid(0, kMaxFilesInResults)
+                   : QList<PaletteItem>();
     });
     m_model.addSource(tr("Use what you typed"), Place::AfterResults,
                       [this](const QString& query) { return otherUses(query); });
@@ -140,18 +168,22 @@ void Launcher::loadGroups() {
     addAppActions(installed.apps);
     m_companion.refresh();
     Companion::watchClipboard(preferences::paletteClipboard());
-    m_model.setGroup(tr("Apps"), installed.apps, Home::Listed);
-    m_model.setGroup(tr("Settings"), installed.settings, Home::SearchOnly);
-    m_model.setGroup(tr("System"), sources::systemCommands(), Home::SearchOnly);
+    m_extensions = extensionState();
+    m_model.setGroup(tr("Apps"), ifOn(u"apps"_s, installed.apps), Home::Listed);
+    m_model.setGroup(tr("Settings"), ifOn(u"systemSettings"_s, installed.settings),
+                     Home::SearchOnly);
+    m_model.setGroup(tr("System"), ifOn(u"systemCommands"_s, sources::systemCommands()),
+                     Home::SearchOnly);
     const sources::ScriptHost host{
         .ask = [this](const QString& title, const QString& prompt,
                       const sources::ScriptHost::Next& next) { ask(title, prompt, next); },
         .show = [this](const QString& title, const QString& text) { showText(title, text); },
         .context = this};
-    m_model.setGroup(tr("Scripts"), sources::scripts(host), Home::SearchOnly);
-    m_model.setGroup(tr("SSH"), sources::sshHosts(), Home::SearchOnly);
+    m_model.setGroup(tr("Scripts"), ifOn(u"terminal"_s, sources::scripts(host)), Home::SearchOnly);
+    m_model.setGroup(tr("SSH"), ifOn(u"terminal"_s, sources::sshHosts()), Home::SearchOnly);
     m_withBookmarks = preferences::paletteBookmarks();
-    m_model.setGroup(tr("Bookmarks"), m_withBookmarks ? sources::bookmarks() : QList<PaletteItem>(),
+    m_model.setGroup(tr("Bookmarks"),
+                     m_withBookmarks && on(u"web"_s) ? sources::bookmarks() : QList<PaletteItem>(),
                      Home::SearchOnly);
     loadLinks();
     loadTogether();
@@ -198,7 +230,7 @@ void Launcher::loadLinks() {
         entry.kind = tr("Quick link");
         links.append(entry);
     }
-    m_model.setGroup(tr("Quick links"), links, PaletteModel::Home::SearchOnly);
+    m_model.setGroup(tr("Quick links"), ifOn(u"web"_s, links), PaletteModel::Home::SearchOnly);
 }
 
 void Launcher::loadTogether() {
@@ -239,7 +271,8 @@ void Launcher::loadTogether() {
 QList<PaletteItem> Launcher::answers(const QString& query) {
     QList<PaletteItem> result;
     QString text = query.trimmed();
-    if (const QUrl url = web::address(text); url.isValid() && !url.isEmpty()) {
+    const bool webOn = on(u"web"_s);
+    if (const QUrl url = web::address(text); webOn && url.isValid() && !url.isEmpty()) {
         const PaletteItem address = item(
             {}, tr("Open %1").arg(url.toString()), u"icon:link"_s,
             {{.title = tr("Open"), .icon = u"play"_s, .run = [url] { return launch::open(url); }},
@@ -249,15 +282,22 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
     }
     // "gh qt quick" searches with the quick link "gh".
     for (const core::PaletteStore::Entry& link : m_store.links()) {
-        if (link.value.contains(u"{query}") &&
+        if (webOn && link.value.contains(u"{query}") &&
             text.startsWith(link.name + u' ', Qt::CaseInsensitive)) {
             result.append(linkSearch(link, text.sliced(link.name.size() + 1).trimmed()));
         }
     }
-    result += m_reminders.answers(text) + m_currency.answers(text) + m_lookup.answers(text) +
-              jotRows(text);
-    if (text.startsWith(u"ask ", Qt::CaseInsensitive)) {
+    if (on(u"everyday"_s)) {
+        result += m_reminders.answers(text) + jotRows(text);
+    }
+    if (webOn) {
+        result += m_currency.answers(text) + m_lookup.answers(text);
+    }
+    if (on(u"ai"_s) && text.startsWith(u"ask ", Qt::CaseInsensitive)) {
         result += askRows(text.sliced(4));
+    }
+    if (!on(u"calculator"_s)) {
+        return result;
     }
     QList<core::Answer> found = core::answersTo(text, QDateTime::currentDateTime());
     if (found.isEmpty() && text.startsWith(u'=')) {
@@ -399,10 +439,14 @@ PaletteItem Launcher::linkSearch(const core::PaletteStore::Entry& link, const QS
 }
 
 QList<PaletteItem> Launcher::otherUses(const QString& query) {
-    QList<PaletteItem> result = web::searchItems(query);
-    if (!query.startsWith(u"ask ", Qt::CaseInsensitive)) {
+    QList<PaletteItem> result;
+    if (on(u"ai"_s) && !query.startsWith(u"ask ", Qt::CaseInsensitive)) {
         result += askRows(query);
     }
+    if (!on(u"web"_s)) {
+        return result;
+    }
+    result = web::searchItems(query) + result;
     for (const core::PaletteStore::Entry& link : m_store.links()) {
         if (link.value.contains(u"{query}")) {
             result.append(linkSearch(link, query.trimmed()));

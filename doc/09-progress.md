@@ -18,6 +18,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Public documentation site | Written in `site/` for GitBook; not published yet |
 | Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
+| Every feature is an extension; only system extensions on at first, the rest turned on by the user (like Raycast) | User decided 2026-12-13 ([ADR 0012](adr/0012-features-as-extensions.md)); switches built, [results](#extensions--2026-12-13); the split is a proposal |
 | Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); code CI builds with sanitizers, runs unit tests and C++/QML linters in an Ubuntu 26.04 container |
@@ -388,6 +389,21 @@ Tested mostly in a debug build, in a private PipeWire session with made-up scree
 Sound starts about 0.06 s late and ends up to 0.09 s early.
 
 Not tested: a real webcam, microphone and computer sound; resizing the webcam and pictures by hand with a mouse, and pictures on screens with scaling; GNOME's own dialog for windows and several screens, and what it does when one of several shared windows closes; dragging the webcam by hand while recording; workspaces with several monitors, a real touchpad swipe and the memory used at 4K; whether AV1 uses the graphics card's encoder; resizing a window while it is recorded; unplugging a device during a recording; whether sound and picture stay together in long recordings.
+
+## Extensions — 2026-12-13
+
+Every palette command, group and answer now belongs to one of 15 extensions ([ADR 0012](adr/0012-features-as-extensions.md)). Each has a switch, `<id>Enabled` in `~/.config/daylayer/daylayer.conf`, shown on the new Settings page Extensions. The palette command "Turn on extensions" opens that page. Only apps, files, system settings, system commands and the calculator are on at first; screenshot and screen recording are now off at first too. "Daylayer settings", "Quit Daylayer", "Turn on extensions", "What can I type?" and the user's own groups are always there.
+
+| Check (debug build, offscreen, empty settings and data folders) | Result |
+|---|---|
+| New settings file: `docker`, `screenshot`, `github.com` | Only "Turn on extensions" for the first two, nothing for the address; `2+3` answers 5, `wifi` and `lock` find the system commands |
+| Docker, screenshot, web, everyday and terminal on, apps off | Their commands, SSH hosts and web searches appear; apps such as Clocks are gone |
+| Extensions page | Renders with the five system switches on and the rest off; Screenshot and Screen recording are dimmed in the navigation |
+| Only one of Screenshot and Screen recording on, or neither | "Screenshots and recordings" is listed while either is on; each one's commands only while it is on |
+
+The capture screen offers the Screenshot and Record buttons only when both extensions are on, so one that is off cannot be reached from the other's shortcut. Not run: the capture screen needs the desktop's screenshot portal, so this is checked by qmllint only.
+
+Limits: a prefix of an extension that is off (`>` for the terminal, `!` and `??` for the web, `/` and `~/` for files) still takes the query and shows nothing. Searching for a feature that is off finds only "Turn on extensions" when its keywords match; there is no hint per feature. "What can I type?" still lists examples of extensions that are off. Not tested by hand: the switches on screen and changing them while Daylayer runs.
 
 ## Scrolling screenshots — 2026-12-17
 

@@ -42,19 +42,25 @@ SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& 
     QQmlEngine::setObjectOwnership(&m_palette, QQmlEngine::CppOwnership);
 }
 
-void SettingsWindow::show(const QString& activationToken) {
+void SettingsWindow::show(const QString& activationToken, const QString& page) {
     if (!activationToken.isEmpty()) {
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
     }
     if (m_window != nullptr) {
+        if (!page.isEmpty()) {
+            m_window->setProperty("page", page);
+        }
         m_window->show();
         m_window->raise();
         m_window->requestActivate();
         return;
     }
     QQmlComponent component(&m_engine, "Daylayer", "SettingsWindow");
-    QObject* object = component.createWithInitialProperties(
-        {{QStringLiteral("backend"), QVariant::fromValue(this)}});
+    QVariantMap properties{{QStringLiteral("backend"), QVariant::fromValue(this)}};
+    if (!page.isEmpty()) {
+        properties.insert(QStringLiteral("page"), page);
+    }
+    QObject* object = component.createWithInitialProperties(properties);
     m_window = qobject_cast<QQuickWindow*>(object);
     if (m_window == nullptr) {
         qWarning().noquote() << "Could not load the settings window:" << component.errorString();

@@ -4,6 +4,7 @@
 #include <QList>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 #include <QVariant>
 
 namespace daylayer::app::preferences {
@@ -14,11 +15,20 @@ inline QVariant value(const char* key, const QVariant& fallback) {
     return QSettings().value(QStringLiteral("preferences/") + QLatin1StringView(key), fallback);
 }
 
+// Whether the palette extension `id` is on (ADR 0012); its switch is "<id>Enabled". Only the
+// system extensions start on; the list must match the defaults in qml/Preferences.qml.
+inline bool extensionOn(const QString& id) {
+    static const QStringList system{QStringLiteral("apps"), QStringLiteral("files"),
+                                    QStringLiteral("systemSettings"),
+                                    QStringLiteral("systemCommands"), QStringLiteral("calculator")};
+    return value((id + QStringLiteral("Enabled")).toUtf8().constData(), system.contains(id))
+        .toBool();
+}
 inline bool screenshotEnabled() {
-    return value("screenshotEnabled", true).toBool();
+    return extensionOn(QStringLiteral("screenshot"));
 }
 inline bool recordingEnabled() {
-    return value("recordingEnabled", true).toBool();
+    return extensionOn(QStringLiteral("recording"));
 }
 inline bool screenshotCopy() {
     return value("screenshotCopy", true).toBool();
@@ -41,8 +51,9 @@ inline bool paletteFiles() {
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
 }
+// Needs the clipboard extension as well.
 inline bool paletteClipboard() {
-    return value("paletteClipboard", false).toBool();
+    return extensionOn(QStringLiteral("clipboard")) && value("paletteClipboard", false).toBool();
 }
 // "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
 inline QString paletteSearch() {

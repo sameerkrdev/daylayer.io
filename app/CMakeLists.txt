@@ -68,6 +68,7 @@ if(LINUX)
         qml/markup/StyleBar.qml
         qml/settings/DashboardPage.qml
         qml/settings/EnableCard.qml
+        qml/settings/ExtensionsPage.qml
         qml/settings/FolderRow.qml
         qml/settings/GeneralPage.qml
         qml/settings/NavItem.qml

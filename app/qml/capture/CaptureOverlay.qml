@@ -16,6 +16,9 @@ Window {
     required property string imageSource
     required property string pixelatedSource
     property string mode: "screenshot"
+    // Screenshot and screen recording are separate extensions (ADR 0012): switching between
+    // them is offered only when both are on.
+    readonly property bool switchesMode: Preferences.screenshotEnabled && Preferences.recordingEnabled
 
     property rect selection: Qt.rect(0, 0, 0, 0)
     // "rect" or "free". A freeform outline is kept relative to the selection box, as
@@ -577,6 +580,7 @@ Window {
             spacing: Tokens.space
 
             IconButton {
+                visible: root.switchesMode
                 icon: "camera"
                 text: qsTr("Screenshot")
                 label: text
@@ -584,6 +588,7 @@ Window {
                 onActivated: root.mode = "screenshot"
             }
             IconButton {
+                visible: root.switchesMode
                 icon: "record"
                 iconColor: "#E5484D"
                 filledIcon: true
@@ -599,6 +604,7 @@ Window {
                 }
             }
             Divider {
+                visible: root.switchesMode
                 vertical: true
             }
             IconButton {
