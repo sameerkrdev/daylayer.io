@@ -5,7 +5,7 @@ icon: camera
 
 # Screenshots
 
-Press **Ctrl+Alt+S**. The screen freezes. Drag over an area, draw if you like, then press **Capture**. The picture is on your clipboard and in `Pictures/Screenshots`.
+Press **Ctrl+Alt+S**. The screen freezes. Drag over an area, draw if you like, then press **Capture**. If you have not drawn anything, a double-click on the area captures it too. The picture is on your clipboard and in `Pictures/Screenshots`.
 
 ## Tools
 
@@ -21,6 +21,25 @@ Press one key to choose a tool:
 | R | Rectangle | E | Eraser |
 
 Change the keys in **Settings**, **General**.
+
+## Scrolling screenshots
+
+Capture a page that is taller than the screen:
+
+1. Select the part that scrolls.
+2. Press **Scroll** under the area. Or drag the area to the bottom of the screen, hold it there for a moment and let go.
+3. The first time, your desktop asks for permission. Turn on **Allow Remote Interaction** and press **Share**. Daylayer only scrolls; it never clicks or types.
+4. Press **Stop** where the picture should end. It also stops at the end of the page.
+
+The picture opens in the [image editor](image-editor.md). Press **Copy** there. It is also in `Pictures/Screenshots`.
+
+Scrolling pauses while the mouse pointer is outside the area. To scroll yourself, press the mouse button next to **Scroll**.
+
+{% hint style="info" %}
+
+Moving pictures and long empty stretches can make Daylayer lose its place. Scroll back up a little until the bar shows the height again.
+
+{% endhint %}
 
 ## Good to know
 

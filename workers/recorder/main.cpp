@@ -7,10 +7,13 @@
 // after everything asked for has delivered. On stdin it takes "mute microphone on", "mute
 // system-audio off", "webcam X,Y,WIDTH,HEIGHT" (as --webcam-place counts) and, with
 // --hideable, "hide on", one a line.
+// With --scroll it prints "size WIDTH HEIGHT" when the picture has grown, "lost" when the screen
+// shows nothing that continues it, "found" when it does again and "full" when it cannot grow.
 // SIGTERM or SIGINT finishes the file. SIGUSR1 pauses and SIGUSR2 resumes; paused time is left
 // out. Exit code 0 means the file is complete; kNoWebcam and the like say what is missing.
 
 #include "core/capture/earlier.h"
+#include "core/capture/scroll_stitcher.h"
 #include "encoder.h"
 #include "options.h"
 #include "streams.h"
@@ -55,6 +58,9 @@ constexpr const char* kUsage =
     "usage: daylayer-recorder --output FILE [what] [how]\n"
     "       daylayer-recorder --list-devices\n"
     "       daylayer-recorder --preview WEBCAM   (pictures on stdout)\n"
+    "       daylayer-recorder --scroll on --output FILE --screen ... [--crop ...] [--fps ...]\n"
+    "                                            (one tall picture of what scrolls by; FILE is\n"
+    "                                             like a --layer file)\n"
     "what:  --screen NODE,X,Y,WIDTH,HEIGHT       (logical pixels; 0,0,0,0 for a window;\n"
     "                                             PipeWire connection on fd 3; repeatable)\n"
     "       --crop X,Y,WIDTH,HEIGHT              (a part of the screens)\n"
@@ -96,6 +102,7 @@ constexpr std::int64_t kHideLagUs = kUsPerSecond / 5;
 constexpr int kBytesPerPixel = 4;
 constexpr int kMaxOpaque = 255;
 constexpr double kRounding = 0.12; // Corner radius of the webcam, as a part of its height.
+constexpr std::int64_t kLastPicturesUs = kUsPerSecond / 5; // To catch up after a scroll shot.
 constexpr int kPreviewWidth = 480;
 constexpr std::int64_t kPreviewIntervalUs = kUsPerSecond / 15;
 
@@ -838,6 +845,100 @@ int preview(const Options& options) {
     }
 }
 
+// Says it on stdout, at once. False when nobody listens.
+bool say(const std::string& line) {
+    return std::puts(line.c_str()) >= 0 && std::fflush(stdout) == 0;
+}
+
+// Writes the picture like the file of a --layer. False on failure.
+bool writePicture(const std::string& path, daylayer::core::ScrollStitcher& stitcher,
+                  AVPixelFormat format) {
+    const std::span<std::uint8_t> bytes = stitcher.bytes();
+    for (std::size_t i = 0; i + 3 < bytes.size(); i += kBytesPerPixel) {
+        if (format == AV_PIX_FMT_RGB0) {
+            std::swap(bytes[i], bytes[i + 2]);
+        }
+        bytes[i + 3] = kMaxOpaque;
+    }
+    std::ofstream file(path, std::ios::binary);
+    const std::array<std::int32_t, 2> size{stitcher.width(), stitcher.height()};
+    file.write(reinterpret_cast<const char*>(size.data()), sizeof(size));
+    file.write(reinterpret_cast<const char*>(bytes.data()),
+               static_cast<std::streamsize>(bytes.size()));
+    file.close();
+    return static_cast<bool>(file);
+}
+
+// The next picture of the screen. Waits for it a little; empty if none came.
+std::optional<Picture> nextScreen(Inbox& inbox, bool& gone) {
+    std::unique_lock lock(inbox.mutex);
+    inbox.ready.wait_for(lock, std::chrono::milliseconds(50),
+                         [&] { return !inbox.screens.empty(); });
+    gone = inbox.hasFailed(Source::Screen);
+    if (gone || inbox.screens.empty()) {
+        return std::nullopt;
+    }
+    Picture picture = std::move(inbox.screens.front());
+    inbox.screens.pop_front();
+    return picture;
+}
+
+// Tells the app what a picture did.
+void report(const daylayer::core::ScrollStitcher& stitcher,
+            daylayer::core::ScrollStitcher::Result result, bool& lost) {
+    using Result = daylayer::core::ScrollStitcher::Result;
+    const bool nowLost = result == Result::Lost;
+    if (nowLost != lost) {
+        say(nowLost ? "lost" : "found");
+    }
+    lost = nowLost;
+    if (result == Result::Grown || result == Result::Full) {
+        say("size " + std::to_string(stitcher.width()) + ' ' + std::to_string(stitcher.height()));
+    }
+    if (result == Result::Full) {
+        say("full");
+    }
+}
+
+// Joins the screen's pictures into a tall one until a signal comes.
+int scrollShot(const Options& options) {
+    Inbox inbox;
+    Streams streams(options, inbox);
+    if (!streams.start()) {
+        return kFailed;
+    }
+    daylayer::core::ScrollStitcher stitcher;
+    AVPixelFormat format = AV_PIX_FMT_NONE;
+    bool lost = false;
+    const std::int64_t began = monotonicUs();
+    std::int64_t stopBy = 0; // A page with a video on it never stops sending pictures.
+    while (stopBy == 0 || monotonicUs() < stopBy) {
+        if (stopRequested && stopBy == 0) {
+            stopBy = monotonicUs() + kLastPicturesUs;
+        }
+        bool gone = false;
+        const std::optional<Picture> picture = nextScreen(inbox, gone);
+        if (gone) {
+            break; // What is there is kept.
+        }
+        if (!picture) {
+            if (stopBy != 0 ||
+                (stitcher.height() == 0 && monotonicUs() - began > kStartTimeoutUs)) {
+                break;
+            }
+            continue;
+        }
+        format = picture->format;
+        const auto result = stitcher.add(picture->bytes, picture->width, picture->height);
+        report(stitcher, result, lost);
+    }
+    streams.stop();
+    if (stitcher.height() == 0) {
+        return kFailed;
+    }
+    return writePicture(options.output, stitcher, format) ? 0 : kFailed;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -862,7 +963,7 @@ int main(int argc, char* argv[]) {
     for (const int signal : {SIGTERM, SIGINT, SIGUSR1, SIGUSR2}) {
         sigaction(signal, &action, nullptr);
     }
-    const int status = Recorder(*options).run();
+    const int status = options->scroll ? scrollShot(*options) : Recorder(*options).run();
     pw_deinit();
     return status;
 }

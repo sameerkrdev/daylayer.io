@@ -51,6 +51,7 @@ struct Options {
     int maxHeight = 0; // Larger pictures are made smaller; 0 for no limit.
 
     bool preview = false; // Only send webcam pictures to stdout.
+    bool scroll = false;  // One tall picture of a screen that scrolls, instead of a video.
 
     [[nodiscard]] bool hasSound() const { return systemAudio || !microphone.empty(); }
     // The mix and, with separate tracks, the microphone and the computer's sound.

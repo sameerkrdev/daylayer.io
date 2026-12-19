@@ -21,7 +21,7 @@ The [Clevershot](20-clevershot-research.md) features, in the order to build them
 2. **Library:** CAP-021, screenshots from other apps (CAP-047), join pictures (MED-034), pictures to PDF (MED-008), shrink to a size (MED-031).
 3. **Reading text (OCR):** CAP-020, then search (CAP-035, CAP-051), word-snapping highlights (CAP-048), hiding private information (CAP-049), names (FIL-019) and bug reports (CAP-050). Needs a new dependency, so it needs the maintainer's approval.
 4. **Tidy:** renaming and templates (FIL-029, FIL-030, FIL-036), cleanup review (FIL-034, FIL-064), sorting and rules (FIL-062, FIL-063), old screenshots to the Trash (FIL-065).
-5. **Later:** scrolling capture (CAP-025), cut out the subject (CAP-041), HEIC and TIFF (MED-035).
+5. **Later:** cut out the subject (CAP-041), HEIC and TIFF (MED-035).
 
 ## Tests
 

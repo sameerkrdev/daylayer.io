@@ -20,6 +20,7 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusServiceWatcher>
 #include <QElapsedTimer>
 #include <QFont>
 #include <QFontDatabase>
@@ -134,39 +135,37 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           palette.hide();
                           settings.show({});
                       });
+    result << command(QStringLiteral("app.extensions"), QStringLiteral("Turn on extensions"),
+                      QStringLiteral("grid"),
+                      {QStringLiteral("enable features docker screenshot clipboard store")},
+                      [&palette, &settings] {
+                          palette.hide();
+                          settings.show({}, QStringLiteral("extensions"));
+                      });
     result << command(QStringLiteral("app.quit"), QStringLiteral("Quit Daylayer"),
                       QStringLiteral("power"), {QStringLiteral("exit close")},
                       [] { QCoreApplication::quit(); });
     return result;
 }
 
-void connectShortcuts(daylayer::platform::GlobalShortcuts& shortcuts, Palette& palette,
-                      CaptureController& capture, SettingsWindow& settings) {
-    using daylayer::platform::GlobalShortcuts;
+// Runs Daylayer's own shortcuts; returns false for the others, which are commands.
+bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
+                CaptureController& capture) {
     namespace preferences = daylayer::app::preferences;
-    QObject::connect(&shortcuts, &GlobalShortcuts::activated,
-                     [&palette, &capture](const QString& id, const QString& token) {
-                         if (id == u"toggle-palette") {
-                             palette.toggle(token);
-                         } else if (id == u"capture-screenshot" &&
-                                    preferences::screenshotEnabled()) {
-                             capture.begin(CaptureController::Mode::Screenshot, token);
-                         } else if (id == u"capture-record" &&
-                                    (preferences::recordingEnabled() || capture.isRecording())) {
-                             capture.begin(CaptureController::Mode::Record, token);
-                         }
-                     });
-    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
-        settings.setShortcuts(triggers);
-        for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
-            QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
+    if (id == u"toggle-palette") {
+        palette.toggle(token);
+    } else if (id == u"capture-screenshot") {
+        if (preferences::screenshotEnabled()) {
+            capture.begin(CaptureController::Mode::Screenshot, token);
         }
-    });
-    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
-        QTextStream(stdout) << "No global shortcut (" << reason
-                            << "). Bind 'daylayer toggle' in the desktop "
-                               "keyboard settings instead.\n";
-    });
+    } else if (id == u"capture-record") {
+        if (preferences::recordingEnabled() || capture.isRecording()) {
+            capture.begin(CaptureController::Mode::Record, token);
+        }
+    } else {
+        return false;
+    }
+    return true;
 }
 #endif
 
@@ -188,25 +187,99 @@ std::optional<int> becomeInstance(InstanceServer& server, bool background) {
 
 #ifdef Q_OS_LINUX
 // The built-in shortcuts and those that the user gave to commands.
-QList<daylayer::platform::GlobalShortcuts::Shortcut>
+QList<daylayer::core::PaletteStore::Shortcut>
 shortcutList(const daylayer::core::PaletteStore& store) {
-    QList<daylayer::platform::GlobalShortcuts::Shortcut> all{
-        {.id = QStringLiteral("toggle-palette"),
-         .description = QStringLiteral("Show or hide the Daylayer palette"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+space")},
-        {.id = QStringLiteral("capture-screenshot"),
-         .description = QStringLiteral("Take a screenshot"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+s")},
-        {.id = QStringLiteral("capture-record"),
-         .description = QStringLiteral("Start or stop screen recording"),
-         .preferredTrigger = QStringLiteral("CTRL+ALT+r")},
-    };
-    for (const auto& shortcut : store.shortcuts()) {
+    namespace preferences = daylayer::app::preferences;
+    QList<daylayer::core::PaletteStore::Shortcut> all;
+    for (const preferences::BuiltInShortcut& builtIn : preferences::builtInShortcuts()) {
+        const QString keys = preferences::shortcutKeys(builtIn);
+        if (!keys.isEmpty()) {
+            all.append({.id = builtIn.id, .title = builtIn.description, .keys = keys});
+        }
+    }
+    return all + store.shortcuts();
+}
+
+QList<daylayer::platform::GlobalShortcuts::Shortcut>
+portalList(const QList<daylayer::core::PaletteStore::Shortcut>& shortcuts) {
+    QList<daylayer::platform::GlobalShortcuts::Shortcut> all;
+    for (const auto& shortcut : shortcuts) {
         all.append({.id = shortcut.id,
                     .description = shortcut.title,
                     .preferredTrigger = daylayer::core::portalTrigger(shortcut.keys)});
     }
     return all;
+}
+
+// What the global keys need. They go through the companion when it runs, otherwise through the
+// portal (ADR 0014).
+struct ShortcutParts {
+    daylayer::platform::GlobalShortcuts* shortcuts;
+    daylayer::app::Companion* companion;
+    const QDBusServiceWatcher* companionWatcher;
+    daylayer::core::PaletteStore* store;
+    Palette* palette;
+    CaptureController* capture;
+    SettingsWindow* settings;
+    std::function<void(const QString&, const QString&)> runCommand;
+};
+
+void setUpShortcuts(const ShortcutParts& keys) {
+    using daylayer::app::Companion;
+    using daylayer::platform::GlobalShortcuts;
+    GlobalShortcuts& shortcuts = *keys.shortcuts;
+    Companion& companion = *keys.companion;
+    SettingsWindow& settings = *keys.settings;
+    daylayer::core::PaletteStore& store = *keys.store;
+    const auto activate = [keys](const QString& id, const QString& token) {
+        if (!runBuiltIn(id, token, *keys.palette, *keys.capture) &&
+            !keys.store->keysOf(id).isEmpty()) {
+            keys.runCommand(id, token);
+        }
+    };
+    const auto bindThroughPortal = [&shortcuts, &settings, &store] {
+        settings.setShortcuts({});
+        shortcuts.rebind(portalList(shortcutList(store)));
+    };
+    const auto bindShortcuts = [&shortcuts, &companion, &store, bindThroughPortal] {
+        if (Companion::isRunning()) {
+            shortcuts.stop();
+            companion.grabKeys(shortcutList(store));
+        } else {
+            bindThroughPortal();
+        }
+    };
+    QObject::connect(&shortcuts, &GlobalShortcuts::activated, activate);
+    QObject::connect(&companion, &Companion::keyPressed, activate);
+    QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
+        settings.setShortcuts(triggers);
+        for (auto it = triggers.cbegin(); it != triggers.cend(); ++it) {
+            QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
+        }
+    });
+    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
+        QTextStream(stdout) << "No global shortcut (" << reason
+                            << "). Bind 'daylayer toggle' in the desktop "
+                               "keyboard settings instead.\n";
+    });
+    QObject::connect(&companion, &Companion::keysGrabbed,
+                     [&settings, &store](const QStringList& taken) {
+                         QVariantMap accelerators;
+                         for (const auto& shortcut : shortcutList(store)) {
+                             if (!taken.contains(shortcut.id)) {
+                                 accelerators.insert(
+                                     shortcut.id, daylayer::core::gnomeAccelerator(shortcut.keys));
+                             }
+                         }
+                         settings.setShortcuts(accelerators, true, taken);
+                     });
+    QObject::connect(&companion, &Companion::keysRefused, bindThroughPortal);
+    QObject::connect(&keys.palette->model(), &daylayer::app::PaletteModel::shortcutsChanged,
+                     bindShortcuts);
+    QObject::connect(&settings, &SettingsWindow::builtInKeysChanged, bindShortcuts);
+    QObject::connect(keys.companionWatcher, &QDBusServiceWatcher::serviceOwnerChanged,
+                     bindShortcuts);
+    bindShortcuts();
 }
 #endif
 
@@ -337,20 +410,20 @@ int main(int argc, char* argv[]) {
         }
     };
     QObject::connect(&server, &InstanceServer::runRequested, runCommand);
-    QObject::connect(&server, &InstanceServer::openRequested, &settings, &SettingsWindow::show);
+    QObject::connect(&server, &InstanceServer::openRequested, &settings,
+                     [&settings](const QString& token) { settings.show(token); });
 
-    const auto allShortcuts = [&store] { return shortcutList(store); };
-    GlobalShortcuts shortcuts(allShortcuts());
-    QObject::connect(&palette.model(), &daylayer::app::PaletteModel::shortcutsChanged,
-                     [&] { shortcuts.rebind(allShortcuts()); });
-    QObject::connect(&shortcuts, &GlobalShortcuts::activated,
-                     [&store, runCommand](const QString& id, const QString& token) {
-                         if (!store.keysOf(id).isEmpty()) {
-                             runCommand(id, token);
-                         }
-                     });
-    connectShortcuts(shortcuts, palette, capture, settings);
-    shortcuts.start();
+    GlobalShortcuts shortcuts({});
+    const QDBusServiceWatcher companionWatcher(daylayer::app::Companion::busName(),
+                                               QDBusConnection::sessionBus());
+    setUpShortcuts({.shortcuts = &shortcuts,
+                    .companion = &launcher.companion(),
+                    .companionWatcher = &companionWatcher,
+                    .store = &store,
+                    .palette = &palette,
+                    .capture = &capture,
+                    .settings = &settings,
+                    .runCommand = runCommand});
     if (!parser.isSet(backgroundOption)) {
         settings.show({});
     }

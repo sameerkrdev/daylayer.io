@@ -3,6 +3,7 @@
 
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -40,19 +42,25 @@ SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& 
     QQmlEngine::setObjectOwnership(&m_palette, QQmlEngine::CppOwnership);
 }
 
-void SettingsWindow::show(const QString& activationToken) {
+void SettingsWindow::show(const QString& activationToken, const QString& page) {
     if (!activationToken.isEmpty()) {
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
     }
     if (m_window != nullptr) {
+        if (!page.isEmpty()) {
+            m_window->setProperty("page", page);
+        }
         m_window->show();
         m_window->raise();
         m_window->requestActivate();
         return;
     }
     QQmlComponent component(&m_engine, "Daylayer", "SettingsWindow");
-    QObject* object = component.createWithInitialProperties(
-        {{QStringLiteral("backend"), QVariant::fromValue(this)}});
+    QVariantMap properties{{QStringLiteral("backend"), QVariant::fromValue(this)}};
+    if (!page.isEmpty()) {
+        properties.insert(QStringLiteral("page"), page);
+    }
+    QObject* object = component.createWithInitialProperties(properties);
     m_window = qobject_cast<QQuickWindow*>(object);
     if (m_window == nullptr) {
         qWarning().noquote() << "Could not load the settings window:" << component.errorString();
@@ -65,11 +73,28 @@ void SettingsWindow::show(const QString& activationToken) {
     m_window->requestActivate();
 }
 
-void SettingsWindow::setShortcuts(const QVariantMap& shortcuts) {
-    if (shortcuts != m_shortcuts) {
+void SettingsWindow::setShortcuts(const QVariantMap& shortcuts, bool owned,
+                                  const QStringList& taken) {
+    if (shortcuts != m_shortcuts || owned != m_ownsShortcuts || taken != m_takenShortcuts) {
         m_shortcuts = shortcuts;
+        m_ownsShortcuts = owned;
+        m_takenShortcuts = taken;
         emit shortcutsChanged();
     }
+}
+
+QString SettingsWindow::builtInKeys(const QString& id) {
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        if (shortcut.id == id) {
+            return preferences::shortcutKeys(shortcut);
+        }
+    }
+    return {};
+}
+
+void SettingsWindow::setBuiltInKeys(const QString& id, const QString& keys) {
+    QSettings().setValue(QStringLiteral("shortcuts/") + id, keys);
+    emit builtInKeysChanged();
 }
 
 QString SettingsWindow::autostartPath() const {

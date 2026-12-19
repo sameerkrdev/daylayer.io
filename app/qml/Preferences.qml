@@ -13,6 +13,22 @@ Settings {
     property string theme: "system" // system, light or dark
     property string accentColor: "orange" // A name in Tokens.accents.
 
+    // Palette extensions (ADR 0012, ExtensionsPage.qml): only the system ones start on.
+    // preferences::extensionOn() in C++ has the same defaults.
+    property bool appsEnabled: true
+    property bool filesEnabled: true
+    property bool systemSettingsEnabled: true
+    property bool systemCommandsEnabled: true
+    property bool calculatorEnabled: true
+    property bool dockerEnabled: false
+    property bool terminalEnabled: false
+    property bool developerEnabled: false
+    property bool clipboardEnabled: false
+    property bool windowsEnabled: false
+    property bool webEnabled: false
+    property bool aiEnabled: false
+    property bool everydayEnabled: false
+
     // Command palette.
     property int paletteRows: 8
     property bool paletteClearQuery: true
@@ -24,7 +40,7 @@ Settings {
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
 
     // Screenshot.
-    property bool screenshotEnabled: true
+    property bool screenshotEnabled: false // An extension.
     property bool screenshotCopy: true
     property bool screenshotSave: true
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
@@ -36,7 +52,7 @@ Settings {
     property string toolKeys: ""
 
     // Screen recording.
-    property bool recordingEnabled: true
+    property bool recordingEnabled: false // An extension.
     property string recordingFolder: "" // Empty: Videos/Screencasts.
     property string recordingEncoder: "auto" // auto or software
     property int recordingQuality: 23 // The H.264 quantizer; lower is better and larger.
@@ -149,6 +165,9 @@ Settings {
             return;
         list[index] = Object.assign({}, list[index], changes);
         recordingLayers = JSON.stringify(list);
+    }
+    function removeLayer(index) {
+        setLayers(layers().filter((_, i) => i !== index), webcamLayer - (index < webcamLayer ? 1 : 0));
     }
 
     // Reads what Daylayer's other process wrote: the recording toolbar and the settings window

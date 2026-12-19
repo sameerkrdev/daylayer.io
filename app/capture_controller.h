@@ -4,6 +4,7 @@
 #include "platform/linux/screencast_session.h"
 #include "platform/linux/screenshot_portal.h"
 #include "recording_toolbar.h"
+#include "scroll_capture.h"
 
 #include <QDBusUnixFileDescriptor>
 #include <QImage>
@@ -62,7 +63,7 @@ public:
     Q_DISABLE_COPY_MOVE(CaptureController)
 
     // Starts a capture from a shortcut or the palette. While recording, Record stops it, or, with
-    // the toolbar hidden, pauses it to show the toolbar.
+    // the toolbar hidden, pauses it to show the toolbar. Screenshot ends a scrolling one.
     void begin(Mode mode, const QString& activationToken);
 
     [[nodiscard]] bool isRecording() const { return m_recorder != nullptr; }
@@ -78,6 +79,9 @@ public:
     // Like finishScreenshot(), but opens the result in the image editor to frame and export it.
     Q_INVOKABLE void openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
                                   const QVariantList& outline);
+    // Closes the overlay and captures the area while its content scrolls: by itself, with
+    // `automatic`, or by the user. The result opens in the image editor.
+    Q_INVOKABLE void startScrolling(int screen, const QRectF& selection, bool automatic);
     // `options` is Preferences.recordingOptions(); `selection` matters when its source is "area".
     Q_INVOKABLE void startRecording(int screen, const QRectF& selection,
                                     const QVariantMap& options);
@@ -96,6 +100,7 @@ signals:
     void imageChosen(int screen, const QUrl& url);
 
 private:
+    void finishScrolling(const QImage& picture);
     void stopRecording();
     // Paused time is left out of the video.
     void setPaused(bool paused);
@@ -136,6 +141,7 @@ private:
     platform::ScreenshotPortal m_screenshot;
     FrozenFrames* m_frames = nullptr; // Owned by the QML engine.
     QList<QPointer<QQuickWindow>> m_overlays;
+    ScrollCapture m_scroll;
     RecordingToolbar m_toolbar;
     QTimer m_toolbarTimer; // Hides m_toolbar after a recording.
     QMetaObject::Connection m_waitForFocus;

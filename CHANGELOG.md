@@ -6,6 +6,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Extensions ([ADR 0012](doc/adr/0012-features-as-extensions.md)): each palette feature belongs to an extension with its own switch in Settings, Extensions, which the palette command "Turn on extensions" opens. A new install has only apps, files, system settings, system commands and the calculator on. Checked offscreen with a new and a changed settings file; not tested by hand.
+
+### Changed
+
+- Screenshot and screen recording are off until turned on in Settings, Extensions. Before, they were on.
+
 - Product, architecture and module documentation.
 - Architecture decisions: C++20 + Qt 6 QML, one resident app process plus helpers, optional GNOME companion extension, own extension protocol (ADRs 0001, 0003–0005) and the research behind them.
 - Open-source project files: license, contribution guide, code of conduct, security policy, engineering standards, CI checks and agent instructions.
@@ -37,3 +43,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Recording: the webcam is sized in pixels or percent, with a lock for its shape, or by its corners, also while recording. Pictures such as a logo go on the video, over or under the webcam (checked offscreen only).
 - Recording sources: an area, a screen, a workspace (the video keeps its last picture while you are on another one), all screens, windows, or no screen; with the webcam, the microphone and the computer's sound in any combination. The webcam can be moved, resized and shaped on the capture screen. Frame rate, quality, largest size, H.264, H.265 or AV1, and a countdown can be chosen. While recording, the toolbar mutes sounds and the webcam shows on the screen, where it can be dragged. A GIF and separate sound tracks can be saved too. Checked with stand-in devices and screens; not tested by hand.
 - Smart Files plan (`doc/16-smart-files.md`): File Florist research and 34 FIL + 6 AI requirements. Specified only, not implemented.
+- Scrolling screenshots: press Scroll under the area, or drag the area to the bottom of the screen and hold it, and Daylayer scrolls down and joins everything into one tall picture until you press Stop or the page ends. Or scroll yourself with the mouse button next to it. The desktop asks for permission first. Checked in a headless GNOME 50; not tested by hand.
+- Shortcuts are set in Daylayer: with the GNOME extension on, the extension takes the keys, so they work everywhere without GNOME asking, the keys for the palette, screenshots and recording can be changed on their Settings pages, and keys that something else already uses are shown in red. Without the extension, nothing changes. Not tested by hand ([ADR 0014](doc/adr/0014-shortcuts-through-the-companion.md)).
+
+### Fixed
+
+- Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has a trash button, and Delete takes it off too. Not tested.
+- Screenshot overlay: a double-click right after selecting an area takes the screenshot with the pen or another drawing tool chosen too, as long as nothing is drawn yet. Before, it did nothing unless the select tool was chosen. Checked offscreen; not tested by hand.

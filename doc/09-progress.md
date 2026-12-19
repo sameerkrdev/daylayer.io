@@ -18,6 +18,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Public documentation site | Written in `site/` for GitBook; not published yet |
 | Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
+| Every feature is an extension; only system extensions on at first, the rest turned on by the user (like Raycast) | User decided 2026-12-13 ([ADR 0012](adr/0012-features-as-extensions.md)); switches built, [results](#extensions--2026-12-13); the split is a proposal |
 | Architecture research | Documented ([15-architecture-research](15-architecture-research.md)) |
 | App license | User decided GPL-3.0-or-later ([ADR 0002](adr/0002-license.md)); dependency compatibility audit pending |
 | Contribution flow, standards, CI checks | Documented; light enforcement (CI must pass, no force-push on `main`); code CI builds with sanitizers, runs unit tests and C++/QML linters in an Ubuntu 26.04 container |
@@ -388,3 +389,54 @@ Tested mostly in a debug build, in a private PipeWire session with made-up scree
 Sound starts about 0.06 s late and ends up to 0.09 s early.
 
 Not tested: a real webcam, microphone and computer sound; resizing the webcam and pictures by hand with a mouse, and pictures on screens with scaling; GNOME's own dialog for windows and several screens, and what it does when one of several shared windows closes; dragging the webcam by hand while recording; workspaces with several monitors, a real touchpad swipe and the memory used at 4K; whether AV1 uses the graphics card's encoder; resizing a window while it is recorded; unplugging a device during a recording; whether sound and picture stay together in long recordings.
+
+## Extensions — 2026-12-13
+
+Every palette command, group and answer now belongs to one of 15 extensions ([ADR 0012](adr/0012-features-as-extensions.md)). Each has a switch, `<id>Enabled` in `~/.config/daylayer/daylayer.conf`, shown on the new Settings page Extensions. The palette command "Turn on extensions" opens that page. Only apps, files, system settings, system commands and the calculator are on at first; screenshot and screen recording are now off at first too. "Daylayer settings", "Quit Daylayer", "Turn on extensions", "What can I type?" and the user's own groups are always there.
+
+| Check (debug build, offscreen, empty settings and data folders) | Result |
+|---|---|
+| New settings file: `docker`, `screenshot`, `github.com` | Only "Turn on extensions" for the first two, nothing for the address; `2+3` answers 5, `wifi` and `lock` find the system commands |
+| Docker, screenshot, web, everyday and terminal on, apps off | Their commands, SSH hosts and web searches appear; apps such as Clocks are gone |
+| Extensions page | Renders with the five system switches on and the rest off; Screenshot and Screen recording are dimmed in the navigation |
+| Only one of Screenshot and Screen recording on, or neither | "Screenshots and recordings" is listed while either is on; each one's commands only while it is on |
+
+The capture screen offers the Screenshot and Record buttons only when both extensions are on, so one that is off cannot be reached from the other's shortcut. Not run: the capture screen needs the desktop's screenshot portal, so this is checked by qmllint only.
+
+Limits: a prefix of an extension that is off (`>` for the terminal, `!` and `??` for the web, `/` and `~/` for files) still takes the query and shows nothing. Searching for a feature that is off finds only "Turn on extensions" when its keywords match; there is no hint per feature. "What can I type?" still lists examples of extensions that are off. Not tested by hand: the switches on screen and changing them while Daylayer runs.
+
+## Scrolling screenshots — 2026-12-17
+
+CAP-025. In the screenshot overlay, **Scroll** scrolls the page by itself and the mouse button next to it lets the user scroll. Dragging the area to the bottom of the screen and holding it there for 0.7 seconds also starts it, once the button is let go. A bar shows the height so far, Pause and Stop. The result is saved to the screenshot folder, if saving is on, and opens in the image editor. Decision on scrolling other apps: [ADR 0013](adr/0013-scrolling-through-the-portal.md).
+
+Checked in a private headless GNOME 50 (1600x900, scale 1) with a WebKitGTK page that has a fixed header and a floating button:
+
+| Case | Result |
+|---|---|
+| Scrolls by itself over a page of about 5400 rows | All of it; stops by itself at the end, saves and opens the editor |
+| Fixed header, floating button, the bar over the area | Header and button once, no bar |
+| Area dragged to the bottom and held | Starts; pauses with the pointer on the bar; Stop ends it there |
+| The user scrolls with the wheel, also back up | Joined, nothing twice; starting a screenshot again ends it |
+| "Allow Remote Interaction" left off | Nothing captured; a message names the switch |
+| A second time in the same run of Daylayer | No dialog |
+| Area dragged to the bottom and let go at once | Only selected, nothing scrolls |
+| Recording an area, as it shares code with this | Still works: 1000x500, H.264 |
+
+Joining a frame of a 1900x1000 area takes 6 ms on average and 24 ms at worst (optimised build, one machine). Unit tests: `test_scroll_stitcher`.
+
+Limits:
+
+- Apps that stop between two pixels while they scroll, as WebKitGTK does, give slightly soft text in places, and seams that are off by one row.
+- An empty stretch taller than the area, or a page that changes everywhere at once, cannot be followed: the bar says that the place is lost.
+- At most 30000 rows. Down only. Markup comes afterwards, in the editor.
+- Not copied by itself: GNOME takes nothing for the clipboard from a program without the keyboard. Press Copy in the editor.
+
+**Not tested:** by hand on a real desktop, Firefox, Chrome and X11 apps, fractional scaling, several monitors, other desktops.
+
+## Shortcuts set in Daylayer — 2026-12-20
+
+INP-001, INP-002, INP-005. With the GNOME companion on, Daylayer sends every global shortcut to it: the palette, screenshot and recording keys (now in `shortcuts/<id>` in the settings file, Ctrl+Alt+Space, Ctrl+Alt+S and Ctrl+Alt+R at first) and the keys given to commands. The companion takes them with `grab_accelerator()` and names those that GNOME or another app already has; Settings shows them in red. Without the companion, or with an older one, the portal binds them as before. Decision: [ADR 0014](adr/0014-shortcuts-through-the-companion.md). Unit test: `writesGnomeAccelerators`.
+
+**Not tested:** any of it on a real GNOME session: grabbing, a key press with its activation token, taken keys, turning the extension on and off while Daylayer runs.
+
+Also on 2026-12-20: pictures on a recording last for that recording only, and a chosen picture has a trash button and takes Delete. Not tested by hand.

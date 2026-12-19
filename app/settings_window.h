@@ -23,6 +23,10 @@ class SettingsWindow : public QObject {
     QML_UNCREATABLE("Created in C++")
     // Trigger descriptions by shortcut id, as the desktop reports them ("Press <Control><Alt>s").
     Q_PROPERTY(QVariantMap shortcuts READ shortcuts NOTIFY shortcutsChanged)
+    // Whether the companion holds the keys, so that they are changed here (ADR 0014).
+    Q_PROPERTY(bool ownsShortcuts READ ownsShortcuts NOTIFY shortcutsChanged)
+    // Shortcut ids whose keys something else already has.
+    Q_PROPERTY(QStringList takenShortcuts READ takenShortcuts NOTIFY shortcutsChanged)
     Q_PROPERTY(bool runAtLogin READ runAtLogin WRITE setRunAtLogin NOTIFY runAtLoginChanged)
     Q_PROPERTY(bool canEditShortcuts READ canEditShortcuts CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -36,11 +40,18 @@ public:
     SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
                    core::PaletteStore& store, QObject* parent = nullptr);
 
-    // activationToken is an xdg-activation token from the caller, or empty.
-    void show(const QString& activationToken);
+    // activationToken is an xdg-activation token from the caller, or empty. `page` is a page
+    // name of SettingsWindow.qml, such as "extensions"; empty keeps the current one.
+    void show(const QString& activationToken, const QString& page = {});
 
     [[nodiscard]] QVariantMap shortcuts() const { return m_shortcuts; }
-    void setShortcuts(const QVariantMap& shortcuts);
+    [[nodiscard]] bool ownsShortcuts() const { return m_ownsShortcuts; }
+    [[nodiscard]] QStringList takenShortcuts() const { return m_takenShortcuts; }
+    void setShortcuts(const QVariantMap& shortcuts, bool owned = false,
+                      const QStringList& taken = {});
+    // The keys of one of Daylayer's own shortcuts ("Ctrl+Alt+S"), and a change of them.
+    [[nodiscard]] Q_INVOKABLE static QString builtInKeys(const QString& id);
+    Q_INVOKABLE void setBuiltInKeys(const QString& id, const QString& keys);
 
     // An XDG autostart entry for this app in the user's config folder.
     [[nodiscard]] bool runAtLogin() const;
@@ -65,6 +76,7 @@ public:
 
 signals:
     void shortcutsChanged();
+    void builtInKeysChanged();
     void runAtLoginChanged();
     void sitesChanged();
     void folderChosen(const QString& key, const QString& path);
@@ -80,6 +92,8 @@ private:
     core::PaletteStore& m_store;
     QPointer<QQuickWindow> m_window;
     QVariantMap m_shortcuts;
+    bool m_ownsShortcuts = false;
+    QStringList m_takenShortcuts;
 };
 
 } // namespace daylayer::app

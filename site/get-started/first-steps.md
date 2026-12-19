@@ -8,8 +8,8 @@ icon: flag
 | Press | To |
 |---|---|
 | **Ctrl+Alt+Space** | Open the command palette |
-| **Ctrl+Alt+S** | Take a screenshot |
-| **Ctrl+Alt+R** | Start or stop recording the screen |
+| **Ctrl+Alt+S** | Take a screenshot, once the Screenshot extension is on |
+| **Ctrl+Alt+R** | Start or stop recording the screen, once the Screen recording extension is on |
 
 Now try this:
 
@@ -18,6 +18,12 @@ Now try this:
 3. Type `what can`. Choose **What can I type?** for a list of examples.
 
 <figure><img src="../.gitbook/assets/palette-help.png" alt="The palette page 'What can I type?' with examples such as 10 km in miles"><figcaption><p>Enter on an example types it for you.</p></figcaption></figure>
+
+## Extensions
+
+At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers and everyday tools such as emoji and snippets.
+
+Type `turn on` in the palette and choose **Turn on extensions**, or open **Extensions** in the settings.
 
 ## Keys in the palette
 

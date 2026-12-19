@@ -16,6 +16,9 @@ Window {
     required property string imageSource
     required property string pixelatedSource
     property string mode: "screenshot"
+    // Screenshot and screen recording are separate extensions (ADR 0012): switching between
+    // them is offered only when both are on.
+    readonly property bool switchesMode: Preferences.screenshotEnabled && Preferences.recordingEnabled
 
     property rect selection: Qt.rect(0, 0, 0, 0)
     // "rect" or "free". A freeform outline is kept relative to the selection box, as
@@ -50,6 +53,12 @@ Window {
     property rect pressSelection: Qt.rect(0, 0, 0, 0)
     property var edges: ({})
 
+    // Only a rectangle scrolls, and marks belong to the frozen picture.
+    readonly property bool canScroll: mode === "screenshot" && hasSelection && !isFree && selection.height >= 48 && markup.marks.length === 0
+    // The area's bottom is pulled against the bottom of the screen. Held there, it scrolls.
+    readonly property bool pullingDown: canScroll && (gesture === "select" ? areaShape === "rect" && markup.pointer.y > pressPoint.y : gesture === "resize" && edges.bottom === true) && markup.pointer.y >= height - 2
+    property bool willScroll: false // Once the button is let go.
+
     readonly property int handleSize: 10
     readonly property int grabMargin: 10
     readonly property color dimColor: "#80000000"
@@ -74,6 +83,11 @@ Window {
         });
         Preferences.setLayers(list, Preferences.webcamLayer);
         root.chosenLayer = list.length - 1;
+    }
+
+    function removeLayer() {
+        Preferences.removeLayer(root.chosenLayer);
+        root.chosenLayer = -1;
     }
 
     function startArea(shape) {
@@ -178,10 +192,16 @@ Window {
     }
 
     function finish() {
-        if (root.mode === "record")
+        if (root.mode === "record") {
             root.controller.startRecording(root.screenIndex, root.selection, Preferences.recordingOptions());
-        else
+            // Pictures are for this recording only; the controller has its own copy.
+            Preferences.setLayers([], 0);
+        } else
             root.controller.cancel();
+    }
+
+    function startScrolling(automatic) {
+        root.controller.startScrolling(root.screenIndex, root.selection, automatic);
     }
 
     title: qsTr("Daylayer capture")
@@ -190,6 +210,8 @@ Window {
     onSelectionChanged: dimCanvas.requestPaint()
     onOutlineChanged: dimCanvas.requestPaint()
     onSourceChanged: applySource()
+    onPullingDownChanged: if (!pullingDown)
+        willScroll = false
     onWidthChanged: if (!picksArea)
         applySource()
     Component.onCompleted: RecordingDevices.refresh()
@@ -211,6 +233,13 @@ Window {
         }
 
         target: root.controller
+    }
+
+    // Long enough not to start when an area just ends at the bottom of the screen.
+    Timer {
+        interval: 700
+        running: root.pullingDown
+        onTriggered: root.willScroll = true
     }
 
     // Where the pointer first is over the overlay is where it was at the capture, or close to it.
@@ -435,12 +464,19 @@ Window {
             }
         }
         onReleased: {
+            const scrolls = root.willScroll;
             if (root.gesture === "markup")
                 markup.release();
             root.gesture = "";
+            if (scrolls)
+                root.startScrolling(true);
         }
         onDoubleClicked: mouse => {
-            if (!markup.doubleClick(Qt.point(mouse.x, mouse.y)) && (markup.tool === "" || !markup.active))
+            if (markup.doubleClick(Qt.point(mouse.x, mouse.y)))
+                return;
+            // With a tool chosen, only before anything is drawn: later, quick clicks are drawing.
+            const unmarked = markup.marks.length === 0 && !markup.editingText;
+            if (markup.tool === "" || !markup.active || unmarked)
                 root.confirm();
         }
     }
@@ -460,6 +496,8 @@ Window {
                 root.controller.cancel();
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 root.confirm();
+            else if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.chosenLayer >= 0)
+                root.removeLayer();
             else
                 return;
             event.accepted = true;
@@ -484,6 +522,7 @@ Window {
             chosen: root.chosenLayer === index
             onPicked: root.chosenLayer = index
             onEdited: changed => Preferences.setLayer(index, changed)
+            onRemoved: root.removeLayer()
         }
     }
     Pictures {
@@ -541,6 +580,7 @@ Window {
             spacing: Tokens.space
 
             IconButton {
+                visible: root.switchesMode
                 icon: "camera"
                 text: qsTr("Screenshot")
                 label: text
@@ -548,6 +588,7 @@ Window {
                 onActivated: root.mode = "screenshot"
             }
             IconButton {
+                visible: root.switchesMode
                 icon: "record"
                 iconColor: "#E5484D"
                 filledIcon: true
@@ -563,6 +604,7 @@ Window {
                 }
             }
             Divider {
+                visible: root.switchesMode
                 vertical: true
             }
             IconButton {
@@ -669,6 +711,19 @@ Window {
                 onActivated: root.confirm()
             }
             IconButton {
+                icon: "scroll"
+                text: qsTr("Scroll")
+                label: qsTr("Scroll down by itself and capture everything that passes the area")
+                enabled: root.canScroll
+                onActivated: root.startScrolling(true)
+            }
+            IconButton {
+                icon: "mouse"
+                label: qsTr("The same, but you scroll")
+                enabled: root.canScroll
+                onActivated: root.startScrolling(false)
+            }
+            IconButton {
                 icon: "frame"
                 text: qsTr("Frame")
                 label: qsTr("Put the capture on a background, with padding, corners and shadow")
@@ -683,6 +738,29 @@ Window {
                     markup.commitText();
                     root.controller.openInEditor(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : []);
                 }
+            }
+        }
+    }
+
+    Panel {
+        visible: root.pullingDown
+        x: Math.max(Tokens.padSmall, Math.min(root.width - width - Tokens.padSmall, root.selection.x + (root.selection.width - width) / 2))
+        y: root.height - height - 3 * Tokens.padLarge
+
+        Row {
+            spacing: Tokens.padSmall
+
+            Icon {
+                name: "scroll"
+                color: root.willScroll ? Tokens.focus : Tokens.muted
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.willScroll ? qsTr("Let go to scroll on and capture. Move up to cancel.") : qsTr("Hold here to capture more by scrolling")
+                color: Tokens.text
+                font.pointSize: Tokens.textBody
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
         }
     }

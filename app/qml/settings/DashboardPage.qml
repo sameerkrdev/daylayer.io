@@ -99,7 +99,7 @@ Column {
     }
     Text {
         width: parent.width
-        text: qsTr("More modules (clipboard, notes, files, system tools) will appear here as they are built.")
+        text: qsTr("Turn the palette's other features on or off under Extensions.")
         color: Tokens.muted
         wrapMode: Text.WordWrap
         font.pointSize: Tokens.textHint
