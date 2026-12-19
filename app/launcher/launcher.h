@@ -34,6 +34,8 @@ class Launcher : public QObject {
 public:
     Launcher(Palette& palette, core::PaletteStore& store);
 
+    [[nodiscard]] Companion& companion() { return m_companion; }
+
     // The palette's own commands, such as the emoji picker, to list with Daylayer's. Their ids
     // start with "page." when they open a page.
     [[nodiscard]] QList<PaletteItem> commands();

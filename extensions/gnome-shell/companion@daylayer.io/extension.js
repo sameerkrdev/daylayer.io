@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Daylayer's optional GNOME companion (ADR 0004 and ADR 0009). It answers Daylayer, and nothing
-// else, over the session bus. It keeps no history, writes no files and makes no network calls.
+// Daylayer's optional GNOME companion (ADR 0004, ADR 0009 and ADR 0014). It answers Daylayer,
+// and nothing else, over the session bus. It keeps no history, writes no files and makes no
+// network calls.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -33,8 +34,16 @@ const INTERFACE = `
       <arg type="b" name="on" direction="in"/>
     </method>
     <method name="SkipFlash"/>
+    <method name="GrabKeys">
+      <arg type="s" name="json" direction="in"/>
+      <arg type="s" name="taken" direction="out"/>
+    </method>
     <signal name="ClipboardText">
       <arg type="s" name="text"/>
+    </signal>
+    <signal name="KeyPressed">
+      <arg type="s" name="id"/>
+      <arg type="s" name="token"/>
     </signal>
   </interface>
 </node>`;
@@ -102,6 +111,9 @@ function windows() {
 export default class DaylayerCompanion extends Extension {
     enable() {
         this._skipFlashUntil = 0;
+        this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
+        this._accelerator = global.display.connect('accelerator-activated',
+            (_display, action) => this._keyPressed(action));
         this._injections = new InjectionManager();
         this._injections.overrideMethod(ScreenshotService.prototype, '_flashAsync',
             original => {
@@ -125,6 +137,7 @@ export default class DaylayerCompanion extends Extension {
             () => {
                 this._daylayer = null;
                 this._watchClipboard(false);
+                this._ungrabKeys();
             });
     }
 
@@ -132,6 +145,8 @@ export default class DaylayerCompanion extends Extension {
         this._injections.clear();
         this._injections = null;
         this._watchClipboard(false);
+        this._ungrabKeys();
+        global.display.disconnect(this._accelerator);
         Gio.bus_unwatch_name(this._watch);
         Gio.bus_unown_name(this._name);
         this._object.unexport();
@@ -195,6 +210,49 @@ export default class DaylayerCompanion extends Extension {
         this._reply(invocation, null, () => {
             this._skipFlashUntil = GLib.get_monotonic_time() + SKIP_FLASH_MS * 1000;
         });
+    }
+
+    // Takes Daylayer's shortcuts, [{id, accelerator}] such as "<Control><Alt>s", in place of the
+    // ones so far, as GNOME's own org.gnome.Shell.GrabAccelerator does. Answers the ids whose keys
+    // something else already has.
+    GrabKeysAsync([json], invocation) {
+        this._reply(invocation, '(s)', () => {
+            this._ungrabKeys();
+            const taken = [];
+            for (const {id, accelerator} of JSON.parse(json)) {
+                if (typeof id !== 'string' || typeof accelerator !== 'string')
+                    continue;
+                const action = global.display.grab_accelerator(accelerator,
+                    Meta.KeyBindingFlags.NONE);
+                if (action === Meta.KeyBindingAction.NONE) {
+                    taken.push(id);
+                    continue;
+                }
+                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+                    Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+                this._keys.set(action, id);
+            }
+            return JSON.stringify(taken);
+        });
+    }
+
+    _ungrabKeys() {
+        for (const action of this._keys.keys()) {
+            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+                Shell.ActionMode.NONE);
+            global.display.ungrab_accelerator(action);
+        }
+        this._keys.clear();
+    }
+
+    _keyPressed(action) {
+        const id = this._keys.get(action);
+        if (id === undefined || !this._daylayer)
+            return;
+        // Lets Daylayer's window take the focus, as a press through the portal does.
+        const token = global.create_app_launch_context(0, -1).get_startup_notify_id(null, []);
+        Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'KeyPressed',
+            new GLib.Variant('(ss)', [id, token]));
     }
 
     _watchClipboard(on) {

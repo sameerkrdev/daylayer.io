@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QList>
 #include <QSettings>
 #include <QString>
 #include <QVariant>
@@ -72,6 +73,28 @@ inline QString recordingEncoder() {
 // shortcut: by the monitor's name; a monitor that moves to another socket is asked for again.
 inline QString castTokenKey(const QString& shared) {
     return QStringLiteral("capture/screencastToken-") + shared;
+}
+
+// Daylayer's own global shortcuts, with their keys before the user changes them (ADR 0014).
+struct BuiltInShortcut {
+    QString id;
+    QString description;
+    QString keys;
+};
+inline QList<BuiltInShortcut> builtInShortcuts() {
+    return {{.id = QStringLiteral("toggle-palette"),
+             .description = QStringLiteral("Show or hide the Daylayer palette"),
+             .keys = QStringLiteral("Ctrl+Alt+Space")},
+            {.id = QStringLiteral("capture-screenshot"),
+             .description = QStringLiteral("Take a screenshot"),
+             .keys = QStringLiteral("Ctrl+Alt+S")},
+            {.id = QStringLiteral("capture-record"),
+             .description = QStringLiteral("Start or stop screen recording"),
+             .keys = QStringLiteral("Ctrl+Alt+R")}};
+}
+// Keys such as "Ctrl+Alt+S", or empty for none.
+inline QString shortcutKeys(const BuiltInShortcut& shortcut) {
+    return QSettings().value(QStringLiteral("shortcuts/") + shortcut.id, shortcut.keys).toString();
 }
 
 } // namespace daylayer::app::preferences

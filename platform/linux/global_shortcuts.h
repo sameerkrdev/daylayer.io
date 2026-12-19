@@ -28,6 +28,8 @@ public:
     void start();
     // Asks for `shortcuts` in place of the ones so far. If the user refuses, those come back.
     void rebind(const QList<Shortcut>& shortcuts);
+    // Lets go of every shortcut, as when the companion takes them over (ADR 0014).
+    void stop();
 
 signals:
     // Trigger descriptions by shortcut id, as the desktop reports them.
@@ -46,6 +48,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QList<Shortcut> m_shortcuts;
     QList<Shortcut> m_previous; // While others are asked for.
     QString m_session;
+    bool m_wanted = false; // Between start() and stop().
 };
 
 } // namespace daylayer::platform

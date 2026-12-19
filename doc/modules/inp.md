@@ -1,6 +1,6 @@
 # INP — Keyboard, mouse, gestures and shortcuts
 
-**Status:** Not started. **References:** PowerToys Keyboard Manager/Mouse Utilities, Kando, BetterTouchTool, Espanso. See [competitors](../03-competitors.md) for source links.
+**Status:** In progress (2026-12-20): global keys for Daylayer's own shortcuts and for commands are set in Daylayer (INP-001, INP-005). With the GNOME companion on, it takes them and reports keys that something else uses (INP-002); without it, the GlobalShortcuts portal (INP-007) ([ADR 0014](../adr/0014-shortcuts-through-the-companion.md)). Not tested by hand. **References:** PowerToys Keyboard Manager/Mouse Utilities, Kando, BetterTouchTool, Espanso. See [competitors](../03-competitors.md) for source links.
 
 Consistent action binding and interaction across modules.
 

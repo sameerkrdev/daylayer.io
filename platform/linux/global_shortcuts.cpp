@@ -39,6 +39,7 @@ GlobalShortcuts::GlobalShortcuts(QList<Shortcut> shortcuts, QObject* parent)
 }
 
 void GlobalShortcuts::start() {
+    m_wanted = true;
     const QVariantMap options{
         {QStringLiteral("session_handle_token"),
          QStringLiteral("daylayer") + QUuid::createUuid().toString(QUuid::Id128)}};
@@ -47,6 +48,10 @@ void GlobalShortcuts::start() {
         m_session = objectPathOf(results.value(QStringLiteral("session_handle")));
         if (code != 0 || m_session.isEmpty()) {
             emit unavailable(tr("The portal did not create a shortcut session."));
+            return;
+        }
+        if (!m_wanted) { // stop() came while the session was made.
+            stop();
             return;
         }
         bind();
@@ -61,13 +66,18 @@ void GlobalShortcuts::rebind(const QList<Shortcut>& shortcuts) {
 
 // The portal binds shortcuts once per session.
 void GlobalShortcuts::restart() {
+    stop();
+    start();
+}
+
+void GlobalShortcuts::stop() {
+    m_wanted = false;
     if (!m_session.isEmpty()) {
         portalBus().asyncCall(QDBusMessage::createMethodCall(
             QStringLiteral("org.freedesktop.portal.Desktop"), m_session,
             QStringLiteral("org.freedesktop.portal.Session"), QStringLiteral("Close")));
         m_session.clear();
     }
-    start();
 }
 
 void GlobalShortcuts::bind() {

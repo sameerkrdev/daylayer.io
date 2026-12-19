@@ -50,4 +50,19 @@ QString portalTrigger(const QString& keys) {
     return parts.join(u'+');
 }
 
+QString gnomeAccelerator(const QString& keys) {
+    static const QHash<QString, QString> modifiers{{u"CTRL"_s, u"<Control>"_s},
+                                                   {u"ALT"_s, u"<Alt>"_s},
+                                                   {u"SHIFT"_s, u"<Shift>"_s},
+                                                   {u"LOGO"_s, u"<Super>"_s}};
+    // Only the last part is the key: "CTRL+plus" has no plus in it, "CTRL++" never comes back.
+    QStringList parts = portalTrigger(keys).split(u'+');
+    const QString key = parts.takeLast();
+    QString result;
+    for (const QString& part : std::as_const(parts)) {
+        result += modifiers.value(part, part);
+    }
+    return result + key;
+}
+
 } // namespace daylayer::core

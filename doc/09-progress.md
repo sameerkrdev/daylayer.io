@@ -416,3 +416,11 @@ Limits:
 - Not copied by itself: GNOME takes nothing for the clipboard from a program without the keyboard. Press Copy in the editor.
 
 **Not tested:** by hand on a real desktop, Firefox, Chrome and X11 apps, fractional scaling, several monitors, other desktops.
+
+## Shortcuts set in Daylayer — 2026-12-20
+
+INP-001, INP-002, INP-005. With the GNOME companion on, Daylayer sends every global shortcut to it: the palette, screenshot and recording keys (now in `shortcuts/<id>` in the settings file, Ctrl+Alt+Space, Ctrl+Alt+S and Ctrl+Alt+R at first) and the keys given to commands. The companion takes them with `grab_accelerator()` and names those that GNOME or another app already has; Settings shows them in red. Without the companion, or with an older one, the portal binds them as before. Decision: [ADR 0014](adr/0014-shortcuts-through-the-companion.md). Unit test: `writesGnomeAccelerators`.
+
+**Not tested:** any of it on a real GNOME session: grabbing, a key press with its activation token, taken keys, turning the extension on and off while Daylayer runs.
+
+Also on 2026-12-20: pictures on a recording last for that recording only, and a chosen picture has a trash button and takes Delete. Not tested by hand.

@@ -122,6 +122,13 @@ private slots:
         QCOMPARE(portalTrigger("Ctrl+PgDown"), QString("CTRL+Page_Down"));
     }
 
+    void writesGnomeAccelerators() {
+        QCOMPARE(gnomeAccelerator("Ctrl+Alt+E"), QString("<Control><Alt>e"));
+        QCOMPARE(gnomeAccelerator("Meta+Shift+Space"), QString("<Super><Shift>space"));
+        QCOMPARE(gnomeAccelerator("Ctrl++"), QString("<Control>plus"));
+        QCOMPARE(gnomeAccelerator("F5"), QString("F5"));
+    }
+
     void startsOverOnADamagedFile() {
         const QTemporaryDir dir;
         QFile file(dir.filePath("palette.json"));

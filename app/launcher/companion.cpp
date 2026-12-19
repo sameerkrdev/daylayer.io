@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "companion.h"
 
+#include "core/palette/trigger.h"
 #include "launch.h"
 #include "sources.h"
 
@@ -9,6 +10,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -112,6 +114,12 @@ PaletteItem windowItem(const QJsonObject& window) {
 Companion::Companion() {
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardText"_s, this,
                                           SLOT(onClipboardText(QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"KeyPressed"_s, this,
+                                          SLOT(onKeyPressed(QString, QString)));
+}
+
+QString Companion::busName() {
+    return kName;
 }
 
 bool Companion::isRunning() {
@@ -154,6 +162,32 @@ QList<PaletteItem> Companion::commands() {
         result.append(command);
     }
     return result;
+}
+
+void Companion::grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts) {
+    QJsonArray list;
+    for (const core::PaletteStore::Shortcut& shortcut : shortcuts) {
+        list.append(QJsonObject{{u"id"_s, shortcut.id},
+                                {u"accelerator"_s, core::gnomeAccelerator(shortcut.keys)}});
+    }
+    QDBusMessage call = companionCall(u"GrabKeys"_s);
+    call << QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        const QDBusPendingReply<QString> reply = *watcher;
+        watcher->deleteLater();
+        if (reply.isError()) {
+            qWarning().noquote() << "The extension took no shortcuts:" << reply.error().message();
+            emit keysRefused();
+            return;
+        }
+        QStringList taken;
+        for (const QJsonValue id : QJsonDocument::fromJson(reply.value().toUtf8()).array()) {
+            taken.append(id.toString());
+        }
+        emit keysGrabbed(taken);
+    });
 }
 
 void Companion::watchClipboard(bool on) {

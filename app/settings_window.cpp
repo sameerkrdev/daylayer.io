@@ -3,6 +3,7 @@
 
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -12,6 +13,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -65,11 +67,28 @@ void SettingsWindow::show(const QString& activationToken) {
     m_window->requestActivate();
 }
 
-void SettingsWindow::setShortcuts(const QVariantMap& shortcuts) {
-    if (shortcuts != m_shortcuts) {
+void SettingsWindow::setShortcuts(const QVariantMap& shortcuts, bool owned,
+                                  const QStringList& taken) {
+    if (shortcuts != m_shortcuts || owned != m_ownsShortcuts || taken != m_takenShortcuts) {
         m_shortcuts = shortcuts;
+        m_ownsShortcuts = owned;
+        m_takenShortcuts = taken;
         emit shortcutsChanged();
     }
+}
+
+QString SettingsWindow::builtInKeys(const QString& id) {
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        if (shortcut.id == id) {
+            return preferences::shortcutKeys(shortcut);
+        }
+    }
+    return {};
+}
+
+void SettingsWindow::setBuiltInKeys(const QString& id, const QString& keys) {
+    QSettings().setValue(QStringLiteral("shortcuts/") + id, keys);
+    emit builtInKeysChanged();
 }
 
 QString SettingsWindow::autostartPath() const {

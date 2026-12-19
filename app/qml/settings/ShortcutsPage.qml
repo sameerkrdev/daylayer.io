@@ -24,7 +24,7 @@ Column {
 
     Text {
         width: parent.width
-        text: qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
+        text: page.backend.ownsShortcuts ? qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work everywhere. A red box means something else already uses those keys.") : qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
         color: Tokens.muted
         wrapMode: Text.WordWrap
         font.pointSize: Tokens.textBody
@@ -104,8 +104,10 @@ Column {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 150
                         combination: true
-                        label: qsTr("Keys for %1").arg(row.modelData.title)
+                        label: page.backend.takenShortcuts.includes(row.modelData.id) ? qsTr("Keys for %1, used by something else").arg(row.modelData.title) : qsTr("Keys for %1").arg(row.modelData.title)
                         key: row.keys
+                        // Something else already has them.
+                        border.color: page.backend.takenShortcuts.includes(row.modelData.id) && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
                         onKeysPressed: (key, modifiers) => {
                             const keys = page.backend.palette.keysText(key, modifiers);
                             if (keys === "")
