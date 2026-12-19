@@ -122,6 +122,10 @@ bool parseOption(std::string_view key, std::string_view value, Options& options)
         options.hideable = value == "on";
         return value == "on" || value == "off";
     }
+    if (key == "--scroll") {
+        options.scroll = value == "on";
+        return value == "on" || value == "off";
+    }
     if (key == "--output") {
         options.output = value;
         return !value.empty();
@@ -184,6 +188,9 @@ std::optional<Options> parseOptions(std::span<char*> args) {
     const auto windows = std::ranges::count_if(options.screens, isWindow);
     if (windows > 0 &&
         (std::cmp_not_equal(windows, options.screens.size()) || !options.crop.isEmpty())) {
+        return std::nullopt;
+    }
+    if (options.scroll && (options.screens.size() != 1 || windows > 0)) {
         return std::nullopt;
     }
     if (options.output.empty() || (!options.hasPicture() && !options.hasSound())) {

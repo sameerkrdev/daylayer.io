@@ -27,6 +27,9 @@ namespace daylayer::app {
 // toolbar's stdin; the toolbar writes "stop", "pause", "resume", "hidden" or "shown" lines, and
 // commands for the recorder (workers/recorder/main.cpp), to its stdout. It ends when its stdin
 // closes, so it never outlives the resident process.
+//
+// It is also the bar of a scrolling screenshot (ScrollingBar.qml), with "scroll" as the options'
+// "source". They then also have "automatic" and "lost", and videoSize is the picture's size.
 
 struct ToolbarState {
     bool recording = false;

@@ -67,4 +67,11 @@ inline QString recordingEncoder() {
     return value("recordingEncoder", QStringLiteral("auto")).toString();
 }
 
+// The setting that remembers what the user shared, so that the desktop asks only once. `shared` is
+// a monitor's name, or "desktop" for all of them.
+// shortcut: by the monitor's name; a monitor that moves to another socket is asked for again.
+inline QString castTokenKey(const QString& shared) {
+    return QStringLiteral("capture/screencastToken-") + shared;
+}
+
 } // namespace daylayer::app::preferences

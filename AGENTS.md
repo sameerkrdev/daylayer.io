@@ -26,7 +26,7 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
 ## Hard rules
 
 1. **Never claim something works unless it was run and verified.** Do not mark a feature implemented, tested or supported in docs, commit messages or replies without evidence. Write "not tested" instead.
-2. **No platform workarounds that weaken security.** Nothing may require a GNOME Shell extension (only the optional companion in `extensions/gnome-shell/`, per ADR 0004). No root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. If the OS does not allow it, report the capability as unavailable and use the documented fallback.
+2. **No platform workarounds that weaken security.** Nothing may require a GNOME Shell extension (only the optional companion in `extensions/gnome-shell/`, per ADR 0004). No root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. The one exception is scrolling during a scrolling screenshot, through the RemoteDesktop portal and within the limits of [ADR 0013](doc/adr/0013-scrolling-through-the-portal.md). If the OS does not allow it, report the capability as unavailable and use the documented fallback.
 3. **No shell interpolation.** Run external programs with an argv array. Never build a command string from user input, file names, URLs or model output.
 4. **Never log or commit sensitive data**: clipboard content, captures, tokens, `.env` files, personal paths.
 5. **No network calls** in features the user did not explicitly invoke. No telemetry.

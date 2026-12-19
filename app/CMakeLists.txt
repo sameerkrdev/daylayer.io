@@ -56,6 +56,7 @@ if(LINUX)
         qml/capture/RecordingBar.qml
         qml/capture/RecordingSetup.qml
         qml/capture/RecordingSources.qml
+        qml/capture/ScrollingBar.qml
         qml/capture/SizeEditor.qml
         qml/capture/SoundOptions.qml
         qml/capture/VideoOptions.qml
@@ -97,7 +98,7 @@ if(LINUX)
         launcher/text_page.cpp launcher/text_page.h launcher/web.cpp launcher/web.h
         markup_painter.cpp
         markup_painter.h output_files.h preferences.h helper_path.h recording_devices.cpp
-        recording_devices.h recording_toolbar.cpp recording_toolbar.h
+        recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
         settings_window.cpp settings_window.h studio.cpp studio.h)
 endif()
 

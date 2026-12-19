@@ -50,6 +50,12 @@ Window {
     property rect pressSelection: Qt.rect(0, 0, 0, 0)
     property var edges: ({})
 
+    // Only a rectangle scrolls, and marks belong to the frozen picture.
+    readonly property bool canScroll: mode === "screenshot" && hasSelection && !isFree && selection.height >= 48 && markup.marks.length === 0
+    // The area's bottom is pulled against the bottom of the screen. Held there, it scrolls.
+    readonly property bool pullingDown: canScroll && (gesture === "select" ? areaShape === "rect" && markup.pointer.y > pressPoint.y : gesture === "resize" && edges.bottom === true) && markup.pointer.y >= height - 2
+    property bool willScroll: false // Once the button is let go.
+
     readonly property int handleSize: 10
     readonly property int grabMargin: 10
     readonly property color dimColor: "#80000000"
@@ -184,12 +190,18 @@ Window {
             root.controller.cancel();
     }
 
+    function startScrolling(automatic) {
+        root.controller.startScrolling(root.screenIndex, root.selection, automatic);
+    }
+
     title: qsTr("Daylayer capture")
     flags: Qt.FramelessWindowHint
     color: "black"
     onSelectionChanged: dimCanvas.requestPaint()
     onOutlineChanged: dimCanvas.requestPaint()
     onSourceChanged: applySource()
+    onPullingDownChanged: if (!pullingDown)
+        willScroll = false
     onWidthChanged: if (!picksArea)
         applySource()
     Component.onCompleted: RecordingDevices.refresh()
@@ -211,6 +223,13 @@ Window {
         }
 
         target: root.controller
+    }
+
+    // Long enough not to start when an area just ends at the bottom of the screen.
+    Timer {
+        interval: 700
+        running: root.pullingDown
+        onTriggered: root.willScroll = true
     }
 
     // Where the pointer first is over the overlay is where it was at the capture, or close to it.
@@ -435,12 +454,19 @@ Window {
             }
         }
         onReleased: {
+            const scrolls = root.willScroll;
             if (root.gesture === "markup")
                 markup.release();
             root.gesture = "";
+            if (scrolls)
+                root.startScrolling(true);
         }
         onDoubleClicked: mouse => {
-            if (!markup.doubleClick(Qt.point(mouse.x, mouse.y)) && (markup.tool === "" || !markup.active))
+            if (markup.doubleClick(Qt.point(mouse.x, mouse.y)))
+                return;
+            // With a tool chosen, only before anything is drawn: later, quick clicks are drawing.
+            const unmarked = markup.marks.length === 0 && !markup.editingText;
+            if (markup.tool === "" || !markup.active || unmarked)
                 root.confirm();
         }
     }
@@ -669,6 +695,19 @@ Window {
                 onActivated: root.confirm()
             }
             IconButton {
+                icon: "scroll"
+                text: qsTr("Scroll")
+                label: qsTr("Scroll down by itself and capture everything that passes the area")
+                enabled: root.canScroll
+                onActivated: root.startScrolling(true)
+            }
+            IconButton {
+                icon: "mouse"
+                label: qsTr("The same, but you scroll")
+                enabled: root.canScroll
+                onActivated: root.startScrolling(false)
+            }
+            IconButton {
                 icon: "frame"
                 text: qsTr("Frame")
                 label: qsTr("Put the capture on a background, with padding, corners and shadow")
@@ -683,6 +722,29 @@ Window {
                     markup.commitText();
                     root.controller.openInEditor(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : []);
                 }
+            }
+        }
+    }
+
+    Panel {
+        visible: root.pullingDown
+        x: Math.max(Tokens.padSmall, Math.min(root.width - width - Tokens.padSmall, root.selection.x + (root.selection.width - width) / 2))
+        y: root.height - height - 3 * Tokens.padLarge
+
+        Row {
+            spacing: Tokens.padSmall
+
+            Icon {
+                name: "scroll"
+                color: root.willScroll ? Tokens.focus : Tokens.muted
+            }
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.willScroll ? qsTr("Let go to scroll on and capture. Move up to cancel.") : qsTr("Hold here to capture more by scrolling")
+                color: Tokens.text
+                font.pointSize: Tokens.textBody
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
         }
     }

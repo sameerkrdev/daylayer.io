@@ -102,7 +102,7 @@ Window {
     Item {
         id: stage
 
-        readonly property real fit: frameLayout.width > 0 ? Math.max(0.05, Math.min(1, (width - 2 * Tokens.padLarge) / frameLayout.width, (height - 2 * Tokens.padLarge) / frameLayout.height)) : 1
+        readonly property real fit: frameLayout.width > 0 ? Math.max(0.01, Math.min(1, (width - 2 * Tokens.padLarge) / frameLayout.width, (height - 2 * Tokens.padLarge) / frameLayout.height)) : 1
         readonly property var frameLayout: root.frameLayout
 
         y: topBar.height

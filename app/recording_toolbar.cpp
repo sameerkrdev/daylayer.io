@@ -347,7 +347,8 @@ void RecordingBackend::showWindow() {
         QRectF(m_state.area.x() * size.width(), m_state.area.y() * size.height(),
                m_state.area.width() * size.width(), m_state.area.height() * size.height());
 
-    QQmlComponent component(&m_engine, "Daylayer", "RecordingBar");
+    const bool scrolls = m_state.options.value(QStringLiteral("source")).toString() == u"scroll";
+    QQmlComponent component(&m_engine, "Daylayer", scrolls ? "ScrollingBar" : "RecordingBar");
     m_window.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
         {{QStringLiteral("backend"), QVariant::fromValue(this)}})));
     if (m_window == nullptr) {

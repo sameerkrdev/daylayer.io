@@ -32,11 +32,9 @@
 #include <QScreen>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
-
-#include <fcntl.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <chrono>
@@ -56,7 +54,6 @@ constexpr int kProblemLingerMs = 4000; // The same, with a problem to read.
 constexpr std::chrono::minutes kGifLimit{30};
 constexpr int kFinishTimeoutMs = 3000; // For the recorder, when Daylayer quits.
 constexpr int kSecondMs = 1000;
-constexpr int kRemoteFd = 3; // The recorder reads its PipeWire connection from fd 3.
 // The recorder counts places in thousandths and sizes in 10000ths (workers/recorder/options.h).
 constexpr double kPlaceSteps = 1000;
 constexpr double kSizeSteps = 10000;
@@ -79,11 +76,9 @@ void paintToolbars(QPainter& painter, QQuickWindow& overlay) {
     }
 }
 
-// The setting that remembers which monitor the user shared, so that the desktop asks only once.
-// shortcut: by the monitor's name; a monitor that moves to another socket is asked for again.
 QString castTokenKey(const QString& source, const QScreen* screen) {
-    const QString name = source == u"desktop" || screen == nullptr ? source : screen->name();
-    return QStringLiteral("capture/screencastToken-") + name;
+    return preferences::castTokenKey(source == u"desktop" || screen == nullptr ? source
+                                                                               : screen->name());
 }
 
 } // namespace
@@ -166,6 +161,7 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
                     m_recorder->write(command + '\n');
                 }
             });
+    connect(&m_scroll, &ScrollCapture::finished, this, &CaptureController::finishScrolling);
     connect(&m_screenshot, &platform::ScreenshotPortal::captured, this,
             [this](const QImage& image) {
                 if (m_granting) {
@@ -186,6 +182,13 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
 }
 
 void CaptureController::begin(Mode mode, const QString& activationToken) {
+    if (m_scroll.isActive()) {
+        if (mode == Mode::Screenshot) {
+            m_activationToken = activationToken;
+            m_scroll.stop();
+        }
+        return;
+    }
     if (isRecording() || m_cast != nullptr || m_countdownTimer.isActive()) {
         if (mode == Mode::Record && m_toolbar.isHidden()) {
             setPaused(true);
@@ -394,6 +397,31 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     return saved;
 }
 
+void CaptureController::startScrolling(int screen, const QRectF& selection, bool automatic) {
+    closeOverlays(); // What scrolls is the real page, not the frozen picture.
+    m_activationToken.clear();
+    m_scroll.start(screen, selection.toAlignedRect(), automatic);
+}
+
+void CaptureController::finishScrolling(const QImage& picture) {
+    if (preferences::screenshotSave()) {
+        const QString path =
+            outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
+                       QStringLiteral("Screenshots"), QStringLiteral(".png"));
+        // Writing a tall PNG takes seconds.
+        QThreadPool::globalInstance()->start([picture, path] {
+            if (!picture.save(path, "PNG")) {
+                QMetaObject::invokeMethod(qApp, [path] {
+                    launch::notify(tr("Could not save the scrolling screenshot"), path, false);
+                });
+            }
+        });
+    }
+    // GNOME takes nothing for the clipboard from a program without the keyboard, so the editor,
+    // which has a Copy button, comes up.
+    m_studio.open(picture, m_activationToken);
+}
+
 QString CaptureController::recordSource() const {
     return m_recordOptions.value(QStringLiteral("source")).toString();
 }
@@ -594,15 +622,7 @@ void CaptureController::startRecorder() {
     m_recorder = new QProcess(this);
     m_recorder->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     if (recordSource() != u"none") {
-        const int fd = m_remote.fileDescriptor();
-        m_recorder->setChildProcessModifier([fd] {
-            // In the child after fork: hand the PipeWire connection over as fd 3, without CLOEXEC.
-            if (fd == kRemoteFd) {
-                ::fcntl(fd, F_SETFD, 0);
-            } else {
-                ::dup2(fd, kRemoteFd);
-            }
-        });
+        passRemote(*m_recorder, m_remote.fileDescriptor());
     }
     connect(m_recorder, &QProcess::readyReadStandardOutput, this, [this] {
         const QByteArray output = m_recorder->readAllStandardOutput();

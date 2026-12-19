@@ -388,3 +388,31 @@ Tested mostly in a debug build, in a private PipeWire session with made-up scree
 Sound starts about 0.06 s late and ends up to 0.09 s early.
 
 Not tested: a real webcam, microphone and computer sound; resizing the webcam and pictures by hand with a mouse, and pictures on screens with scaling; GNOME's own dialog for windows and several screens, and what it does when one of several shared windows closes; dragging the webcam by hand while recording; workspaces with several monitors, a real touchpad swipe and the memory used at 4K; whether AV1 uses the graphics card's encoder; resizing a window while it is recorded; unplugging a device during a recording; whether sound and picture stay together in long recordings.
+
+## Scrolling screenshots — 2026-12-17
+
+CAP-025. In the screenshot overlay, **Scroll** scrolls the page by itself and the mouse button next to it lets the user scroll. Dragging the area to the bottom of the screen and holding it there for 0.7 seconds also starts it, once the button is let go. A bar shows the height so far, Pause and Stop. The result is saved to the screenshot folder, if saving is on, and opens in the image editor. Decision on scrolling other apps: [ADR 0013](adr/0013-scrolling-through-the-portal.md).
+
+Checked in a private headless GNOME 50 (1600x900, scale 1) with a WebKitGTK page that has a fixed header and a floating button:
+
+| Case | Result |
+|---|---|
+| Scrolls by itself over a page of about 5400 rows | All of it; stops by itself at the end, saves and opens the editor |
+| Fixed header, floating button, the bar over the area | Header and button once, no bar |
+| Area dragged to the bottom and held | Starts; pauses with the pointer on the bar; Stop ends it there |
+| The user scrolls with the wheel, also back up | Joined, nothing twice; starting a screenshot again ends it |
+| "Allow Remote Interaction" left off | Nothing captured; a message names the switch |
+| A second time in the same run of Daylayer | No dialog |
+| Area dragged to the bottom and let go at once | Only selected, nothing scrolls |
+| Recording an area, as it shares code with this | Still works: 1000x500, H.264 |
+
+Joining a frame of a 1900x1000 area takes 6 ms on average and 24 ms at worst (optimised build, one machine). Unit tests: `test_scroll_stitcher`.
+
+Limits:
+
+- Apps that stop between two pixels while they scroll, as WebKitGTK does, give slightly soft text in places, and seams that are off by one row.
+- An empty stretch taller than the area, or a page that changes everywhere at once, cannot be followed: the bar says that the place is lost.
+- At most 30000 rows. Down only. Markup comes afterwards, in the editor.
+- Not copied by itself: GNOME takes nothing for the clipboard from a program without the keyboard. Press Copy in the editor.
+
+**Not tested:** by hand on a real desktop, Firefox, Chrome and X11 apps, fractional scaling, several monitors, other desktops.

@@ -14,6 +14,7 @@ daylayer_add_test(test_bench_stats)
 daylayer_add_test(test_crop)
 daylayer_add_test(test_frame)
 daylayer_add_test(test_recording)
+daylayer_add_test(test_scroll_stitcher)
 
 if(LINUX)
     daylayer_add_test(test_portal)

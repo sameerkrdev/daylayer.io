@@ -18,7 +18,7 @@ Read on 2026-12-11: its home page, [features page](https://clevershot.app/featur
 | Pixel ruler, magnifier | CAP-030, CAP-039 | Planned |
 | Colour picker | CAP-022 | Built |
 | Pin | CAP-026 | Planned |
-| Scrolling capture: the user scrolls, sticky headers appear once | CAP-025 | Planned |
+| Scrolling capture: the user scrolls, sticky headers appear once | CAP-025 | Built, also scrolling by itself |
 | Card after a screenshot | CAP-045 with CAP-019, CAP-026, CAP-034 | New |
 | Copy the newest screenshot | CAP-046 | New |
 | Copy all the text | CAP-020, AI-004 | Planned |
