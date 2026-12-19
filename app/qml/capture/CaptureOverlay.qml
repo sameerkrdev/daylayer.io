@@ -82,6 +82,11 @@ Window {
         root.chosenLayer = list.length - 1;
     }
 
+    function removeLayer() {
+        Preferences.removeLayer(root.chosenLayer);
+        root.chosenLayer = -1;
+    }
+
     function startArea(shape) {
         markup.reset();
         root.areaShape = shape;
@@ -184,9 +189,11 @@ Window {
     }
 
     function finish() {
-        if (root.mode === "record")
+        if (root.mode === "record") {
             root.controller.startRecording(root.screenIndex, root.selection, Preferences.recordingOptions());
-        else
+            // Pictures are for this recording only; the controller has its own copy.
+            Preferences.setLayers([], 0);
+        } else
             root.controller.cancel();
     }
 
@@ -486,6 +493,8 @@ Window {
                 root.controller.cancel();
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 root.confirm();
+            else if ((event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace) && root.chosenLayer >= 0)
+                root.removeLayer();
             else
                 return;
             event.accepted = true;
@@ -510,6 +519,7 @@ Window {
             chosen: root.chosenLayer === index
             onPicked: root.chosenLayer = index
             onEdited: changed => Preferences.setLayer(index, changed)
+            onRemoved: root.removeLayer()
         }
     }
     Pictures {

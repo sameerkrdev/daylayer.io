@@ -35,8 +35,7 @@ Column {
             chose(pictures.indexOf(moved));
     }
     function remove(index) {
-        const rest = layers.filter((_, i) => i !== index);
-        Preferences.setLayers(rest, Preferences.webcamLayer - (index < Preferences.webcamLayer ? 1 : 0));
+        Preferences.removeLayer(index);
         chose(-1);
     }
 

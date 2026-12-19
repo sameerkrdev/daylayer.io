@@ -14,6 +14,7 @@ Image {
     property bool chosen: false
     signal edited(var entry)
     signal picked
+    signal removed
 
     function changed(area) {
         edited(Object.assign({}, entry, {
@@ -69,5 +70,15 @@ Image {
         keepShape: !picture.entry.free
         minimum: 8
         onResized: area => picture.changed(area)
+    }
+    IconButton {
+        visible: picture.chosen
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Tokens.padSmall // Clear of the corner handles.
+        icon: "trash"
+        label: qsTr("Take it off the video (Delete)")
+        bordered: true
+        onActivated: picture.removed()
     }
 }

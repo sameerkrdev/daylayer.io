@@ -41,4 +41,5 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has a trash button, and Delete takes it off too. Not tested.
 - Screenshot overlay: a double-click right after selecting an area takes the screenshot with the pen or another drawing tool chosen too, as long as nothing is drawn yet. Before, it did nothing unless the select tool was chosen. Checked offscreen; not tested by hand.

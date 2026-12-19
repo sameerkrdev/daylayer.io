@@ -150,6 +150,9 @@ Settings {
         list[index] = Object.assign({}, list[index], changes);
         recordingLayers = JSON.stringify(list);
     }
+    function removeLayer(index) {
+        setLayers(layers().filter((_, i) => i !== index), webcamLayer - (index < webcamLayer ? 1 : 0));
+    }
 
     // Reads what Daylayer's other process wrote: the recording toolbar and the settings window
     // are in different ones and both change these.
