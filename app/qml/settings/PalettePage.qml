@@ -80,17 +80,29 @@ Column {
             SettingRow {
                 visible: Preferences.paletteFiles
                 icon: "close"
-                title: qsTr("Folders left out")
-                description: qsTr("One per line: a folder's name, left out everywhere, or its path, such as ~/Videos.")
+                title: qsTr("Leave out system and build files")
+                description: qsTr("Files you rarely look for: build output and packages such as node_modules, .git and caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as *.pyc and Thumbs.db.")
+
+                Toggle {
+                    checked: Preferences.filesLeaveOutUsual
+                    label: qsTr("Leave out system and build files")
+                    onToggled: value => Preferences.filesLeaveOutUsual = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteFiles
+                icon: "close"
+                title: qsTr("Also leave out")
+                description: qsTr("One per line: a name, left out everywhere, a path such as ~/Videos, or a name ending such as *.log.")
             }
             TextArea {
                 visible: Preferences.paletteFiles
                 width: parent.width
                 implicitHeight: 120
                 monospace: true
-                label: qsTr("Folders left out")
-                text: Preferences.filesLeftOut
-                onEdited: text => Preferences.filesLeftOut = text
+                label: qsTr("Also leave out")
+                text: Preferences.filesAlsoLeftOut
+                onEdited: text => Preferences.filesAlsoLeftOut = text
             }
             Divider {}
             SettingRow {

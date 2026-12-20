@@ -8,7 +8,7 @@ icon: magnifying-glass
 Open the palette with **Ctrl+Alt+Space**. It finds:
 
 * apps, and their extra actions such as "New private window"
-* files and folders by name, at any depth, hidden ones too, in your home folder and on mounted drives. In Settings, Command palette, you can search the whole computer instead, and list folders to leave out
+* files and folders by name, at any depth, hidden ones too, in your home folder and on mounted drives. System and build files are left out at first: packages and build output such as `node_modules`, `.git` and caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as `*.pyc`. In Settings, Command palette, you can turn that off, leave out more, or search the whole computer
 * Daylayer's own tools and system commands
 * pages of the system settings
 * your snippets, quick links, groups, projects and scripts

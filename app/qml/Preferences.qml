@@ -34,7 +34,11 @@ Settings {
     property bool paletteClearQuery: true
     property bool paletteFiles: true // File names in the results.
     // Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
-    property string filesLeftOut: "node_modules\n__pycache__\nsite-packages\nvenv\ntarget\n.git\n.cache\n~/.local/share/Trash"
+    // Leave out build output, caches, program data and system folders (see file_index.cpp).
+    property bool filesLeaveOutUsual: true
+    // More files and folders left out, one per line: a name, a path that may start with ~/, or
+    // a name ending after "*".
+    property string filesAlsoLeftOut: ""
     property bool filesWholeComputer: false // Not only the home folder and mounted drives.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
     property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.

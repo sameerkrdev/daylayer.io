@@ -34,6 +34,13 @@ QList<FileHit> hitsFor(FileIndex& index, const QString& query) {
     return hits;
 }
 
+// Nothing for `query`, also once the search has had time to run.
+bool neverFound(FileIndex& index, const QString& query) {
+    const bool before = index.search(query).isEmpty();
+    QTest::qWait(200);
+    return before && index.search(query).isEmpty();
+}
+
 } // namespace
 
 class TestFileIndex : public QObject {
@@ -48,16 +55,21 @@ private slots:
         QCoreApplication::setOrganizationName(QStringLiteral("daylayer-test"));
         QVERIFY(m_home.isValid());
         qputenv("HOME", m_home.path().toUtf8()); // QDir::homePath() reads it each time.
-        // The defaults, and this computer's own drives, which would only make the test slow.
-        QStringList leftOut{QStringLiteral("node_modules"), QStringLiteral("~/.local/share/Trash")};
+        // The user's own, and this computer's drives, which would only make the test slow.
+        QStringList leftOut{QStringLiteral("~/Documents/private"), QStringLiteral("*.log")};
         for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
             leftOut.append(volume.rootPath());
         }
-        QSettings().setValue(QStringLiteral("preferences/filesLeftOut"), leftOut.join(u'\n'));
+        QSettings().setValue(QStringLiteral("preferences/filesAlsoLeftOut"), leftOut.join(u'\n'));
         touch(m_home.filePath("work/deep/down/zqx-report.txt"));
         touch(m_home.filePath(".config/zqx-app/settings.conf"));
+        // Left out from the start.
         touch(m_home.filePath("project/node_modules/zqx-module.js"));
         touch(m_home.filePath(".local/share/Trash/files/zqx-thrown.txt"));
+        touch(m_home.filePath("project/zqx-compiled.pyc"));
+        // Left out by the user.
+        touch(m_home.filePath("Documents/private/zqx-diary.txt"));
+        touch(m_home.filePath("work/zqx-run.log"));
     }
 
     void findsByNameAtAnyDepth() {
@@ -74,15 +86,20 @@ private slots:
         QVERIFY(hits.first().folder);
     }
 
-    void leavesOutFoldersByNameAndPath() {
+    void leavesOutByNamePathAndEnding() {
         FileIndex index;
         QVERIFY(!hitsFor(index, QStringLiteral("zqx-report")).isEmpty()); // The names are read.
-        QVERIFY(index.search(QStringLiteral("zqx-module")).isEmpty());
-        QTest::qWait(200);
-        QVERIFY(index.search(QStringLiteral("zqx-module")).isEmpty());
-        QVERIFY(index.search(QStringLiteral("zqx-thrown")).isEmpty());
-        QTest::qWait(200);
-        QVERIFY(index.search(QStringLiteral("zqx-thrown")).isEmpty());
+        for (const char* name :
+             {"zqx-module", "node_modules", "zqx-thrown", "zqx-compiled", "zqx-diary", "zqx-run"}) {
+            QVERIFY2(neverFound(index, QString::fromLatin1(name)), name);
+        }
+    }
+
+    void leavingOutCanBeTurnedOff() {
+        QSettings().setValue(QStringLiteral("preferences/filesLeaveOutUsual"), false);
+        FileIndex index;
+        QCOMPARE(hitsFor(index, QStringLiteral("zqx-module")).size(), 1);
+        QSettings().remove(QStringLiteral("preferences/filesLeaveOutUsual"));
     }
 };
 

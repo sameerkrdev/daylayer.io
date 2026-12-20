@@ -48,11 +48,15 @@ inline bool recordingCursor() {
 inline bool paletteFiles() {
     return value("paletteFiles", true).toBool();
 }
-// Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
+// Whether the file search leaves out what people rarely look for: build output, caches, program
+// data and system folders (see file_index.cpp).
+inline bool filesLeaveOutUsual() {
+    return value("filesLeaveOutUsual", true).toBool();
+}
+// More files and folders the search leaves out, one per line: a name, a path that may start with
+// ~/, or a name ending after "*".
 inline QString filesLeftOut() {
-    return value("filesLeftOut", QStringLiteral("node_modules\n__pycache__\nsite-packages\nvenv\n"
-                                                "target\n.git\n.cache\n~/.local/share/Trash"))
-        .toString();
+    return value("filesAlsoLeftOut", QString()).toString();
 }
 inline bool filesWholeComputer() {
     return value("filesWholeComputer", false).toBool();

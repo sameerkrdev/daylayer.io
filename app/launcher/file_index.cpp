@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QMetaObject>
+#include <QSet>
 #include <QStorageInfo>
 
 #include <algorithm>
@@ -44,32 +45,81 @@ constexpr qsizetype kDepthPenalty = 400;
 
 constexpr qsizetype kHiddenPenalty = 2000;
 
-// Where to look: the home folder and mounted drives, or the whole computer. Drives that are left
-// out by their path are not.
-QStringList roots(bool wholeComputer, const QStringList& leftOut) {
+// What people rarely look for by name: build output and caches of programming tools, programs'
+// own data, system folders of Windows and macOS drives, and files no one opens by hand. One per
+// line, as in the setting: a name, a path, or a name ending after "*".
+const QStringList& usuallyLeftOut() {
+    static const QStringList list{
+        // Programming: packages, build output, caches, version control.
+        u"node_modules"_s, u"bower_components"_s, u"jspm_packages"_s, u"__pycache__"_s,
+        u".pytest_cache"_s, u".mypy_cache"_s, u".ruff_cache"_s, u".tox"_s, u".nox"_s, u"venv"_s,
+        u".venv"_s, u"site-packages"_s, u".eggs"_s, u"target"_s, u"build"_s, u"dist"_s, u"obj"_s,
+        u"CMakeFiles"_s, u".next"_s, u".nuxt"_s, u".svelte-kit"_s, u".turbo"_s, u".parcel-cache"_s,
+        u".angular"_s, u".expo"_s, u".dart_tool"_s, u".gradle"_s, u".m2"_s, u".cargo"_s,
+        u".rustup"_s, u".npm"_s, u".pnpm-store"_s, u".yarn"_s, u".nvm"_s, u".pyenv"_s, u".conda"_s,
+        u".pub-cache"_s, u".ccache"_s, u"Pods"_s, u"DerivedData"_s, u".terraform"_s, u".git"_s,
+        u".svn"_s, u".hg"_s, u".idea"_s, u".vscode-server"_s, u"~/go/pkg"_s, u"~/Android/Sdk"_s,
+        u"~/.android"_s,
+        // Programs' own data: caches, sandboxes, games, the trash.
+        u".cache"_s, u"Cache"_s, u"Code Cache"_s, u"GPUCache"_s, u"CachedData"_s, u"DawnCache"_s,
+        u"GrShaderCache"_s, u"ShaderCache"_s, u"Service Worker"_s, u"IndexedDB"_s,
+        u"blob_storage"_s, u"Crashpad"_s, u"~/.local/share/Trash"_s, u"~/.local/share/flatpak"_s,
+        u"~/.local/share/containers"_s, u"~/.local/share/Steam"_s, u"~/.local/lib"_s, u"~/.var"_s,
+        u"~/snap"_s, u"~/.wine"_s, u"~/.mozilla"_s, u"~/.steam"_s, u"~/.docker"_s, u"~/.vscode"_s,
+        // Drives of other systems.
+        u"$Recycle.Bin"_s, u"System Volume Information"_s, u"Windows"_s, u"Program Files"_s,
+        u"Program Files (x86)"_s, u"ProgramData"_s, u"AppData"_s, u"Recovery"_s, u"PerfLogs"_s,
+        u"$WinREAgent"_s, u".Trashes"_s, u".Spotlight-V100"_s, u".fseventsd"_s, u"lost+found"_s,
+        // Files.
+        u"*.pyc"_s, u"*.o"_s, u"*.class"_s, u"*.swp"_s, u"*~"_s, u".DS_Store"_s, u"Thumbs.db"_s,
+        u"desktop.ini"_s, u"pagefile.sys"_s, u"hiberfil.sys"_s, u"swapfile.sys"_s};
+    return list;
+}
+
+// What the search leaves out, files and folders: names anywhere ("node_modules"), whole paths
+// ("~/Videos") and name endings ("*.pyc"). Under /, the kernel's own folders always are; /run
+// only holds the drives, which are places of their own.
+struct LeftOut {
+    QSet<QString> names;
+    QSet<QString> paths{u"/proc"_s, u"/sys"_s, u"/dev"_s, u"/run"_s};
+    QStringList endings;
+
+    void add(const QString& line) {
+        const QString entry = line.trimmed();
+        if (entry.startsWith(u'*')) {
+            endings.append(entry.sliced(1));
+        } else if (entry.startsWith(u"~/"_s)) {
+            paths.insert(QDir::homePath() + entry.sliced(1));
+        } else if (entry.startsWith(u'/')) {
+            paths.insert(entry);
+        } else if (!entry.isEmpty()) {
+            names.insert(entry);
+        }
+    }
+    [[nodiscard]] bool has(const QFileInfo& file) const {
+        const QString name = file.fileName();
+        return names.contains(name) || paths.contains(file.filePath()) ||
+               std::ranges::any_of(endings,
+                                   [&name](const QString& end) { return name.endsWith(end); });
+    }
+};
+
+// Where to look: the home folder and mounted drives, or the whole computer.
+QStringList roots(bool wholeComputer, const LeftOut& leftOut) {
     QStringList result{wholeComputer ? u"/"_s : QDir::homePath()};
     for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
         const QString path = volume.rootPath();
         const bool drive =
             path.startsWith(u"/run/media/"_s) ||
             (!wholeComputer && (path.startsWith(u"/media/"_s) || path.startsWith(u"/mnt/"_s)));
-        if (volume.isValid() && volume.isReady() && drive && !leftOut.contains(path)) {
+        if (volume.isValid() && volume.isReady() && drive && !leftOut.paths.contains(path)) {
             result.append(path);
         }
     }
     return result;
 }
 
-// A folder left out: by its name anywhere ("node_modules"), or by its whole path ("~/Videos").
-// Under /, the kernel's own folders are always left out; /run only holds the drives, which are
-// roots of their own.
-bool isLeftOut(const QFileInfo& folder, const QStringList& leftOut) {
-    static const QStringList system{u"/proc"_s, u"/sys"_s, u"/dev"_s, u"/run"_s};
-    const QString path = folder.filePath();
-    return system.contains(path) || leftOut.contains(folder.fileName()) || leftOut.contains(path);
-}
-
-std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const QStringList& leftOut,
+std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const LeftOut& leftOut,
                                             const std::atomic<bool>& stop) {
     auto names = std::make_shared<FileNames>();
     for (const QString& root : roots) {
@@ -82,6 +132,9 @@ std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const QStr
                            QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
         while (files.hasNext() && names->entries.size() < kMaxEntries) {
             const QFileInfo file = files.nextFileInfo();
+            if (leftOut.has(file)) {
+                continue;
+            }
             const QByteArray name = file.fileName().toUtf8();
             const bool isFolder = file.isDir() && !file.isSymLink();
             names->entries.push_back({.folder = static_cast<quint32>(at),
@@ -89,7 +142,7 @@ std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const QStr
                                       .size = static_cast<quint16>(name.size()),
                                       .isFolder = isFolder});
             names->text += name;
-            if (isFolder && !isLeftOut(file, leftOut)) {
+            if (isFolder) {
                 names->folders.push_back(file.filePath());
             }
         }
@@ -196,10 +249,14 @@ void FileIndex::readNames() {
         return;
     }
     // Settings are read here, on this thread.
-    QStringList leftOut;
-    for (const QString& line : preferences::filesLeftOut().split(u'\n', Qt::SkipEmptyParts)) {
-        const QString folder = line.trimmed();
-        leftOut.append(folder.startsWith(u"~/"_s) ? QDir::homePath() + folder.sliced(1) : folder);
+    LeftOut leftOut;
+    if (preferences::filesLeaveOutUsual()) {
+        for (const QString& line : usuallyLeftOut()) {
+            leftOut.add(line);
+        }
+    }
+    for (const QString& line : preferences::filesLeftOut().split(u'\n')) {
+        leftOut.add(line);
     }
     m_threads.start([this, places = roots(preferences::filesWholeComputer(), leftOut), leftOut] {
         auto names = namesUnder(places, leftOut, m_stop);

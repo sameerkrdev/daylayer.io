@@ -56,9 +56,14 @@ QtObject {
                     about: qsTr("Also /etc, /usr and the other system folders.")
                 },
                 {
-                    title: qsTr("Folders left out"),
-                    value: "node_modules, .git, .cache, ~/.local/share/Trash…",
-                    about: qsTr("One per line: a folder's name, left out everywhere, or its path, such as ~/Videos.")
+                    title: qsTr("Leave out system and build files"),
+                    value: qsTr("On"),
+                    about: qsTr("Build output and packages such as node_modules, .git and caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as *.pyc and Thumbs.db.")
+                },
+                {
+                    title: qsTr("Also leave out"),
+                    value: qsTr("Nothing"),
+                    about: qsTr("One per line: a name, left out everywhere, a path such as ~/Videos, or a name ending such as *.log.")
                 }
             ]
         },
