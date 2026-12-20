@@ -71,14 +71,29 @@ Image {
         minimum: 8
         onResized: area => picture.changed(area)
     }
-    IconButton {
+    // Its own bar, as a drawing has: above it, or below when there is no room.
+    Rectangle {
+        readonly property real above: -height - Tokens.padMedium
+
         visible: picture.chosen
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: Tokens.padSmall // Clear of the corner handles.
-        icon: "trash"
-        label: qsTr("Take it off the video (Delete)")
-        bordered: true
-        onActivated: picture.removed()
+        y: picture.y + above >= Tokens.padSmall ? above : picture.height + Tokens.padMedium
+        width: remove.width + 2 * Tokens.padSmall
+        height: remove.height + 2 * Tokens.padSmall
+        radius: Tokens.radiusCard
+        color: Tokens.surface
+        border.color: Tokens.border
+
+        MouseArea {
+            anchors.fill: parent // Its edge is not the screen below.
+        }
+        IconButton {
+            id: remove
+
+            anchors.centerIn: parent
+            icon: "trash"
+            label: qsTr("Take it off the video (Delete)")
+            onActivated: picture.removed()
+        }
     }
 }

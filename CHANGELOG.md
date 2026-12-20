@@ -8,10 +8,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - Extensions ([ADR 0012](doc/adr/0012-features-as-extensions.md)): each palette feature belongs to an extension with its own switch in Settings, Extensions, which the palette command "Turn on extensions" opens. A new install has only apps, files, system settings, system commands and the calculator on. Checked offscreen with a new and a changed settings file; not tested by hand.
 
-### Changed
-
-- Screenshot and screen recording are off until turned on in Settings, Extensions. Before, they were on.
-
 - Product, architecture and module documentation.
 - Architecture decisions: C++20 + Qt 6 QML, one resident app process plus helpers, optional GNOME companion extension, own extension protocol (ADRs 0001, 0003–0005) and the research behind them.
 - Open-source project files: license, contribution guide, code of conduct, security policy, engineering standards, CI checks and agent instructions.
@@ -46,7 +42,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Scrolling screenshots: press Scroll under the area, or drag the area to the bottom of the screen and hold it, and Daylayer scrolls down and joins everything into one tall picture until you press Stop or the page ends. Or scroll yourself with the mouse button next to it. The desktop asks for permission first. Checked in a headless GNOME 50; not tested by hand.
 - Shortcuts are set in Daylayer: with the GNOME extension on, the extension takes the keys, so they work everywhere without GNOME asking, the keys for the palette, screenshots and recording can be changed on their Settings pages, and keys that something else already uses are shown in red. Without the extension, nothing changes. Not tested by hand ([ADR 0014](doc/adr/0014-shortcuts-through-the-companion.md)).
 
+### Changed
+
+- Screenshot and screen recording are off until turned on in Settings, Extensions. Before, they were on.
+
 ### Fixed
 
-- Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has a trash button, and Delete takes it off too. Not tested.
+- Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has its own bar with a trash button, as drawings do, and Delete takes it off too. Not tested.
 - Screenshot overlay: a double-click right after selecting an area takes the screenshot with the pen or another drawing tool chosen too, as long as nothing is drawn yet. Before, it did nothing unless the select tool was chosen. Checked offscreen; not tested by hand.
