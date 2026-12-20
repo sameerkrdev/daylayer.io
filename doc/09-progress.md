@@ -440,3 +440,11 @@ INP-001, INP-002, INP-005. With the GNOME companion on, Daylayer sends every glo
 **Not tested:** any of it on a real GNOME session: grabbing, a key press with its activation token, taken keys, turning the extension on and off while Daylayer runs.
 
 Also on 2026-12-20: pictures on a recording last for that recording only, and a chosen picture has a trash button and takes Delete. Not tested by hand.
+
+## Extensions page as a store — 2026-12-20
+
+The Extensions page lists the 15 built-in extensions as cards with a search, On/Off filters and two orders (best match, name). A card opens a detail page: what it is, pictures from the user guide where one fits (four of 15), what to type, what it needs, whether and when it goes online, what is not tested, and its settings with their first values. Screenshot and Screen recording show their own settings page there. The texts are in `app/qml/settings/ExtensionCatalog.qml` and follow `site/`. Short videos work as GIF or WebP (Qt's AnimatedImage, no new dependency); none exist yet.
+
+Not there yet, as they need the store of [ADR 0010](adr/0010-community-extension-store.md): community extensions, updates, downloads and ratings. How ratings could work without a server is open.
+
+Checked by rendering the list and three detail pages offscreen with `qmltestrunner`. **Not tested:** by hand in the settings window.

@@ -23,7 +23,7 @@ Now try this:
 
 At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers and everyday tools such as emoji and snippets.
 
-Type `turn on` in the palette and choose **Turn on extensions**, or open **Extensions** in the settings.
+Type `turn on` in the palette and choose **Turn on extensions**, or open **Extensions** in the settings. Search the list, or show only the ones that are on or off. Click an extension to see what to type, what it needs, whether it goes online, and what its settings do.
 
 ## Keys in the palette
 

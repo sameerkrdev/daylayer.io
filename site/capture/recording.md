@@ -22,7 +22,7 @@ Add the **Webcam**, the **Microphone** and the **Computer sound** in any combina
 
 Drag the webcam to where it should be in the video. Drag its corners or scroll over it to resize it, or type its width and height under **Webcam size**, in pixels or percent. The link button keeps its shape; turn it off to set width and height apart. A different shape trims the camera's picture; it is not stretched. Hold Shift while dragging a corner to do the opposite of the link button.
 
-To put a logo or any other picture on the video, click **Picture**. Drag it where it should be, and drag its corners to resize it. To take a picture off, click it and press the trash button on it, or **Delete**. Pictures are for one recording: the next one starts without them. **Pictures on the video**, in the details, puts them over or under each other and the webcam, sizes them and takes them off. Pictures are not in the video for **No screen**.
+To put a logo or any other picture on the video, click **Picture**. Drag it where it should be, and drag its corners to resize it. To take a picture off, click it and press the trash button above it, or **Delete**. Pictures are for one recording: the next one starts without them. **Pictures on the video**, in the details, puts them over or under each other and the webcam, sizes them and takes them off. Pictures are not in the video for **No screen**.
 
 The first time, GNOME asks which screen to share.
 
