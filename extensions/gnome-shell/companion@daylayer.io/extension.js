@@ -16,6 +16,7 @@ const DAYLAYER = 'io.daylayer.Daylayer';
 const NAME = 'io.daylayer.Companion';
 const PATH = '/io/daylayer/Companion';
 const MAX_CLIP = 100000;
+const MAX_IMAGE = 20 * 1024 * 1024; // Bytes of PNG.
 const SKIP_FLASH_MS = 2000;
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 
@@ -40,6 +41,9 @@ const INTERFACE = `
     </method>
     <signal name="ClipboardText">
       <arg type="s" name="text"/>
+    </signal>
+    <signal name="ClipboardImage">
+      <arg type="ay" name="png"/>
     </signal>
     <signal name="KeyPressed">
       <arg type="s" name="id"/>
@@ -267,8 +271,20 @@ export default class DaylayerCompanion extends Extension {
             if (type !== Meta.SelectionType.SELECTION_CLIPBOARD || !source)
                 return;
             // Password managers mark what they copy.
-            if (source.get_mimetypes().includes(PASSWORD_HINT))
+            const types = source.get_mimetypes();
+            if (types.includes(PASSWORD_HINT))
                 return;
+            // A picture, when there is no text with it.
+            if (types.includes('image/png') && !types.some(t => t.startsWith('text/plain'))) {
+                St.Clipboard.get_default().get_content(St.ClipboardType.CLIPBOARD, 'image/png', (_clipboard, bytes) => {
+                    const size = bytes ? bytes.get_size() : 0;
+                    if (size > 0 && size <= MAX_IMAGE && this._daylayer && this._clipboard) {
+                        Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'ClipboardImage',
+                            GLib.Variant.new_tuple([GLib.Variant.new_from_bytes(new GLib.VariantType('ay'), bytes, true)]));
+                    }
+                });
+                return;
+            }
             St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
                 // To Daylayer alone: other programs on the bus do not see it.
                 if (text && text.length <= MAX_CLIP && this._daylayer && this._clipboard) {

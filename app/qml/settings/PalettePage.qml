@@ -108,12 +108,57 @@ Column {
             SettingRow {
                 icon: "clipboard"
                 title: qsTr("Clipboard history")
-                description: qsTr("Remember copied text until Daylayer ends. GNOME lets Daylayer see only what is on the clipboard when a Daylayer window opens, unless its optional extension is on.")
+                description: qsTr("Remember copied text and pictures. GNOME lets Daylayer see only what is on the clipboard when a Daylayer window opens, unless its optional extension is on. Turning it off forgets everything in it.")
 
                 Toggle {
                     checked: Preferences.paletteClipboard
                     label: qsTr("Clipboard history")
                     onToggled: value => Preferences.paletteClipboard = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteClipboard
+                icon: "folder"
+                title: qsTr("Keep it after a restart")
+                description: qsTr("Saves the history in Daylayer's data folder, where only you can read it.")
+
+                Toggle {
+                    checked: Preferences.clipboardKeep
+                    label: qsTr("Keep it after a restart")
+                    onToggled: value => Preferences.clipboardKeep = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteClipboard
+                icon: "layers"
+                title: qsTr("Clips kept")
+                description: qsTr("The oldest go when there are more. Pinned clips stay.")
+
+                Stepper {
+                    bordered: true
+                    editable: true
+                    value: Preferences.clipboardMost
+                    from: 10
+                    to: 1000
+                    stepSize: 10
+                    label: qsTr("Clips kept")
+                    onMoved: value => Preferences.clipboardMost = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteClipboard
+                icon: "calculator"
+                title: qsTr("Days kept")
+                description: qsTr("Older clips go. Pinned clips stay. 0 keeps them for as long as there is room.")
+
+                Stepper {
+                    bordered: true
+                    editable: true
+                    value: Preferences.clipboardDays
+                    from: 0
+                    to: 365
+                    label: qsTr("Days kept")
+                    onMoved: value => Preferences.clipboardDays = value
                 }
             }
             Divider {}

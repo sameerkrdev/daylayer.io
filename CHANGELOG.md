@@ -44,6 +44,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - The Extensions page is a store: a search, On and Off filters, best match or name order, and a page for each extension with pictures, what to type, what it needs, whether it goes online, and its settings explained. Community extensions are not there yet. Checked offscreen; not tested by hand.
 - File search finds hidden files and folders, and files on mounted drives. In Settings, Command palette, it can search the whole computer, and you list the folders it leaves out (at first node_modules, .git, .cache, the trash and a few more). Unit tested; not tested by hand.
 - Emoji over any app: Ctrl+Alt+E opens the emoji and symbols page, and Enter copies. It's part of Everyday tools, and its keys are set on that extension's page. Not tested by hand.
+- Clipboard history keeps pictures too, pins clips, pauses, and keeps 100 clips for 30 days (both can be changed). It can be saved to be there after a restart, in a folder only you can read. Ctrl+Alt+V shows it over any app. Unit tested; pictures through the GNOME extension and the rest by hand not tested.
 
 ### Changed
 

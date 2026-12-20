@@ -12,6 +12,7 @@
 #include "text_page.h"
 #include "web.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QColor>
 #include <QDBusArgument>
@@ -22,6 +23,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QImage>
+#include <QImageReader>
 #include <QMimeData>
 
 #include <chrono>
@@ -36,7 +39,6 @@ using sources::item;
 using After = PaletteAction::After;
 
 const QString kArgument = u"{argument}"_s;
-constexpr qsizetype kMaxClips = 50;
 constexpr qsizetype kMaxClipSize = 100'000;
 
 const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
@@ -147,60 +149,89 @@ QList<PaletteItem> Launcher::clips() {
                            return QString();
                        }}})};
     }
+    // Changes the history and shows it again.
+    const auto change = [this](const auto& what) {
+        return [this, what] {
+            what();
+            m_model.refresh();
+            return QString();
+        };
+    };
+    const PaletteAction pause{.title = m_history.paused() ? tr("Go on with the history")
+                                                          : tr("Pause the history"),
+                              .icon = m_history.paused() ? u"play"_s : u"pause"_s,
+                              .run = change([this] { m_history.setPaused(!m_history.paused()); }),
+                              .after = After::Stay};
     QList<PaletteItem> result;
-    for (const QString& clip : std::as_const(m_clips)) {
+    for (const Clip& clip : m_history.clips()) {
+        const QString key = clip.key();
+        PaletteAction copy = sources::copyAction(tr("Copy"), clip.text);
+        if (!clip.image.isEmpty()) {
+            copy.run = [path = clip.image] {
+                QGuiApplication::clipboard()->setImage(QImage(path));
+                return QString();
+            };
+        }
+        const QList<PaletteAction> actions{
+            copy,
+            {.title = clip.pinned ? tr("Unpin") : tr("Pin, to keep it"),
+             .icon = u"star"_s,
+             .run =
+                 change([this, key, pinned = !clip.pinned] { m_history.setPinned(key, pinned); }),
+             .after = After::Stay},
+            {.title = tr("Remove"),
+             .icon = u"close"_s,
+             .run = change([this, key] { m_history.remove(key); }),
+             .after = After::Stay},
+            {.title = tr("Clear the history, but the pinned clips"),
+             .icon = u"trash"_s,
+             .run = change([this] { m_history.clear(); }),
+             .after = After::Stay},
+            pause};
         constexpr qsizetype kShown = 120;
-        PaletteItem entry = item({}, clip.simplified().left(kShown), u"icon:clipboard"_s,
-                                 {sources::copyAction(tr("Copy"), clip),
-                                  {.title = tr("Remove"),
-                                   .icon = u"close"_s,
-                                   .run =
-                                       [this, clip] {
-                                           m_clips.removeAll(clip);
-                                           m_model.refresh();
-                                           return QString();
-                                       },
-                                   .after = After::Stay},
-                                  {.title = tr("Clear the whole history"),
-                                   .icon = u"trash"_s,
-                                   .run =
-                                       [this] {
-                                           m_clips.clear();
-                                           m_model.refresh();
-                                           return QString();
-                                       },
-                                   .after = After::Stay}});
-        entry.kind = tr("%1 characters").arg(clip.size());
-        entry.text = clip;
+        QStringList kind;
+        if (clip.pinned) {
+            kind << tr("Pinned");
+        }
+        PaletteItem entry;
+        if (clip.image.isEmpty()) {
+            entry = item({}, clip.text.simplified().left(kShown), u"icon:clipboard"_s, actions);
+            entry.text = clip.text;
+            kind << tr("%1 characters").arg(clip.text.size());
+        } else {
+            const QSize size = QImageReader(clip.image).size();
+            entry = item({}, tr("Picture, %1 × %2").arg(size.width()).arg(size.height()),
+                         u"app:"_s + clip.image, actions);
+            entry.file = clip.image;
+        }
+        entry.kind = kind.join(u" · "_s);
         result.append(entry);
+    }
+    if (m_history.paused()) {
+        result.append(item({}, tr("The history is paused. Enter goes on with it."), u"icon:pause"_s,
+                           {pause}));
     }
     return result;
 }
 
 // On GNOME Wayland the clipboard can be read only while a Daylayer window has the keyboard, so
 // this catches what is on it whenever the palette opens. The companion extension, where there is
-// one, reports every copy (see keepClip).
+// one, reports every copy.
 void Launcher::rememberClip() {
-    if (!preferences::paletteClipboard()) {
-        m_clips.clear();
-        return;
-    }
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
     // Password managers mark what they copy.
-    if (data == nullptr || !data->hasText() || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
+    if (data == nullptr || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
         return;
     }
-    keepClip(data->text());
-}
-
-void Launcher::keepClip(const QString& text) {
-    if (!preferences::paletteClipboard() || text.trimmed().isEmpty() ||
-        text.size() > kMaxClipSize) {
-        return;
+    if (data->hasText()) {
+        m_history.addText(data->text());
+    } else if (data->hasImage()) {
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        qvariant_cast<QImage>(data->imageData()).save(&buffer, "PNG");
+        m_history.addImage(png);
     }
-    m_clips.removeAll(text);
-    m_clips.prepend(text);
-    m_clips = m_clips.first(std::min(m_clips.size(), kMaxClips));
 }
 
 void Launcher::askForEntry(const QString& title, const QString& valuePrompt,

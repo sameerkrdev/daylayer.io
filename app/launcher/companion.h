@@ -37,6 +37,7 @@ public:
 signals:
     void windowsChanged();
     void copied(const QString& text);
+    void copiedImage(const QByteArray& png);
     // The ids whose keys something else already has.
     void keysGrabbed(const QStringList& taken);
     void keyPressed(const QString& id, const QString& activationToken);
@@ -45,6 +46,7 @@ signals:
 
 private slots:
     void onClipboardText(const QString& text) { emit copied(text); }
+    void onClipboardImage(const QByteArray& png) { emit copiedImage(png); }
     void onKeyPressed(const QString& id, const QString& token) { emit keyPressed(id, token); }
 
 private: // NOLINT(readability-redundant-access-specifiers)

@@ -28,7 +28,7 @@ As with any website, these services can see your internet address.
 |---|---|
 | Settings | `~/.config/daylayer` |
 | Snippets, links, sites, to-dos, reminders, what you use often | `~/.local/share/daylayer/palette.json`; only your user can read it |
-| Clipboard history (off at first) | In memory, until Daylayer ends |
+| Clipboard history (off at first) | Until Daylayer ends: texts in memory, pictures in `/run/user/<id>/daylayer-clipboard`. With **Keep it after a restart**: `~/.local/share/daylayer/clipboard`. Only your user can read either |
 | File names, when you search | In memory, for a few minutes |
 | Screenshots, recordings, notes | Your own folders |
 

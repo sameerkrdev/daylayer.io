@@ -310,7 +310,7 @@ Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vic
 | Pick a colour from the screen | Yes; not tested |
 | Action panel, nested pages, everything by keyboard | Yes |
 | A shortcut per command | Yes, set in the palette or in Settings; outside the palette GNOME asks first, which is not tested |
-| Clipboard history | Yes with the GNOME companion (text, in memory, tested headless); without it, only what is on the clipboard while a Daylayer window is focused |
+| Clipboard history | Yes with the GNOME companion (text tested headless; pictures not tested), with pin, pause, limits and opt-in saving (unit tested); without it, only what is on the clipboard while a Daylayer window is focused |
 | Switch, move and tile windows | Yes with the GNOME companion; tested headless |
 | Currency | Yes, European Central Bank rates, downloaded only on request |
 | Weather, word meanings | Yes, only on request; flights and stocks: no |
@@ -448,3 +448,9 @@ The Extensions page lists the 15 built-in extensions as cards with a search, On/
 Not there yet, as they need the store of [ADR 0010](adr/0010-community-extension-store.md): community extensions, updates, downloads and ratings. How ratings could work without a server is open.
 
 Checked by rendering the list and three detail pages offscreen with `qmltestrunner`. **Not tested:** by hand in the settings window.
+
+## Clipboard, emoji and file search — 2026-12-20
+
+- Clipboard history (CLP-002 to CLP-007, CLP-013 to CLP-015): text and pictures, pin, remove, clear (pinned clips stay), pause until Daylayer ends, at most N clips and N days (100 and 30 at first). Pictures are PNG files named by their SHA-256. While the history is not kept they are in `/run/user/<id>/daylayer-clipboard`, removed when Daylayer starts. "Keep it after a restart" (off at first, as [security](10-security-governance.md) asks) saves texts and pictures in `~/.local/share/daylayer/clipboard`, folder 0700, files 0600. Turning it off removes that folder, and turning the history off removes everything. The companion sends `image/png` when nothing on the clipboard is plain text (20 MB at most) through the new `ClipboardImage` signal. Ctrl+Alt+V opens the history. `tests/unit/test_clipboard_history.cpp` covers it. **Not tested:** pictures through the companion, any of it by hand.
+- Emoji: Ctrl+Alt+E opens the emoji page over any app; Enter copies. Typing it into the app is not possible without synthetic input (rule 2 of AGENTS.md). **Not tested** by hand.
+- File search: hidden files and folders, mounted drives under `/media`, `/mnt` and `/run/media`, or the whole computer (`/proc`, `/sys`, `/dev` and `/run` left out). Folders the user leaves out by name or path; at first `node_modules`, `__pycache__`, `site-packages`, `venv`, `target`, `.git`, `.cache` and the trash. Hidden names come after the others. `tests/unit/test_file_index.cpp` covers it. **Not tested** by hand, nor how long the whole computer takes.

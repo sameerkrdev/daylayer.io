@@ -114,6 +114,8 @@ PaletteItem windowItem(const QJsonObject& window) {
 Companion::Companion() {
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardText"_s, this,
                                           SLOT(onClipboardText(QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardImage"_s, this,
+                                          SLOT(onClipboardImage(QByteArray)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"KeyPressed"_s, this,
                                           SLOT(onKeyPressed(QString, QString)));
 }

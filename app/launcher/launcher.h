@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "clipboard_history.h"
 #include "companion.h"
 #include "core/palette/palette_store.h"
 #include "currency.h"
@@ -103,7 +104,6 @@ private:
     [[nodiscard]] QList<PaletteItem> captureRows();
     [[nodiscard]] QList<PaletteItem> installRows(const QString& query);
     void addAppActions(QList<PaletteItem>& apps);
-    void keepClip(const QString& text);
     void askForArgument(const QString& name, const QString& snippet);
     void rememberClip();
     void pickColor();
@@ -127,8 +127,8 @@ private:
     QElapsedTimer m_loaded;
     bool m_withBookmarks = false;
     QString m_extensions; // Which extensions were on when the groups were loaded.
+    ClipboardHistory m_history;
     // In memory only.
-    QStringList m_clips;
     QStringList m_calculations;
     QStringList m_collection; // Paths.
 };

@@ -64,6 +64,18 @@ inline bool paletteBookmarks() {
 inline bool paletteClipboard() {
     return extensionOn(QStringLiteral("clipboard")) && value("paletteClipboard", false).toBool();
 }
+// Whether the clipboard history is saved, to be there after a restart.
+inline bool clipboardKeep() {
+    return value("clipboardKeep", false).toBool();
+}
+// Clips kept, pinned ones aside.
+inline int clipboardMost() {
+    return value("clipboardMost", 100).toInt();
+}
+// Days a clip is kept, or 0 for as long as there is room.
+inline int clipboardDays() {
+    return value("clipboardDays", 30).toInt();
+}
 // "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
 inline QString paletteSearch() {
     return value("paletteSearchWith", QStringLiteral("browser")).toString();
@@ -113,7 +125,10 @@ inline QList<BuiltInShortcut> builtInShortcuts() {
              .keys = QStringLiteral("Ctrl+Alt+R")},
             {.id = QStringLiteral("emoji"),
              .description = QStringLiteral("Pick an emoji or symbol"),
-             .keys = QStringLiteral("Ctrl+Alt+E")}};
+             .keys = QStringLiteral("Ctrl+Alt+E")},
+            {.id = QStringLiteral("clipboard"),
+             .description = QStringLiteral("Show the clipboard history"),
+             .keys = QStringLiteral("Ctrl+Alt+V")}};
 }
 // Keys such as "Ctrl+Alt+S", or empty for none.
 inline QString shortcutKeys(const BuiltInShortcut& shortcut) {

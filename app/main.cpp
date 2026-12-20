@@ -162,10 +162,11 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
         if (preferences::recordingEnabled() || capture.isRecording()) {
             capture.begin(CaptureController::Mode::Record, token);
         }
-    } else if (id == u"emoji") {
-        if (preferences::extensionOn(QStringLiteral("everyday"))) {
+    } else if (id == u"emoji" || id == u"clipboard") {
+        // Pages of extensions: the extension must be on.
+        if (preferences::extensionOn(id == u"emoji" ? QStringLiteral("everyday") : id)) {
             palette.show(token);
-            palette.model().runById(QStringLiteral("page.emoji"));
+            palette.model().runById(QStringLiteral("page.") + id);
         }
     } else {
         return false;

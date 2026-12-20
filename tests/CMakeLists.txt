@@ -25,6 +25,12 @@ if(LINUX)
     target_sources(test_file_index PRIVATE ${PROJECT_SOURCE_DIR}/app/launcher/file_index.cpp
         ${PROJECT_SOURCE_DIR}/app/launcher/file_index.h)
 
+    daylayer_add_test(test_clipboard_history)
+    target_sources(test_clipboard_history PRIVATE
+        ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.cpp
+        ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.h)
+    target_link_libraries(test_clipboard_history PRIVATE Qt6::Gui)
+
     daylayer_add_test(test_markup_painter)
     target_sources(test_markup_painter PRIVATE ${PROJECT_SOURCE_DIR}/app/markup_painter.cpp)
     target_link_libraries(test_markup_painter PRIVATE Qt6::Gui)

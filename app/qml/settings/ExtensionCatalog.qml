@@ -194,21 +194,37 @@ QtObject {
             id: "clipboard",
             icon: "clipboard",
             name: qsTr("Clipboard history"),
-            description: qsTr("Find what was copied before."),
+            description: qsTr("Find text and pictures you copied before, pin them, and copy them again."),
             system: false,
             setting: "clipboardEnabled",
             page: "",
+            shortcut: "clipboard",
             needs: qsTr("The GNOME extension, to have everything you copy"),
             online: "",
             pictures: [],
-            uses: [[qsTr("Clipboard history"), qsTr("What you copied, newest first")]],
-            tips: [qsTr("It keeps text in memory and forgets it when Daylayer ends."), qsTr("With the GNOME extension, passwords that a password manager copies are left out.")],
-            limits: [],
+            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("The history over any app. Enter copies; then paste with Ctrl+V")], [qsTr("Clipboard history"), qsTr("The same, from the palette")], ["Ctrl+K", qsTr("Pin, remove, clear, or pause the history")], ["Ctrl+Space", qsTr("A copied picture, large")]],
+            tips: [qsTr("Pinned clips stay until you unpin them, past the number of clips and days."), qsTr("Passwords that a password manager copies are left out."), qsTr("Turning the history off forgets everything in it.")],
+            limits: [qsTr("Pictures with the GNOME extension were not tested yet.")],
             settings: [
                 {
                     title: qsTr("Clipboard history"),
                     value: qsTr("Off"),
-                    about: qsTr("Remember copied text until Daylayer ends. Without the GNOME extension, only what is on the clipboard when a Daylayer window opens.")
+                    about: qsTr("Remember copied text and pictures. Without the GNOME extension, only what is on the clipboard when a Daylayer window opens.")
+                },
+                {
+                    title: qsTr("Keep it after a restart"),
+                    value: qsTr("Off"),
+                    about: qsTr("Saves the history in Daylayer's data folder, where only you can read it. While it is off, pictures wait in a folder that is gone when you log out.")
+                },
+                {
+                    title: qsTr("Clips kept"),
+                    value: "100",
+                    about: qsTr("The oldest go when there are more, pinned ones aside.")
+                },
+                {
+                    title: qsTr("Days kept"),
+                    value: "30",
+                    about: qsTr("Older clips go, pinned ones aside. 0 keeps them for as long as there is room.")
                 }
             ]
         },

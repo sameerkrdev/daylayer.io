@@ -38,6 +38,9 @@ Settings {
     property bool filesWholeComputer: false // Not only the home folder and mounted drives.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
     property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.
+    property bool clipboardKeep: false // Save the history, to be there after a restart.
+    property int clipboardMost: 100 // Clips kept, pinned ones aside.
+    property int clipboardDays: 30 // Days a clip is kept, or 0 for as long as there is room.
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
     property string paletteAssistant: "auto" // auto, off, claude or ollama
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.

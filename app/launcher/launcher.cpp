@@ -71,7 +71,10 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);
-    connect(&m_companion, &Companion::copied, this, &Launcher::keepClip);
+    connect(&m_companion, &Companion::copied, this,
+            [this](const QString& text) { m_history.addText(text); });
+    connect(&m_companion, &Companion::copiedImage, this,
+            [this](const QByteArray& png) { m_history.addImage(png); });
     connect(&m_companion, &Companion::windowsChanged, this, [this] {
         m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
                          PaletteModel::Home::SearchOnly);
@@ -97,6 +100,7 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
             qOverload<>(&QTimer::start));
     connect(&palette, &Palette::aboutToShow, this, [this] {
         m_companion.refresh();
+        m_history.update();
         Companion::watchClipboard(preferences::paletteClipboard());
         if (preferences::paletteBookmarks() != m_withBookmarks ||
             extensionState() != m_extensions) {

@@ -88,7 +88,7 @@ if(LINUX)
         qml/studio/StudioWindow.qml
     )
     set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
-        launcher/apps.cpp launcher/companion.cpp launcher/companion.h launcher/computer.cpp
+        launcher/apps.cpp launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
         launcher/currency.cpp launcher/currency.h launcher/devices.cpp
         launcher/file_index.cpp launcher/file_index.h launcher/files.cpp
         launcher/icon_provider.h

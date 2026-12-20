@@ -1,6 +1,6 @@
 # CLP — Clipboard, snippets and advanced paste
 
-**Status:** Started as palette commands: text history in memory, snippets, text tools. No store of its own. **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: a history of text and pictures with pin, pause, clear, a number and age limit, opt-in saving to a private folder and its own shortcut (2026-12-20, unit tested; pictures through the companion not tested); snippets; text tools. **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
 
 A searchable, privacy-conscious history and transformation workspace.
 

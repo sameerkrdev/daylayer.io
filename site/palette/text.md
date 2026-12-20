@@ -41,7 +41,11 @@ Snippets do not expand while you type in other apps. That would mean reading eve
 
 ## Clipboard history
 
-It is off at first. Turn it on in **Settings**, **Command palette**. Then search for **Clipboard history**.
+It is off at first. Turn on **Clipboard history** in **Settings**, **Extensions**, then turn on the history in **Settings**, **Command palette**. Press **Ctrl+Alt+V** over any app, or search for **Clipboard history**. **Enter** copies; then paste with **Ctrl+V**.
 
-* It keeps text in memory and forgets it when Daylayer ends.
+* It keeps text and pictures. **Ctrl+Space** shows a picture large.
+* **Ctrl+K** pins a clip, removes it, clears the history or pauses it. Pinned clips stay until you unpin them, and **Clear** leaves them.
+* At first it keeps 100 clips for 30 days and forgets them when Daylayer ends. Turn on **Keep it after a restart** to save it.
+* Turning the history off forgets everything in it.
+* Passwords that a password manager copies are left out.
 * To have everything you copy, turn on the [GNOME extension](../get-started/gnome-extension.md).
