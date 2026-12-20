@@ -11,6 +11,7 @@ Column {
     id: detail
 
     required property var entry
+    required property SettingsBackend backend
     property Component settingsPage: null
     signal back
     signal pageWanted(string page)
@@ -247,6 +248,11 @@ Column {
         }
     }
 
+    ShortcutCard {
+        visible: (detail.entry.shortcut ?? "") !== "" && detail.settingsPage === null
+        backend: detail.backend
+        shortcut: detail.entry.shortcut ?? ""
+    }
     SectionHeader {
         text: qsTr("Settings")
     }

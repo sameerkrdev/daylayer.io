@@ -31,7 +31,7 @@ icon: keyboard
 
 The keys work at once while the palette is open. To make them work everywhere, GNOME shows a window and asks you to allow them.
 
-With the [Daylayer GNOME extension](gnome-extension.md) on, GNOME does not ask: the keys work everywhere at once. The keys for the palette, screenshots and recording are then changed in Daylayer too, on their pages in **Settings**. A red box means that GNOME or another app already uses those keys. Pick others.
+With the [Daylayer GNOME extension](gnome-extension.md) on, GNOME does not ask: the keys work everywhere at once. The keys for the palette, screenshots, recording and emoji are then changed in Daylayer too, on their pages in **Settings**. A red box means that GNOME or another app already uses those keys. Pick others.
 
 {% hint style="info" %}
 

@@ -162,6 +162,11 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
         if (preferences::recordingEnabled() || capture.isRecording()) {
             capture.begin(CaptureController::Mode::Record, token);
         }
+    } else if (id == u"emoji") {
+        if (preferences::extensionOn(QStringLiteral("everyday"))) {
+            palette.show(token);
+            palette.model().runById(QStringLiteral("page.emoji"));
+        }
     } else {
         return false;
     }

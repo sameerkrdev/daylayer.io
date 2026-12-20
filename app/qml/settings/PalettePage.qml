@@ -57,13 +57,40 @@ Column {
             SettingRow {
                 icon: "folder"
                 title: qsTr("Files")
-                description: qsTr("Find files and folders in your home folder by name. Names are read when you search and stay in memory.")
+                description: qsTr("Find files and folders by name, hidden ones too, in your home folder and on mounted drives. Names are read when you search and stay in memory.")
 
                 Toggle {
                     checked: Preferences.paletteFiles
                     label: qsTr("Files")
                     onToggled: value => Preferences.paletteFiles = value
                 }
+            }
+            SettingRow {
+                visible: Preferences.paletteFiles
+                icon: "monitor"
+                title: qsTr("Search the whole computer")
+                description: qsTr("Also /etc, /usr and the other system folders. Reading the names takes longer.")
+
+                Toggle {
+                    checked: Preferences.filesWholeComputer
+                    label: qsTr("Search the whole computer")
+                    onToggled: value => Preferences.filesWholeComputer = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteFiles
+                icon: "close"
+                title: qsTr("Folders left out")
+                description: qsTr("One per line: a folder's name, left out everywhere, or its path, such as ~/Videos.")
+            }
+            TextArea {
+                visible: Preferences.paletteFiles
+                width: parent.width
+                implicitHeight: 120
+                monospace: true
+                label: qsTr("Folders left out")
+                text: Preferences.filesLeftOut
+                onEdited: text => Preferences.filesLeftOut = text
             }
             Divider {}
             SettingRow {

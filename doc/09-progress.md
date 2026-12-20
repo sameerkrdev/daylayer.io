@@ -294,7 +294,7 @@ Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vic
 |---|---|
 | Start apps, and their extra actions | Yes |
 | Fuzzy ranking, most used first, favourites, recent, aliases | Yes |
-| Files and folders, with open, show, copy path, trash | Yes, by name in the home folder; and inside files where the desktop keeps an index (GNOME) |
+| Files and folders, with open, show, copy path, trash | Yes, by name, hidden ones too, in the home folder and on mounted drives, or on the whole computer, with folders left out by name or path; and inside files where the desktop keeps an index (GNOME) |
 | Browse a path (`~/`, `/`) | Yes |
 | Calculator and its history | Yes |
 | Units, number bases, dates, time zones, colours | Yes |

@@ -41,14 +41,24 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [[qsTr("Part of a name"), qsTr("Files and folders in your home folder; Ctrl+Space shows a preview")], ["~/  /", qsTr("Browse folders")], [qsTr("Search inside files"), qsTr("Words in documents, from GNOME's own index")], [qsTr("Recent files"), qsTr("What you opened lately")], [qsTr("A file, then Ctrl+K"), qsTr("Open with, rename, move, compress, convert pictures and videos, move to trash")]],
+            uses: [[qsTr("Part of a name"), qsTr("Files and folders anywhere in your home folder and on drives; Ctrl+Space shows a preview")], ["~/  /", qsTr("Browse folders")], [qsTr("Search inside files"), qsTr("Words in documents, from GNOME's own index")], [qsTr("Recent files"), qsTr("What you opened lately")], [qsTr("A file, then Ctrl+K"), qsTr("Open with, rename, move, compress, convert pictures and videos, move to trash")]],
             tips: [qsTr("Converting makes a new file beside the old one. Nothing is overwritten.")],
             limits: [qsTr("Video needs ffmpeg, and joining PDFs needs pdfunite. Those two are not tested yet.")],
             settings: [
                 {
                     title: qsTr("Files"),
                     value: qsTr("On"),
-                    about: qsTr("File names in the results. Names are read when you search and stay in memory.")
+                    about: qsTr("File names in the results, hidden ones too, from your home folder and mounted drives. Names are read when you search and stay in memory.")
+                },
+                {
+                    title: qsTr("Search the whole computer"),
+                    value: qsTr("Off"),
+                    about: qsTr("Also /etc, /usr and the other system folders.")
+                },
+                {
+                    title: qsTr("Folders left out"),
+                    value: "node_modules, .git, .cache, ~/.local/share/Trash…",
+                    about: qsTr("One per line: a folder's name, left out everywhere, or its path, such as ~/Videos.")
                 }
             ]
         },
@@ -285,10 +295,11 @@ QtObject {
             system: false,
             setting: "everydayEnabled",
             page: "",
+            shortcut: "emoji",
             needs: "",
             online: "",
             pictures: ["palette-emoji.png"],
-            uses: [[qsTr("Emoji and symbols"), qsTr("Enter copies")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often, typed by its name")]],
+            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("Emoji and symbols over any app. Enter copies; then paste with Ctrl+V")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often, typed by its name")]],
             tips: [qsTr("Reminders come back after a restart, while Daylayer runs.")],
             limits: [],
             settings: []

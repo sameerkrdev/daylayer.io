@@ -236,6 +236,7 @@ Window {
 
         ExtensionDetail {
             entry: ExtensionCatalog.find(root.extension)
+            backend: root.backend
             settingsPage: ({
                     screenshot: screenshotPage,
                     recording: recordingPage

@@ -36,6 +36,6 @@ Daylayer asks the internet only when you press **Enter** on a row that says so.
 
 ## Emoji
 
-Search for **Emoji and symbols**. **Enter** copies.
+Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. **Enter** copies; then paste with **Ctrl+V**. Turn on **Everyday tools** in **Settings**, **Extensions** first. Change the keys on its page there.
 
 <figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji page with a grid of emoji"><figcaption></figcaption></figure>

@@ -2,10 +2,12 @@
 #include "file_index.h"
 
 #include "core/palette/fuzzy.h"
+#include "preferences.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QMetaObject>
+#include <QStorageInfo>
 
 #include <algorithm>
 #include <chrono>
@@ -40,19 +42,44 @@ constexpr qsizetype kMinQuery = 2;
 constexpr int kFolderTermScore = 20;
 constexpr qsizetype kDepthPenalty = 400;
 
-bool isGenerated(const QString& folder) {
-    static const QStringList names{u"node_modules"_s, u"__pycache__"_s, u"site-packages"_s,
-                                   u"venv"_s, u"target"_s};
-    return names.contains(folder);
+constexpr qsizetype kHiddenPenalty = 2000;
+
+// Where to look: the home folder and mounted drives, or the whole computer. Drives that are left
+// out by their path are not.
+QStringList roots(bool wholeComputer, const QStringList& leftOut) {
+    QStringList result{wholeComputer ? u"/"_s : QDir::homePath()};
+    for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
+        const QString path = volume.rootPath();
+        const bool drive =
+            path.startsWith(u"/run/media/"_s) ||
+            (!wholeComputer && (path.startsWith(u"/media/"_s) || path.startsWith(u"/mnt/"_s)));
+        if (volume.isValid() && volume.isReady() && drive && !leftOut.contains(path)) {
+            result.append(path);
+        }
+    }
+    return result;
 }
 
-std::shared_ptr<const FileNames> namesUnder(const QString& home, const std::atomic<bool>& stop) {
+// A folder left out: by its name anywhere ("node_modules"), or by its whole path ("~/Videos").
+// Under /, the kernel's own folders are always left out; /run only holds the drives, which are
+// roots of their own.
+bool isLeftOut(const QFileInfo& folder, const QStringList& leftOut) {
+    static const QStringList system{u"/proc"_s, u"/sys"_s, u"/dev"_s, u"/run"_s};
+    const QString path = folder.filePath();
+    return system.contains(path) || leftOut.contains(folder.fileName()) || leftOut.contains(path);
+}
+
+std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const QStringList& leftOut,
+                                            const std::atomic<bool>& stop) {
     auto names = std::make_shared<FileNames>();
-    names->folders.push_back(home);
+    for (const QString& root : roots) {
+        names->folders.push_back(root == u"/" ? QString() : root); // No "//" in paths below.
+    }
     // `folders` grows while this goes through it.
     for (std::size_t at = 0; at < names->folders.size() && !stop; ++at) {
         const QString folder = names->folders.at(at);
-        QDirIterator files(folder, QDir::AllEntries | QDir::NoDotAndDotDot);
+        QDirIterator files(folder.isEmpty() ? u"/"_s : folder,
+                           QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
         while (files.hasNext() && names->entries.size() < kMaxEntries) {
             const QFileInfo file = files.nextFileInfo();
             const QByteArray name = file.fileName().toUtf8();
@@ -62,7 +89,7 @@ std::shared_ptr<const FileNames> namesUnder(const QString& home, const std::atom
                                       .size = static_cast<quint16>(name.size()),
                                       .isFolder = isFolder});
             names->text += name;
-            if (isFolder && !isGenerated(file.fileName())) {
+            if (isFolder && !isLeftOut(file, leftOut)) {
                 names->folders.push_back(file.filePath());
             }
         }
@@ -103,9 +130,11 @@ QList<FileHit> hitsIn(const FileNames& names, const QString& query) {
             QString::fromUtf8(QByteArrayView(names.text).sliced(entry.start, entry.size));
         const QString& folder = names.folders.at(entry.folder);
         if (const int score = fileScore(terms, name, folder); score > 0) {
-            // Among equals: near the top of the home folder first.
+            // Among equals: near the top first, and hidden ones last.
+            const bool hidden = name.startsWith(u'.') || folder.contains(u"/."_s);
             scored.push_back({.score = (qsizetype{score} * 100) -
-                                       (folder.count(u'/') * kDepthPenalty) - name.size(),
+                                       (folder.count(u'/') * kDepthPenalty) - name.size() -
+                                       (hidden ? kHiddenPenalty : 0),
                               .entry = &entry});
         }
     }
@@ -166,8 +195,14 @@ void FileIndex::readNames() {
     if (std::exchange(m_reading, true)) {
         return;
     }
-    m_threads.start([this] {
-        auto names = namesUnder(QDir::homePath(), m_stop);
+    // Settings are read here, on this thread.
+    QStringList leftOut;
+    for (const QString& line : preferences::filesLeftOut().split(u'\n', Qt::SkipEmptyParts)) {
+        const QString folder = line.trimmed();
+        leftOut.append(folder.startsWith(u"~/"_s) ? QDir::homePath() + folder.sliced(1) : folder);
+    }
+    m_threads.start([this, places = roots(preferences::filesWholeComputer(), leftOut), leftOut] {
+        auto names = namesUnder(places, leftOut, m_stop);
         QMetaObject::invokeMethod(this, [this, names = std::move(names)] {
             m_names = names;
             m_age.start();

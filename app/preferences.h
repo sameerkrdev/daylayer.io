@@ -48,6 +48,15 @@ inline bool recordingCursor() {
 inline bool paletteFiles() {
     return value("paletteFiles", true).toBool();
 }
+// Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
+inline QString filesLeftOut() {
+    return value("filesLeftOut", QStringLiteral("node_modules\n__pycache__\nsite-packages\nvenv\n"
+                                                "target\n.git\n.cache\n~/.local/share/Trash"))
+        .toString();
+}
+inline bool filesWholeComputer() {
+    return value("filesWholeComputer", false).toBool();
+}
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
 }
@@ -101,7 +110,10 @@ inline QList<BuiltInShortcut> builtInShortcuts() {
              .keys = QStringLiteral("Ctrl+Alt+S")},
             {.id = QStringLiteral("capture-record"),
              .description = QStringLiteral("Start or stop screen recording"),
-             .keys = QStringLiteral("Ctrl+Alt+R")}};
+             .keys = QStringLiteral("Ctrl+Alt+R")},
+            {.id = QStringLiteral("emoji"),
+             .description = QStringLiteral("Pick an emoji or symbol"),
+             .keys = QStringLiteral("Ctrl+Alt+E")}};
 }
 // Keys such as "Ctrl+Alt+S", or empty for none.
 inline QString shortcutKeys(const BuiltInShortcut& shortcut) {

@@ -20,9 +20,10 @@ struct FileHit {
     bool folder = false;
 };
 
-// Finds files and folders by name in the home folder. The names are read when the first search
-// asks for them and kept in memory only, for as long as the palette is in use. Hidden folders,
-// links and folders full of generated files are left out. Work happens on other threads.
+// Finds files and folders by name, hidden ones too, in the home folder and on mounted drives, or
+// on the whole computer. The names are read when the first search asks for them and kept in
+// memory only, for as long as the palette is in use. Links to folders and the folders that the
+// user leaves out in Settings are not followed. Work happens on other threads.
 class FileIndex : public QObject {
     Q_OBJECT
 
