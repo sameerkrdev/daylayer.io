@@ -41,6 +41,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Smart Files plan (`doc/16-smart-files.md`): File Florist research and 34 FIL + 6 AI requirements. Specified only, not implemented.
 - Scrolling screenshots: press Scroll under the area, or drag the area to the bottom of the screen and hold it, and Daylayer scrolls down and joins everything into one tall picture until you press Stop or the page ends. Or scroll yourself with the mouse button next to it. The desktop asks for permission first. Checked in a headless GNOME 50; not tested by hand.
 - Shortcuts are set in Daylayer: with the GNOME extension on, the extension takes the keys, so they work everywhere without GNOME asking, the keys for the palette, screenshots and recording can be changed on their Settings pages, and keys that something else already uses are shown in red. Without the extension, nothing changes. Not tested by hand ([ADR 0014](doc/adr/0014-shortcuts-through-the-companion.md)).
+- The Extensions page is a store: a search, On and Off filters, best match or name order, and a page for each extension with pictures, what to type, what it needs, whether it goes online, and its settings explained. Community extensions are not there yet. Checked offscreen; not tested by hand.
 
 ### Changed
 

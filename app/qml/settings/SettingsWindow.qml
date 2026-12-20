@@ -13,6 +13,7 @@ Window {
 
     required property SettingsBackend backend
     property string page: "dashboard"
+    property string extension: "" // On the Extensions page: the one whose detail page shows.
     property string message: ""
 
     function pageTitle(name) {
@@ -23,7 +24,7 @@ Window {
         if (name === "shortcuts")
             return qsTr("Shortcuts");
         if (name === "extensions")
-            return qsTr("Extensions");
+            return root.extension !== "" ? ExtensionCatalog.find(root.extension).name : qsTr("Extensions");
         const module = SettingsModules.find(name);
         return module ? module.name : "";
     }
@@ -37,6 +38,8 @@ Window {
     // The recording toolbar, in another process, changes some of them.
     onActiveChanged: if (active)
         Preferences.reload()
+    onPageChanged: extension = ""
+    onExtensionChanged: flick.contentY = 0
 
     Connections {
         function onFolderChosen(key: string, path: string) {
@@ -103,7 +106,10 @@ Window {
                 icon: "layers"
                 label: qsTr("Extensions")
                 current: root.page === "extensions"
-                onSelected: root.page = "extensions"
+                onSelected: {
+                    root.page = "extensions";
+                    root.extension = "";
+                }
             }
             NavItem {
                 icon: "keyboard"
@@ -182,7 +188,7 @@ Window {
                         dashboard: dashboardPage,
                         general: generalPage,
                         shortcuts: shortcutsPage,
-                        extensions: extensionsPage,
+                        extensions: root.extension !== "" ? extensionDetail : extensionsPage,
                         palette: palettePage,
                         screenshot: screenshotPage,
                         recording: recordingPage
@@ -221,7 +227,22 @@ Window {
     Component {
         id: extensionsPage
 
-        ExtensionsPage {}
+        ExtensionsPage {
+            onOpened: id => root.extension = id
+        }
+    }
+    Component {
+        id: extensionDetail
+
+        ExtensionDetail {
+            entry: ExtensionCatalog.find(root.extension)
+            settingsPage: ({
+                    screenshot: screenshotPage,
+                    recording: recordingPage
+                })[entry.page] ?? null
+            onBack: root.extension = ""
+            onPageWanted: name => root.page = name
+        }
     }
     Component {
         id: shortcutsPage

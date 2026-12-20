@@ -14,6 +14,7 @@ qt_add_executable(daylayer
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
 set_source_files_properties(qml/Preferences.qml qml/settings/SettingsModules.qml
+    qml/settings/ExtensionCatalog.qml
     qml/markup/MarkupTools.qml qml/studio/FrameStyle.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
@@ -68,6 +69,8 @@ if(LINUX)
         qml/markup/StyleBar.qml
         qml/settings/DashboardPage.qml
         qml/settings/EnableCard.qml
+        qml/settings/ExtensionCatalog.qml
+        qml/settings/ExtensionDetail.qml
         qml/settings/ExtensionsPage.qml
         qml/settings/FolderRow.qml
         qml/settings/GeneralPage.qml
@@ -116,6 +119,14 @@ qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data
 # Sites to search with "!": what is typed, the name and the address.
 qt_add_resources(daylayer sites PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/sites
     FILES ${PROJECT_SOURCE_DIR}/data/sites/sites.tsv)
+
+# Pictures on the extensions' detail pages: the user guide's own screenshots.
+qt_add_resources(daylayer extension_pictures PREFIX /daylayer/extensions
+    BASE ${PROJECT_SOURCE_DIR}/site/.gitbook/assets
+    FILES ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-answer.png
+          ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-emoji.png
+          ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-sites.png
+          ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-text.png)
 
 # Figtree, the font of the interface; see data/fonts/LICENSE.Figtree.
 qt_add_resources(daylayer fonts PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/fonts
