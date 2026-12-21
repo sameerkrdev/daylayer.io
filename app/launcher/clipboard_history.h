@@ -19,6 +19,12 @@ struct Clip {
     [[nodiscard]] QString key() const { return image.isEmpty() ? text : image; }
 };
 
+// For a text that is only a colour (#rgb, #rrggbb, #rrggbbaa, rgb(), rgba(), hsl(), hsla()): it
+// as "#aarrggbb", which QML reads. Empty for any other text.
+[[nodiscard]] QString colourOf(const QString& text);
+// Whether a text is only a web link.
+[[nodiscard]] bool isLink(const QString& text);
+
 // What was copied, newest first, with pinned clips above the rest. Pictures are files in a folder
 // only the user can read: under /run/user while the history lasts until Daylayer ends, and in
 // Daylayer's data folder, next to the texts, while the user keeps it after a restart. Clips past

@@ -3,6 +3,7 @@
 
 #include "preferences.h"
 
+#include <QColor>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -10,8 +11,10 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -108,6 +111,57 @@ void ClipboardHistory::clear() {
     }
     m_clips.removeIf([](const Clip& clip) { return !clip.pinned; });
     save();
+}
+
+QString colourOf(const QString& text) {
+    const QString trimmed = text.trimmed();
+    static const QRegularExpression hex(u"^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$"_s,
+                                        QRegularExpression::CaseInsensitiveOption);
+    if (hex.match(trimmed).hasMatch()) {
+        constexpr qsizetype kWithAlpha = 9;
+        // CSS writes the alpha last, Qt first.
+        return QColor(trimmed.size() == kWithAlpha ? u'#' + trimmed.mid(7) + trimmed.mid(1, 6)
+                                                   : trimmed)
+            .name(QColor::HexArgb);
+    }
+    static const QRegularExpression function(
+        uR"(^(rgb|hsl)a?\(\s*(\d{1,3})\s*,\s*(\d{1,3})(%?)\s*,\s*(\d{1,3})(%?)\s*(?:,\s*(?:0|1|0?\.\d+|\d{1,3}%)\s*)?\)$)"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = function.match(trimmed);
+    if (!match.hasMatch()) {
+        return {};
+    }
+    const int first = match.captured(2).toInt();
+    const int second = match.captured(3).toInt();
+    const int third = match.captured(5).toInt();
+    constexpr int kByte = 255;
+    constexpr int kPercent = 100;
+    constexpr int kDegrees = 360;
+    if (match.captured(1).compare(u"rgb", Qt::CaseInsensitive) == 0) {
+        if (!match.captured(4).isEmpty() || !match.captured(6).isEmpty() || first > kByte ||
+            second > kByte || third > kByte) {
+            return {};
+        }
+        return QColor(first, second, third).name(QColor::HexArgb);
+    }
+    if (first > kDegrees || second > kPercent || third > kPercent) {
+        return {};
+    }
+    return QColor::fromHslF(static_cast<float>(first % kDegrees) / kDegrees,
+                            static_cast<float>(second) / kPercent,
+                            static_cast<float>(third) / kPercent)
+        .name(QColor::HexArgb);
+}
+
+bool isLink(const QString& text) {
+    const QString trimmed = text.trimmed();
+    static const QRegularExpression space(u"\\s"_s);
+    if (trimmed.contains(space)) {
+        return false;
+    }
+    const QUrl url(trimmed, QUrl::StrictMode);
+    return url.isValid() && (url.scheme() == u"http" || url.scheme() == u"https") &&
+           !url.host().isEmpty();
 }
 
 QList<Clip> ClipboardHistory::clips() const {

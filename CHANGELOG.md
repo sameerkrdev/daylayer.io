@@ -47,6 +47,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Clipboard history keeps pictures too, pins clips, pauses, and keeps 100 clips for 30 days (both can be changed). It can be saved to be there after a restart, in a folder only you can read. Ctrl+Alt+V shows it over any app. Unit tested; pictures through the GNOME extension and the rest by hand not tested.
 - With the GNOME extension, the emoji picker and the clipboard history open at the text cursor (else at the pointer), and Enter types the emoji or text clip into the box you were typing in, through GNOME's input method, without the clipboard ([ADR 0015](doc/adr/0015-typing-through-the-input-method.md)). Not tested on a real desktop.
 - Emoji and the clipboard history open in a small window of their own, as on Windows, with Emoji and Clipboard tabs and a search field. Emoji come in groups, with symbols such as arrows in the last one. Clips are cards with a star to pin and a bin to remove, and Clear all and pause at the top. Rendered offscreen; not tested by hand.
+- The picker window has a **Snippets** tab: Enter types a snippet into the app where the GNOME extension can, and a snippet with `{argument}` asks for it in the search field. **Snippets** in the palette opens it. Rendered offscreen; not tested by hand.
+- Emoji skin tones: the hand at the top of the emoji tab picks one, kept for next time, for the 322 emoji that take one.
+- The clipboard history filters by kind (all, text, links, pictures, colours), with a swatch for colours and an icon for links.
+- Quick links take named blanks such as `https://github.com/{owner}/{repo}`: each typed word fills the next one, the last takes the rest.
+- The calculator reads more: `1 hour 20 min in min`, `16 px in rem`, `next friday`, `monday next week`, `end of month`, `days in february`, `days between 1 jan and 1 mar`, `1700000000 to date`, and questions such as `what is 20% of 80` or `2 + 2 =`.
 
 ### Changed
 
@@ -54,6 +59,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- `2027-03-01 - 2026-12-21` gave −36 (the numbers subtracted); it now gives the 70 days between the dates.
 - Shortcuts: GNOME no longer asks to confirm Daylayer's keys after every login and after the screen is unlocked, and Settings no longer sends you to GNOME Settings for them, while the GNOME extension is on. Daylayer now waits for the extension instead of handing its keys to GNOME meanwhile, and the extension answers Daylayer before it has noticed it. Not tested on a real login yet.
 - Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has its own bar with a trash button, as drawings do, and Delete takes it off too. Not tested.
 - Screenshot overlay: a double-click right after selecting an area takes the screenshot with the pen or another drawing tool chosen too, as long as nothing is drawn yet. Before, it did nothing unless the select tool was chosen. Checked offscreen; not tested by hand.

@@ -45,6 +45,7 @@ Settings {
     property bool clipboardKeep: false // Save the history, to be there after a restart.
     property int clipboardMost: 100 // Clips kept, pinned ones aside.
     property int clipboardDays: 30 // Days a clip is kept, or 0 for as long as there is room.
+    property int emojiTone: 0 // The skin tone put on emoji, 1 to 5; 0 for none (yellow).
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
     property string paletteAssistant: "auto" // auto, off, claude or ollama
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.

@@ -43,3 +43,5 @@ A quick link is an address or folder with a name. Search for **New quick link**.
 ```text
 https://github.com/search?q={query}
 ```
+
+For more than one blank, give each a name. Each word you type fills the next one, and the last takes the rest. With a link named `ghr` set to `https://github.com/{owner}/{repo}`, typing `ghr qt qtbase` opens `https://github.com/qt/qtbase`.

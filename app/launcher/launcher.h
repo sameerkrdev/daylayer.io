@@ -71,7 +71,6 @@ private:
     // Stops the screen from turning off; for no length, until letSleep().
     [[nodiscard]] QString keepAwake(std::chrono::minutes length);
     void letSleep();
-    [[nodiscard]] QList<PaletteItem> snippets();
     // Asks for a name and then a value, each on a page, and hands both to `save`.
     void askForEntry(const QString& title, const QString& valuePrompt,
                      const std::function<QString(const core::PaletteStore::Entry&)>& save);
@@ -107,7 +106,6 @@ private:
     [[nodiscard]] QList<PaletteItem> captureRows();
     [[nodiscard]] QList<PaletteItem> installRows(const QString& query);
     void addAppActions(QList<PaletteItem>& apps);
-    void askForArgument(const QString& name, const QString& snippet);
     void rememberClip();
     void pickColor();
 

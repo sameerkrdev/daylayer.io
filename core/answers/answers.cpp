@@ -65,7 +65,11 @@ QList<Answer> colorAnswers(const QString& query) {
 }
 
 QList<Answer> answersTo(const QString& query, const QDateTime& now) {
-    const QString text = query.simplified();
+    // "what is 20% of 80", "2 + 2 =": the question around the sum is left out.
+    static const QRegularExpression filler(
+        u"^(?:what\\s+is|what's|whats|how\\s+much\\s+is|calculate|convert)\\s+|\\s*[=?]+$"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const QString text = query.simplified().remove(filler);
     for (QList<Answer> found : {colorAnswers(text), unitAnswers(text), dateAnswers(text, now),
                                 generatorAnswers(query.trimmed(), now)}) {
         if (!found.isEmpty()) {

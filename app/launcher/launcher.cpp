@@ -3,6 +3,7 @@
 
 #include "core/answers/answers.h"
 #include "core/answers/calculator.h"
+#include "core/palette/quick_link.h"
 #include "launch.h"
 #include "palette.h"
 #include "palette_model.h"
@@ -67,7 +68,7 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     : m_palette(palette), m_model(palette.model()), m_store(store),
       m_content({u"localsearch"_s, u"search"_s, u"--files"_s, u"--limit=40"_s, u"--"_s}),
       m_packages({u"apt-cache"_s, u"search"_s, u"--names-only"_s, u"--"_s}), m_reminders(store),
-      m_picker(palette.engine(), m_history, m_companion) {
+      m_picker(palette.engine(), m_history, m_companion, store) {
     connect(&m_fileIndex, &FileIndex::found, &m_model, &PaletteModel::refresh);
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
@@ -84,8 +85,12 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         m_history.addImage(png);
         m_picker.refresh();
     });
-    connect(&m_picker, &Picker::settingsWanted, this,
-            [this] { m_model.runById(u"app.settings"_s); });
+    connect(&m_picker, &Picker::commandWanted, this, [this](const QString& id) {
+        if (id.startsWith(u"page.")) {
+            m_palette.show({}); // Pages open in the palette.
+        }
+        m_model.runById(id);
+    });
     connect(&m_companion, &Companion::windowsChanged, this, [this] {
         m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
                          PaletteModel::Home::SearchOnly);
@@ -215,7 +220,7 @@ void Launcher::loadGroups() {
 void Launcher::loadLinks() {
     QList<PaletteItem> links;
     for (const core::PaletteStore::Entry& link : m_store.links()) {
-        if (link.value.contains(u"{query}")) {
+        if (!core::linkFields(link.value).isEmpty()) {
             continue; // These show up under what was typed.
         }
         PaletteItem entry =
@@ -297,7 +302,7 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
     }
     // "gh qt quick" searches with the quick link "gh".
     for (const core::PaletteStore::Entry& link : m_store.links()) {
-        if (webOn && link.value.contains(u"{query}") &&
+        if (webOn && !core::linkFields(link.value).isEmpty() &&
             text.startsWith(link.name + u' ', Qt::CaseInsensitive)) {
             result.append(linkSearch(link, text.sliced(link.name.size() + 1).trimmed()));
         }
@@ -463,7 +468,7 @@ QList<PaletteItem> Launcher::otherUses(const QString& query) {
     }
     result = web::searchItems(query) + result;
     for (const core::PaletteStore::Entry& link : m_store.links()) {
-        if (link.value.contains(u"{query}")) {
+        if (!core::linkFields(link.value).isEmpty()) {
             result.append(linkSearch(link, query.trimmed()));
         }
     }

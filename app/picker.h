@@ -9,15 +9,19 @@
 class QQmlEngine;
 class QQuickWindow;
 
+namespace daylayer::core {
+class PaletteStore;
+}
+
 namespace daylayer::app {
 
 class ClipboardHistory;
 class Companion;
 
-// The emoji and clipboard picker (CMD-012, CLP), a small window of its own, as Windows' Win+.
-// and Win+V are: emoji by group, and the clipboard history. It opens at the text cursor and
-// types what is picked into the app where the companion can (ADR 0015), and copies otherwise.
-// The window is built the first time and kept, hidden, to open fast.
+// The emoji, clipboard and snippet picker (CMD-012, CLP), a small window of its own, as Windows'
+// Win+. and Win+V are: emoji by group, the clipboard history, and the user's snippets. It opens at
+// the text cursor and types what is picked into the app where the companion can (ADR 0015), and
+// copies otherwise. The window is built the first time and kept, hidden, to open fast.
 class Picker : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(PickerBackend)
@@ -33,11 +37,11 @@ class Picker : public QObject {
 
 public:
     Picker(QQmlEngine& engine, ClipboardHistory& history, Companion& companion,
-           QObject* parent = nullptr);
+           core::PaletteStore& store, QObject* parent = nullptr);
 
-    // `tab` is "emoji" or "clipboard".
+    // `tab` is "emoji", "clipboard" or "snippets".
     void show(const QString& tab, const QString& activationToken);
-    // The clipboard history changed.
+    // The clipboard history or the snippets changed.
     void refresh();
 
     [[nodiscard]] static QVariantList groups();
@@ -47,26 +51,35 @@ public:
     [[nodiscard]] bool canType() const { return m_canType; }
 
     // Emoji whose name or words have every word of `query`, or with no query those of `group`:
-    // [{text, name}].
-    Q_INVOKABLE [[nodiscard]] QVariantList findEmoji(const QString& query, int group) const;
-    // Clips with every word of `query` in their text, pinned first: [{key, text, image, pinned}].
-    Q_INVOKABLE [[nodiscard]] QVariantList findClips(const QString& query) const;
+    // [{text, name}]. `tone` 1 to 5 is a skin tone, put on the emoji that take one.
+    Q_INVOKABLE [[nodiscard]] QVariantList findEmoji(const QString& query, int group,
+                                                     int tone) const;
+    // Clips with every word of `query` in their text, pinned first, of one `kind` ("text",
+    // "link", "colour", "picture"; empty for all): [{key, text, image, pinned, kind, colour}].
+    Q_INVOKABLE [[nodiscard]] QVariantList findClips(const QString& query,
+                                                     const QString& kind) const;
+    // Snippets with every word of `query` in their name or text: [{name, text, asks}], `asks`
+    // when the snippet has an {argument} to fill in.
+    Q_INVOKABLE [[nodiscard]] QVariantList findSnippets(const QString& query) const;
     // Types or copies `text`, then closes.
     Q_INVOKABLE void pick(const QString& text);
     // A clip: its text as pick() does; a picture is copied.
     Q_INVOKABLE void pickClip(const QString& key);
+    // A snippet, filled in ({date}, {clipboard}, `argument` for {argument}...), as pick() does.
+    Q_INVOKABLE void pickSnippet(const QString& name, const QString& argument);
+    Q_INVOKABLE void removeSnippet(const QString& name);
     Q_INVOKABLE void pin(const QString& key, bool pinned);
     Q_INVOKABLE void remove(const QString& key);
     // All clips but the pinned ones.
     Q_INVOKABLE void clear();
     Q_INVOKABLE void setPaused(bool paused);
-    Q_INVOKABLE void openSettings();
+    // Closes, and runs a palette command, such as "app.settings".
+    Q_INVOKABLE void runCommand(const QString& id);
 
 signals:
     void clipsChanged();
     void canTypeChanged();
-    // The clipboard history is off and the user wants to turn it on.
-    void settingsWanted();
+    void commandWanted(const QString& id);
 
 private:
     struct Emoji {
@@ -74,12 +87,14 @@ private:
         QString name;
         QString words; // The name and search words, in lower case.
         int group = 0;
+        bool tone = false; // It takes a skin tone.
     };
     void hide();
 
     QQmlEngine& m_engine;
     ClipboardHistory& m_history;
     Companion& m_companion;
+    core::PaletteStore& m_store;
     QList<Emoji> m_emoji;
     QPointer<QQuickWindow> m_window;
     int m_revision = 0;

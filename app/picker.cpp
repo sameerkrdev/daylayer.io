@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "picker.h"
 
+#include "core/palette/palette_store.h"
+#include "core/palette/snippet.h"
 #include "launcher/clipboard_history.h"
 #include "launcher/companion.h"
 #include "preferences.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
@@ -44,6 +47,17 @@ const std::array kGroups{
 };
 // NOLINTEND(modernize-use-designated-initializers)
 constexpr int kCharacters = static_cast<int>(kGroups.size()) - 1;
+const QString kArgument = u"{argument}"_s; // What a snippet asks for.
+
+QString kindOf(const Clip& clip, const QString& colour) {
+    if (!clip.image.isEmpty()) {
+        return u"picture"_s;
+    }
+    if (!colour.isEmpty()) {
+        return u"colour"_s;
+    }
+    return isLink(clip.text) ? u"link"_s : u"text"_s;
+}
 
 bool hasEvery(const QStringList& terms, const QString& text) {
     return std::ranges::all_of(
@@ -52,8 +66,10 @@ bool hasEvery(const QStringList& terms, const QString& text) {
 
 } // namespace
 
-Picker::Picker(QQmlEngine& engine, ClipboardHistory& history, Companion& companion, QObject* parent)
-    : QObject(parent), m_engine(engine), m_history(history), m_companion(companion) {}
+Picker::Picker(QQmlEngine& engine, ClipboardHistory& history, Companion& companion,
+               core::PaletteStore& store, QObject* parent)
+    : QObject(parent), m_engine(engine), m_history(history), m_companion(companion),
+      m_store(store) {}
 
 void Picker::show(const QString& tab, const QString& activationToken) {
     if (m_emoji.isEmpty()) {
@@ -74,7 +90,8 @@ void Picker::show(const QString& tab, const QString& activationToken) {
                 m_emoji.append({.text = fields.at(0),
                                 .name = fields.at(1),
                                 .words = (fields.at(1) + u' ' + fields.at(2)).toLower(),
-                                .group = group});
+                                .group = group,
+                                .tone = fields.value(3) == u"tone"});
             }
         }
     }
@@ -127,22 +144,38 @@ bool Picker::paused() const {
     return m_history.paused();
 }
 
-QVariantList Picker::findEmoji(const QString& query, int group) const {
+QVariantList Picker::findEmoji(const QString& query, int group, int tone) const {
     const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
+    // The five skin tone modifiers, lightest first.
+    static const QStringList kModifiers{u"🏻"_s, u"🏼"_s, u"🏽"_s, u"🏾"_s, u"🏿"_s};
+    const QString modifier = kModifiers.value(tone - 1);
     QVariantList result;
     for (const Emoji& emoji : m_emoji) {
-        if (terms.isEmpty() ? emoji.group == group : hasEvery(terms, emoji.words)) {
-            result.append(QVariantMap{{u"text"_s, emoji.text}, {u"name"_s, emoji.name}});
+        if (terms.isEmpty() ? emoji.group != group : !hasEvery(terms, emoji.words)) {
+            continue;
         }
+        QString text = emoji.text;
+        if (emoji.tone && !modifier.isEmpty()) {
+            // Unicode's rule: the modifier after the first character, in place of U+FE0F there.
+            const qsizetype first = text.at(0).isHighSurrogate() ? 2 : 1;
+            const qsizetype selector = text.mid(first, 1) == u"\uFE0F" ? 1 : 0;
+            text = text.left(first) + modifier + text.mid(first + selector);
+        }
+        result.append(QVariantMap{{u"text"_s, text}, {u"name"_s, emoji.name}});
     }
     return result;
 }
 
-QVariantList Picker::findClips(const QString& query) const {
+QVariantList Picker::findClips(const QString& query, const QString& kind) const {
     const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
     QVariantList result;
     for (const Clip& clip : m_history.clips()) {
         if (!terms.isEmpty() && (!clip.image.isEmpty() || !hasEvery(terms, clip.text))) {
+            continue;
+        }
+        const QString colour = colourOf(clip.text);
+        const QString clipKind = kindOf(clip, colour);
+        if (!kind.isEmpty() && kind != clipKind) {
             continue;
         }
         result.append(QVariantMap{{u"key"_s, clip.key()},
@@ -150,7 +183,22 @@ QVariantList Picker::findClips(const QString& query) const {
                                   {u"image"_s, clip.image.isEmpty()
                                                    ? QString()
                                                    : QUrl::fromLocalFile(clip.image).toString()},
-                                  {u"pinned"_s, clip.pinned}});
+                                  {u"pinned"_s, clip.pinned},
+                                  {u"kind"_s, clipKind},
+                                  {u"colour"_s, colour}});
+    }
+    return result;
+}
+
+QVariantList Picker::findSnippets(const QString& query) const {
+    const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
+    QVariantList result;
+    for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
+        if (hasEvery(terms, snippet.name + u' ' + snippet.value)) {
+            result.append(QVariantMap{{u"name"_s, snippet.name},
+                                      {u"text"_s, snippet.value},
+                                      {u"asks"_s, snippet.value.contains(kArgument)}});
+        }
     }
     return result;
 }
@@ -180,6 +228,21 @@ void Picker::pickClip(const QString& key) {
     hide();
 }
 
+void Picker::pickSnippet(const QString& name, const QString& argument) {
+    const QList<core::PaletteStore::Entry>& snippets = m_store.snippets();
+    const auto snippet = std::ranges::find(snippets, name, &core::PaletteStore::Entry::name);
+    if (snippet != snippets.end()) {
+        pick(core::expandSnippet(snippet->value, QGuiApplication::clipboard()->text(),
+                                 QDateTime::currentDateTime())
+                 .replace(kArgument, argument));
+    }
+}
+
+void Picker::removeSnippet(const QString& name) {
+    m_store.removeSnippet(name);
+    refresh();
+}
+
 void Picker::pin(const QString& key, bool pinned) {
     m_history.setPinned(key, pinned);
     refresh();
@@ -200,9 +263,9 @@ void Picker::setPaused(bool paused) {
     refresh();
 }
 
-void Picker::openSettings() {
+void Picker::runCommand(const QString& id) {
     hide();
-    emit settingsWanted();
+    emit commandWanted(id);
 }
 
 void Picker::hide() {

@@ -81,7 +81,21 @@ private slots:
         row("friday - 1 week", "2026-12-11");
         row("tomorrow", "2026-12-12");
         row("week number", "50");
-        // Colours.
+        row("next friday", "2026-12-18");
+        row("last friday", "2026-12-04");
+        row("monday next week", "2026-12-14");
+        row("end of month", "2026-12-31");
+        row("start of next year", "2027-01-01");
+        row("end of last week", "2026-12-06");
+        row("2027-03-01 - 2026-12-21", "70");
+        row("days between 1 jan 2027 and 1 mar 2027", "59");
+        row("days in february 2028", "29");
+        row("1 hour 20 min in min", "80 min");
+        row("1h 30m 15s to s", "5415 s");
+        row("16 px in rem", "1 rem");
+        row("1 in in px", "96 px");
+        row("what is 20% of 80", "16");
+        row("2 + 2 =", "4");
         row("#f00", "#FF0000");
         row("rgb(53, 106, 195)", "#356AC3");
     }
@@ -90,6 +104,13 @@ private slots:
         QFETCH(const QString, query);
         QFETCH(const QString, expected);
         QCOMPARE(answer(query), expected);
+    }
+
+    static void readsUnixTimes() {
+        for (const char* text : {"1766300000 to date", "unix 1766300000000"}) {
+            QCOMPARE(answersTo(QString::fromUtf8(text), now()).value(1).copy,
+                     QStringLiteral("2025-12-21T06:53:20Z")); // The second answer is in UTC.
+        }
     }
 
     void leavesOtherTextAlone() {

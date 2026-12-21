@@ -166,7 +166,7 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
             capture.begin(CaptureController::Mode::Record, token);
         }
     } else if (id == u"emoji" || id == u"clipboard") {
-        // Pages of extensions: the extension must be on.
+        // The picker's tabs, of extensions: the extension must be on.
         if (preferences::extensionOn(id == u"emoji" ? QStringLiteral("everyday") : id)) {
             launcher.openPicker(id, token);
         }
@@ -423,7 +423,7 @@ int main(int argc, char* argv[]) {
     listCommands();
     QObject::connect(&palette, &Palette::aboutToShow, listCommands);
     const auto runCommand = [&palette, &launcher](const QString& id, const QString& token) {
-        if (id == u"page.emoji" || id == u"page.clipboard") {
+        if (id == u"page.emoji" || id == u"page.clipboard" || id == u"page.snippets") {
             launcher.openPicker(id.sliced(5), token); // Its own window, from when it was a page.
             return;
         }

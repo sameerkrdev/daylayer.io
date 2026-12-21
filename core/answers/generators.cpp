@@ -64,16 +64,17 @@ QString loremIpsum(int sentences) {
 }
 
 QList<Answer> unixTime(const QString& text, const QDateTime& now) {
-    if (text == u"unix" || text == u"epoch" || text == u"timestamp") {
+    if (text == u"unix" || text == u"unix time" || text == u"epoch" || text == u"timestamp") {
         return {made(QString::number(now.toSecsSinceEpoch()), u"Unix time now"_s),
                 made(now.toString(Qt::ISODate), u"ISO 8601"_s)};
     }
-    static const QRegularExpression pattern(u"^(?:unix|epoch|timestamp)\\s+(\\d{9,13})$"_s);
+    static const QRegularExpression pattern(
+        u"^(?:(?:unix|epoch|timestamp)\\s+(\\d{9,13})|(\\d{9,13})\\s+(?:to|in|as)\\s+date)$"_s);
     const auto match = pattern.match(text);
     if (!match.hasMatch()) {
         return {};
     }
-    qint64 value = match.captured(1).toLongLong();
+    qint64 value = (match.captured(1) + match.captured(2)).toLongLong();
     constexpr qint64 kLooksLikeMilliseconds = 100'000'000'000;
     if (value < kLooksLikeMilliseconds) {
         value *= 1000;

@@ -12,6 +12,9 @@
 
 using daylayer::app::Clip;
 using daylayer::app::ClipboardHistory;
+using daylayer::app::colourOf;
+using daylayer::app::isLink;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -139,6 +142,31 @@ private slots:
         history.update();
         QVERIFY(history.clips().isEmpty());
         QVERIFY(!QFile::exists(path));
+    }
+
+    static void tellsColoursApart() {
+        QCOMPARE(colourOf(u"#f80"_s), u"#ffff8800"_s);
+        QCOMPARE(colourOf(u" #FF8800 "_s), u"#ffff8800"_s);
+        QCOMPARE(colourOf(u"#ff880080"_s), u"#80ff8800"_s); // CSS puts the alpha last.
+        QCOMPARE(colourOf(u"rgb(255, 136, 0)"_s), u"#ffff8800"_s);
+        QCOMPARE(colourOf(u"rgba(255,136,0,0.5)"_s), u"#ffff8800"_s);
+        QCOMPARE(colourOf(u"hsl(0, 100%, 50%)"_s), u"#ffff0000"_s);
+    }
+
+    static void leavesOtherTextsAlone() {
+        for (const QString& text : {u"#f8"_s, u"#ggg"_s, u"rgb(256, 0, 0)"_s, u"red"_s,
+                                    u"hsl(400, 10%, 10%)"_s, u"color: #fff"_s, QString()}) {
+            QVERIFY2(colourOf(text).isEmpty(), qPrintable(text));
+        }
+    }
+
+    static void tellsLinksApart() {
+        QVERIFY(isLink(u"https://daylayer.io/docs?a=1"_s));
+        QVERIFY(isLink(u" http://localhost:3000 "_s));
+        for (const QString& text : {u"see https://daylayer.io"_s, u"daylayer.io"_s,
+                                    u"file:///etc/passwd"_s, u"https://"_s, QString()}) {
+            QVERIFY2(!isLink(text), qPrintable(text));
+        }
     }
 };
 

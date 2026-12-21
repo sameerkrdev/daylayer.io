@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "web.h"
 
+#include "core/palette/quick_link.h"
 #include "launch.h"
 #include "preferences.h"
 #include "sources.h"
@@ -169,9 +170,8 @@ QString search(const QString& text) {
     return open(filledIn(kDuckDuckGo, text));
 }
 
-QUrl filledIn(QString link, const QString& query) {
-    link.replace(u"{query}"_s, QString::fromLatin1(QUrl::toPercentEncoding(query)));
-    return {link, QUrl::StrictMode};
+QUrl filledIn(const QString& link, const QString& query) {
+    return {core::fillLink(link, query), QUrl::StrictMode};
 }
 
 QUrl address(const QString& text) {

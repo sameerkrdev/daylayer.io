@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/answers/answers.h"
+#include "core/palette/quick_link.h"
 #include "core/palette/reminder.h"
 #include "core/palette/snippet.h"
 #include "core/text/qr_code.h"
@@ -8,7 +9,9 @@
 #include <QTest>
 
 using daylayer::core::expandSnippet;
+using daylayer::core::fillLink;
 using daylayer::core::generatorAnswers;
+using daylayer::core::linkFields;
 using daylayer::core::parseReminder;
 using daylayer::core::qrCode;
 using daylayer::core::TextTool;
@@ -132,6 +135,17 @@ private slots:
         QCOMPARE(expandSnippet("{date+20}", {}, now()),
                  QLocale().toString(QDate(2026, 12, 31), QLocale::ShortFormat));
         QVERIFY(!expandSnippet("{date} {time} {uuid}", {}, now()).contains(u'{'));
+    }
+
+    static void fillsQuickLinks() {
+        QCOMPARE(linkFields(u"https://github.com/{owner}/{repo}?q={clipboard}&r={owner}"_s),
+                 QStringList({u"owner"_s, u"repo"_s}));
+        QCOMPARE(fillLink(u"https://github.com/{owner}/{repo}"_s, u"qt  qt base"_s),
+                 u"https://github.com/qt/qt%20base"_s); // The last field takes the rest.
+        QCOMPARE(fillLink(u"https://x.org/{a}/{b}/{c}"_s, u"one"_s), u"https://x.org/one//"_s);
+        QCOMPARE(fillLink(u"https://x.org/?q={query}"_s, u"a&b c"_s),
+                 u"https://x.org/?q=a%26b%20c"_s);
+        QCOMPARE(fillLink(u"https://x.org/{clipboard}"_s, u"a"_s), u"https://x.org/{clipboard}"_s);
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.

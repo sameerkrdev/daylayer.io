@@ -320,7 +320,7 @@ QtObject {
             needs: "",
             online: "",
             pictures: ["palette-emoji.png"],
-            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often, typed by its name")]],
+            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often")], [qsTr("Snippets"), qsTr("The snippets tab of the same window; Enter types one in")], [qsTr("The hand at the top right"), qsTr("A skin tone for every emoji that takes one")]],
             tips: [qsTr("Reminders come back after a restart, while Daylayer runs.")],
             limits: [],
             settings: []

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The palette's own pages and commands.
+#include "core/palette/quick_link.h"
 #include "core/palette/snippet.h"
 #include "launch.h"
 #include "launcher.h"
@@ -38,7 +39,6 @@ namespace {
 using sources::item;
 using After = PaletteAction::After;
 
-const QString kArgument = u"{argument}"_s;
 constexpr qsizetype kMaxClipSize = 100'000;
 
 const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
@@ -89,56 +89,6 @@ QDBusMessage screenSaverCall(const QString& method) {
 }
 
 } // namespace
-
-// A snippet with {argument}: asks what to put there, then copies it.
-void Launcher::askForArgument(const QString& name, const QString& snippet) {
-    ask(name, tr("Type what goes into the snippet, then press Enter"),
-        [snippet](const QString& argument) {
-            launch::copy(core::expandSnippet(snippet, QGuiApplication::clipboard()->text(),
-                                             QDateTime::currentDateTime())
-                             .replace(kArgument, argument));
-            return tr("Copied.");
-        });
-}
-
-QList<PaletteItem> Launcher::snippets() {
-    QList<PaletteItem> result;
-    for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
-        PaletteItem entry = item(
-            {}, snippet.name, u"icon:text"_s,
-            {{.title = tr("Copy"),
-              .icon = u"clipboard"_s,
-              .run =
-                  [this, name = snippet.name, value = snippet.value] {
-                      if (value.contains(kArgument)) {
-                          askForArgument(name, value);
-                          return QString();
-                      }
-                      launch::copy(core::expandSnippet(value, QGuiApplication::clipboard()->text(),
-                                                       QDateTime::currentDateTime()));
-                      return QString();
-                  },
-              .after = snippet.value.contains(kArgument) ? After::Stay : After::Hide},
-             {.title = tr("Delete the snippet"),
-              .icon = u"trash"_s,
-              .run =
-                  [this, name = snippet.name] {
-                      m_store.removeSnippet(name);
-                      m_model.refresh();
-                      return QString();
-                  },
-              .after = After::Confirm}});
-        entry.subtitle = snippet.value.simplified();
-        entry.keywords = {entry.subtitle};
-        entry.text = snippet.value;
-        result.append(entry);
-    }
-    if (result.isEmpty()) {
-        result.append(
-            item({}, tr("No snippets yet. Add one with “New snippet”."), u"icon:info"_s, {}));
-    }
-    return result;
-}
 
 void Launcher::openPicker(const QString& page, const QString& activationToken) {
     m_palette.hide();
@@ -406,11 +356,13 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Projects"),
                            .placeholder = tr("Search Git projects"),
                            .items = [](const QString&) { return sources::projects(); }});
-    // The picker's two tabs, in a window of their own. The ids are kept from when they were pages.
-    for (const auto& [id, title, keywords] :
-         {std::tuple{u"emoji"_s, tr("Emoji and symbols"), u"smiley symbols characters"_s},
-          std::tuple{u"clipboard"_s, tr("Clipboard history"), u"paste copied"_s}}) {
-        PaletteItem opener = item(u"page."_s + id, title, u"icon:"_s + id,
+    // The picker's tabs, in a window of their own. The ids are kept from when they were pages.
+    for (const auto& [id, title, icon, keywords] :
+         {std::tuple{u"emoji"_s, tr("Emoji and symbols"), u"emoji"_s,
+                     u"smiley symbols characters"_s},
+          std::tuple{u"clipboard"_s, tr("Clipboard history"), u"clipboard"_s, u"paste copied"_s},
+          std::tuple{u"snippets"_s, tr("Snippets"), u"text"_s, u"text templates canned"_s}}) {
+        PaletteItem opener = item(u"page."_s + id, title, u"icon:"_s + icon,
                                   {{.title = tr("Open"), .icon = u"play"_s, .run = [this, id] {
                                         openPicker(id, {});
                                         return QString();
@@ -418,10 +370,6 @@ QList<PaletteItem> Launcher::commands() {
         opener.keywords = {keywords};
         result << opener;
     }
-    result << pageCommand(u"snippets"_s, u"text"_s, {u"text templates canned"_s},
-                          {.title = tr("Snippets"),
-                           .placeholder = tr("Search snippets"),
-                           .items = [this](const QString&) { return snippets(); }});
     result << pageCommand(u"processes"_s, u"grid"_s, {u"kill quit task manager running stop"_s},
                           {.title = tr("Running programs"),
                            .placeholder = tr("Search running programs"),
@@ -475,22 +423,22 @@ QList<PaletteItem> Launcher::commands() {
     result << command(
         u"page.new-link"_s, tr("New quick link"), u"plus"_s, {u"add bookmark url web"_s},
         [this] {
-            askForEntry(
-                tr("New quick link"),
-                tr("Paste its address, then press Enter. {query} stands for what you type."),
-                [this](const core::PaletteStore::Entry& entry) {
-                    const QUrl url =
-                        web::address(QString(entry.value).replace(u"{query}"_s, u"x"_s));
-                    if (!url.isValid() || url.isEmpty()) {
-                        return tr("That is not a web address.");
-                    }
-                    const bool complete = entry.value.contains(u"://");
-                    m_store.addLink(
-                        {.name = entry.name,
-                         .value = (complete ? QString() : u"https://"_s) + entry.value});
-                    loadLinks();
-                    return tr("Saved. Type its name to use it.");
-                });
+            askForEntry(tr("New quick link"),
+                        tr("Paste its address, then press Enter. {query} stands for what you type; "
+                           "names such as {owner} and {repo} take a word each."),
+                        [this](const core::PaletteStore::Entry& entry) {
+                            const QUrl url =
+                                web::address(core::fillLink(entry.value, u"x x x x x x"_s));
+                            if (!url.isValid() || url.isEmpty()) {
+                                return tr("That is not a web address.");
+                            }
+                            const bool complete = entry.value.contains(u"://");
+                            m_store.addLink(
+                                {.name = entry.name,
+                                 .value = (complete ? QString() : u"https://"_s) + entry.value});
+                            loadLinks();
+                            return tr("Saved. Type its name to use it.");
+                        });
             return QString();
         },
         After::Stay);

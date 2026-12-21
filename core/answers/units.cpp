@@ -51,6 +51,9 @@ constexpr auto kUnits = std::to_array<Unit>({
     {Kind::Length, u"yd|yard|yards", 0.9144},
     {Kind::Length, u"mi|mile|miles", 1609.344},
     {Kind::Length, u"nmi|nautical mile|nautical miles", 1852},
+    // CSS: 96 pixels to the inch, 16 to the rem.
+    {Kind::Length, u"px|pixel|pixels", 0.0254 / 96},
+    {Kind::Length, u"rem|em", 0.0254 / 6},
     {Kind::Mass, u"mg|milligram|milligrams", 1e-6},
     {Kind::Mass, u"g|gram|grams", 0.001},
     {Kind::Mass, u"kg|kgs|kilo|kilos|kilogram|kilograms", 1},
@@ -174,11 +177,47 @@ QList<Answer> baseAnswers(const QString& query) {
     return {{.text = text, .detail = match.captured(1), .copy = text}};
 }
 
+// "1 hour 20 min in min", "1h 30m to seconds": the times added up.
+QList<Answer> durationAnswers(const QString& query) {
+    static const QRegularExpression whole(
+        u"^((?:\\d+(?:\\.\\d+)?\\s*[a-z]+\\s*){2,})\\s*(?:to|in|into|as)\\s+([a-z]+)$"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression part(u"(\\d+(?:\\.\\d+)?)\\s*([a-z]+)"_s,
+                                         QRegularExpression::CaseInsensitiveOption);
+    const auto match = whole.match(query);
+    const Unit* to = match.hasMatch() ? findUnit(match.captured(2)) : nullptr;
+    if (to == nullptr || to->kind != Kind::Time) {
+        return {};
+    }
+    double seconds = 0;
+    QStringList parts;
+    for (const QRegularExpressionMatch& piece : part.globalMatch(match.captured(1))) {
+        QString name = piece.captured(2);
+        if (name.compare(u"m", Qt::CaseInsensitive) == 0) {
+            name = u"min"_s; // Among times, minutes rather than metres.
+        }
+        const Unit* unit = findUnit(name);
+        if (unit == nullptr || unit->kind != Kind::Time) {
+            return {};
+        }
+        seconds += piece.captured(1).toDouble() * unit->factor;
+        parts.append(piece.captured(1) + u' ' + namesOf(*unit).constFirst());
+    }
+    const double result = rounded(seconds / to->factor);
+    const QString unit = namesOf(*to).constFirst();
+    return {{.text = formatGrouped(result) + u' ' + unit,
+             .detail = parts.join(u' '),
+             .copy = formatNumber(result) + u' ' + unit}};
+}
+
 } // namespace
 
 QList<Answer> unitAnswers(const QString& query) {
     if (QList<Answer> bases = baseAnswers(query); !bases.isEmpty()) {
         return bases;
+    }
+    if (QList<Answer> times = durationAnswers(query); !times.isEmpty()) {
+        return times;
     }
     static const QRegularExpression pattern(
         u"^(.+?)\\s*([a-z°][a-z0-9°²³/ ]*?)\\s+(?:to|in|into|as)\\s+([a-z°][a-z0-9°²³/ ]*)$"_s,
