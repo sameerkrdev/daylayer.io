@@ -23,3 +23,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0013](0013-scrolling-through-the-portal.md) | Scrolling for screenshots through the RemoteDesktop portal | Accepted |
 | [0014](0014-shortcuts-through-the-companion.md) | Global shortcuts set in Daylayer, through the companion | Proposed |
 | [0015](0015-typing-through-the-input-method.md) | Typing an emoji or a clip through GNOME's input method | Accepted |
+| [0016](0016-session-save-and-restore.md) | Saving the session and bringing it back after login | Proposed |
