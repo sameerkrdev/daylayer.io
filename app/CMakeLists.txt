@@ -67,6 +67,7 @@ if(LINUX)
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
+        qml/picker/PickerWindow.qml
         qml/settings/DashboardPage.qml
         qml/settings/EnableCard.qml
         qml/settings/ExtensionCatalog.qml
@@ -103,7 +104,7 @@ if(LINUX)
         markup_painter.cpp
         markup_painter.h output_files.h preferences.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
-        settings_window.cpp settings_window.h studio.cpp studio.h)
+        picker.cpp picker.h settings_window.cpp settings_window.h studio.cpp studio.h)
 endif()
 
 qt_add_qml_module(daylayer

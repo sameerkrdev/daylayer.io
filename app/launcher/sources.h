@@ -75,7 +75,6 @@ struct ScriptHost {
 // A command typed after ">".
 [[nodiscard]] QList<PaletteItem> terminalCommand(const QString& typed);
 
-[[nodiscard]] QList<PaletteItem> emoji();
 // The user's own running programs.
 [[nodiscard]] QList<PaletteItem> processes();
 // Network ports that programs of this computer listen on.

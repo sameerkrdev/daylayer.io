@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Items read from files: SSH hosts, scripts, browser bookmarks, emoji, projects and recent files.
+// Items read from files: SSH hosts, scripts, browser bookmarks, projects and recent files.
 #include "launch.h"
 #include "sources.h"
 
@@ -217,24 +217,6 @@ QList<PaletteItem> bookmarks() {
                 addBookmarks(root.toObject(), {}, result);
             }
         }
-    }
-    return result;
-}
-
-QList<PaletteItem> emoji() {
-    QList<PaletteItem> result;
-    const QStringList lines =
-        QString::fromUtf8(contentsOf(u":/daylayer/emoji.tsv"_s)).split(u'\n', Qt::SkipEmptyParts);
-    for (const QString& line : lines) {
-        const QStringList fields = line.split(u'\t');
-        if (fields.size() < 3) {
-            continue;
-        }
-        const QString& character = fields.at(0);
-        PaletteItem entry =
-            item({}, fields.at(1), u"text:"_s + character, {copyAction(tr("Copy"), character)});
-        entry.keywords = {fields.at(2)};
-        result.append(entry);
     }
     return result;
 }

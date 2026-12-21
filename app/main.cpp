@@ -29,8 +29,11 @@
 #include <QSGRendererInterface>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QTimer>
 
+#include <chrono>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -150,7 +153,7 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
 
 // Runs Daylayer's own shortcuts; returns false for the others, which are commands.
 bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
-                CaptureController& capture) {
+                CaptureController& capture, daylayer::app::Launcher& launcher) {
     namespace preferences = daylayer::app::preferences;
     if (id == u"toggle-palette") {
         palette.toggle(token);
@@ -165,8 +168,7 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
     } else if (id == u"emoji" || id == u"clipboard") {
         // Pages of extensions: the extension must be on.
         if (preferences::extensionOn(id == u"emoji" ? QStringLiteral("everyday") : id)) {
-            palette.show(token);
-            palette.model().runById(QStringLiteral("page.") + id);
+            launcher.openPicker(id, token);
         }
     } else {
         return false;
@@ -226,6 +228,7 @@ struct ShortcutParts {
     daylayer::core::PaletteStore* store;
     Palette* palette;
     CaptureController* capture;
+    daylayer::app::Launcher* launcher;
     SettingsWindow* settings;
     std::function<void(const QString&, const QString&)> runCommand;
 };
@@ -238,7 +241,7 @@ void setUpShortcuts(const ShortcutParts& keys) {
     SettingsWindow& settings = *keys.settings;
     daylayer::core::PaletteStore& store = *keys.store;
     const auto activate = [keys](const QString& id, const QString& token) {
-        if (!runBuiltIn(id, token, *keys.palette, *keys.capture) &&
+        if (!runBuiltIn(id, token, *keys.palette, *keys.capture, *keys.launcher) &&
             !keys.store->keysOf(id).isEmpty()) {
             keys.runCommand(id, token);
         }
@@ -247,14 +250,28 @@ void setUpShortcuts(const ShortcutParts& keys) {
         settings.setShortcuts({});
         shortcuts.rebind(portalList(shortcutList(store)));
     };
-    const auto bindShortcuts = [&shortcuts, &companion, &store, bindThroughPortal] {
+    // While the extension is turned on but not running, the keys wait for it: GNOME starts it
+    // after Daylayer at login, and stops it on the lock screen. Going through the portal
+    // meanwhile makes GNOME ask for the keys again. Only an extension that has not come some time
+    // after Daylayer started leaves them to the portal.
+    constexpr auto kCompanionWait = std::chrono::seconds(15);
+    auto* startWait = new QTimer(&companion);
+    startWait->setSingleShot(true);
+    startWait->start(kCompanionWait);
+    auto ran = std::make_shared<bool>(false);
+    const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, bindThroughPortal,
+                                startWait, ran] {
         if (Companion::isRunning()) {
+            *ran = true;
             shortcuts.stop();
             companion.grabKeys(shortcutList(store));
-        } else {
+        } else if (!Companion::isTurnedOn() || (!*ran && !startWait->isActive())) {
             bindThroughPortal();
+        } else {
+            settings.setShortcuts({}, true); // Changed in Daylayer; the extension takes them.
         }
     };
+    QObject::connect(startWait, &QTimer::timeout, bindShortcuts);
     QObject::connect(&shortcuts, &GlobalShortcuts::activated, activate);
     QObject::connect(&companion, &Companion::keyPressed, activate);
     QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
@@ -405,7 +422,11 @@ int main(int argc, char* argv[]) {
     };
     listCommands();
     QObject::connect(&palette, &Palette::aboutToShow, listCommands);
-    const auto runCommand = [&palette](const QString& id, const QString& token) {
+    const auto runCommand = [&palette, &launcher](const QString& id, const QString& token) {
+        if (id == u"page.emoji" || id == u"page.clipboard") {
+            launcher.openPicker(id.sliced(5), token); // Its own window, from when it was a page.
+            return;
+        }
         // Pages open in the palette.
         const bool page = id.startsWith(u"page.");
         if (page) {
@@ -428,6 +449,7 @@ int main(int argc, char* argv[]) {
                     .store = &store,
                     .palette = &palette,
                     .capture = &capture,
+                    .launcher = &launcher,
                     .settings = &settings,
                     .runCommand = runCommand});
     if (!parser.isSet(backgroundOption)) {

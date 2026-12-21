@@ -22,3 +22,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0012](0012-features-as-extensions.md) | Every feature is an extension, few are on at first | Accepted |
 | [0013](0013-scrolling-through-the-portal.md) | Scrolling for screenshots through the RemoteDesktop portal | Accepted |
 | [0014](0014-shortcuts-through-the-companion.md) | Global shortcuts set in Daylayer, through the companion | Proposed |
+| [0015](0015-typing-through-the-input-method.md) | Typing an emoji or a clip through GNOME's input method | Accepted |

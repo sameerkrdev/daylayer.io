@@ -10,6 +10,7 @@
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
+#include <QDBusReply>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -129,6 +130,13 @@ bool Companion::isRunning() {
     return bus.isConnected() && bus.interface()->isServiceRegistered(kName).value();
 }
 
+bool Companion::isTurnedOn() {
+    bool ok = false;
+    const QString enabled = launch::output(
+        {u"gsettings"_s, u"get"_s, u"org.gnome.shell"_s, u"enabled-extensions"_s}, ok);
+    return ok && enabled.contains(u'\'' + kUuid + u'\'');
+}
+
 void Companion::refresh() {
     if (!isRunning()) {
         if (!m_windows.isEmpty()) {
@@ -198,6 +206,30 @@ void Companion::watchClipboard(bool on) {
         call << on;
         QDBusConnection::sessionBus().asyncCall(call);
     }
+}
+
+bool Companion::placeAtCursor() {
+    constexpr int kWaitMs = 300;
+    if (!isRunning()) {
+        return false;
+    }
+    const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(
+        companionCall(u"PlaceAtCursor"_s), QDBus::Block, kWaitMs);
+    return reply.isValid() && reply.value();
+}
+
+void Companion::type(const QString& text) {
+    QDBusMessage call = companionCall(u"Type"_s);
+    call << text;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher;
+        if (!reply.isValid() || !reply.value()) {
+            emit typeFailed();
+        }
+    });
 }
 
 void Companion::skipFlash() {

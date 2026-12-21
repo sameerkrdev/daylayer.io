@@ -140,78 +140,9 @@ QList<PaletteItem> Launcher::snippets() {
     return result;
 }
 
-QList<PaletteItem> Launcher::clips() {
-    if (!preferences::paletteClipboard()) {
-        return {item({}, tr("Clipboard history is off. Turn it on in Settings, Command palette."),
-                     u"icon:info"_s,
-                     {{.title = tr("Open Settings"), .icon = u"sliders"_s, .run = [this] {
-                           m_model.runById(u"app.settings"_s);
-                           return QString();
-                       }}})};
-    }
-    // Changes the history and shows it again.
-    const auto change = [this](const auto& what) {
-        return [this, what] {
-            what();
-            m_model.refresh();
-            return QString();
-        };
-    };
-    const PaletteAction pause{.title = m_history.paused() ? tr("Go on with the history")
-                                                          : tr("Pause the history"),
-                              .icon = m_history.paused() ? u"play"_s : u"pause"_s,
-                              .run = change([this] { m_history.setPaused(!m_history.paused()); }),
-                              .after = After::Stay};
-    QList<PaletteItem> result;
-    for (const Clip& clip : m_history.clips()) {
-        const QString key = clip.key();
-        PaletteAction copy = sources::copyAction(tr("Copy"), clip.text);
-        if (!clip.image.isEmpty()) {
-            copy.run = [path = clip.image] {
-                QGuiApplication::clipboard()->setImage(QImage(path));
-                return QString();
-            };
-        }
-        const QList<PaletteAction> actions{
-            copy,
-            {.title = clip.pinned ? tr("Unpin") : tr("Pin, to keep it"),
-             .icon = u"star"_s,
-             .run =
-                 change([this, key, pinned = !clip.pinned] { m_history.setPinned(key, pinned); }),
-             .after = After::Stay},
-            {.title = tr("Remove"),
-             .icon = u"close"_s,
-             .run = change([this, key] { m_history.remove(key); }),
-             .after = After::Stay},
-            {.title = tr("Clear the history, but the pinned clips"),
-             .icon = u"trash"_s,
-             .run = change([this] { m_history.clear(); }),
-             .after = After::Stay},
-            pause};
-        constexpr qsizetype kShown = 120;
-        QStringList kind;
-        if (clip.pinned) {
-            kind << tr("Pinned");
-        }
-        PaletteItem entry;
-        if (clip.image.isEmpty()) {
-            entry = item({}, clip.text.simplified().left(kShown), u"icon:clipboard"_s, actions);
-            entry.text = clip.text;
-            kind << tr("%1 characters").arg(clip.text.size());
-        } else {
-            const QSize size = QImageReader(clip.image).size();
-            entry = item({}, tr("Picture, %1 × %2").arg(size.width()).arg(size.height()),
-                         u"app:"_s + clip.image, actions);
-            entry.file = clip.image;
-        }
-        entry.kind = kind.join(u" · "_s);
-        result.append(entry);
-    }
-    if (m_history.paused()) {
-        result.append(item({}, tr("The history is paused. Enter goes on with it."), u"icon:pause"_s,
-                           {pause}));
-    }
-    return result;
+void Launcher::openPicker(const QString& page, const QString& activationToken) {
+    m_palette.hide();
+    m_picker.show(page, activationToken);
 }
 
 // On GNOME Wayland the clipboard can be read only while a Daylayer window has the keyboard, so
@@ -232,6 +163,7 @@ void Launcher::rememberClip() {
         qvariant_cast<QImage>(data->imageData()).save(&buffer, "PNG");
         m_history.addImage(png);
     }
+    m_picker.refresh();
 }
 
 void Launcher::askForEntry(const QString& title, const QString& valuePrompt,
@@ -474,15 +406,18 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Projects"),
                            .placeholder = tr("Search Git projects"),
                            .items = [](const QString&) { return sources::projects(); }});
-    result << pageCommand(u"emoji"_s, u"emoji"_s, {u"smiley symbols characters"_s},
-                          {.title = tr("Emoji and symbols"),
-                           .placeholder = tr("Search emoji and symbols"),
-                           .items = [](const QString&) { return sources::emoji(); },
-                           .grid = true});
-    result << pageCommand(u"clipboard"_s, u"clipboard"_s, {u"paste copied"_s},
-                          {.title = tr("Clipboard history"),
-                           .placeholder = tr("Search what was copied"),
-                           .items = [this](const QString&) { return clips(); }});
+    // The picker's two tabs, in a window of their own. The ids are kept from when they were pages.
+    for (const auto& [id, title, keywords] :
+         {std::tuple{u"emoji"_s, tr("Emoji and symbols"), u"smiley symbols characters"_s},
+          std::tuple{u"clipboard"_s, tr("Clipboard history"), u"paste copied"_s}}) {
+        PaletteItem opener = item(u"page."_s + id, title, u"icon:"_s + id,
+                                  {{.title = tr("Open"), .icon = u"play"_s, .run = [this, id] {
+                                        openPicker(id, {});
+                                        return QString();
+                                    }}});
+        opener.keywords = {keywords};
+        result << opener;
+    }
     result << pageCommand(u"snippets"_s, u"text"_s, {u"text templates canned"_s},
                           {.title = tr("Snippets"),
                            .placeholder = tr("Search snippets"),

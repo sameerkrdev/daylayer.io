@@ -207,7 +207,7 @@ QtObject {
             needs: qsTr("The GNOME extension, to have everything you copy"),
             online: "",
             pictures: [],
-            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("The history over any app. Enter copies; then paste with Ctrl+V")], [qsTr("Clipboard history"), qsTr("The same, from the palette")], ["Ctrl+K", qsTr("Pin, remove, clear, or pause the history")], ["Ctrl+Space", qsTr("A copied picture, large")]],
+            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("A small window with the history, at your text cursor. Enter types a text clip in, with the GNOME extension; otherwise it copies")], [qsTr("Clipboard history"), qsTr("The same, from the palette")], ["Ctrl+P", qsTr("Pins the chosen clip; the star does too")], ["Delete", qsTr("Removes it; the bin does too")]],
             tips: [qsTr("Pinned clips stay until you unpin them, past the number of clips and days."), qsTr("Passwords that a password manager copies are left out."), qsTr("Turning the history off forgets everything in it.")],
             limits: [qsTr("Pictures with the GNOME extension were not tested yet.")],
             settings: [
@@ -320,7 +320,7 @@ QtObject {
             needs: "",
             online: "",
             pictures: ["palette-emoji.png"],
-            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("Emoji and symbols over any app. Enter copies; then paste with Ctrl+V")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often, typed by its name")]],
+            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette")], ["timer 10 min tea", qsTr("A notification in ten minutes")], ["remind me at 17:30 to call", qsTr("A notification at that time")], ["todo buy milk", qsTr("A line in To-do list")], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents")], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes")], [qsTr("New snippet"), qsTr("Text you use often, typed by its name")]],
             tips: [qsTr("Reminders come back after a restart, while Daylayer runs.")],
             limits: [],
             settings: []

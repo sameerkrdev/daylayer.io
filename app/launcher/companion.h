@@ -17,6 +17,9 @@ public:
     Companion();
 
     [[nodiscard]] static bool isRunning();
+    // Whether the extension is turned on in GNOME, even while GNOME has not started it yet (at
+    // login) or has stopped it for a while (on the lock screen).
+    [[nodiscard]] static bool isTurnedOn();
     [[nodiscard]] static QString busName();
     // Asks for the list of windows; windowsChanged() follows.
     void refresh();
@@ -31,6 +34,12 @@ public:
     // Lets the extension take these keys in place of the ones so far (ADR 0014); keysGrabbed()
     // follows.
     void grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts);
+    // Places the next Daylayer window at the text cursor of the app that had the keyboard when
+    // the last shortcut was pressed, or at the pointer. Whether type() can type into that app.
+    [[nodiscard]] static bool placeAtCursor();
+    // Types `text` into that app through GNOME's input method (ADR 0015); typeFailed() follows
+    // when it could not.
+    void type(const QString& text);
     // For when the extension is not there: what it is, and how to turn it on.
     [[nodiscard]] static QList<PaletteItem> help();
 
@@ -43,6 +52,7 @@ signals:
     void keyPressed(const QString& id, const QString& activationToken);
     // The extension did not answer grabKeys(), as an older one does not know it.
     void keysRefused();
+    void typeFailed();
 
 private slots:
     void onClipboardText(const QString& text) { emit copied(text); }

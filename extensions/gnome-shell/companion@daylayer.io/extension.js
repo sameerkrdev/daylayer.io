@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Daylayer's optional GNOME companion (ADR 0004, ADR 0009 and ADR 0014). It answers Daylayer,
-// and nothing else, over the session bus. It keeps no history, writes no files and makes no
-// network calls.
+// Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014 and ADR 0015). It answers
+// Daylayer, and nothing else, over the session bus. It keeps no history, writes no files and
+// makes no network calls.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
@@ -18,6 +18,9 @@ const PATH = '/io/daylayer/Companion';
 const MAX_CLIP = 100000;
 const MAX_IMAGE = 20 * 1024 * 1024; // Bytes of PNG.
 const SKIP_FLASH_MS = 2000;
+const OWNER_WAIT_MS = 200;
+const PLACE_MS = 2000; // How soon Daylayer's window must open to be placed.
+const TYPE_WAIT_MS = 1500; // How long the app may take to get the keyboard back.
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 
 const INTERFACE = `
@@ -38,6 +41,13 @@ const INTERFACE = `
     <method name="GrabKeys">
       <arg type="s" name="json" direction="in"/>
       <arg type="s" name="taken" direction="out"/>
+    </method>
+    <method name="PlaceAtCursor">
+      <arg type="b" name="canType" direction="out"/>
+    </method>
+    <method name="Type">
+      <arg type="s" name="text" direction="in"/>
+      <arg type="b" name="typed" direction="out"/>
     </method>
     <signal name="ClipboardText">
       <arg type="s" name="text"/>
@@ -112,9 +122,36 @@ function windows() {
         window => window.get_wm_class() !== DAYLAYER);
 }
 
+// Moves `window` under a text cursor or pointer at `spot` ({x, y, height}), or above it when
+// there is no room below, inside the work area of its screen.
+function placeNear(window, spot) {
+    const layout = Main.layoutManager;
+    const index = layout.monitors.findIndex(m => spot.x >= m.x && spot.x < m.x + m.width &&
+        spot.y >= m.y && spot.y < m.y + m.height);
+    const area = layout.getWorkAreaForMonitor(index < 0 ? layout.primaryIndex : index);
+    const frame = window.get_frame_rect();
+    const below = spot.y + spot.height;
+    const x = Math.max(area.x, Math.min(spot.x, area.x + area.width - frame.width));
+    const y = below + frame.height <= area.y + area.height
+        ? below : Math.max(area.y, spot.y - frame.height);
+    window.move_frame(true, x, y);
+}
+
 export default class DaylayerCompanion extends Extension {
     enable() {
         this._skipFlashUntil = 0;
+        // Where the text cursor was last reported, and in which window; never the text.
+        this._caret = null;
+        Main.inputMethod.connectObject('cursor-location-changed', (_method, rect) => {
+            this._caret = {
+                window: global.display.focus_window,
+                x: rect.get_x(), y: rect.get_y(), height: rect.get_height(),
+            };
+        }, this);
+        this._target = null; // The window that had the keyboard when a shortcut was pressed.
+        this._placing = 0;
+        this._placingEnd = 0;
+        this._typing = 0;
         this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
         this._accelerator = global.display.connect('accelerator-activated',
             (_display, action) => this._keyPressed(action));
@@ -146,6 +183,13 @@ export default class DaylayerCompanion extends Extension {
     }
 
     disable() {
+        Main.inputMethod.disconnectObject(this);
+        this._stopPlacing();
+        if (this._typing)
+            GLib.source_remove(this._typing);
+        this._typing = 0;
+        this._caret = null;
+        this._target = null;
         this._injections.clear();
         this._injections = null;
         this._watchClipboard(false);
@@ -158,13 +202,32 @@ export default class DaylayerCompanion extends Extension {
         this._daylayer = null;
     }
 
-    // Runs `answer` for Daylayer; refuses everyone else on the bus.
-    _reply(invocation, signature, answer) {
-        if (!this._daylayer || invocation.get_sender() !== this._daylayer) {
-            invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied',
-                'Only Daylayer may call this');
-            return;
+    // Whether Daylayer made the call; refuses everyone else on the bus.
+    _fromDaylayer(invocation) {
+        const sender = invocation.get_sender();
+        if (sender !== this._daylayer) {
+            // Daylayer often calls before the name watcher has told who it is: at login, and
+            // when GNOME turns its extensions on again after the screen was unlocked.
+            try {
+                [this._daylayer] = Gio.DBus.session.call_sync('org.freedesktop.DBus',
+                    '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'GetNameOwner',
+                    new GLib.Variant('(s)', [DAYLAYER]), new GLib.VariantType('(s)'),
+                    Gio.DBusCallFlags.NONE, OWNER_WAIT_MS, null).deepUnpack();
+            } catch {
+                this._daylayer = null; // Daylayer is not running.
+            }
         }
+        if (this._daylayer && sender === this._daylayer)
+            return true;
+        invocation.return_dbus_error('org.freedesktop.DBus.Error.AccessDenied',
+            'Only Daylayer may call this');
+        return false;
+    }
+
+    // Runs `answer` for Daylayer.
+    _reply(invocation, signature, answer) {
+        if (!this._fromDaylayer(invocation))
+            return;
         try {
             const value = answer();
             invocation.return_value(signature ? new GLib.Variant(signature, [value]) : null);
@@ -240,6 +303,68 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
+    // Places the next Daylayer window that opens soon under the text cursor of the window that
+    // had the keyboard when the shortcut was pressed, or at the pointer. Answers whether that
+    // window has a text box to type into (ADR 0015).
+    PlaceAtCursorAsync(_parameters, invocation) {
+        this._reply(invocation, '(b)', () => {
+            const target = this._target;
+            if (!target)
+                return false;
+            this._stopPlacing();
+            const place = () => {
+                const window = global.display.focus_window;
+                if (window?.get_wm_class() !== DAYLAYER)
+                    return;
+                this._stopPlacing();
+                placeNear(window, target);
+            };
+            this._placing = global.display.connect('notify::focus-window', place);
+            this._placingEnd = GLib.timeout_add(GLib.PRIORITY_DEFAULT, PLACE_MS, () => {
+                this._placingEnd = 0;
+                this._stopPlacing();
+                return GLib.SOURCE_REMOVE;
+            });
+            place(); // Daylayer's window may have the keyboard already.
+            return target.canType;
+        });
+    }
+
+    _stopPlacing() {
+        if (this._placing)
+            global.display.disconnect(this._placing);
+        if (this._placingEnd)
+            GLib.source_remove(this._placingEnd);
+        this._placing = 0;
+        this._placingEnd = 0;
+    }
+
+    // Types `text`, an emoji or clip the user picked, into the text box of the window that had
+    // the keyboard when the shortcut was pressed, through GNOME's input method, as its on-screen
+    // keyboard does: once that window has the keyboard back, and only then (ADR 0015).
+    TypeAsync([text], invocation) {
+        if (!this._fromDaylayer(invocation))
+            return;
+        const target = this._target;
+        this._target = null; // Once per shortcut.
+        if (!target?.canType || !text || text.length > MAX_CLIP || this._typing) {
+            invocation.return_value(new GLib.Variant('(b)', [false]));
+            return;
+        }
+        const deadline = GLib.get_monotonic_time() + TYPE_WAIT_MS * 1000;
+        this._typing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+            const back = global.display.focus_window === target.window &&
+                Main.inputMethod.currentFocus !== null;
+            if (!back && GLib.get_monotonic_time() < deadline)
+                return GLib.SOURCE_CONTINUE;
+            if (back)
+                Main.inputMethod.commit(text);
+            this._typing = 0;
+            invocation.return_value(new GLib.Variant('(b)', [back]));
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _ungrabKeys() {
         for (const action of this._keys.keys()) {
             Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
@@ -253,6 +378,14 @@ export default class DaylayerCompanion extends Extension {
         const id = this._keys.get(action);
         if (id === undefined || !this._daylayer)
             return;
+        // Where the text cursor is, if the window with the keyboard reported it, else the pointer.
+        const window = global.display.focus_window;
+        const caret = this._caret?.window === window && Main.inputMethod.currentFocus
+            ? this._caret : null;
+        const [pointerX, pointerY] = global.get_pointer();
+        this._target = caret
+            ? {window, canType: true, x: caret.x, y: caret.y, height: caret.height}
+            : {window, canType: false, x: pointerX, y: pointerY, height: 0};
         // Lets Daylayer's window take the focus, as a press through the portal does.
         const token = global.create_app_launch_context(0, -1).get_startup_notify_id(null, []);
         Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'KeyPressed',

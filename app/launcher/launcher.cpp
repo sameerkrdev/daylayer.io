@@ -66,15 +66,26 @@ QString extensionState() {
 Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     : m_palette(palette), m_model(palette.model()), m_store(store),
       m_content({u"localsearch"_s, u"search"_s, u"--files"_s, u"--limit=40"_s, u"--"_s}),
-      m_packages({u"apt-cache"_s, u"search"_s, u"--names-only"_s, u"--"_s}), m_reminders(store) {
+      m_packages({u"apt-cache"_s, u"search"_s, u"--names-only"_s, u"--"_s}), m_reminders(store),
+      m_picker(palette.engine(), m_history, m_companion) {
     connect(&m_fileIndex, &FileIndex::found, &m_model, &PaletteModel::refresh);
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);
-    connect(&m_companion, &Companion::copied, this,
-            [this](const QString& text) { m_history.addText(text); });
-    connect(&m_companion, &Companion::copiedImage, this,
-            [this](const QByteArray& png) { m_history.addImage(png); });
+    connect(&m_companion, &Companion::copied, this, [this](const QString& text) {
+        m_history.addText(text);
+        m_picker.refresh();
+    });
+    connect(&m_companion, &Companion::typeFailed, this, [] {
+        launch::notify(tr("Not typed"),
+                       tr("The app did not take the text. Open the picker again and copy it."));
+    });
+    connect(&m_companion, &Companion::copiedImage, this, [this](const QByteArray& png) {
+        m_history.addImage(png);
+        m_picker.refresh();
+    });
+    connect(&m_picker, &Picker::settingsWanted, this,
+            [this] { m_model.runById(u"app.settings"_s); });
     connect(&m_companion, &Companion::windowsChanged, this, [this] {
         m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
                          PaletteModel::Home::SearchOnly);

@@ -36,6 +36,10 @@ Daylayer asks the internet only when you press **Enter** on a row that says so.
 
 ## Emoji
 
-Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. **Enter** copies; then paste with **Ctrl+V**. Turn on **Everyday tools** in **Settings**, **Extensions** first. Change the keys on its page there.
+Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. A small window opens with the emoji by group, and symbols such as arrows and quotes under the last one. Type to search, use the arrows to choose, and press **Enter**. **Tab** goes to the clipboard history.
 
-<figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji page with a grid of emoji"><figcaption></figcaption></figure>
+With the [GNOME extension](../get-started/gnome-extension.md) on, the window opens at your text cursor, and **Enter** types the emoji into the box you were typing in, without the clipboard. Where that isn't possible, **Enter** copies; then paste with **Ctrl+V**.
+
+Turn on **Everyday tools** in **Settings**, **Extensions** first. Change the keys on its page there.
+
+<figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji window: tabs for emoji and clipboard, a search field, the emoji groups and a grid of emoji"><figcaption></figcaption></figure>

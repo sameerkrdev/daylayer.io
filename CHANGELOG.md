@@ -45,6 +45,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - File search finds hidden files and folders, and files on mounted drives. It leaves out system and build files you rarely look for: packages and build output, caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as *.pyc. In Settings, Command palette, you can turn that off, leave out more by name, path or ending, or search the whole computer. Unit tested; not tested by hand.
 - Emoji over any app: Ctrl+Alt+E opens the emoji and symbols page, and Enter copies. It's part of Everyday tools, and its keys are set on that extension's page. Not tested by hand.
 - Clipboard history keeps pictures too, pins clips, pauses, and keeps 100 clips for 30 days (both can be changed). It can be saved to be there after a restart, in a folder only you can read. Ctrl+Alt+V shows it over any app. Unit tested; pictures through the GNOME extension and the rest by hand not tested.
+- With the GNOME extension, the emoji picker and the clipboard history open at the text cursor (else at the pointer), and Enter types the emoji or text clip into the box you were typing in, through GNOME's input method, without the clipboard ([ADR 0015](doc/adr/0015-typing-through-the-input-method.md)). Not tested on a real desktop.
+- Emoji and the clipboard history open in a small window of their own, as on Windows, with Emoji and Clipboard tabs and a search field. Emoji come in groups, with symbols such as arrows in the last one. Clips are cards with a star to pin and a bin to remove, and Clear all and pause at the top. Rendered offscreen; not tested by hand.
 
 ### Changed
 
@@ -52,5 +54,6 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Shortcuts: GNOME no longer asks to confirm Daylayer's keys after every login and after the screen is unlocked, and Settings no longer sends you to GNOME Settings for them, while the GNOME extension is on. Daylayer now waits for the extension instead of handing its keys to GNOME meanwhile, and the extension answers Daylayer before it has noticed it. Not tested on a real login yet.
 - Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has its own bar with a trash button, as drawings do, and Delete takes it off too. Not tested.
 - Screenshot overlay: a double-click right after selecting an area takes the screenshot with the pen or another drawing tool chosen too, as long as nothing is drawn yet. Before, it did nothing unless the select tool was chosen. Checked offscreen; not tested by hand.

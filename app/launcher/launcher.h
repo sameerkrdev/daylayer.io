@@ -8,6 +8,7 @@
 #include "file_index.h"
 #include "lookup.h"
 #include "palette_item.h"
+#include "picker.h"
 #include "program_search.h"
 #include "reminders.h"
 
@@ -40,6 +41,9 @@ public:
     // The palette's own commands, such as the emoji picker, to list with Daylayer's. Their ids
     // start with "page." when they open a page.
     [[nodiscard]] QList<PaletteItem> commands();
+    // Opens the picker on "emoji" or "clipboard" for the app that had the keyboard: at its text
+    // cursor, and typing into it, where the companion can (ADR 0015).
+    void openPicker(const QString& page, const QString& activationToken);
 
 private:
     void useDesktopIcons();
@@ -68,7 +72,6 @@ private:
     [[nodiscard]] QString keepAwake(std::chrono::minutes length);
     void letSleep();
     [[nodiscard]] QList<PaletteItem> snippets();
-    [[nodiscard]] QList<PaletteItem> clips();
     // Asks for a name and then a value, each on a page, and hands both to `save`.
     void askForEntry(const QString& title, const QString& valuePrompt,
                      const std::function<QString(const core::PaletteStore::Entry&)>& save);
@@ -128,6 +131,7 @@ private:
     bool m_withBookmarks = false;
     QString m_extensions; // Which extensions were on when the groups were loaded.
     ClipboardHistory m_history;
+    Picker m_picker; // After the history and the companion, which it uses.
     // In memory only.
     QStringList m_calculations;
     QStringList m_collection; // Paths.
