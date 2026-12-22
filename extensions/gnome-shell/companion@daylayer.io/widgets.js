@@ -108,9 +108,15 @@ class Frame {
         const host = {
             id: this.id, spec: this.spec, colors: this._owner.colors, twelve: this._owner.twelve,
             preview: false,
-            act: (action, value = '') =>
+            act: (action, value = '') => {
+                if (action === 'settings') {
+                    this._owner.end();
+                    this._owner.tell({event: 'settings', id: this.id}, true);
+                    return;
+                }
                 this._owner.tell({event: 'act', id: this.id, action, value: `${value}`},
-                    ['open', 'new'].includes(action) && this.spec.kind !== 'shortcuts'),
+                    ['open', 'new'].includes(action) && this.spec.kind !== 'shortcuts');
+            },
             tell: event => this._owner.tell(event),
             name: words => {
                 this.actor.accessible_name = words;
@@ -208,9 +214,16 @@ class Frame {
             x_align: Clutter.ActorAlign.FILL, y_align: Clutter.ActorAlign.FILL,
             cursor_type: Clutter.CursorType.GRAB,
             accessible_name: `${this.words ?? 'Widget'}. Arrow keys move it, Shift and arrow keys ` +
-                'change its size, Delete removes it, Enter opens its menu.',
+                `change its size, Delete removes it, ${this.isNote
+                    ? 'Enter writes in it, the Menu key opens its menu.' : 'Enter opens its menu.'}`,
         });
-        this._cover.connect('clicked', () => this._owner.openMenu(this));
+        // A note says "Click to write", so that is what a click does here too.
+        this._cover.connect('clicked', () => {
+            if (this.isNote)
+                this._owner.write(this.id);
+            else
+                this._owner.openMenu(this);
+        });
         this._cover.connect('key-focus-in', () => {
             this._cover.style = look(true);
         });
@@ -241,6 +254,10 @@ class Frame {
         const shift = (event.get_state() & Clutter.ModifierType.SHIFT_MASK) !== 0;
         if (symbol === Clutter.KEY_Delete || symbol === Clutter.KEY_KP_Delete) {
             this._owner.remove(this);
+            return Clutter.EVENT_STOP;
+        }
+        if (symbol === Clutter.KEY_Menu || (shift && symbol === Clutter.KEY_F10)) {
+            this._owner.openMenu(this);
             return Clutter.EVENT_STOP;
         }
         const [dx, dy] = {
@@ -747,11 +764,7 @@ export class DesktopWidgets {
     // for a moment too, with the newest note ready to write in.
     show(what) {
         if (what === 'note') {
-            const {id} = this._config?.widgets.findLast(({kind}) => kind === 'note') ?? {};
-            if (this.mode !== PEEKING && !this.show(PEEKING))
-                return false;
-            this._frames.get(id)?.view?.edit?.();
-            return true;
+            return this.write(this._config?.widgets.findLast(({kind}) => kind === 'note')?.id);
         }
         if (!this._layer || ![EDITING, PEEKING].includes(what))
             return false;
@@ -766,7 +779,8 @@ export class DesktopWidgets {
         });
         cover.set_no_layout(true);
         cover.set_size(global.screen_width, global.screen_height);
-        Main.uiGroup.insert_child_above(cover, this._group);
+        // Over the dock and the top bar, which would hide a part of it.
+        Main.uiGroup.insert_child_above(cover, global.top_window_group);
         const grab = Main.pushModal(cover, {actionMode: Shell.ActionMode.NORMAL});
         if (grab.is_revoked()) {
             Main.popModal(grab);
@@ -796,6 +810,14 @@ export class DesktopWidgets {
         }
         this._look();
         cover.grab_key_focus();
+        return true;
+    }
+
+    // Writes in a note, above all windows.
+    write(id) {
+        if (this.mode !== PEEKING && !this.show(PEEKING))
+            return false;
+        this._frames.get(id)?.view?.edit?.();
         return true;
     }
 

@@ -600,7 +600,7 @@ SYS-090 to SYS-099 and SYS-103 to SYS-105 ([the monitor](modules/sys.md#the-moni
 
 - Written: the monitor's window, its numbers in the top bar and its limits; twenty kinds of widgets, edit mode, and a settings page for each of the two.
 - Run: `node --test tests/companion/*.test.js` for places, dates and the Markdown of sticky notes, and a syntax check of the companion's files with Node.
-- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. **Not tested:** the other kinds of widgets, the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. On 2026-12-23, in a private GNOME 50 with Ubuntu's desktop icons and dock and a made-up mouse: all twenty kinds were shown; a note was added in edit mode and written in; the calculator, the timer, dragging a clock and "Choose" on the pictures widget worked. **Not tested:** the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
 
 ## Extension kit and store — 2026-12-22
 

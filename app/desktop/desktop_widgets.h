@@ -15,6 +15,7 @@
 #include <QtQmlIntegration>
 
 #include <functional>
+#include <utility>
 
 class QQmlEngine;
 
@@ -76,6 +77,8 @@ public:
     [[nodiscard]] QString otherNumbers() const { return otherName(true); }
     [[nodiscard]] QVariantList widgets() const;
     [[nodiscard]] static QVariantList kinds();
+    // The widget whose settings the user asked for on the desktop, once.
+    Q_INVOKABLE [[nodiscard]] QString takeWanted() { return std::exchange(m_wanted, {}); }
     [[nodiscard]] bool isOn() const;
     [[nodiscard]] bool isHidden() const { return on("desktopWidgetsHidden"); }
     [[nodiscard]] bool isLocked() const { return on("desktopWidgetsLocked"); }
@@ -177,6 +180,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QTimer m_later; // Files change several times at once.
     QTimer m_alarm;
     QString m_problem;
+    QString m_wanted; // An id, for the settings page.
     QStringList m_active; // GNOME's extensions that are on.
     QString m_player;     // Its name on the bus.
     bool m_followsPlayers = false;

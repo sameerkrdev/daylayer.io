@@ -683,6 +683,10 @@ Window {
 
         DesktopWidgetsSettings {
             backend: root.backend
+            onShown: item => {
+                glide.place = item;
+                glideLater.restart();
+            }
         }
     }
     Component {

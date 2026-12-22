@@ -186,6 +186,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Gestures: swiping down with no overview open no longer leaves GNOME's overview half open. Quick short swipes count, and so do swipes that the touchpad takes for a pinch, unless a pinch has an action.
+- Desktop widgets: while you edit the widgets, a click on a sticky note writes in it instead of opening a menu (the menu is on a right-click or the Menu key).
+- Desktop widgets: one that needs something chosen first, such as a place or a folder, has a "Choose" button that opens its settings. The gallery is no longer behind the dock, and the text of a note starts at its top.
 - Customise: the hidden top bar comes and goes as the dock does, with the dock's own times: push the pointer against the top edge. A click on a browser tab or a close button at the edge goes to the window.
 - Customise: the hidden top bar no longer comes when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
 - AI answers: without a session bus, looking for a key no longer waits forever.

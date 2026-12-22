@@ -498,6 +498,14 @@ class CountdownView {
         this._words = text('', {size: 13, color: colors.muted, wrap: true});
         for (const label of [this._title, this._days, this._words])
             this.actor.add_child(label);
+        if (daysUntil(spec.settings.date, new Date()) === null) {
+            const choose = button({
+                label: 'Choose', name: 'Choose in the settings of this widget', colors, size: 14,
+                filled: true, onClick: () => host.act('settings'),
+            });
+            choose.x_align = Clutter.ActorAlign.CENTER;
+            this.actor.add_child(choose);
+        }
         this.tick();
     }
 
@@ -507,7 +515,7 @@ class CountdownView {
         const {date, title} = this._host.spec.settings;
         const days = daysUntil(date, new Date());
         this._days.text = days === null ? '' : `${Math.abs(days)}`;
-        let words = 'Choose a date in the settings of this widget.';
+        let words = 'Choose a date.';
         if (days === 0)
             words = 'It is today';
         else if (days !== null)
@@ -902,8 +910,12 @@ class NoteView {
             list.destroy_all_children();
             list.add_child(text('Click to write', {size: this._size, color: FAINT_INK}));
         }
+        // A button centres its child; in a box the text stays at the top.
+        const page = box(true, 0, {x_expand: true, y_expand: true});
+        list.y_expand = true;
+        page.add_child(list);
         const body = new St.Button({
-            x_expand: true, y_expand: true, can_focus: true, child: list,
+            x_expand: true, y_expand: true, can_focus: true, child: page,
             x_align: Clutter.ActorAlign.FILL, y_align: Clutter.ActorAlign.FILL,
             accessible_name: `Sticky note. ${words}`.slice(0, 2000),
         });
