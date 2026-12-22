@@ -1,6 +1,6 @@
 # FIL — File utilities and smart organizer
 
-**Status:** Not started. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. File Florist. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started, apart from the palette's file search: FIL-066 to FIL-075 added on 2026-12-22, unit tested where they have logic, not tested by hand. FIL-074 needs the palette window to pass Tab to `PaletteModel::pathStep`. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. File Florist. See [competitors](../03-competitors.md) for source links.
 
 **Daylayer Smart Files**: safe file preview, content-aware naming, search, classification, organization and reversible operations. See [Smart Files detailed plan](../16-smart-files.md).
 
@@ -73,6 +73,16 @@
 | FIL-063 | P2 | Per-app rules: one app's screenshots get their own name prefix and folder |
 | FIL-064 | P2 | Cleanup review also lists screenshots never opened in Daylayer |
 | FIL-065 | P2 | Move screenshots older than a chosen age (30 days) to the Trash unless starred; off by default, never erases |
+| FIL-066 | P1 | "Search files" type filter: All, Folders, Files, Documents, Images, Videos, Audio, Archives, Code, with Ctrl+P; `.pdf` or `ext:pdf` keeps one ending |
+| FIL-067 | P1 | Preview details of a file or folder: name, where, kind, size or item count, dimensions of pictures, created, modified |
+| FIL-068 | P1 | Ignore files in `.gitignore` syntax: `~/.config/daylayer/ignore` for everything, `.daylayerignore` or `.ignore` in any folder |
+| FIL-069 | P1 | "Leave out of the search" on a found file or folder, which adds it to `~/.config/daylayer/ignore` |
+| FIL-070 | P1 | More folders to search, set in Settings |
+| FIL-071 | P1 | Hidden files on or off in Settings |
+| FIL-072 | P1 | Palette command that reads the file names again now |
+| FIL-073 | P1 | Sort a browsed folder by name or by date changed, folders first |
+| FIL-074 | P1 | Tab goes into the chosen folder and Shift+Tab up while a path is typed |
+| FIL-075 | P1 | Save a file or folder as a quick link |
 
 ## User experience and implementation
 

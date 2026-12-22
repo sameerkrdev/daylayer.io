@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_window.h"
 
+#include "launcher/launcher.h"
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
@@ -17,6 +18,7 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <limits>
 #include <utility>
 
 namespace daylayer::app {
@@ -100,6 +102,15 @@ void SettingsWindow::setBuiltInKeys(const QString& id, const QString& keys) {
 QString SettingsWindow::autostartPath() const {
     return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
            QStringLiteral("/autostart/") + m_appId + QStringLiteral(".desktop");
+}
+
+QVariantList SettingsWindow::commandsOf(const QString& feature) const {
+    QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max());
+    list.removeIf([&feature](const QVariant& command) {
+        return Launcher::featureOf(command.toMap().value(QStringLiteral("id")).toString()) !=
+               feature;
+    });
+    return list;
 }
 
 bool SettingsWindow::runAtLogin() const {

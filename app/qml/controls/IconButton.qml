@@ -16,14 +16,14 @@ Rectangle {
     property bool primary: false
     property bool bordered: false
     property bool filledIcon: false
-    property color iconColor: primary ? Tokens.surface : (checked ? Tokens.focus : Tokens.text)
+    property color iconColor: primary ? Tokens.onAccent : (checked ? Tokens.focus : Tokens.text)
     signal activated
 
     width: Math.max(Tokens.toolWidth, content.implicitWidth + 2 * (text === "" ? Tokens.padSmall : Tokens.padMedium))
     height: Tokens.toolHeight
     radius: Tokens.radiusControl
     opacity: enabled ? 1 : 0.4
-    color: primary ? Tokens.focus : (checked ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : (bordered ? Tokens.canvas : "transparent")))
+    color: primary ? Tokens.accentFill : (checked ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : (bordered ? Tokens.canvas : "transparent")))
     border.color: activeFocus ? (primary ? Tokens.text : Tokens.focus) : (bordered ? Tokens.border : "transparent")
     border.width: activeFocus ? Tokens.focusWidth : (bordered ? 1 : 0)
     activeFocusOnTab: true
@@ -60,7 +60,7 @@ Rectangle {
             visible: button.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: button.text
-            color: button.primary ? Tokens.surface : Tokens.text
+            color: button.primary ? Tokens.onAccent : Tokens.text
             font.pointSize: Tokens.textHint
             font.weight: button.primary || button.checked ? Font.DemiBold : Font.Normal
         }

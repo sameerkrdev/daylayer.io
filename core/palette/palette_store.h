@@ -16,8 +16,13 @@ namespace daylayer::core {
 class PaletteStore {
 public:
     struct Entry {
-        QString name;
-        QString value;
+        QString name{};
+        QString value{};
+        QString keyword{};   // Snippets: a short word that finds it first (CLP-049).
+        QStringList tags{};  // Snippets and quick links (CLP-051, CMD-031).
+        bool pinned = false; // Snippets: listed first (CLP-050).
+        QString app{};       // Quick links: the .desktop file that opens it; empty for the default.
+        bool hidden = false; // Quick links: only on the Quick links page, not in the search.
 
         bool operator==(const Entry&) const = default;
     };
@@ -47,12 +52,23 @@ public:
     // An alias belongs to one command; an empty one removes it.
     void setAlias(const QString& id, const QString& alias);
 
+    // Commands the user switched off: they are neither listed nor found.
+    [[nodiscard]] bool isHidden(const QString& id) const { return m_hidden.contains(id); }
+    void setHidden(const QString& id, bool hidden);
+
     // Named texts: quick links (value: a URL, with {query} for what is typed) and snippets. A
     // new entry replaces one with the same name.
     [[nodiscard]] const QList<Entry>& links() const { return m_links; }
     [[nodiscard]] const QList<Entry>& snippets() const { return m_snippets; }
     void addLink(const Entry& entry);
     void addSnippet(const Entry& entry);
+    // Puts `entry` where the one named `old` is, as an edit does; any other entry with the new
+    // name goes. Without one named `old`, it is added.
+    void replaceLink(const QString& old, const Entry& entry);
+    void replaceSnippet(const QString& old, const Entry& entry);
+    // Adds those whose name is not taken yet, and says how many.
+    qsizetype importLinks(const QList<Entry>& entries);
+    qsizetype importSnippets(const QList<Entry>& entries);
     void removeLink(const QString& name);
     void removeSnippet(const QString& name);
 
@@ -87,6 +103,7 @@ private:
     QString m_path;
     QHash<QString, Use> m_uses;
     QStringList m_favorites;
+    QStringList m_hidden;
     QHash<QString, QString> m_aliases;
     QList<Entry> m_links;
     QList<Entry> m_snippets;

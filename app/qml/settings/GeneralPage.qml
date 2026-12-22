@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// General: theme, accent colour, run at login, drawing tool keys and about.
+// General: appearance, the command palette, run at login and about.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -105,6 +105,73 @@ Column {
     }
 
     SectionHeader {
+        text: qsTr("Command palette")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "search"
+                title: qsTr("Results shown before scrolling")
+                description: qsTr("How tall the palette is.")
+
+                Stepper {
+                    bordered: true
+                    value: Preferences.paletteRows
+                    from: 4
+                    to: 12
+                    label: qsTr("Results shown before scrolling")
+                    onMoved: value => Preferences.paletteRows = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "minus"
+                title: qsTr("Compact palette")
+                description: qsTr("Shows only the search bar until you type or press Down.")
+
+                Toggle {
+                    checked: Preferences.paletteCompact
+                    label: qsTr("Compact palette")
+                    onToggled: value => Preferences.paletteCompact = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "close"
+                title: qsTr("Clear the search when the palette opens")
+                description: qsTr("When off, the last search stays and is selected.")
+
+                Toggle {
+                    checked: Preferences.paletteClearQuery
+                    label: qsTr("Clear the search when the palette opens")
+                    onToggled: value => Preferences.paletteClearQuery = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "info"
+                title: qsTr("Tips")
+                description: qsTr("A tip at the foot of the palette while the search is empty. Each one shows once.")
+
+                Toggle {
+                    checked: Preferences.paletteTips
+                    label: qsTr("Tips")
+                    onToggled: value => Preferences.paletteTips = value
+                }
+            }
+        }
+    }
+    ShortcutCard {
+        backend: page.backend
+        shortcut: "toggle-palette"
+    }
+
+    SectionHeader {
         text: qsTr("Startup")
     }
     Card {
@@ -119,74 +186,6 @@ Column {
                 checked: page.backend.runAtLogin
                 label: qsTr("Run at login")
                 onToggled: value => page.backend.runAtLogin = value
-            }
-        }
-    }
-
-    SectionHeader {
-        text: qsTr("Drawing tool keys")
-    }
-    Card {
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
-            SettingRow {
-                icon: "keyboard"
-                title: qsTr("Choose a tool with one key")
-                description: qsTr("Works while you draw on a screenshot, in the image editor or on a recording, and never while you type. Click a box and press a letter or number, or Backspace for none. A key another tool has moves to this one.")
-
-                TextButton {
-                    enabled: Preferences.toolKeys !== ""
-                    text: qsTr("Reset all")
-                    onClicked: Preferences.toolKeys = ""
-                }
-            }
-            Grid {
-                id: toolKeys
-
-                x: 34
-                width: parent.width - x
-                columns: 2
-                columnSpacing: 2 * Tokens.padLarge
-                rowSpacing: Tokens.padSmall
-
-                Repeater {
-                    model: MarkupTools.all
-
-                    Item {
-                        id: toolKey
-
-                        required property var modelData
-                        readonly property string name: modelData.label.split(":")[0]
-
-                        width: (toolKeys.width - toolKeys.columnSpacing) / 2
-                        height: 28
-
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            name: toolKey.modelData.icon
-                            color: Tokens.text
-                        }
-                        Text {
-                            x: 28
-                            width: parent.width - x - 100
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: toolKey.name
-                            elide: Text.ElideRight
-                            color: Tokens.text
-                            font.pointSize: Tokens.textHint
-                        }
-                        KeyField {
-                            anchors.right: parent.right
-                            key: MarkupTools.keyOf(toolKey.modelData)
-                            label: qsTr("Key for %1").arg(toolKey.name)
-                            onCaptured: key => MarkupTools.setKey(toolKey.modelData.tool, key)
-                        }
-                    }
-                }
             }
         }
     }

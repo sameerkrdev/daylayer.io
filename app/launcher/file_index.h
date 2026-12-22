@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/files/file_search.h"
+
 #include <QElapsedTimer>
 #include <QList>
 #include <QObject>
@@ -20,10 +22,12 @@ struct FileHit {
     bool folder = false;
 };
 
-// Finds files and folders by name, hidden ones too, in the home folder and on mounted drives, or
-// on the whole computer. The names are read when the first search asks for them and kept in
-// memory only, for as long as the palette is in use. Links to folders and the folders that the
-// user leaves out in Settings are not followed. Work happens on other threads.
+// Finds files and folders by name, hidden ones too unless turned off, in the home folder, on
+// mounted drives and in folders the user adds, or on the whole computer. The names are read when
+// the first search asks for them and kept in memory only, for as long as the palette is in use.
+// Links to folders, the folders that the user leaves out in Settings and what ignore files name
+// (ignoreFile(), and .daylayerignore or .ignore in any folder) are not followed. Work happens on
+// other threads.
 class FileIndex : public QObject {
     Q_OBJECT
 
@@ -33,8 +37,13 @@ public:
     Q_DISABLE_COPY_MOVE(FileIndex)
 
     // The best hits for `query` if it was the last search, and nothing otherwise; found() then
-    // follows when there are some.
-    QList<FileHit> search(const QString& query);
+    // follows when there are some. "report .pdf" or "ext:pdf" keeps names that end in .pdf.
+    QList<FileHit> search(const QString& query, core::FileType type = core::FileType::All);
+    // Forgets the names and reads them again now, after a setting or an ignore file changed.
+    void readAgain();
+    // ~/.config/daylayer/ignore, lines as in .gitignore for the whole computer; "~/" is the home
+    // folder.
+    [[nodiscard]] static QString ignoreFile();
 
 signals:
     void found();

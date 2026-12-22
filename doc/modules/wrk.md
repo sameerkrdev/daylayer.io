@@ -1,6 +1,6 @@
 # WRK — Window and workspace manager
 
-**Status:** Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. No window of its own. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. On 2026-12-22 WRK-009 (switch to the next or previous workspace) and WRK-038 to WRK-045 were added: Daylayer works out each place itself (`core/window/tiling.cpp`, unit tested) and the companion only moves the window. They need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in, so they are **not tested by hand** or live. No window of its own. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
 
 Save app groups and layouts; automate window positioning only when supported. Save the session before logout and bring it back after login ([ADR 0016](../adr/0016-session-save-and-restore.md)).
 
@@ -45,6 +45,14 @@ Save app groups and layouts; automate window positioning only when supported. Sa
 | WRK-035 | P2 | Document helper: reopen the files that viewers and editors had open, from their command lines |
 | WRK-036 | P2 | Files helper: reopen the folders that file manager windows showed |
 | WRK-037 | P1 | Named sessions: save the current session under a name and open it any time; they are the app groups of WRK-001 |
+| WRK-038 | P1 | Fourths (four columns, left and right three fourths) and sixths (a 3×2 grid) |
+| WRK-039 | P1 | A half run again becomes two thirds, then one third, then a half again (setting, on at first) |
+| WRK-040 | P1 | Resize to an exact size, move to an exact place, both typed in the palette and kept on the screen |
+| WRK-041 | P1 | Maximise height, maximise width, move to an edge without resizing, centre without resizing, reasonable size (60 % in the middle) |
+| WRK-042 | P1 | Gap setting: pixels around tiled windows and between them |
+| WRK-043 | P1 | Restore the size and place a window had before Daylayer tiled it (in memory, until Daylayer quits) |
+| WRK-044 | P1 | Minimise all windows on this screen, hide all other windows |
+| WRK-045 | P1 | Move a window to the previous screen |
 
 ## User experience and implementation
 

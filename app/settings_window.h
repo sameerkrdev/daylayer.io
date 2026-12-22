@@ -14,7 +14,7 @@ class QQuickWindow;
 
 namespace daylayer::app {
 
-// The settings window (doc/05-design-system.md, Settings and Dashboard). It is built when opened
+// The settings window (doc/05-design-system.md, Settings). It is built when opened
 // and destroyed when closed. Preferences themselves live in qml/Preferences.qml; this object
 // gives the window what QML cannot do alone.
 class SettingsWindow : public QObject {
@@ -53,6 +53,9 @@ public:
     [[nodiscard]] Q_INVOKABLE static QString builtInKeys(const QString& id);
     Q_INVOKABLE void setBuiltInKeys(const QString& id, const QString& keys);
 
+    // The palette's commands of one feature, as PaletteModel::commands() gives them.
+    [[nodiscard]] Q_INVOKABLE QVariantList commandsOf(const QString& feature) const;
+
     // An XDG autostart entry for this app in the user's config folder.
     [[nodiscard]] bool runAtLogin() const;
     void setRunAtLogin(bool enabled);
@@ -60,6 +63,8 @@ public:
     // GNOME owns portal shortcuts; its Settings app can change them.
     [[nodiscard]] static bool canEditShortcuts();
     Q_INVOKABLE void openShortcutSettings() const;
+    // Opens the palette with `text` typed in, for the examples in the guide. Nothing runs.
+    Q_INVOKABLE void tryInPalette(const QString& text) { emit paletteWanted(text); }
 
     // Opens the desktop's folder chooser; folderChosen() follows if the user picks one.
     Q_INVOKABLE void chooseFolder(const QString& key);
@@ -79,6 +84,7 @@ signals:
     void builtInKeysChanged();
     void runAtLoginChanged();
     void sitesChanged();
+    void paletteWanted(const QString& text);
     void folderChosen(const QString& key, const QString& path);
     // A problem to show in the window, such as an autostart file that could not be written.
     void failed(const QString& message);

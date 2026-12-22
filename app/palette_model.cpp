@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "palette_model.h"
 
+#include "core/files/file_search.h"
 #include "core/palette/fuzzy.h"
 #include "launcher/preview.h"
 
 #include <QClipboard>
+#include <QDir>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <optional>
 #include <ranges>
 #include <utility>
 
@@ -61,10 +65,10 @@ QVariant PaletteModel::data(const QModelIndex& index, int role) const {
         return row.item.title;
     case kSubtitleRole:
         return row.item.subtitle;
-    case kKindRole: {
-        const QString keys = m_store.keysOf(row.item.id);
-        return keys.isEmpty() ? row.item.kind : keys;
-    }
+    case kKindRole:
+        return row.item.kind;
+    case kKeysRole:
+        return m_store.keysOf(row.item.id);
     case kIconRole:
         return row.item.icon;
     case kSectionRole:
@@ -79,9 +83,36 @@ QVariant PaletteModel::data(const QModelIndex& index, int role) const {
 }
 
 QHash<int, QByteArray> PaletteModel::roleNames() const {
-    return {{kTitleRole, "title"},     {kSubtitleRole, "subtitle"}, {kKindRole, "kind"},
-            {kIconRole, "icon"},       {kSectionRole, "section"},   {kAliasRole, "alias"},
-            {kActionRole, "enterText"}};
+    return {{kTitleRole, "title"},      {kSubtitleRole, "subtitle"}, {kKindRole, "kind"},
+            {kIconRole, "icon"},        {kSectionRole, "section"},   {kAliasRole, "alias"},
+            {kActionRole, "enterText"}, {kKeysRole, "keys"}};
+}
+
+int PaletteModel::sectionStart(int row, int step) const {
+    const auto count = static_cast<int>(m_rows.size());
+    if (row < 0 || row >= count) {
+        return row;
+    }
+    const auto sectionAt = [this](int i) { return m_rows.at(static_cast<std::size_t>(i)).section; };
+    const auto startOf = [&sectionAt](int i) {
+        while (i > 0 && sectionAt(i - 1) == sectionAt(i)) {
+            --i;
+        }
+        return i;
+    };
+    if (step > 0) {
+        int next = row;
+        while (next < count && sectionAt(next) == sectionAt(row)) {
+            ++next;
+        }
+        return next < count ? next : row;
+    }
+    // Up: to the start of this section, or from its start to the previous one's.
+    const int start = startOf(row);
+    if (start < row) {
+        return start;
+    }
+    return start > 0 ? startOf(start - 1) : row;
 }
 
 QString PaletteModel::placeholder() const {
@@ -158,7 +189,7 @@ void PaletteModel::rebuild() {
 std::vector<PaletteModel::Row> PaletteModel::homeRows() const {
     std::vector<Row> rows;
     const auto add = [&](const QString& id, const QString& section) {
-        const PaletteItem* item = find(id);
+        const PaletteItem* item = m_store.isHidden(id) ? nullptr : find(id);
         if (item != nullptr) {
             rows.push_back({.item = *item, .section = section});
         }
@@ -177,7 +208,9 @@ std::vector<PaletteModel::Row> PaletteModel::homeRows() const {
     for (const Group& group : m_groups) {
         if (group.home == Home::Listed) {
             for (const PaletteItem& item : group.items) {
-                rows.push_back({.item = item, .section = group.heading});
+                if (!m_store.isHidden(item.id)) {
+                    rows.push_back({.item = item, .section = group.heading});
+                }
             }
         }
     }
@@ -214,7 +247,7 @@ std::vector<PaletteModel::Row> PaletteModel::resultRows() const {
     const QDateTime now = QDateTime::currentDateTime();
     for (const Group& group : m_groups) {
         for (const PaletteItem& item : group.items) {
-            if (const int score = scoreOf(item, now); score > 0) {
+            if (const int score = scoreOf(item, now); score > 0 && !m_store.isHidden(item.id)) {
                 ranked.emplace_back(score, &item);
             }
         }
@@ -375,8 +408,14 @@ QVariantMap PaletteModel::runKeys(int key, int modifiers) {
     if (keys.isEmpty()) {
         return {};
     }
+    if (onPage() && m_pages.back().page.onKeys) {
+        if (const std::optional<QString> message = m_pages.back().page.onKeys(keys)) {
+            refresh();
+            return {{u"found"_s, true}, {u"message"_s, *message}};
+        }
+    }
     for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
-        if (shortcut.keys != keys) {
+        if (shortcut.keys != keys || m_store.isHidden(shortcut.id)) {
             continue;
         }
         const PaletteItem* found = find(shortcut.id);
@@ -413,8 +452,13 @@ void PaletteModel::copy(const QString& text) {
     QGuiApplication::clipboard()->setText(text);
 }
 
-QVariantList PaletteModel::commands(const QString& query) const {
-    constexpr qsizetype kMaxCommands = 40;
+void PaletteModel::setCommandEnabled(const QString& id, bool enabled) {
+    m_store.setHidden(id, !enabled);
+    emit shortcutsChanged();
+    refresh();
+}
+
+QVariantList PaletteModel::commands(const QString& query, int most) const {
     const QString wanted = query.simplified();
     std::vector<std::pair<int, const PaletteItem*>> ranked;
     for (const Group& group : m_groups) {
@@ -435,12 +479,13 @@ QVariantList PaletteModel::commands(const QString& query) const {
     std::ranges::stable_sort(ranked, std::ranges::greater(),
                              &std::pair<int, const PaletteItem*>::first);
     QVariantList list;
-    for (const auto& [score, item] : ranked | std::views::take(kMaxCommands)) {
+    for (const auto& [score, item] : ranked | std::views::take(most)) {
         list.append(QVariantMap{{u"id"_s, item->id},
                                 {u"title"_s, item->title},
                                 {u"kind"_s, item->kind},
                                 {u"alias"_s, m_store.alias(item->id)},
-                                {u"keys"_s, m_store.keysOf(item->id)}});
+                                {u"keys"_s, m_store.keysOf(item->id)},
+                                {u"enabled"_s, !m_store.isHidden(item->id)}});
     }
     return list;
 }
@@ -590,6 +635,22 @@ QVariantMap PaletteModel::preview(int row) const {
     return row < 0 || row >= rowCount()
                ? QVariantMap()
                : preview::of(m_rows.at(static_cast<std::size_t>(row)).item);
+}
+
+QString PaletteModel::pathStep(int row, bool up) const {
+    if (onPage() || !(m_query.startsWith(u"~/"_s) || m_query.startsWith(u'/'))) {
+        return {};
+    }
+    if (up) {
+        return core::folderUp(m_query, QDir::homePath());
+    }
+    if (row < 0 || row >= rowCount()) {
+        return {};
+    }
+    const QString& file = m_rows.at(static_cast<std::size_t>(row)).item.file;
+    return !file.isEmpty() && QFileInfo(file).isDir()
+               ? core::homeShortened(file, QDir::homePath()) + u'/'
+               : QString();
 }
 
 bool PaletteModel::runById(const QString& id) {

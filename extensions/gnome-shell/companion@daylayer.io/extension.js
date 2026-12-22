@@ -34,6 +34,26 @@ const INTERFACE = `
       <arg type="s" name="what" direction="in"/>
       <arg type="b" name="done" direction="out"/>
     </method>
+    <method name="Frame">
+      <arg type="u" name="window" direction="in"/>
+      <arg type="s" name="json" direction="out"/>
+    </method>
+    <method name="MoveResize">
+      <arg type="u" name="window" direction="in"/>
+      <arg type="i" name="x" direction="in"/>
+      <arg type="i" name="y" direction="in"/>
+      <arg type="i" name="width" direction="in"/>
+      <arg type="i" name="height" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
+    </method>
+    <method name="App">
+      <arg type="s" name="id" direction="in"/>
+      <arg type="s" name="what" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
+    </method>
+    <method name="BlockApps">
+      <arg type="s" name="json" direction="in"/>
+    </method>
     <method name="WatchClipboard">
       <arg type="b" name="on" direction="in"/>
     </method>
@@ -55,6 +75,13 @@ const INTERFACE = `
     <signal name="ClipboardImage">
       <arg type="ay" name="png"/>
     </signal>
+    <signal name="ClipboardFiles">
+      <arg type="s" name="uris"/>
+    </signal>
+    <signal name="ClipboardFrom">
+      <arg type="s" name="app"/>
+      <arg type="s" name="id"/>
+    </signal>
     <signal name="KeyPressed">
       <arg type="s" name="id"/>
       <arg type="s" name="token"/>
@@ -62,33 +89,15 @@ const INTERFACE = `
   </interface>
 </node>`;
 
-// Parts of the screen: x, y, width and height, from 0 to 1.
-const PLACES = {
-    'left': [0, 0, 1 / 2, 1],
-    'right': [1 / 2, 0, 1 / 2, 1],
-    'top': [0, 0, 1, 1 / 2],
-    'bottom': [0, 1 / 2, 1, 1 / 2],
-    'top-left': [0, 0, 1 / 2, 1 / 2],
-    'top-right': [1 / 2, 0, 1 / 2, 1 / 2],
-    'bottom-left': [0, 1 / 2, 1 / 2, 1 / 2],
-    'bottom-right': [1 / 2, 1 / 2, 1 / 2, 1 / 2],
-    'left-third': [0, 0, 1 / 3, 1],
-    'center-third': [1 / 3, 0, 1 / 3, 1],
-    'right-third': [2 / 3, 0, 1 / 3, 1],
-    'left-two-thirds': [0, 0, 2 / 3, 1],
-    'right-two-thirds': [1 / 3, 0, 2 / 3, 1],
-    'center': [1 / 6, 1 / 10, 2 / 3, 4 / 5],
-};
+const RESTART_WAIT_MS = 10000; // How long an app may take to quit before it is started again.
 
-function place(window, [x, y, width, height]) {
-    const area = window.get_work_area_current_monitor();
+// Daylayer works out where a window goes (core/window/tiling.cpp); this only puts it there.
+function moveResize(window, x, y, width, height) {
     if (window.is_fullscreen())
         window.unmake_fullscreen();
     if (window.is_maximized())
         window.unmaximize();
-    window.move_resize_frame(true,
-        Math.round(area.x + x * area.width), Math.round(area.y + y * area.height),
-        Math.round(width * area.width), Math.round(height * area.height));
+    window.move_resize_frame(true, x, y, width, height);
 }
 
 function moveBy(window, step) {
@@ -114,7 +123,60 @@ const ACTIONS = {
     'previous-workspace': window => moveBy(window, -1),
     'next-screen': window => window.move_to_monitor(
         (window.get_monitor() + 1) % global.display.get_n_monitors()),
+    'previous-screen': window => {
+        const count = global.display.get_n_monitors();
+        window.move_to_monitor((window.get_monitor() + count - 1) % count);
+    },
+    // Every window on this screen and workspace.
+    'minimize-screen': window => onWorkspace().filter(
+        w => w.get_monitor() === window.get_monitor()).forEach(w => w.minimize()),
+    'minimize-others': window => onWorkspace().filter(w => w !== window).forEach(
+        w => w.minimize()),
+    'quit-others': window => {
+        const front = Shell.WindowTracker.get_default().get_window_app(window);
+        runningApps().filter(app => app !== front).forEach(app => app.request_quit());
+    },
 };
+
+// Actions that need no window.
+const GLOBAL_ACTIONS = {
+    'show-desktop': () => onWorkspace().forEach(w => w.minimize()),
+    'quit-all': () => runningApps().forEach(app => app.request_quit()),
+    // As the Clear button of GNOME's notification list does.
+    'dismiss-notifications': () => Main.messageTray.getSources().forEach(
+        source => source.destroyNonResidentNotifications()),
+    'workspace-next': () => switchWorkspace(Meta.MotionDirection.RIGHT),
+    'workspace-previous': () => switchWorkspace(Meta.MotionDirection.LEFT),
+};
+
+function switchWorkspace(direction) {
+    global.workspace_manager.get_active_workspace().get_neighbor(direction)
+        .activate(global.get_current_time());
+}
+
+// Normal windows on the workspace shown now.
+function onWorkspace() {
+    const workspace = global.workspace_manager.get_active_workspace();
+    return windows().filter(w => w.located_on_workspace(workspace));
+}
+
+// Running apps with windows, without Daylayer.
+function runningApps() {
+    return Shell.AppSystem.get_default().get_running().filter(
+        app => app.get_id() !== `${DAYLAYER}.desktop`);
+}
+
+const APP_ACTIONS = {
+    'quit': app => app.request_quit(),
+    // As GNOME's "not responding" dialog does.
+    'force-quit': app => app.get_windows().forEach(w => w.kill()),
+    'hide': app => app.get_windows().forEach(w => w.minimize()),
+};
+
+// `id` 0 is the window used last.
+function findWindow(id) {
+    return id === 0 ? windows()[0] : windows().find(w => w.get_id() === id);
+}
 
 // Last used first, without Daylayer's own.
 function windows() {
@@ -152,6 +214,9 @@ export default class DaylayerCompanion extends Extension {
         this._placing = 0;
         this._placingEnd = 0;
         this._typing = 0;
+        this._restarts = new Set(); // Apps to start again once they have quit.
+        this._blocked = new Set(); // Apps to quit while a focus session lasts.
+        this._blocking = 0;
         this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
         this._accelerator = global.display.connect('accelerator-activated',
             (_display, action) => this._keyPressed(action));
@@ -179,6 +244,7 @@ export default class DaylayerCompanion extends Extension {
                 this._daylayer = null;
                 this._watchClipboard(false);
                 this._ungrabKeys();
+                this._block([]);
             });
     }
 
@@ -188,6 +254,10 @@ export default class DaylayerCompanion extends Extension {
         if (this._typing)
             GLib.source_remove(this._typing);
         this._typing = 0;
+        for (const restart of this._restarts)
+            restart.stop();
+        this._restarts.clear();
+        this._block([]);
         this._caret = null;
         this._target = null;
         this._injections.clear();
@@ -254,17 +324,111 @@ export default class DaylayerCompanion extends Extension {
     // `id` 0 is the window used last.
     DoAsync([id, what], invocation) {
         this._reply(invocation, '(b)', () => {
-            const window = id === 0 ? windows()[0] : windows().find(w => w.get_id() === id);
-            if (!window)
+            if (Object.hasOwn(GLOBAL_ACTIONS, what)) {
+                GLOBAL_ACTIONS[what]();
+                return true;
+            }
+            const window = findWindow(id);
+            if (!window || !Object.hasOwn(ACTIONS, what))
                 return false;
-            if (Object.hasOwn(PLACES, what))
-                place(window, PLACES[what]);
-            else if (Object.hasOwn(ACTIONS, what))
-                ACTIONS[what](window);
-            else
-                return false;
+            ACTIONS[what](window);
             return true;
         });
+    }
+
+    // Where the window is, and the free area of its screen, for Daylayer to work out a place.
+    FrameAsync([id], invocation) {
+        this._reply(invocation, '(s)', () => {
+            const window = findWindow(id);
+            if (!window)
+                return '{}';
+            const rect = ({x, y, width, height}) => ({x, y, width, height});
+            return JSON.stringify({
+                id: window.get_id(),
+                frame: rect(window.get_frame_rect()),
+                area: rect(window.get_work_area_current_monitor()),
+            });
+        });
+    }
+
+    MoveResizeAsync([id, x, y, width, height], invocation) {
+        this._reply(invocation, '(b)', () => {
+            const window = findWindow(id);
+            if (!window || width < 1 || height < 1)
+                return false;
+            moveResize(window, x, y, width, height);
+            return true;
+        });
+    }
+
+    // `id` is an app's .desktop file name.
+    AppAsync([id, what], invocation) {
+        this._reply(invocation, '(b)', () => {
+            const app = Shell.AppSystem.get_default().lookup_app(id);
+            if (!app)
+                return false;
+            if (what === 'restart')
+                return this._restart(app);
+            if (!Object.hasOwn(APP_ACTIONS, what) || app.state === Shell.AppState.STOPPED)
+                return false;
+            APP_ACTIONS[what](app);
+            return true;
+        });
+    }
+
+    // Quits the apps with these .desktop file names now and whenever they start, until the list
+    // is empty again; Daylayer's focus sessions use it.
+    BlockAppsAsync([json], invocation) {
+        this._reply(invocation, null, () => {
+            const ids = JSON.parse(json);
+            this._block(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : []);
+        });
+    }
+
+    _block(ids) {
+        const system = Shell.AppSystem.get_default();
+        if (this._blocking)
+            system.disconnect(this._blocking);
+        this._blocking = 0;
+        this._blocked = new Set(ids);
+        if (this._blocked.size === 0)
+            return;
+        const quit = app => {
+            if (this._blocked.has(app.get_id()) && app.state === Shell.AppState.RUNNING)
+                app.request_quit();
+        };
+        this._blocking = system.connect('app-state-changed', (_system, app) => quit(app));
+        system.get_running().forEach(quit);
+    }
+
+    // Quits the app and starts it again when it has quit, if that happens soon.
+    _restart(app) {
+        if (app.state === Shell.AppState.STOPPED) {
+            app.activate();
+            return true;
+        }
+        const restart = {
+            signal: app.connect('notify::state', () => {
+                if (app.state !== Shell.AppState.STOPPED)
+                    return;
+                restart.stop();
+                app.activate();
+            }),
+            timeout: GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESTART_WAIT_MS, () => {
+                restart.timeout = 0;
+                restart.stop();
+                return GLib.SOURCE_REMOVE;
+            }),
+            stop: () => {
+                app.disconnect(restart.signal);
+                if (restart.timeout)
+                    GLib.source_remove(restart.timeout);
+                this._restarts.delete(restart);
+            },
+        };
+        this._restarts.add(restart);
+        app.request_quit();
+        return true;
     }
 
     WatchClipboardAsync([on], invocation) {
@@ -407,24 +571,51 @@ export default class DaylayerCompanion extends Extension {
             const types = source.get_mimetypes();
             if (types.includes(PASSWORD_HINT))
                 return;
+            // The app that had the keyboard when it was copied: its name and id only, for the
+            // history's source line and the apps the user leaves out.
+            const app = Shell.WindowTracker.get_default().get_window_app(global.display.focus_window);
+            const from = [app?.get_name() ?? '', app?.get_id() ?? ''];
+            // Each copy goes to Daylayer alone, right after where it came from: other programs on
+            // the bus do not see it.
+            const send = (signal, value) => {
+                if (!this._daylayer || !this._clipboard)
+                    return;
+                Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'ClipboardFrom',
+                    new GLib.Variant('(ss)', from));
+                Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, signal, value);
+            };
+            // Files, as a file manager copies them.
+            if (types.includes('text/uri-list')) {
+                St.Clipboard.get_default().get_content(St.ClipboardType.CLIPBOARD, 'text/uri-list', (_clipboard, bytes) => {
+                    const uris = bytes && bytes.get_size() <= MAX_CLIP
+                        ? new TextDecoder().decode(bytes.toArray()) : '';
+                    const lines = uris.split(/\r?\n/).filter(line => line && !line.startsWith('#'));
+                    if (lines.length > 0 && lines.every(line => line.startsWith('file://')))
+                        send('ClipboardFiles', new GLib.Variant('(s)', [lines.join('\n')]));
+                    else
+                        this._sendText(send);
+                });
+                return;
+            }
             // A picture, when there is no text with it.
             if (types.includes('image/png') && !types.some(t => t.startsWith('text/plain'))) {
                 St.Clipboard.get_default().get_content(St.ClipboardType.CLIPBOARD, 'image/png', (_clipboard, bytes) => {
                     const size = bytes ? bytes.get_size() : 0;
-                    if (size > 0 && size <= MAX_IMAGE && this._daylayer && this._clipboard) {
-                        Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'ClipboardImage',
+                    if (size > 0 && size <= MAX_IMAGE) {
+                        send('ClipboardImage',
                             GLib.Variant.new_tuple([GLib.Variant.new_from_bytes(new GLib.VariantType('ay'), bytes, true)]));
                     }
                 });
                 return;
             }
-            St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
-                // To Daylayer alone: other programs on the bus do not see it.
-                if (text && text.length <= MAX_CLIP && this._daylayer && this._clipboard) {
-                    Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'ClipboardText',
-                        new GLib.Variant('(s)', [text]));
-                }
-            });
+            this._sendText(send);
+        });
+    }
+
+    _sendText(send) {
+        St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
+            if (text && text.length <= MAX_CLIP)
+                send('ClipboardText', new GLib.Variant('(s)', [text]));
         });
     }
 }

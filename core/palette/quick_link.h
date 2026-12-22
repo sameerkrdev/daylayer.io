@@ -1,38 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#include <QRegularExpression>
+#include "core/palette/snippet.h"
+
+#include <QDateTime>
 #include <QString>
 #include <QStringList>
-#include <QUrl>
 
 namespace daylayer::core {
 
-// The fields of a quick link, in order: {query} for all the words, or names such as {owner} and
-// {repo}, one word each (CMD-018). {clipboard} is not one: the clipboard fills it.
+// The fields of a quick link, in order: {query} for all the words, names such as {owner} and
+// {repo}, one word each (CMD-018), and {argument name="..." default="..."} (CMD-030).
+// Placeholders such as {clipboard} and {date} are not fields.
 [[nodiscard]] inline QStringList linkFields(const QString& link) {
-    static const QRegularExpression field(QStringLiteral("\\{([A-Za-z][A-Za-z0-9_-]*)\\}"));
     QStringList result;
-    for (const QRegularExpressionMatch& match : field.globalMatch(link)) {
-        const QString name = match.captured(1);
-        if (name != u"clipboard" && !result.contains(name)) {
-            result.append(name);
-        }
+    for (const SnippetArgument& argument : snippetArguments(link, true)) {
+        result.append(argument.name);
     }
     return result;
 }
 
 // `link` with its fields filled from `words`, percent-encoded: a word each in order, the last
-// field taking the rest. So {query} alone takes all of them.
-[[nodiscard]] inline QString fillLink(QString link, const QString& words) {
+// field taking the rest. So {query} alone takes all of them. An empty field takes its default.
+// The other placeholders are filled as in a snippet, `clipboard` being what is copied.
+[[nodiscard]] inline QString fillLink(const QString& link, const QString& words,
+                                      const QString& clipboard = {}) {
     const QStringList fields = linkFields(link);
     const QStringList parts = words.split(u' ', Qt::SkipEmptyParts);
+    SnippetContext context{
+        .now = QDateTime::currentDateTime(), .clipboard = {clipboard}, .encode = true};
     for (qsizetype i = 0; i < fields.size(); ++i) {
-        const QString value = i + 1 < fields.size() ? parts.value(i) : parts.mid(i).join(u' ');
-        link.replace(u'{' + fields.at(i) + u'}',
-                     QString::fromLatin1(QUrl::toPercentEncoding(value)));
+        context.arguments.insert(fields.at(i),
+                                 i + 1 < fields.size() ? parts.value(i) : parts.mid(i).join(u' '));
     }
-    return link;
+    return expandSnippet(link, context);
 }
 
 } // namespace daylayer::core

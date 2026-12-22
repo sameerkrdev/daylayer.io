@@ -23,7 +23,9 @@ Now try this:
 
 At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers and everyday tools such as emoji and snippets.
 
-Type `turn on` in the palette and choose **Turn on extensions**, or open **Extensions** in the settings. Search the list, or show only the ones that are on or off. Click an extension to see what to type, what it needs, whether it goes online, and what its settings do.
+Type `turn on` in the palette and choose **Turn on extensions**, or open the settings. **Home** lists every feature with a switch; search it, or show only the ones that are on or off. Each feature also has its own page under **Features** on the left, with everything about it in one place: the switch, what to type, its keys, what it needs, whether it goes online, and its settings. **Try it** next to an example types it into the palette for you.
+
+**Guide** in the settings lists everything Daylayer can do, feature by feature.
 
 ## Keys in the palette
 
@@ -38,8 +40,8 @@ Type `turn on` in the palette and choose **Turn on extensions**, or open **Exten
 
 ## Settings
 
-Type `settings` in the palette, or open Daylayer from your apps.
+Type `settings` in the palette, or open Daylayer from your apps. The first time, a short tour shows the basics; **Take the tour** on **Home** shows it again.
 
-<figure><img src="../.gitbook/assets/settings-dashboard.png" alt="The Daylayer settings window with cards for the palette, screenshots and recording"><figcaption><p>The dashboard turns modules on and off.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/settings-home.png" alt="The Daylayer settings window: Home, General, Shortcuts and Guide on the left, then one page per feature"><figcaption><p>Home, with every feature and its switch.</p></figcaption></figure>
 
-Turn on **Run at login** in **General** so the shortcuts work as soon as you log in.
+Turn on **Run at login** in **General** so the shortcuts work as soon as you log in. **General** also has the palette's own settings, and **Tips**, which shows one tip at the foot of the empty palette each time it opens until you have seen them all.

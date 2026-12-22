@@ -4,7 +4,11 @@
 #include "core/palette/palette_store.h"
 #include "palette_item.h"
 
+#include <QHash>
 #include <QObject>
+#include <QRect>
+
+#include <functional>
 
 namespace daylayer::app {
 
@@ -25,8 +29,18 @@ public:
     void refresh();
     // Open windows as of the last refresh(), last used first.
     [[nodiscard]] QList<PaletteItem> windows() const { return m_windows; }
-    // What can be done with the window used last: left half, next workspace and so on.
-    [[nodiscard]] static QList<PaletteItem> commands();
+    // What can be done with the window used last: left half, next workspace and so on. `ask`
+    // asks for a size or place on a page of its own.
+    using Ask = std::function<void(const QString& title, const QString& prompt,
+                                   const std::function<QString(const QString&)>& next)>;
+    [[nodiscard]] QList<PaletteItem> commands(const Ask& ask);
+    // Puts window `id` (0 for the one used last) where `what` says: a name that
+    // core::windowFrame() knows, "restore", or "size:1280x720" and "place:100,50".
+    [[nodiscard]] QString arrange(uint id, const QString& what);
+    // Quits, force-quits, hides or restarts the app of a .desktop file name (CMD-046, CMD-047).
+    [[nodiscard]] static QString app(const QString& desktopId, const QString& what);
+    // Quits these apps now and whenever they start, until it is called with none (SYS-036).
+    static void blockApps(const QStringList& desktopIds);
     // Whether copied() reports what is copied.
     static void watchClipboard(bool on);
     // GNOME does not flash for the next screenshot.
@@ -45,8 +59,12 @@ public:
 
 signals:
     void windowsChanged();
-    void copied(const QString& text);
-    void copiedImage(const QByteArray& png);
+    // `app` and `appId` are the name and desktop id of the app it was copied from, when the
+    // extension says (newer ones do); otherwise empty.
+    void copied(const QString& text, const QString& app, const QString& appId);
+    void copiedImage(const QByteArray& png, const QString& app, const QString& appId);
+    // Local files, by their paths.
+    void copiedFiles(const QStringList& paths, const QString& app, const QString& appId);
     // The ids whose keys something else already has.
     void keysGrabbed(const QStringList& taken);
     void keyPressed(const QString& id, const QString& activationToken);
@@ -55,12 +73,29 @@ signals:
     void typeFailed();
 
 private slots:
-    void onClipboardText(const QString& text) { emit copied(text); }
-    void onClipboardImage(const QByteArray& png) { emit copiedImage(png); }
+    void onClipboardFrom(const QString& app, const QString& appId) {
+        m_app = app;
+        m_appId = appId;
+    }
+    void onClipboardText(const QString& text);
+    void onClipboardImage(const QByteArray& png);
+    void onClipboardFiles(const QString& uriList);
     void onKeyPressed(const QString& id, const QString& token) { emit keyPressed(id, token); }
 
 private: // NOLINT(readability-redundant-access-specifiers)
+    void place(const QString& what, const QString& json);
+    static void moveResize(uint id, const QRect& frame, const QRect& target);
+
     QList<PaletteItem> m_windows;
+    // Where the next copy came from: ClipboardFrom comes just before each copy.
+    QString m_app;
+    QString m_appId;
+    // Where Daylayer last put each window, and where it was before (WRK-043). In memory only.
+    struct Tiled {
+        QRect before;
+        QRect placed;
+    };
+    QHash<uint, Tiled> m_tiled;
 };
 
 } // namespace daylayer::app

@@ -2,33 +2,40 @@
 
 Direction: premium desktop-native utility, calm like macOS, discoverable like Windows PowerToys, keyboard-efficient like Raycast. Do not copy proprietary brand assets or skin the entire GNOME shell.
 
-The look is **Daybreak** (user decided 2026-12-11, from three directions): indigo surfaces, the orange of a sunrise, soft corners. The values live in [ui/tokens/Tokens.qml](../ui/tokens/Tokens.qml).
+The look is **macOS-like** (user decided 2026-12-22, replacing Daybreak of 2026-12-11): neutral greys, cards without borders, soft corners, the accent used sparingly, macOS switches and segmented tabs. The values live in [ui/tokens/Tokens.qml](../ui/tokens/Tokens.qml).
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| Canvas | #FAFAFD | #171A31 | Behind cards, in text boxes |
-| Side | #F1F1F9 | #1C1F38 | Navigation, tracks of controls |
-| Surface | #FFFFFF | #20233D | Cards, toolbars, palette; text on an accent |
-| Elevated | #F1F1F9 | #2A2E4E | Under the mouse |
-| Selected | #E6E5F6 | #373C66 | The chosen row or tool |
-| Text | #20233D | #F5F3FB | |
-| Muted | #5C5F7E | #B4B7D3 | |
-| Border | #DCDCEB | #3B4068 | |
-| Error | #B42318 | #FF9B91 | |
+| Canvas | #F3F3F4 | #121212 | The window behind cards, text boxes |
+| Side | #FAFAFA | #1B1B1B | Navigation |
+| Surface | #FFFFFF | #1A1A1A | Cards, toolbars, palette |
+| Elevated | #F4F4F4 | #252525 | Under the mouse |
+| Selected | #E3E3E5 | #303030 | The chosen row or tool |
+| Fill | #E5E5E5 | #2E2E2E | Tracks of switches and tabs |
+| Chip | #FFFFFF | #5A5A5A | The chosen tab on its track |
+| Text | #1D1D1F | #FFFFFF | |
+| Muted | #606060 | #A5A5A5 | |
+| Border | #E0E0E0 | #383838 | Hairlines |
+| Error | #B42318 | #FF7A75 | |
 
-Accent (user choice in Settings, light/dark): orange #B04A08/#FFB866 (default), blue #356AC3/#8EB9FF, green #2F7D32/#8FD694, teal #0F7B72/#7FDCCF, purple #6E46B8/#C4A7FF, pink #B83C7E/#FF9FCF. It marks focus, switches, main buttons and the icon of what is chosen. Text and muted text have at least 4.5:1 on every surface above; accents at least 3:1 as icons. Theme follows the system unless the user picks Light or Dark.
+Accent (user choice in Settings; light text, dark text, fill under white): orange #B04A08/#FFB866/#C2510A (default, the logo's sunrise), blue #0A5BC4/#7DB4FF/#0064D2, green #2F7D32/#8FD694/#2E7D32, teal #0F7B72/#7FDCCF/#00796B, purple #6E46B8/#C4A7FF/#6E46B8, pink #B83C7E/#FF9FCF/#B83C7E. It marks focus, sidebar icons, switches that are on and main buttons. Checked 2026-12-22: text and muted text at least 4.8:1 on every surface above, white on every fill at least 4.6:1, accents at least 3.9:1 as icons. Theme follows the system unless the user picks Light or Dark. Rendering is in software ([ADR 0006](adr/0006-software-rendering.md)), so shadows are drawn as soft edges and there is no blur.
 
 Logo: [data/icons/io.daylayer.Daylayer.svg](../data/icons/io.daylayer.Daylayer.svg) is the app icon; `Logo.qml` draws the same shapes in the app, also in one colour. Do not recolour or stretch it.
 
-Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. The interface font is Figtree, built into the app, with the system font for letters it lacks; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 10px controls, 14px cards, 20px transient surfaces. UI text 16px (12 pt) with OS scale, titles 28px, hints 14px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
+Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, lavender #E9DFF5 with dark text. The interface font is Figtree, built into the app, with the system font for letters it lacks; monospace system font for code. 4px spacing base; 8/12/16/24/32 padding; 8px controls, 12px cards, 16px transient surfaces. UI text 16px (12 pt) with OS scale, titles 28px, hints 14px. Use consistent Lucide-style line icons after license review. Verify contrast 4.5:1 normal text and keyboard focus. No glass dependence: blur is optional and platform-supported only; solid surfaces default.
 
 ## Surfaces / screen inventory
 
 | Surface | Layout and interactions |
 |---|---|
-| First run | Welcome → capability scan → pick modules → shortcut configuration → optional permission actions. No account or upfront AI downloads. |
-| Dashboard | Left nav (Home, Capture, Clipboard, Media, Workspace, Files, Notes, System, AI, Automation, Settings); right content with recently used commands, enabled modules, active jobs, permissions. Avoid turning it into giant decorative tile grid. |
-| Palette | Compact ~640 logical px width, centered by OS where possible, search field, grouped results, icons, keyboard labels, secondary actions, inline calc/preview; Esc dismiss, Enter executes, arrows move selection. |
+| First run | The welcome tour over the settings window: six steps (welcome, the palette keys, Ctrl+K, features, shortcuts, privacy), Skip, Back and Next, then Open the palette. Reopened from Home. Preferences.tourSeen marks it seen (user decided 2026-12-22). |
+| Settings | Like macOS System Settings (user decided 2026-12-22): a sidebar with Home, General, Shortcuts and Guide, then one page per feature from ExtensionCatalog, dimmed while off. Home: the palette keys, Open the palette, Take the tour, Guide, then every feature as a card with its switch, a search and filters. A feature page holds everything about it: switch, pictures, how to use it with Try it buttons that type an example into the palette, good to know, its keys and its settings. Guide: the palette's keys, then every feature's examples. |
+| Feature tiles | Each feature has a tile colour (ExtensionCatalog `tint`): a white line icon on a rounded square, in the sidebar (22 px), on Home (26 px) and on its page (54 px). The window's own pages use grey. As macOS and Raycast settings (references looked at 2026-12-22). |
+| Palette window | 750 px wide, radius 26 (`paletteRadius`; pills and panels 18, the chosen row 10), a 64 px search bar with no line under it, 38 px rows with outlined shortcut caps. Icons and headings start at 16, the typed text and titles at 50. A preview takes 62% beside the list, with its facts as label and value rows. |
+| Palette foot | Two floating pills, as Raycast 2: on the left a short message, the tip or where you are; on the right what Enter does with a ↵ cap, then Actions, quieter, with Ctrl K caps. The actions panel opens over that pill. |
+| Confirming | What cannot be undone asks in a card over the dimmed palette: Enter confirms, Esc cancels. |
+| Palette tips | One tip at the foot of the empty palette per opening, each shown once (Preferences.paletteTip), off under General. A tip with an example types it in when clicked. |
+| Palette | Centered by OS where possible, search field, grouped results, icons, keyboard labels, secondary actions, inline calc/preview; Esc dismiss, Enter executes, arrows move selection. |
 | Clipboard | Search, filters, text/image previews, pin, expiry, copy and transform; visible Pause History and current capability. |
 | Capture | Portal or supported region capture → minimal toolbar (region/window/full/OCR/record). Quick preview with copy/save/edit/pin; when floating unavailable show normal window. |
 | Screenshot editor | Left toolbar, central zoomable canvas, right properties, bottom status; non-destructive layers; export preview and redaction warning. |

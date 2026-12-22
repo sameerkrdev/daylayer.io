@@ -27,7 +27,9 @@
 #include <QImage>
 #include <QImageReader>
 #include <QMimeData>
+#include <QUrl>
 
+#include <algorithm>
 #include <chrono>
 
 namespace daylayer::app {
@@ -50,11 +52,15 @@ QString extensionOf(const QString& id) {
         {u"page.inside-files"_s, u"files"_s},
         {u"page.recent-files"_s, u"files"_s},
         {u"page.collection"_s, u"files"_s},
+        {u"palette.files-read-again"_s, u"files"_s},
+        {u"palette.newest-screenshot"_s, u"screenshot"_s},
         {u"page.computer"_s, u"systemCommands"_s},
         {u"page.media"_s, u"systemCommands"_s},
         {u"page.sound"_s, u"systemCommands"_s},
         {u"page.wifi"_s, u"systemCommands"_s},
         {u"page.bluetooth"_s, u"systemCommands"_s},
+        {u"page.drives"_s, u"systemCommands"_s},
+        {u"page.set-volume"_s, u"systemCommands"_s},
         {u"page.calculations"_s, u"calculator"_s},
         {u"page.docker"_s, u"docker"_s},
         {u"page.install"_s, u"terminal"_s},
@@ -69,11 +75,16 @@ QString extensionOf(const QString& id) {
         {u"page.clipboard"_s, u"clipboard"_s},
         {u"page.windows"_s, u"windows"_s},
         {u"page.new-link"_s, u"web"_s},
+        {u"page.links"_s, u"web"_s},
+        {u"page.export-links"_s, u"web"_s},
+        {u"page.import-links"_s, u"web"_s},
         {u"page.new-site"_s, u"web"_s},
         {u"page.ask"_s, u"ai"_s},
         {u"page.emoji"_s, u"everyday"_s},
         {u"page.snippets"_s, u"everyday"_s},
         {u"page.new-snippet"_s, u"everyday"_s},
+        {u"page.export-snippets"_s, u"everyday"_s},
+        {u"page.import-snippets"_s, u"everyday"_s},
         {u"page.reminders"_s, u"everyday"_s},
         {u"page.awake"_s, u"everyday"_s},
         {u"page.focus"_s, u"everyday"_s},
@@ -104,7 +115,14 @@ void Launcher::rememberClip() {
     if (data == nullptr || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
         return;
     }
-    if (data->hasText()) {
+    const QList<QUrl> urls = data->urls();
+    if (!urls.isEmpty() && std::ranges::all_of(urls, &QUrl::isLocalFile)) {
+        QStringList paths;
+        for (const QUrl& url : urls) {
+            paths.append(url.toLocalFile());
+        }
+        m_history.addFiles(paths);
+    } else if (data->hasText()) {
         m_history.addText(data->text());
     } else if (data->hasImage()) {
         QByteArray png;
@@ -114,37 +132,6 @@ void Launcher::rememberClip() {
         m_history.addImage(png);
     }
     m_picker.refresh();
-}
-
-void Launcher::askForEntry(const QString& title, const QString& valuePrompt,
-                           const std::function<QString(const core::PaletteStore::Entry&)>& save) {
-    ask(title, tr("Type a name, then press Enter"),
-        [this, title, valuePrompt, save](const QString& name) {
-            ask(title, valuePrompt, [name, save](const QString& value) {
-                return save({.name = name, .value = value});
-            });
-            return QString();
-        });
-}
-
-// One page with one row, which takes what is typed.
-void Launcher::ask(const QString& title, const QString& prompt,
-                   const std::function<QString(const QString&)>& next) {
-    const auto items = [this, prompt, next](const QString& query) {
-        if (query.isEmpty()) {
-            return QList<PaletteItem>{item({}, prompt, u"icon:info"_s, {})};
-        }
-        return QList<PaletteItem>{item({}, query, u"icon:check"_s,
-                                       {{.title = tr("Next"),
-                                         .icon = u"check"_s,
-                                         .run =
-                                             [this, next, query] {
-                                                 m_model.popPage();
-                                                 return next(query);
-                                             },
-                                         .after = After::Stay}})};
-    };
-    m_model.pushPage({.title = title, .placeholder = prompt, .items = items, .filtered = false});
 }
 
 QString Launcher::textPageTitle() {
@@ -334,11 +321,15 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Use the copied text"),
                            .placeholder = tr("What to do with it"),
                            .items = [this](const QString&) { return textRows(false); }});
-    result << pageCommand(u"files"_s, u"folder"_s, {u"find documents folders"_s},
-                          {.title = tr("Search files"),
-                           .placeholder = tr("Type part of a file's or folder's name"),
-                           .items = [this](const QString& query) { return files(query); },
-                           .filtered = false});
+    result << pageCommand(u"files"_s, u"folder"_s, {u"find documents folders"_s}, fileSearchPage());
+    result << command(
+        u"palette.files-read-again"_s, tr("Read the file names again"), u"folder"_s,
+        {u"reindex refresh rebuild file search index"_s},
+        [this] {
+            m_fileIndex.readAgain();
+            return tr("Reading the file names again.");
+        },
+        After::Stay);
     if (m_content.isAvailable()) {
         result << pageCommand(u"inside-files"_s, u"search"_s,
                               {u"content full text grep documents"_s},
@@ -396,52 +387,11 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("What can I type?"),
                            .placeholder = tr("Search examples"),
                            .items = [this](const QString&) { return helpRows(); }});
-    result << pageCommand(
-        u"calculations"_s, u"calculator"_s, {u"math history calculator"_s},
-        {.title = tr("Calculator history"),
-         .placeholder = tr("Search past answers"),
-         .items = [this](const QString&) {
-             QList<PaletteItem> past;
-             for (const QString& line : std::as_const(m_calculations)) {
-                 past.append(item(
-                     {}, line, u"icon:calculator"_s,
-                     {sources::copyAction(tr("Copy"), line.section(u" = "_s, -1).remove(u','))}));
-             }
-             return past;
-         }});
-    result << command(
-        u"page.new-snippet"_s, tr("New snippet"), u"plus"_s, {u"add text template"_s},
-        [this] {
-            askForEntry(tr("New snippet"), tr("Type or paste its text, then press Enter"),
-                        [this](const core::PaletteStore::Entry& entry) {
-                            m_store.addSnippet(entry);
-                            return tr("Saved. Find it under Snippets.");
-                        });
-            return QString();
-        },
-        After::Stay);
-    result << command(
-        u"page.new-link"_s, tr("New quick link"), u"plus"_s, {u"add bookmark url web"_s},
-        [this] {
-            askForEntry(tr("New quick link"),
-                        tr("Paste its address, then press Enter. {query} stands for what you type; "
-                           "names such as {owner} and {repo} take a word each."),
-                        [this](const core::PaletteStore::Entry& entry) {
-                            const QUrl url =
-                                web::address(core::fillLink(entry.value, u"x x x x x x"_s));
-                            if (!url.isValid() || url.isEmpty()) {
-                                return tr("That is not a web address.");
-                            }
-                            const bool complete = entry.value.contains(u"://");
-                            m_store.addLink(
-                                {.name = entry.name,
-                                 .value = (complete ? QString() : u"https://"_s) + entry.value});
-                            loadLinks();
-                            return tr("Saved. Type its name to use it.");
-                        });
-            return QString();
-        },
-        After::Stay);
+    result << pageCommand(u"calculations"_s, u"calculator"_s, {u"math history calculator"_s},
+                          {.title = tr("Calculator history"),
+                           .placeholder = tr("Search past answers"),
+                           .items = [this](const QString&) { return calculationRows(); }});
+    result += snippetCommands();
     result << command(
         u"palette.scripts"_s, tr("Open the scripts folder"), u"folder"_s,
         {u"script commands custom"_s},
@@ -471,6 +421,24 @@ QList<PaletteItem> Launcher::commands() {
         return !extension.isEmpty() && !preferences::extensionOn(extension);
     });
     return result;
+}
+
+QString Launcher::featureOf(const QString& id) {
+    if (id == u"capture.record") {
+        return u"recording"_s;
+    }
+    static const QList<std::pair<QString, QString>> kPrefixes{
+        {u"system."_s, u"systemCommands"_s},
+        {u"window."_s, u"windows"_s},
+        {u"capture."_s, u"screenshot"_s},
+        {u"page.captures"_s, u"screenshot"_s},
+    };
+    for (const auto& [prefix, feature] : kPrefixes) {
+        if (id.startsWith(prefix)) {
+            return feature;
+        }
+    }
+    return extensionOf(id);
 }
 
 void Launcher::pickColor() {

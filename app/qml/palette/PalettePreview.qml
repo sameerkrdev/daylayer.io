@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A look at a result: a picture, or the start of a text, with a line of details. `info` comes
-// from C++ (launcher/preview.h): {title, image, text, details, large, full}. Full ones are to read and scroll. Large ones fill the space
-// with big letters or a picture with sharp edges, such as a QR code.
+// from C++ (launcher/preview.h): {title, image, text, details, metadata, large, full}. Full ones
+// are to read and scroll. Large ones fill the space with big letters or a picture with sharp
+// edges, such as a QR code. `metadata`, [{label, value}], shows as Raycast's Information rows.
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Daylayer
 
@@ -12,6 +15,7 @@ Rectangle {
     readonly property bool large: info.large === true
     readonly property bool full: info.full === true
     readonly property bool covers: large || full // All of the palette.
+    readonly property var metadata: info.metadata ?? []
 
     function scroll(pages) {
         reader.contentY = Math.max(0, Math.min(reader.contentHeight - reader.height, reader.contentY + pages * reader.height));
@@ -45,7 +49,7 @@ Rectangle {
         id: middle
 
         anchors.top: titleText.bottom
-        anchors.bottom: detailsText.top
+        anchors.bottom: root.metadata.length > 0 && !root.covers ? facts.top : detailsText.top
         anchors.margins: Tokens.padMedium
         x: Tokens.padLarge
         width: parent.width - 2 * x
@@ -107,9 +111,71 @@ Rectangle {
             font.pointSize: Tokens.textHint
         }
     }
+    // Information: one row per fact, the label on the left and the value on the right.
+    Column {
+        id: facts
+
+        visible: root.metadata.length > 0 && !root.covers
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Tokens.padSmall
+        x: Tokens.padLarge
+        width: parent.width - 2 * x
+
+        Text {
+            width: parent.width
+            bottomPadding: Tokens.space
+            text: qsTr("Information")
+            color: Tokens.muted
+            font.pointSize: Tokens.textHint
+            font.weight: Font.Medium
+        }
+        Repeater {
+            model: facts.visible ? root.metadata : []
+
+            Item {
+                id: fact
+
+                required property int index
+                required property var modelData
+
+                width: facts.width
+                height: 28
+
+                Rectangle {
+                    visible: fact.index % 2 === 0
+                    anchors.fill: parent
+                    anchors.leftMargin: -Tokens.padSmall
+                    anchors.rightMargin: -Tokens.padSmall
+                    radius: 6
+                    color: Tokens.elevated
+                }
+                Text {
+                    id: label
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: fact.modelData.label
+                    textFormat: Text.PlainText
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, parent.width - label.width - Tokens.padMedium)
+                    text: fact.modelData.value
+                    textFormat: Text.PlainText
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideMiddle
+                    color: Tokens.text
+                    font.pointSize: Tokens.textHint
+                }
+            }
+        }
+    }
     Text {
         id: detailsText
 
+        visible: !facts.visible
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Tokens.padMedium
         x: Tokens.padLarge

@@ -1,6 +1,6 @@
 # CLP — Clipboard, snippets and advanced paste
 
-**Status:** Started as palette commands: a history of text and pictures with pin, pause, clear, a number and age limit, opt-in saving to a private folder and its own shortcut (2026-12-20, unit tested; pictures through the companion not tested); a picker window with clipboard, emoji and snippet tabs that types into the app through the companion (ADR 0015) and filters clips by kind (2026-12-22, rendered offscreen, not hand-tested); snippets; text tools. **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: a history of text and pictures with pin, pause, clear, a number and age limit, opt-in saving to a private folder and its own shortcut (2026-12-20, unit tested; pictures through the companion not tested); a picker window with clipboard, emoji and snippet tabs that types into the app through the companion (ADR 0015) and filters clips by kind (2026-12-22, rendered offscreen, not hand-tested); snippets; text tools. Raycast parity (2026-12-22, unit tested and rendered offscreen with stand-in data, not tested by hand): copied files as a kind (CLP-003), an actions menu (CLP-034), Enter as paste or copy (CLP-035), names (CLP-036), edit before paste (CLP-037), save as snippet (CLP-038), delete the last minutes, hour or day (CLP-039), paste one after another (CLP-040), the source app and per-app exclusions through the companion (CLP-041, CLP-027; the extension change takes effect after a logout, not tested live), a detail line (CLP-042), Pinned and Recent sections with Ctrl+1 to 9 (CLP-043), and for emoji frequently used first (CLP-044), pins (CLP-045), own words (CLP-046), a skin tone per emoji (CLP-047) and copying the name or code point (CLP-048). Snippets got keywords, pins, tags, editing, import and export (CLP-026, CLP-049 to CLP-053) and Raycast's dynamic placeholders (CLP-028) on 2026-12-22, unit tested where they have logic, not tested by hand. Auto-expansion while typing in other apps (CLP-032) is not built: it needs an input-method engine and an ADR. **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
 
 A searchable, privacy-conscious history and transformation workspace.
 
@@ -41,6 +41,26 @@ A searchable, privacy-conscious history and transformation workspace.
 | CLP-031 | P2 | semantic search |
 | CLP-032 | P2 | automatic text expansion only supported environments |
 | CLP-033 | P2 | optional opt-in sync using user-controlled backend, not mandatory |
+| CLP-034 | P1 | actions menu in the picker (Ctrl+K) for the chosen clip or emoji |
+| CLP-035 | P1 | setting for what Enter does with a clip (paste or copy); Ctrl+Enter does the other |
+| CLP-036 | P1 | give a clip a name (Ctrl+E), shown and searched |
+| CLP-037 | P1 | edit a text clip, then paste it |
+| CLP-038 | P1 | save a clip as a snippet from the picker |
+| CLP-039 | P1 | delete the clips of the last 5 minutes, hour or 24 hours, or all but pinned, with a second Enter to confirm |
+| CLP-040 | P1 | paste one after another: from the chosen clip to the newest, the next one chosen when the history opens again |
+| CLP-041 | P1 | the app each clip came from, where the companion reports it |
+| CLP-042 | P1 | detail line per clip: how long ago, characters, files or picture size, source app |
+| CLP-043 | P1 | Pinned and Recent sections; Ctrl+1 to 9 pick one of the first nine (emoji too) |
+| CLP-044 | P1 | emoji: frequently used group and search order by frecency (halves every 14 days) |
+| CLP-045 | P1 | emoji: pin favourites to the top of the frequently used group |
+| CLP-046 | P1 | emoji: the user's own search words per emoji |
+| CLP-047 | P1 | emoji: another skin tone for one emoji from its actions, the global default kept |
+| CLP-048 | P2 | emoji: copy the name or the Unicode code points |
+| CLP-049 | P1 | snippet keyword separate from its name, which finds it first |
+| CLP-050 | P1 | pin snippets to the top |
+| CLP-051 | P1 | snippet tags, and a `#tag` filter |
+| CLP-052 | P1 | edit, duplicate and copy a snippet; delete asks once more; Ctrl+1 to Ctrl+8 |
+| CLP-053 | P1 | import snippets from Espanso (YAML) and Alfred (JSON) |
 
 ## User experience and implementation
 

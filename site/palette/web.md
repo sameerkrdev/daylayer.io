@@ -7,7 +7,7 @@ icon: globe
 
 Type anything and choose **Search the web**. Or start with `??`.
 
-Daylayer uses your default browser and that browser's search engine. Change both in **Settings**, **Command palette**.
+Daylayer uses your default browser and that browser's search engine. Change both in **Settings**, **Web**.
 
 ## Search one site
 
@@ -34,7 +34,7 @@ Type `!` alone for the whole list.
 
 ### Open the form
 
-Go to **Settings**, **Command palette**, **Sites to search**.
+Go to **Settings**, **Web**, **Sites to search**.
 
 {% endstep %}
 

@@ -55,6 +55,10 @@ struct Apps {
 
 // Lock, sleep, sound, appearance and so on, where the desktop has them.
 [[nodiscard]] QList<PaletteItem> systemCommands();
+// Mounted removable drives, to eject (SYS-034).
+[[nodiscard]] QList<PaletteItem> drives();
+// Sets the speaker's volume, 0 to 100 (SYS-030).
+[[nodiscard]] QString setVolume(int percent);
 // Hosts named in ~/.ssh/config.
 [[nodiscard]] QList<PaletteItem> sshHosts();
 // What a script needs from the palette: to ask for an argument, and to show text.

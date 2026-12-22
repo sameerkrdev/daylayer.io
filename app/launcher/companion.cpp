@@ -2,7 +2,9 @@
 #include "companion.h"
 
 #include "core/palette/trigger.h"
+#include "core/window/tiling.h"
 #include "launch.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QDBusConnection>
@@ -15,6 +17,12 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QSet>
+#include <QUrl>
+
+#include <optional>
+#include <tuple>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -24,6 +32,7 @@ namespace {
 
 using sources::item;
 using sources::tr;
+using After = PaletteAction::After;
 
 const QString kName = u"io.daylayer.Companion"_s;
 const QString kPath = u"/io/daylayer/Companion"_s;
@@ -50,15 +59,17 @@ struct Operation {
     const char* what;
     const char* title;
     const char16_t* keywords;
+    After after = After::Hide;
+    bool global = false; // Needs no window: not "Window: ..." but a system command.
 };
 
 const QList<Operation>& operations() {
     // NOLINTBEGIN(modernize-use-designated-initializers): a table.
     static const QList<Operation> list{
-        {"left", "Left half", u"tile snap"},
-        {"right", "Right half", u"tile snap"},
-        {"top", "Top half", u"tile snap"},
-        {"bottom", "Bottom half", u"tile snap"},
+        {"left", "Left half", u"tile snap cycle"},
+        {"right", "Right half", u"tile snap cycle"},
+        {"top", "Top half", u"tile snap cycle"},
+        {"bottom", "Bottom half", u"tile snap cycle"},
         {"top-left", "Top left quarter", u"tile corner"},
         {"top-right", "Top right quarter", u"tile corner"},
         {"bottom-left", "Bottom left quarter", u"tile corner"},
@@ -68,7 +79,28 @@ const QList<Operation>& operations() {
         {"right-third", "Right third", u"tile"},
         {"left-two-thirds", "Left two thirds", u"tile"},
         {"right-two-thirds", "Right two thirds", u"tile"},
+        {"first-fourth", "First fourth", u"tile quarter column"},
+        {"second-fourth", "Second fourth", u"tile quarter column"},
+        {"third-fourth", "Third fourth", u"tile quarter column"},
+        {"last-fourth", "Last fourth", u"tile quarter column"},
+        {"left-three-fourths", "Left three fourths", u"tile quarters"},
+        {"right-three-fourths", "Right three fourths", u"tile quarters"},
+        {"top-left-sixth", "Top left sixth", u"tile grid"},
+        {"top-center-sixth", "Top middle sixth", u"tile grid center"},
+        {"top-right-sixth", "Top right sixth", u"tile grid"},
+        {"bottom-left-sixth", "Bottom left sixth", u"tile grid"},
+        {"bottom-center-sixth", "Bottom middle sixth", u"tile grid center"},
+        {"bottom-right-sixth", "Bottom right sixth", u"tile grid"},
         {"center", "Centre", u"center middle"},
+        {"move-center", "Centre without resizing", u"center middle move"},
+        {"reasonable", "Reasonable size", u"resize medium smaller center"},
+        {"maximize-height", "Maximise height", u"maximize tall vertical"},
+        {"maximize-width", "Maximise width", u"maximize wide horizontal"},
+        {"move-left", "Move to the left edge", u"push side"},
+        {"move-right", "Move to the right edge", u"push side"},
+        {"move-up", "Move to the top edge", u"push up"},
+        {"move-down", "Move to the bottom edge", u"push down"},
+        {"restore", "Restore the size before tiling", u"undo previous back"},
         {"maximize", "Maximise or restore", u"maximize big"},
         {"fullscreen", "Full screen on or off", u"fullscreen"},
         {"minimize", "Minimise", u"minimize hide"},
@@ -77,13 +109,49 @@ const QList<Operation>& operations() {
         {"next-workspace", "To the next workspace", u"move desktop right"},
         {"previous-workspace", "To the previous workspace", u"move desktop left"},
         {"next-screen", "To the next screen", u"move monitor display"},
+        {"previous-screen", "To the previous screen", u"move monitor display"},
+        {"minimize-screen", "Minimise all on this screen", u"minimize hide display monitor"},
         {"close", "Close", u"quit"},
+        {"minimize-others", "Hide all other windows", u"minimize others except front"},
+        {"quit-others", "Quit all other apps", u"close except front", After::Confirm, true},
+        {"quit-all", "Quit all apps", u"close everything", After::Confirm, true},
+        {"show-desktop", "Show the desktop", u"minimize all windows hide", After::Hide, true},
+        {"dismiss-notifications", "Dismiss all notifications", u"clear notification banners",
+         After::Hide, true},
+        {"workspace-next", "Switch to the next workspace", u"desktop right go", After::Hide, true},
+        {"workspace-previous", "Switch to the previous workspace", u"desktop left go", After::Hide,
+         true},
     };
     // NOLINTEND(modernize-use-designated-initializers)
     return list;
 }
 
-PaletteItem windowItem(const QJsonObject& window) {
+// What the extension before 2026-12-22 placed itself, through Do().
+bool olderExtensionKnows(const QString& what) {
+    static const QSet<QString> places{u"left"_s,
+                                      u"right"_s,
+                                      u"top"_s,
+                                      u"bottom"_s,
+                                      u"top-left"_s,
+                                      u"top-right"_s,
+                                      u"bottom-left"_s,
+                                      u"bottom-right"_s,
+                                      u"left-third"_s,
+                                      u"center-third"_s,
+                                      u"right-third"_s,
+                                      u"left-two-thirds"_s,
+                                      u"right-two-thirds"_s,
+                                      u"center"_s};
+    return places.contains(what);
+}
+
+// Whether `what` is worked out here and placed through Frame() and MoveResize().
+bool placedHere(const QString& what) {
+    return what == u"restore" || what.startsWith(u"size:") || what.startsWith(u"place:") ||
+           core::windowFrame(what, {0, 0, 1, 1}, {0, 0, 2, 2}, 0, false).has_value();
+}
+
+PaletteItem windowItem(Companion* companion, const QJsonObject& window) {
     const auto id = static_cast<uint>(window.value(u"id"_s).toInteger());
     QList<PaletteAction> actions{{.title = tr("Switch to it"), .icon = u"play"_s, .run = [id] {
                                       return perform(id, u"activate"_s);
@@ -91,12 +159,14 @@ PaletteItem windowItem(const QJsonObject& window) {
     actions.append({.title = tr("Close the window"), .icon = u"close"_s, .run = [id] {
                         return perform(id, u"close"_s);
                     }});
-    for (const char* what : {"left", "right", "maximize", "minimize", "above", "next-workspace"}) {
+    for (const char* what : {"left", "right", "maximize", "fullscreen", "minimize", "above",
+                             "next-workspace", "next-screen", "restore"}) {
         for (const Operation& operation : operations()) {
             if (qstrcmp(operation.what, what) == 0) {
-                actions.append({.title = tr(operation.title), .icon = u"grid"_s, .run = [id, what] {
-                                    return perform(id, QString::fromLatin1(what));
-                                }});
+                actions.append(
+                    {.title = tr(operation.title), .icon = u"grid"_s, .run = [companion, id, what] {
+                         return companion->arrange(id, QString::fromLatin1(what));
+                     }});
             }
         }
     }
@@ -113,12 +183,45 @@ PaletteItem windowItem(const QJsonObject& window) {
 } // namespace
 
 Companion::Companion() {
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardFrom"_s, this,
+                                          SLOT(onClipboardFrom(QString, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardFiles"_s, this,
+                                          SLOT(onClipboardFiles(QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardText"_s, this,
                                           SLOT(onClipboardText(QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardImage"_s, this,
                                           SLOT(onClipboardImage(QByteArray)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"KeyPressed"_s, this,
                                           SLOT(onKeyPressed(QString, QString)));
+}
+
+void Companion::onClipboardText(const QString& text) {
+    emit copied(text, std::exchange(m_app, {}), std::exchange(m_appId, {}));
+}
+
+void Companion::onClipboardImage(const QByteArray& png) {
+    emit copiedImage(png, std::exchange(m_app, {}), std::exchange(m_appId, {}));
+}
+
+void Companion::onClipboardFiles(const QString& uriList) {
+    QStringList paths;
+    for (const QString& line : uriList.split(u'\n', Qt::SkipEmptyParts)) {
+        const QUrl url(line.trimmed());
+        if (line.startsWith(u'#')) {
+            continue; // A comment, which text/uri-list allows.
+        }
+        if (!url.isLocalFile()) {
+            paths.clear(); // The extension sends only local files; anything else is left out.
+            break;
+        }
+        paths.append(url.toLocalFile());
+    }
+    if (paths.isEmpty()) {
+        m_app.clear();
+        m_appId.clear();
+        return;
+    }
+    emit copiedFiles(paths, std::exchange(m_app, {}), std::exchange(m_appId, {}));
 }
 
 QString Companion::busName() {
@@ -153,25 +256,161 @@ void Companion::refresh() {
         const QJsonArray list =
             QJsonDocument::fromJson((reply.isError() ? QString() : reply.value()).toUtf8()).array();
         for (const QJsonValue window : list) {
-            m_windows.append(windowItem(window.toObject()));
+            m_windows.append(windowItem(this, window.toObject()));
         }
         watcher->deleteLater();
         emit windowsChanged();
     });
 }
 
-QList<PaletteItem> Companion::commands() {
+QList<PaletteItem> Companion::commands(const Ask& ask) {
     QList<PaletteItem> result;
     for (const Operation& operation : operations()) {
         const QString what = QString::fromLatin1(operation.what);
-        PaletteItem command = item(
-            u"window."_s + what, tr("Window: %1").arg(tr(operation.title)), u"icon:grid"_s,
-            {{.title = tr("Run"), .icon = u"play"_s, .run = [what] { return perform(0, what); }}});
-        command.kind = tr("Window");
+        PaletteItem command =
+            item(u"window."_s + what,
+                 operation.global ? tr(operation.title) : tr("Window: %1").arg(tr(operation.title)),
+                 u"icon:grid"_s,
+                 {{.title = tr("Run"),
+                   .icon = u"play"_s,
+                   .run = [this, what] { return arrange(0, what); },
+                   .after = operation.after}});
+        command.kind = operation.global ? tr("System") : tr("Window");
         command.keywords = QString::fromUtf16(operation.keywords).split(u' ');
         result.append(command);
     }
+    // Exact sizes and places (WRK-040).
+    for (const auto& [what, title, prompt] :
+         {std::tuple{u"size"_s, tr("Window: Resize to a size..."),
+                     tr("Width and height in pixels, such as 1280x720")},
+          std::tuple{u"place"_s, tr("Window: Move to a place..."),
+                     tr("Left and top in pixels from the screen's corner, such as 100, 50")}}) {
+        PaletteItem command =
+            item(u"window."_s + what, title, u"icon:grid"_s,
+                 {{.title = tr("Run"),
+                   .icon = u"keyboard"_s,
+                   .run =
+                       [this, ask, what, title, prompt] {
+                           ask(title, prompt, [this, what](const QString& text) {
+                               if (!core::twoNumbers(text)) {
+                                   return tr("Type two numbers, such as 1280x720.");
+                               }
+                               return arrange(0, what + u':' + text);
+                           });
+                           return QString();
+                       },
+                   .after = After::Stay}});
+        command.kind = tr("Window");
+        command.keywords = {u"exact pixels resize move position"_s};
+        result.append(command);
+    }
     return result;
+}
+
+QString Companion::arrange(uint id, const QString& what) {
+    // Without the extension, perform() says what is missing.
+    if (!placedHere(what) || !isRunning()) {
+        return perform(id, what);
+    }
+    QDBusMessage call = companionCall(u"Frame"_s);
+    call << id;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, id, what] {
+        watcher->deleteLater();
+        const QDBusPendingReply<QString> reply = *watcher;
+        if (reply.isError()) {
+            // GNOME still runs the extension from before; it places the older names itself.
+            if (olderExtensionKnows(what)) {
+                (void)perform(id, what);
+            } else {
+                launch::notify(tr("Not moved"),
+                               tr("Log out and in once, so that GNOME loads the new Daylayer "
+                                  "extension."));
+            }
+            return;
+        }
+        place(what, reply.value());
+    });
+    return {};
+}
+
+// Moves the window that Frame() answered about, in `json`, where `what` says.
+void Companion::place(const QString& what, const QString& json) {
+    const QJsonObject window = QJsonDocument::fromJson(json.toUtf8()).object();
+    const auto rect = [](const QJsonValue& value) {
+        const QJsonObject o = value.toObject();
+        return QRect(o.value(u"x"_s).toInt(), o.value(u"y"_s).toInt(), o.value(u"width"_s).toInt(),
+                     o.value(u"height"_s).toInt());
+    };
+    const auto windowId = static_cast<uint>(window.value(u"id"_s).toInteger());
+    const QRect frame = rect(window.value(u"frame"_s));
+    const QRect area = rect(window.value(u"area"_s));
+    if (windowId == 0 || !area.isValid()) {
+        return;
+    }
+    if (what == u"restore") {
+        const auto tiled = m_tiled.constFind(windowId);
+        if (tiled == m_tiled.cend()) {
+            launch::notify(tr("Nothing to restore"), tr("Daylayer has not moved this window yet."));
+            return;
+        }
+        const QRect before = tiled->before;
+        m_tiled.erase(tiled);
+        moveResize(windowId, frame, before);
+        return;
+    }
+    std::optional<QRect> target;
+    if (const auto numbers = core::twoNumbers(what.section(u':', 1))) {
+        target = what.startsWith(u"size:")
+                     ? core::resizedFrame(frame, area, {numbers->x(), numbers->y()})
+                     : core::movedFrame(frame, area, *numbers);
+    } else {
+        target = core::windowFrame(what, frame, area, preferences::windowsGap(),
+                                   preferences::windowsCycleHalves());
+    }
+    if (!target) {
+        return;
+    }
+    // The size to restore is the one before Daylayer first moved it, or the user did since.
+    Tiled& tiled = m_tiled[windowId];
+    if (tiled.placed != frame) {
+        tiled.before = frame;
+    }
+    tiled.placed = *target;
+    moveResize(windowId, frame, *target);
+}
+
+void Companion::moveResize(uint id, const QRect& frame, const QRect& target) {
+    if (frame == target) {
+        return;
+    }
+    QDBusMessage call = companionCall(u"MoveResize"_s);
+    call << id << target.x() << target.y() << target.width() << target.height();
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
+QString Companion::app(const QString& desktopId, const QString& what) {
+    if (!isRunning()) {
+        return tr("This needs Daylayer's GNOME extension. Search for “Switch windows”.");
+    }
+    constexpr int kWaitMs = 1000;
+    QDBusMessage call = companionCall(u"App"_s);
+    call << desktopId << what;
+    const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(call, QDBus::Block, kWaitMs);
+    if (!reply.isValid()) {
+        return tr("Log out and in once, so that GNOME loads the new Daylayer extension.");
+    }
+    return reply.value() ? QString() : tr("It is not running.");
+}
+
+void Companion::blockApps(const QStringList& desktopIds) {
+    if (isRunning()) {
+        QDBusMessage call = companionCall(u"BlockApps"_s);
+        call << QString::fromUtf8(
+            QJsonDocument(QJsonArray::fromStringList(desktopIds)).toJson(QJsonDocument::Compact));
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
 }
 
 void Companion::grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts) {

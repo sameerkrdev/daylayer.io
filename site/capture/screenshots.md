@@ -20,7 +20,7 @@ Press one key to choose a tool:
 | A | Arrow | B | Blur |
 | R | Rectangle | E | Eraser |
 
-Change the keys in **Settings**, **General**.
+Change the keys in **Settings**, **Screenshot**, **Drawing tool keys**.
 
 ## Scrolling screenshots
 
@@ -40,6 +40,17 @@ Scrolling pauses while the mouse pointer is outside the area. To scroll yourself
 Moving pictures and long empty stretches can make Daylayer lose its place. Scroll back up a little until the bar shows the height again.
 
 {% endhint %}
+
+## Find a screenshot
+
+Open **Screenshots and recordings** in the palette. Your captures show in a grid, newest first. Type part of a name, or:
+
+* `date:today`, `date:yesterday`, `date:week` or `date:month`
+* `name:` and a word
+
+**Enter** copies the picture. **Ctrl+K** opens it, shows it in its folder or moves it to the trash. **Copy the newest screenshot** copies the last one without opening the list.
+
+Searching the text inside screenshots is not there yet. The list and the filters are not tested by hand yet.
 
 ## Good to know
 

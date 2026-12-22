@@ -83,6 +83,9 @@ private slots:
             store.recordUse("b", now.addSecs(-60));
             store.recordUse("b", now);
             store.setFavorite("a", true);
+            store.setHidden("a", true);
+            store.setHidden("b", true);
+            store.setHidden("b", false);
             store.setAlias("a", "xx");
             store.setAlias("b", "XX"); // Taken over.
             store.addLink({.name = "gh", .value = "https://github.com/search?q={query}"});
@@ -100,6 +103,8 @@ private slots:
         QCOMPARE(store.useScore("c", now), 0);
         QCOMPARE(store.recent(), QStringList({"b", "a"}));
         QCOMPARE(store.favorites(), QStringList({"a"}));
+        QVERIFY(store.isHidden("a"));
+        QVERIFY(!store.isHidden("b"));
         QCOMPARE(store.alias("a"), QString());
         QCOMPARE(store.alias("b"), QString("XX"));
         QCOMPARE(store.links().size(), 1);

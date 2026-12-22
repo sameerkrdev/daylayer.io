@@ -4,6 +4,8 @@
 #include "core/answers/calculator.h"
 #include "sources.h"
 
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QRegularExpression>
@@ -21,6 +23,8 @@ namespace {
 using sources::item;
 
 const QString kRatesUrl = u"https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"_s;
+// Public, no account or key; rates per US dollar, coins included.
+const QString kCryptoUrl = u"https://api.coinbase.com/v2/exchange-rates?currency=USD"_s;
 constexpr qint64 kMaxAgeSeconds = 43'200; // Twelve hours.
 constexpr qint64 kMaxReply = 200'000;
 
@@ -43,74 +47,145 @@ QString codeOf(const QString& name) {
     return codes.contains(code) ? code : names.value(name.toLower());
 }
 
+// A coin's code: "btc", "bitcoin"; empty for anything else.
+QString cryptoOf(const QString& name) {
+    static const QHash<QString, QString> names{
+        {u"bitcoin"_s, u"BTC"_s},  {u"bitcoins"_s, u"BTC"_s}, {u"ether"_s, u"ETH"_s},
+        {u"ethereum"_s, u"ETH"_s}, {u"solana"_s, u"SOL"_s},   {u"dogecoin"_s, u"DOGE"_s},
+        {u"litecoin"_s, u"LTC"_s}, {u"cardano"_s, u"ADA"_s},  {u"ripple"_s, u"XRP"_s}};
+    static const QStringList codes{u"BTC"_s, u"ETH"_s, u"SOL"_s,  u"DOGE"_s, u"LTC"_s,
+                                   u"ADA"_s, u"XRP"_s, u"USDT"_s, u"USDC"_s, u"DOT"_s};
+    const QString code = name.toUpper();
+    return codes.contains(code) ? code : names.value(name.toLower());
+}
+
+// A coin, or any currency the bank knows.
+QString anyCode(const QString& name) {
+    const QString coin = cryptoOf(name);
+    return coin.isEmpty() ? codeOf(name) : coin;
+}
+
+// "1,500" and "k" as 1500000.
+double amountOf(const QString& digits, const QString& scale) {
+    static const QHash<QString, double> scales{{u"k"_s, 1e3}, {u"m"_s, 1e6}, {u"b"_s, 1e9}};
+    return QString(digits).remove(u',').toDouble() * scales.value(scale.toLower(), 1);
+}
+
+// The rates in Coinbase's JSON.
+QHash<QString, double> coinRates(const QByteArray& body) {
+    const QJsonObject all = QJsonDocument::fromJson(body)
+                                .object()
+                                .value(u"data"_s)
+                                .toObject()
+                                .value(u"rates"_s)
+                                .toObject();
+    QHash<QString, double> rates;
+    for (auto it = all.begin(); it != all.end(); ++it) {
+        if (const double value = it.value().toString().toDouble(); value > 0) {
+            rates.insert(it.key(), value);
+        }
+    }
+    return rates;
+}
+
+// The rates in the bank's XML.
+QHash<QString, double> bankRates(const QByteArray& body) {
+    static const QRegularExpression rate(u"currency='([A-Z]{3})'\\s+rate='([\\d.]+)'"_s);
+    const QString xml = QString::fromUtf8(body);
+    QHash<QString, double> rates;
+    for (auto it = rate.globalMatch(xml); it.hasNext();) {
+        const auto found = it.next();
+        if (const double value = found.captured(2).toDouble(); value > 0) {
+            rates.insert(found.captured(1), value);
+        }
+    }
+    return rates;
+}
+
 } // namespace
 
 QList<PaletteItem> Currency::answers(const QString& query) {
     static const QRegularExpression pattern(
-        u"^(?<before>[$€£₹¥₩])?\\s*(?<amount>\\d[\\d,]*(?:\\.\\d+)?)\\s*(?<after>[a-z]+|[$€£₹¥₩])?\\s+(?:in|to|as)\\s+(?<to>[a-z]+|[$€£₹¥₩])$"_s,
+        u"^(?<before>[$€£₹¥₩]|[a-z]{3,4}(?=\\s*\\d))?\\s*(?<amount>\\d[\\d,]*(?:\\.\\d+)?)(?<scale>[kmb](?![a-z]))?\\s*(?<after>[a-z]+|[$€£₹¥₩])?\\s+(?:in|to|as)\\s+(?<to>[a-z]+|[$€£₹¥₩])$"_s,
         QRegularExpression::CaseInsensitiveOption);
     const auto match = pattern.match(query.simplified());
-    const QString from =
-        codeOf(match.captured(match.hasCaptured(u"before") ? u"before" : u"after"));
-    const QString to = codeOf(match.captured(u"to"));
+    const QString fromName = match.captured(match.hasCaptured(u"before") ? u"before" : u"after");
+    const bool crypto = !cryptoOf(fromName).isEmpty() || !cryptoOf(match.captured(u"to")).isEmpty();
+    const QString from = crypto ? anyCode(fromName) : codeOf(fromName);
+    const QString to = crypto ? anyCode(match.captured(u"to")) : codeOf(match.captured(u"to"));
     if (!match.hasMatch() || from.isEmpty() || to.isEmpty()) {
         return {};
     }
-    const bool old =
-        !m_fetched.isValid() || m_fetched.secsTo(QDateTime::currentDateTime()) > kMaxAgeSeconds;
-    if (m_rates.isEmpty() || old) {
-        const QString title = m_problem.isEmpty()
-                                  ? sources::tr("Get today's rates from the European Central Bank")
-                                  : m_problem;
-        return {item({}, title, u"icon:link"_s,
-                     {{.title = sources::tr("Download"),
-                       .icon = u"link"_s,
-                       .run =
-                           [this] {
-                               download();
-                               return QString();
-                           },
-                       .after = PaletteAction::After::Stay}})};
+    const Rates& source = crypto ? m_crypto : m_bank;
+    const bool old = !source.fetched.isValid() ||
+                     source.fetched.secsTo(QDateTime::currentDateTime()) > kMaxAgeSeconds;
+    const PaletteAction refresh{.title = sources::tr("Get new rates"),
+                                .icon = u"link"_s,
+                                .run =
+                                    [this, crypto] {
+                                        download(crypto);
+                                        return QString();
+                                    },
+                                .after = PaletteAction::After::Stay};
+    if (source.rates.isEmpty() || old) {
+        QString title = crypto ? sources::tr("Get today's prices from Coinbase")
+                               : sources::tr("Get today's rates from the European Central Bank");
+        if (!source.problem.isEmpty()) {
+            title = source.problem;
+        }
+        PaletteItem ask = item({}, title, u"icon:link"_s, {refresh});
+        ask.subtitle = crypto ? sources::tr("Asks api.coinbase.com, without an account")
+                              : sources::tr("Asks ecb.europa.eu");
+        return {ask};
     }
-    if (!m_rates.contains(from) || !m_rates.contains(to)) {
+    if (!source.rates.contains(from) || !source.rates.contains(to)) {
         return {};
     }
-    const double amount = match.captured(u"amount").remove(u',').toDouble();
-    const double value = amount / m_rates.value(from) * m_rates.value(to);
-    const double rounded = std::round(value * 100) / 100;
+    const double amount = amountOf(match.captured(u"amount"), match.captured(u"scale"));
+    const double value = amount / source.rates.value(from) * source.rates.value(to);
+    // Two decimals for money; more for a small share of a coin.
+    constexpr double kCents = 100;
+    constexpr int kDigits = 6;
+    const double rounded = std::abs(value) >= 1 || !crypto
+                               ? std::round(value * kCents) / kCents
+                               : QString::number(value, 'g', kDigits).toDouble();
     PaletteItem result =
         item({}, core::formatGrouped(rounded) + u' ' + to, u"icon:calculator"_s,
-             {sources::copyAction(sources::tr("Copy the answer"), core::formatNumber(rounded))});
-    result.subtitle = sources::tr("%1 %2 at the European Central Bank's rate")
+             {sources::copyAction(sources::tr("Copy the answer"), core::formatNumber(rounded)),
+              {.title = sources::tr("Swap currencies"),
+               .icon = u"redo"_s,
+               .run =
+                   [this, amount, from, to] {
+                       emit queryWanted(u"%1 %2 in %3"_s.arg(core::formatNumber(amount), to, from));
+                       return QString();
+                   },
+               .after = PaletteAction::After::Stay},
+              refresh});
+    result.subtitle = (crypto ? sources::tr("%1 %2 at Coinbase's price")
+                              : sources::tr("%1 %2 at the European Central Bank's rate"))
                           .arg(core::formatGrouped(amount), from);
     return {result};
 }
 
-void Currency::download() {
+void Currency::download(bool crypto) {
     if (m_network == nullptr) {
         m_network = std::make_unique<QNetworkAccessManager>();
     }
-    QNetworkRequest request{QUrl(kRatesUrl)};
+    QNetworkRequest request{QUrl(crypto ? kCryptoUrl : kRatesUrl)};
     request.setTransferTimeout(10s);
     QNetworkReply* reply = m_network->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, crypto] {
         reply->deleteLater();
-        static const QRegularExpression rate(u"currency='([A-Z]{3})'\\s+rate='([\\d.]+)'"_s);
-        const QString xml = QString::fromUtf8(reply->read(kMaxReply));
-        QHash<QString, double> rates;
-        for (auto it = rate.globalMatch(xml); it.hasNext();) {
-            const auto found = it.next();
-            if (const double value = found.captured(2).toDouble(); value > 0) {
-                rates.insert(found.captured(1), value);
-            }
-        }
-        m_problem.clear();
+        const QByteArray body = reply->read(kMaxReply);
+        QHash<QString, double> rates = crypto ? coinRates(body) : bankRates(body);
+        Rates& source = crypto ? m_crypto : m_bank;
+        source.problem.clear();
         if (rates.isEmpty()) {
-            m_problem = sources::tr("Could not get the rates. Press Enter to try again.");
+            source.problem = sources::tr("Could not get the rates. Press Enter to try again.");
         } else {
-            rates.insert(u"EUR"_s, 1);
-            m_rates = rates;
-            m_fetched = QDateTime::currentDateTime();
+            rates.insert(crypto ? u"USD"_s : u"EUR"_s, 1);
+            source.rates = rates;
+            source.fetched = QDateTime::currentDateTime();
         }
         emit changed();
     });

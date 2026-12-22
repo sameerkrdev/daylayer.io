@@ -18,7 +18,7 @@ With selected text (**Ctrl+T**) you can also fix spelling, summarise, explain, t
 
 Every row says where the text goes. Nothing is sent before you press **Enter**. Claude is started without any tools, so it cannot read files or run commands.
 
-Choose the program, or turn this off, in **Settings**, **Command palette**.
+Choose the program, or turn this off, in **Settings**, **AI answers**.
 
 {% hint style="info" %}
 

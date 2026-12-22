@@ -7,7 +7,12 @@
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDBusReply>
+#include <QLocale>
 #include <QStandardPaths>
+#include <QStorageInfo>
+#include <QUrl>
+
+#include <array>
 
 namespace daylayer::app::sources {
 
@@ -79,6 +84,37 @@ QStringList setting(const QString& schema, const QString& key, const QString& va
     return {u"gsettings"_s, u"set"_s, schema, key, value};
 }
 
+// GNOME's own airplane mode, as its quick settings turn it on (SYS-032).
+QString setAirplaneMode(bool on) {
+    const QString rfkill = u"org.gnome.SettingsDaemon.Rfkill"_s;
+    QDBusMessage call =
+        QDBusMessage::createMethodCall(rfkill, u"/org/gnome/SettingsDaemon/Rfkill"_s,
+                                       u"org.freedesktop.DBus.Properties"_s, u"Set"_s);
+    call << rfkill << u"AirplaneMode"_s << QVariant::fromValue(QDBusVariant(on));
+    constexpr int kTimeoutMs = 2000;
+    const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, kTimeoutMs);
+    return reply.type() == QDBusMessage::ErrorMessage ? tr("GNOME did not change airplane mode.")
+                                                      : QString();
+}
+
+// Removable drives, where the desktop mounts them.
+QList<QStorageInfo> removableDrives() {
+    QList<QStorageInfo> result;
+    for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
+        const QString path = volume.rootPath();
+        if (path.startsWith(u"/media/") || path.startsWith(u"/run/media/")) {
+            result.append(volume);
+        }
+    }
+    return result;
+}
+
+QString eject(const QString& path) {
+    bool ok = false;
+    (void)launch::output({u"gio"_s, u"mount"_s, u"--eject"_s, path}, ok);
+    return ok ? QString() : tr("Could not eject it. Close the files open on it first.");
+}
+
 } // namespace
 
 QList<PaletteItem> players() {
@@ -131,6 +167,46 @@ PaletteAction copyAction(const QString& title, const QString& text) {
             }};
 }
 
+QList<PaletteItem> drives() {
+    const QList<QStorageInfo> found = removableDrives();
+    if (found.isEmpty()) {
+        return {item({}, tr("No removable drive is mounted."), u"icon:info"_s, {})};
+    }
+    QStringList paths;
+    for (const QStorageInfo& drive : found) {
+        paths.append(drive.rootPath());
+    }
+    QList<PaletteItem> result{item({}, tr("Eject all"), u"icon:close"_s,
+                                   {{.title = tr("Eject"), .icon = u"close"_s, .run = [paths] {
+                                         QString problem;
+                                         for (const QString& path : paths) {
+                                             if (const QString one = eject(path); !one.isEmpty()) {
+                                                 problem = one;
+                                             }
+                                         }
+                                         return problem;
+                                     }}})};
+    for (const QStorageInfo& drive : found) {
+        const QString path = drive.rootPath();
+        PaletteItem row =
+            item({}, drive.displayName(), u"icon:folder"_s,
+                 {{.title = tr("Eject"), .icon = u"close"_s, .run = [path] { return eject(path); }},
+                  {.title = tr("Open"), .icon = u"folder"_s, .run = [path] {
+                       return launch::open(QUrl::fromLocalFile(path));
+                   }}});
+        row.subtitle = tr("%1 free of %2")
+                           .arg(QLocale().formattedDataSize(drive.bytesAvailable()),
+                                QLocale().formattedDataSize(drive.bytesTotal()));
+        result.append(row);
+    }
+    return result;
+}
+
+QString setVolume(int percent) {
+    return launch::start({u"wpctl"_s, u"set-volume"_s, u"-l"_s, u"1"_s, u"@DEFAULT_AUDIO_SINK@"_s,
+                          QString::number(percent) + u'%'});
+}
+
 QList<PaletteItem> systemCommands() {
     const QString interface = u"org.gnome.desktop.interface"_s;
     const QString notifications = u"org.gnome.desktop.notifications"_s;
@@ -152,6 +228,7 @@ QList<PaletteItem> systemCommands() {
          u"shut down shutdown turn off",
          {u"gnome-session-quit"_s, u"--power-off"_s}},
         {"sleep", "Sleep", u"power", u"suspend", {u"systemctl"_s, u"suspend"_s}},
+        {"hibernate", "Hibernate", u"power", u"suspend to disk", {u"systemctl"_s, u"hibernate"_s}},
         {"dark", "Dark appearance", u"theme", u"theme mode night",
          setting(interface, u"color-scheme"_s, u"prefer-dark"_s)},
         {"light", "Light appearance", u"theme", u"theme mode day",
@@ -186,6 +263,16 @@ QList<PaletteItem> systemCommands() {
          u"sound",
          u"mic audio input",
          {u"wpctl"_s, u"set-mute"_s, microphone, u"toggle"_s}},
+        {"camera-off", "Turn off the camera", u"camera", u"webcam privacy block disable",
+         setting(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s, u"true"_s)},
+        {"camera-on", "Turn on the camera", u"camera", u"webcam privacy allow enable",
+         setting(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s, u"false"_s)},
+        {"hidden-files-on", "Show hidden files in Files", u"folder",
+         u"dot files nautilus file manager",
+         setting(u"org.gtk.gtk4.Settings.FileChooser"_s, u"show-hidden"_s, u"true"_s)},
+        {"hidden-files-off", "Hide hidden files in Files", u"folder",
+         u"dot files nautilus file manager",
+         setting(u"org.gtk.gtk4.Settings.FileChooser"_s, u"show-hidden"_s, u"false"_s)},
         {"wifi-on",
          "Turn on Wi-Fi",
          u"link",
@@ -237,6 +324,25 @@ QList<PaletteItem> systemCommands() {
     QList<PaletteItem> result;
     result.append(systemItem(u"system.lock"_s, tr("Lock the screen"), u"power"_s, u"secure away"_s,
                              {.title = tr("Lock"), .icon = u"power"_s, .run = lockScreen}));
+    for (const bool on : {true, false}) {
+        result.append(systemItem(
+            on ? u"system.airplane-on"_s : u"system.airplane-off"_s,
+            on ? tr("Turn on Airplane mode") : tr("Turn off Airplane mode"), u"link"_s,
+            u"flight wireless radio wi-fi bluetooth offline"_s,
+            {.title = tr("Run"), .icon = u"play"_s, .run = [on] { return setAirplaneMode(on); }}));
+    }
+    if (!QStandardPaths::findExecutable(u"wpctl"_s).isEmpty()) {
+        constexpr std::array kLevels{0, 25, 50, 75, 100};
+        for (const int level : kLevels) {
+            result.append(systemItem(u"system.volume-%1"_s.arg(level),
+                                     tr("Set the volume to %1 %").arg(level), u"sound"_s,
+                                     u"sound audio level loud quiet"_s,
+                                     {.title = tr("Run"),
+                                      .icon = u"play"_s,
+                                      .run = [level] { return setVolume(level); },
+                                      .after = After::Stay}));
+        }
+    }
     for (const Command& entry : commands) {
         if (QStandardPaths::findExecutable(entry.command.constFirst()).isEmpty()) {
             continue;

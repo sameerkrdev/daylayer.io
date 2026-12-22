@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings window: a left navigation with Dashboard, General and one page per module (the
-// pages are files next to this one; SettingsModules lists the modules).
+// Settings window, laid out like macOS System Settings: Home, General, Shortcuts and the guide on
+// the left, then one page per feature (ExtensionCatalog), each with everything about it. The
+// welcome tour covers it on the first start.
 // Preferences are read and written through the Preferences singleton; `backend` does what QML
-// cannot (desktop shortcuts, folder chooser, run at login).
+// cannot (desktop shortcuts, folder chooser, run at login, opening the palette).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,22 +13,16 @@ Window {
     id: root
 
     required property SettingsBackend backend
-    property string page: "dashboard"
-    property string extension: "" // On the Extensions page: the one whose detail page shows.
+    property string page: "home" // home, general, shortcuts, guide or a feature's id.
     property string message: ""
-
-    function pageTitle(name) {
-        if (name === "dashboard")
-            return qsTr("Dashboard");
-        if (name === "general")
-            return qsTr("General");
-        if (name === "shortcuts")
-            return qsTr("Shortcuts");
-        if (name === "extensions")
-            return root.extension !== "" ? ExtensionCatalog.find(root.extension).name : qsTr("Extensions");
-        const module = SettingsModules.find(name);
-        return module ? module.name : "";
-    }
+    property bool touring: false
+    property string navQuery: "" // The sidebar's search.
+    readonly property var feature: ExtensionCatalog.find(page)
+    readonly property var titles: ({
+            general: qsTr("General"),
+            shortcuts: qsTr("Shortcuts"),
+            guide: qsTr("Guide")
+        })
 
     title: qsTr("Daylayer Settings")
     width: 1040
@@ -38,8 +33,15 @@ Window {
     // The recording toolbar, in another process, changes some of them.
     onActiveChanged: if (active)
         Preferences.reload()
-    onPageChanged: extension = ""
-    onExtensionChanged: flick.contentY = 0
+    onPageChanged: flick.contentY = 0
+    Component.onCompleted: touring = !Preferences.tourSeen
+
+    // Whether a feature matches the sidebar's search: every word in its name, what it does or
+    // its examples.
+    function matches(entry, query) {
+        const text = [entry.name, entry.description].concat(entry.uses.map(u => u.slice(0, 2).join(" "))).join(" ").toLowerCase();
+        return query.toLowerCase().split(/\s+/).every(word => text.includes(word));
+    }
 
     Connections {
         function onFolderChosen(key: string, path: string) {
@@ -56,81 +58,166 @@ Window {
     Rectangle {
         id: nav
 
-        width: 248
-        height: parent.height
+        // A panel of its own, floating over the window as on macOS 26.
+        x: Tokens.padSmall
+        y: Tokens.padSmall
+        width: 228
+        height: parent.height - 2 * Tokens.padSmall
+        radius: Tokens.radiusTransient
         color: Tokens.side
-
-        Rectangle {
-            anchors.right: parent.right
-            width: 1
-            height: parent.height
-            color: Tokens.border
-        }
+        border.color: Tokens.border
 
         Column {
-            anchors.fill: parent
-            anchors.margins: Tokens.padSmall
-            spacing: 3
+            id: navTop
+
+            x: Tokens.padSmall
+            y: Tokens.padSmall
+            width: parent.width - 2 * Tokens.padSmall
+            spacing: Tokens.padSmall
 
             Row {
-                height: 60
+                height: 48
                 leftPadding: Tokens.padSmall
                 spacing: Tokens.padMedium
 
                 Logo {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 36
-                    height: 36
+                    width: 24
+                    height: 24
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Daylayer")
                     color: Tokens.text
-                    font.pointSize: 14
+                    font.pointSize: Tokens.textBody * 1.15
                     font.weight: Font.Bold
                 }
             }
-            NavItem {
-                icon: "grid"
-                label: qsTr("Dashboard")
-                current: root.page === "dashboard"
-                onSelected: root.page = "dashboard"
-            }
-            NavItem {
-                icon: "sliders"
-                label: qsTr("General")
-                current: root.page === "general"
-                onSelected: root.page = "general"
-            }
-            NavItem {
-                icon: "layers"
-                label: qsTr("Extensions")
-                current: root.page === "extensions"
-                onSelected: {
-                    root.page = "extensions";
-                    root.extension = "";
+            // Finds a feature, as the search in PowerToys and Raycast settings does. Enter
+            // opens the first match.
+            TextArea {
+                id: navSearch
+
+                width: parent.width
+                singleLine: true
+                label: qsTr("Search settings")
+                onEdited: text => root.navQuery = text.trim()
+                onAccepted: {
+                    const first = ExtensionCatalog.all.find(e => root.matches(e, root.navQuery));
+                    if (first)
+                        root.page = first.id;
                 }
             }
-            NavItem {
-                icon: "keyboard"
-                label: qsTr("Shortcuts")
-                current: root.page === "shortcuts"
-                onSelected: root.page = "shortcuts"
-            }
-            Divider {}
-            Repeater {
-                model: SettingsModules.all
+        }
 
-                NavItem {
-                    required property var modelData
+        Flickable {
+            x: Tokens.padSmall
+            y: navTop.y + navTop.height + Tokens.padSmall
+            width: parent.width - 2 * Tokens.padSmall
+            height: tourItem.y - y - Tokens.space
+            contentHeight: navColumn.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
-                    icon: modelData.icon
-                    label: modelData.name
-                    dimmed: modelData.setting !== "" && !Preferences[modelData.setting]
-                    current: root.page === modelData.page
-                    onSelected: root.page = modelData.page
+            Column {
+                id: navColumn
+
+                width: parent.width
+                spacing: 2
+
+                Repeater {
+                    model: root.navQuery === "" ? [
+                        {
+                            page: "home",
+                            icon: "grid",
+                            label: qsTr("Home")
+                        },
+                        {
+                            page: "general",
+                            icon: "sliders",
+                            label: qsTr("General")
+                        },
+                        {
+                            page: "shortcuts",
+                            icon: "keyboard",
+                            label: qsTr("Shortcuts")
+                        },
+                        {
+                            page: "guide",
+                            icon: "info",
+                            label: qsTr("Guide")
+                        }
+                    ] : []
+
+                    NavItem {
+                        required property var modelData
+
+                        icon: modelData.icon
+                        label: modelData.label
+                        current: root.page === modelData.page
+                        onSelected: root.page = modelData.page
+                    }
+                }
+                Repeater {
+                    model: ExtensionCatalog.groups
+
+                    Column {
+                        id: group
+
+                        required property var modelData
+                        readonly property var entries: modelData.ids.map(id => ExtensionCatalog.find(id)).filter(e => root.navQuery === "" || root.matches(e, root.navQuery))
+
+                        visible: entries.length > 0
+                        width: parent.width
+                        spacing: 2
+
+                        Text {
+                            leftPadding: Tokens.padSmall
+                            topPadding: Tokens.padMedium
+                            bottomPadding: Tokens.space
+                            text: group.modelData.name
+                            color: Tokens.muted
+                            font.pointSize: Tokens.textHint
+                            font.weight: Font.DemiBold
+                        }
+                        Repeater {
+                            model: group.entries
+
+                            NavItem {
+                                required property var modelData
+
+                                icon: modelData.icon
+                                tint: modelData.tint
+                                label: modelData.name
+                                dimmed: !Preferences[modelData.setting]
+                                current: root.page === modelData.id
+                                onSelected: root.page = modelData.id
+                            }
+                        }
+                    }
+                }
+                Text {
+                    visible: root.navQuery !== "" && !ExtensionCatalog.all.some(e => root.matches(e, root.navQuery))
+                    leftPadding: Tokens.padSmall
+                    topPadding: Tokens.padMedium
+                    text: qsTr("Nothing matches")
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
                 }
             }
+        }
+
+        // Pinned at the foot, as "Welcome to PowerToys" is.
+        NavItem {
+            id: tourItem
+
+            x: Tokens.padSmall
+            y: parent.height - height - Tokens.padSmall
+            width: parent.width - 2 * Tokens.padSmall
+            icon: "star"
+            tint: Tokens.accentFill
+            label: qsTr("Welcome tour")
+            onSelected: root.touring = true
         }
     }
 
@@ -138,8 +225,8 @@ Window {
     Flickable {
         id: flick
 
-        x: nav.width
-        width: parent.width - nav.width
+        x: nav.x + nav.width
+        width: parent.width - x
         height: parent.height
         contentHeight: pageColumn.implicitHeight + 2 * Tokens.padLarge * 2
         clip: true
@@ -148,15 +235,16 @@ Window {
         Column {
             id: pageColumn
 
-            x: Tokens.padLarge * 2
+            x: Math.max(Tokens.padLarge, (flick.width - width) / 2)
             y: Tokens.padLarge * 2
-            width: Math.min(flick.width - 4 * Tokens.padLarge, 900)
+            width: Math.min(flick.width - 2 * Tokens.padLarge, 720)
             spacing: Tokens.padMedium
 
             Text {
-                text: root.pageTitle(root.page)
+                visible: text !== ""
+                text: root.titles[root.page] ?? ""
                 color: Tokens.text
-                font.pointSize: 22
+                font.pointSize: Tokens.textTitle
                 font.bold: true
                 Accessible.role: Accessible.Heading
                 Accessible.name: text
@@ -184,15 +272,11 @@ Window {
 
             Loader {
                 width: parent.width
-                sourceComponent: ({
-                        dashboard: dashboardPage,
-                        general: generalPage,
-                        shortcuts: shortcutsPage,
-                        extensions: root.extension !== "" ? extensionDetail : extensionsPage,
-                        palette: palettePage,
-                        screenshot: screenshotPage,
-                        recording: recordingPage
-                    })[root.page]
+                sourceComponent: root.feature ? featurePage : (({
+                            general: generalPage,
+                            shortcuts: shortcutsPage,
+                            guide: guidePage
+                        })[root.page] ?? homePage)
             }
         }
     }
@@ -209,12 +293,20 @@ Window {
         opacity: 0.6
     }
 
-    Component {
-        id: dashboardPage
+    WelcomeTour {
+        anchors.fill: parent
+        visible: root.touring
+        backend: root.backend
+        onDone: root.touring = false
+    }
 
-        DashboardPage {
+    Component {
+        id: homePage
+
+        HomePage {
             backend: root.backend
-            onOpened: name => root.page = name
+            onOpened: id => root.page = id
+            onTourWanted: root.touring = true
         }
     }
     Component {
@@ -225,24 +317,30 @@ Window {
         }
     }
     Component {
-        id: extensionsPage
+        id: guidePage
 
-        ExtensionsPage {
-            onOpened: id => root.extension = id
+        GuidePage {
+            backend: root.backend
+            onOpened: id => root.page = id
         }
     }
     Component {
-        id: extensionDetail
+        id: featurePage
 
-        ExtensionDetail {
-            entry: ExtensionCatalog.find(root.extension)
+        FeaturePage {
+            entry: root.feature
             backend: root.backend
             settingsPage: ({
+                    files: filesSettings,
+                    clipboard: clipboardSettings,
+                    web: webSettings,
+                    ai: aiSettings,
+                    calculator: calculatorSettings,
+                    windows: windowsSettings,
+                    everyday: focusSettings,
                     screenshot: screenshotPage,
                     recording: recordingPage
-                })[entry.page] ?? null
-            onBack: root.extension = ""
-            onPageWanted: name => root.page = name
+                })[entry.id] ?? null
         }
     }
     Component {
@@ -253,11 +351,41 @@ Window {
         }
     }
     Component {
-        id: palettePage
+        id: filesSettings
 
-        PalettePage {
+        FilesSettings {}
+    }
+    Component {
+        id: calculatorSettings
+
+        CalculatorSettings {}
+    }
+    Component {
+        id: windowsSettings
+
+        WindowsSettings {}
+    }
+    Component {
+        id: focusSettings
+
+        FocusSettings {}
+    }
+    Component {
+        id: clipboardSettings
+
+        ClipboardSettings {}
+    }
+    Component {
+        id: webSettings
+
+        WebSettings {
             backend: root.backend
         }
+    }
+    Component {
+        id: aiSettings
+
+        AiSettings {}
     }
     Component {
         id: screenshotPage

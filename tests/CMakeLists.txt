@@ -7,6 +7,8 @@ function(daylayer_add_test name)
 endfunction()
 
 daylayer_add_test(test_answers)
+daylayer_add_test(test_calendar)
+daylayer_add_test(test_file_search)
 daylayer_add_test(test_palette_core)
 daylayer_add_test(test_text)
 daylayer_add_test(test_request)
@@ -15,6 +17,8 @@ daylayer_add_test(test_crop)
 daylayer_add_test(test_frame)
 daylayer_add_test(test_recording)
 daylayer_add_test(test_scroll_stitcher)
+daylayer_add_test(test_tiling)
+daylayer_add_test(test_leftovers)
 
 if(LINUX)
     daylayer_add_test(test_portal)
@@ -30,6 +34,10 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.cpp
         ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.h)
     target_link_libraries(test_clipboard_history PRIVATE Qt6::Gui)
+
+    daylayer_add_test(test_emoji_uses)
+    target_sources(test_emoji_uses PRIVATE ${PROJECT_SOURCE_DIR}/app/launcher/emoji_uses.cpp
+        ${PROJECT_SOURCE_DIR}/app/launcher/emoji_uses.h)
 
     daylayer_add_test(test_markup_painter)
     target_sources(test_markup_painter PRIVATE ${PROJECT_SOURCE_DIR}/app/markup_painter.cpp)

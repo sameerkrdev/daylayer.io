@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 
 namespace daylayer::app {
 
@@ -50,6 +51,9 @@ struct PalettePage {
     bool filtered = true;
     bool grid = false; // Large icons in columns.
     bool keys = false; // Takes a key combination, such as Ctrl+Alt+E, in place of text.
+    // Keys the page handles itself, such as "Ctrl+P": a message for the user when it took them.
+    // The page is then asked for its items again.
+    std::function<std::optional<QString>(const QString& keys)> onKeys{};
 };
 
 } // namespace daylayer::app

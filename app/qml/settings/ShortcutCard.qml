@@ -65,7 +65,7 @@ Column {
                 TextButton {
                     visible: shortcutCard.backend.canEditShortcuts && !shortcutCard.backend.ownsShortcuts
                     icon: "pen"
-                    label: qsTr("Change in GNOME Settings")
+                    text: qsTr("Change in GNOME Settings")
                     onClicked: shortcutCard.backend.openShortcutSettings()
                 }
             }

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "lookup.h"
 
+#include "core/answers/answers.h"
+#include "launch.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QDate>
@@ -59,6 +62,9 @@ QString degrees(const QJsonValue& value) {
 } // namespace
 
 QList<PaletteItem> Lookup::answers(const QString& query) {
+    if (QList<PaletteItem> found = translation(query); !found.isEmpty()) {
+        return found;
+    }
     static const QRegularExpression pattern(
         u"^(weather|define)\\s+(?:in\\s+|for\\s+)?([\\p{L}][\\p{L} ,'-]{1,60})$"_s,
         QRegularExpression::CaseInsensitiveOption);
@@ -100,6 +106,87 @@ QList<PaletteItem> Lookup::answers(const QString& query) {
     ask.subtitle =
         weather ? sources::tr("Asks open-meteo.com") : sources::tr("Asks dictionaryapi.dev");
     return {ask};
+}
+
+QList<PaletteItem> Lookup::translation(const QString& query) {
+    const auto asked =
+        core::translationAsked(query, preferences::translateFrom(), preferences::translateTo());
+    if (!asked) {
+        return {};
+    }
+    const QString from = core::languageName(asked->from);
+    const QString to = core::languageName(asked->to);
+    const QString key = u"translate:%1|%2|"_s.arg(asked->from, asked->to) + asked->text;
+    QUrl inBrowser(u"https://translate.google.com/"_s);
+    inBrowser.setQuery(QUrlQuery{{u"sl"_s, asked->from},
+                                 {u"tl"_s, asked->to},
+                                 {u"text"_s, asked->text},
+                                 {u"op"_s, u"translate"_s}});
+    const PaletteAction browser{.title = sources::tr("Open in Google Translate"),
+                                .icon = u"link"_s,
+                                .run = [inBrowser] { return launch::open(inBrowser); }};
+    const PaletteAction swap{.title = sources::tr("Swap languages"),
+                             .icon = u"redo"_s,
+                             .run =
+                                 [this, text = asked->text, from, to] {
+                                     emit queryWanted(u"translate %1 from %2 to %3"_s.arg(
+                                         text, to.toLower(), from.toLower()));
+                                     return QString();
+                                 },
+                             .after = PaletteAction::After::Stay};
+    const QList<Line> lines = m_found.value(key);
+    if (!lines.isEmpty()) {
+        const QString translated = lines.constFirst().first;
+        const qsizetype words = translated.split(u' ', Qt::SkipEmptyParts).size();
+        PaletteItem row = item(
+            {}, translated, u"icon:text"_s,
+            {sources::copyAction(sources::tr("Copy the translation"), translated),
+             sources::copyAction(sources::tr("Copy the original"), asked->text), swap, browser});
+        row.subtitle = lines.constFirst().second.isEmpty()
+                           ? sources::tr("%1 from %2, %3 characters, %4 words by MyMemory")
+                                 .arg(to, from)
+                                 .arg(translated.size())
+                                 .arg(words)
+                           : lines.constFirst().second;
+        row.text = translated;
+        return {row};
+    }
+    PaletteItem ask =
+        item({}, sources::tr("Translate “%1” into %2").arg(asked->text, to), u"icon:link"_s,
+             {{.title = sources::tr("Translate"),
+               .icon = u"link"_s,
+               .run =
+                   [this, key, asked] {
+                       translate(key, asked->text, asked->from, asked->to);
+                       return QString();
+                   },
+               .after = PaletteAction::After::Stay},
+              swap,
+              browser});
+    ask.subtitle = sources::tr("From %1. Asks MyMemory (mymemory.translated.net)").arg(from);
+    return {ask};
+}
+
+void Lookup::translate(const QString& key, const QString& text, const QString& from,
+                       const QString& to) {
+    QUrl url(u"https://api.mymemory.translated.net/get"_s);
+    url.setQuery(QUrlQuery{{u"q"_s, text}, {u"langpair"_s, from + u'|' + to}});
+    get(url, [this, key](const QByteArray& reply) {
+        const QJsonObject all = QJsonDocument::fromJson(reply).object();
+        const QString translated =
+            all.value(u"responseData"_s).toObject().value(u"translatedText"_s).toString();
+        constexpr int kOk = 200;
+        if (all.value(u"responseStatus"_s).toInt() != kOk || translated.isEmpty()) {
+            m_found.insert(key, {{sources::tr("MyMemory gave no translation. Press Enter on "
+                                              "Open in Google Translate instead."),
+                                  all.value(u"responseDetails"_s).toString()}});
+            emit changed();
+            return;
+        }
+        // shortcut: MyMemory may send HTML entities such as &#39; as they are; decode them if
+        // users see them.
+        finish(key, {{translated, {}}});
+    });
 }
 
 void Lookup::get(const QUrl& url, const std::function<void(const QByteArray&)>& done) {

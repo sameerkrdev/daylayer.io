@@ -1,6 +1,6 @@
 # SYS — System utilities, resource monitor and dock/favorites
 
-**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039. SYS-036 to SYS-039 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
 
 Convenient system information and small desktop actions.
 
@@ -37,6 +37,16 @@ Convenient system information and small desktop actions.
 | SYS-027 | P2 | no GNOME panel/dock injection |
 | SYS-028 | P2 | environment profiles |
 | SYS-029 | P2 | host file viewer read-only initially |
+| SYS-030 | P1 | Set the volume to 0, 25, 50, 75 or 100 %, or to a typed number |
+| SYS-031 | P1 | Turn the camera off or on through GNOME's privacy setting (`disable-camera`); apps that ask through the camera portal are refused, apps that open the device themselves are not |
+| SYS-032 | P1 | Airplane mode on or off through GNOME's own rfkill service |
+| SYS-033 | P1 | Hibernate, where the system allows it |
+| SYS-034 | P1 | Eject one removable drive or all of them |
+| SYS-035 | P1 | Show or hide hidden files in the file manager (GTK 4 file chooser setting) |
+| SYS-036 | P1 | Focus time blocks chosen apps: quits them when it starts and whenever they start (companion), and the palette does not start them; any length up to 24 hours |
+| SYS-037 | P1 | Show the desktop: minimise every window on the workspace (companion) |
+| SYS-038 | P1 | Dismiss all notifications, as GNOME's Clear button does (companion) |
+| SYS-039 | P1 | Quit all apps, or all but the one in front, asking first (companion) |
 
 ## User experience and implementation
 

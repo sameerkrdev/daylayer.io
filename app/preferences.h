@@ -61,6 +61,17 @@ inline QString filesLeftOut() {
 inline bool filesWholeComputer() {
     return value("filesWholeComputer", false).toBool();
 }
+// More folders to search, one per line, such as a folder outside the home folder.
+inline QString filesAlsoSearch() {
+    return value("filesAlsoSearch", QString()).toString();
+}
+inline bool filesHidden() {
+    return value("filesHidden", true).toBool();
+}
+// How a folder being browsed is sorted: "name" or "modified" (newest first). Folders come first.
+inline QString filesSort() {
+    return value("filesSort", QStringLiteral("name")).toString();
+}
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
 }
@@ -80,6 +91,28 @@ inline int clipboardMost() {
 inline int clipboardDays() {
     return value("clipboardDays", 30).toInt();
 }
+// Apps whose copies the history leaves out, one per line, by name or desktop id. Needs the
+// companion, which says where a copy came from.
+inline QString clipboardIgnoredApps() {
+    return value("clipboardIgnoredApps", QString()).toString();
+}
+// What Enter does with a clip: "paste" (types it in where it can) or "copy".
+inline QString clipboardPrimary() {
+    return value("clipboardPrimary", QStringLiteral("paste")).toString();
+}
+// Pixels around and between windows that the window commands tile (WRK-042).
+inline int windowsGap() {
+    return value("windowsGap", 0).toInt();
+}
+// Whether running a half again makes it two thirds, then one third (WRK-039).
+inline bool windowsCycleHalves() {
+    return value("windowsCycleHalves", true).toBool();
+}
+// Apps that a focus session quits and does not start, one name or .desktop file per line
+// (SYS-036).
+inline QString focusBlockedApps() {
+    return value("focusBlockedApps", QString()).toString();
+}
 // "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
 inline QString paletteSearch() {
     return value("paletteSearchWith", QStringLiteral("browser")).toString();
@@ -91,6 +124,17 @@ inline QString paletteAssistant() {
 // The .desktop file of the browser that opens links; empty for the desktop's default.
 inline QString paletteBrowser() {
     return value("paletteBrowser", QString()).toString();
+}
+// CSS pixels to the rem, for "2 rem in px".
+inline int calculatorRemPixels() {
+    return value("calculatorRemPixels", 16).toInt();
+}
+// The languages translations go from and to when none is named (ISO 639-1 codes).
+inline QString translateFrom() {
+    return value("translateFrom", QStringLiteral("en")).toString();
+}
+inline QString translateTo() {
+    return value("translateTo", QStringLiteral("de")).toString();
 }
 // Empty means the default folder.
 inline QString screenshotFolder() {

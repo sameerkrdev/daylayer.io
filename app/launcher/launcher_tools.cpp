@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The palette's bigger tools: working on files, asking an AI, focus time, things to do.
+#include "core/files/file_search.h"
+#include "core/palette/leftovers.h"
 #include "launch.h"
 #include "launcher.h"
 #include "output_files.h"
@@ -10,17 +12,23 @@
 #include "sources.h"
 #include "web.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QImage>
 #include <QImageReader>
+#include <QLocale>
+#include <QMimeData>
 #include <QMimeDatabase>
 #include <QProcess>
 #include <QStandardPaths>
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
+#include <tuple>
 #include <utility>
 
 namespace daylayer::app {
@@ -487,6 +495,7 @@ QString Launcher::startFocus(std::chrono::minutes length) {
         return problem;
     }
     m_focusEnd.start(length);
+    Companion::blockApps(blockedApps());
     return {};
 }
 
@@ -494,6 +503,7 @@ void Launcher::endFocus() {
     if (m_focusEnd.isActive()) {
         m_focusEnd.stop();
     }
+    Companion::blockApps({});
     launch::notify(tr("Focus time is over"), tr("Notifications are on again."), true);
     if (const QString problem = setBanners(true); !problem.isEmpty()) {
         qWarning().noquote() << problem;
@@ -504,6 +514,29 @@ void Launcher::endFocus() {
 QString Launcher::setBanners(bool on) {
     return launch::start({u"gsettings"_s, u"set"_s, u"org.gnome.desktop.notifications"_s,
                           u"show-banners"_s, on ? u"true"_s : u"false"_s});
+}
+
+// The .desktop file names of the apps that focus time blocks: each line of the setting is an
+// app's name or its .desktop file name, ignoring case (SYS-036).
+QStringList Launcher::blockedApps() {
+    QStringList lines;
+    for (const QString& line : preferences::focusBlockedApps().split(u'\n')) {
+        if (!line.trimmed().isEmpty()) {
+            lines << line.trimmed().toLower();
+        }
+    }
+    QStringList result;
+    if (lines.isEmpty()) {
+        return result;
+    }
+    for (const sources::InstalledEntry& installed : sources::desktopEntries()) {
+        const QString id = installed.id.toLower();
+        if (lines.contains(installed.entry.name.toLower()) || lines.contains(id) ||
+            lines.contains(id.chopped(QStringLiteral(".desktop").size()))) {
+            result << installed.id;
+        }
+    }
+    return result;
 }
 
 QList<PaletteItem> Launcher::focusRows() {
@@ -520,12 +553,32 @@ QList<PaletteItem> Launcher::focusRows() {
                          .count());
         result << end;
     }
+    const QString blocked = preferences::focusBlockedApps().trimmed().isEmpty()
+                                ? tr("No notifications until then")
+                                : tr("No notifications and no blocked apps until then");
     for (const auto length : {25min, 50min, 90min}) {
         PaletteItem start = row(tr("Focus for %1 minutes").arg(length.count()), u"timer"_s,
                                 [this, length] { return startFocus(length); });
-        start.subtitle = tr("No notifications until then");
+        start.subtitle = blocked;
         result << start;
     }
+    constexpr int kMostMinutes = 24 * 60;
+    PaletteItem other = row(
+        tr("Focus for another time..."), u"timer"_s,
+        [this] {
+            ask(tr("Focus time"), tr("Minutes, from 1 to %1").arg(kMostMinutes),
+                [this](const QString& text) {
+                    bool ok = false;
+                    const int minutes = text.trimmed().toInt(&ok);
+                    return ok && minutes >= 1 && minutes <= kMostMinutes
+                               ? startFocus(std::chrono::minutes(minutes))
+                               : tr("Type a number of minutes from 1 to %1.").arg(kMostMinutes);
+                });
+            return QString();
+        },
+        After::Stay);
+    other.subtitle = blocked;
+    result << other;
     return result;
 }
 
@@ -583,8 +636,10 @@ QString Launcher::notesPath() {
            u"/Daylayer notes.md"_s;
 }
 
-QList<PaletteItem> Launcher::captureRows() {
-    constexpr qsizetype kMaxCaptures = 60;
+namespace {
+
+// Screenshots and recordings, newest first.
+QFileInfoList captures() {
     QFileInfoList found;
     const auto orDefault = [](const QString& folder, QStandardPaths::StandardLocation place,
                               const QString& name) {
@@ -600,14 +655,71 @@ QList<PaletteItem> Launcher::captureRows() {
     }
     std::ranges::sort(found, std::ranges::greater(),
                       [](const QFileInfo& info) { return info.lastModified(); });
-    QList<PaletteItem> result;
-    for (const QFileInfo& info : std::as_const(found)) {
-        if (result.size() < kMaxCaptures) {
-            result << sources::file(info.filePath(), false);
+    return found;
+}
+
+bool isPicture(const QFileInfo& info) {
+    return info.suffix() != u"mp4" && info.suffix() != u"webm";
+}
+
+QString copyPicture(const QString& path) {
+    const QImage image(path);
+    if (image.isNull()) {
+        return sources::tr("Could not read the picture.");
+    }
+    auto data = std::make_unique<QMimeData>();
+    data->setImageData(image);
+    data->setUrls({QUrl::fromLocalFile(path)});
+    QGuiApplication::clipboard()->setMimeData(data.release()); // The clipboard owns it.
+    return {};
+}
+
+QString copyNewestScreenshot() {
+    for (const QFileInfo& info : captures()) {
+        if (isPicture(info)) {
+            return copyPicture(info.filePath());
         }
     }
+    return sources::tr("No screenshots yet.");
+}
+
+} // namespace
+
+QList<PaletteItem> Launcher::captureRows(const QString& query) {
+    constexpr qsizetype kMaxCaptures = 60;
+    // Larger pictures without a thumbnail get the file type's icon: the grid draws icons on the
+    // UI thread.
+    constexpr qint64 kMaxIconBytes = 4'000'000;
+    const QDate today = QDate::currentDate();
+    QList<PaletteItem> result;
+    for (const QFileInfo& info : captures()) {
+        if (result.size() >= kMaxCaptures) {
+            break;
+        }
+        if (!core::fitsCaptureQuery(query, info.fileName(), info.lastModified().date(), today)) {
+            continue;
+        }
+        PaletteItem capture = sources::file(info.filePath(), false);
+        capture.subtitle = QLocale().toString(info.lastModified(), QLocale::ShortFormat);
+        const QString thumbnail = preview::thumbnailFile(info.filePath());
+        if (!thumbnail.isEmpty()) {
+            capture.icon = u"app:"_s + thumbnail;
+        } else if (isPicture(info) && info.size() <= kMaxIconBytes) {
+            capture.icon = u"app:"_s + info.filePath();
+        }
+        if (isPicture(info)) {
+            capture.actions.prepend(
+                {.title = tr("Copy the picture"),
+                 .icon = u"clipboard"_s,
+                 .run = [path = info.filePath()] { return copyPicture(path); }});
+        }
+        result << capture;
+    }
     if (result.isEmpty()) {
-        result << item({}, tr("No screenshots or recordings yet."), u"icon:info"_s, {});
+        result << item({},
+                       query.isEmpty() ? tr("No screenshots or recordings yet.")
+                                       : tr("No capture fits. Try date:today or date:week."),
+                       u"icon:info"_s, {});
     }
     return withApps(result);
 }
@@ -626,10 +738,68 @@ QList<PaletteItem> Launcher::installRows(const QString& query) {
     return result;
 }
 
+// Settings and cache folders that an app may have left behind (CMD-049).
+QList<PaletteItem> Launcher::leftoverRows(const QString& itemId) {
+    const QString home = QDir::homePath();
+    const QStringList roots{QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation),
+                            QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation),
+                            QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation),
+                            QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation),
+                            home + u"/.var/app"_s};
+    const QStringList folders = core::leftoverFolders(
+        core::leftoverNames(itemId.sliced(4), sources::appCommand(itemId).value(0)), roots);
+    if (folders.isEmpty()) {
+        return {item({}, tr("No settings or cache folders of this app were found."), u"icon:info"_s,
+                     {})};
+    }
+    const auto trash = [](const QStringList& paths) {
+        qsizetype failed = 0;
+        for (const QString& path : paths) {
+            failed += QFile::moveToTrash(path) ? 0 : 1;
+        }
+        return failed == 0 ? tr("Moved to the trash. Restore from there if you need them.")
+                           : tr("%1 could not be moved to the trash.").arg(failed);
+    };
+    PaletteItem all = row(
+        tr("Move all %1 to the trash").arg(folders.size()), u"trash"_s,
+        [trash, folders] { return trash(folders); }, After::Confirm);
+    all.subtitle = tr("Quit the app first. Only the folders listed below.");
+    QList<PaletteItem> result{all};
+    for (const QString& folder : folders) {
+        PaletteItem one = row(
+            QString(folder).replace(home, u"~"_s), u"folder"_s,
+            [trash, folder] { return trash({folder}); }, After::Confirm);
+        one.actions << PaletteAction{.title = tr("Show in Files"),
+                                     .icon = u"folder"_s,
+                                     .run = [folder] { return launch::showInFolder(folder); }};
+        result << one;
+    }
+    return result;
+}
+
 void Launcher::addAppActions(QList<PaletteItem>& apps) {
     for (PaletteItem& app : apps) {
         const QString id = app.id;
         const QString title = app.title;
+        const QString desktopId = id.sliced(4); // After "app:".
+        // A focus session keeps blocked apps from starting here (SYS-036).
+        app.actions.first().run = [this, desktopId, open = app.actions.first().run] {
+            return m_focusEnd.isActive() && blockedApps().contains(desktopId)
+                       ? tr("Blocked until focus time is over.")
+                       : open();
+        };
+        for (const auto& [what, label, icon, after] :
+             {std::tuple{u"quit"_s, tr("Quit"), u"close"_s, After::Hide},
+              std::tuple{u"force-quit"_s, tr("Force to quit (unsaved work is lost)"), u"trash"_s,
+                         After::Confirm},
+              std::tuple{u"restart"_s, tr("Restart"), u"play"_s, After::Hide},
+              std::tuple{u"hide"_s, tr("Hide its windows"), u"close"_s, After::Hide}}) {
+            app.actions << PaletteAction{
+                .title = label,
+                .icon = icon,
+                .run = [desktopId, what] { return Companion::app(desktopId, what); },
+                .after = after};
+        }
         app.actions << PaletteAction{.title = tr("Open with arguments..."),
                                      .icon = u"keyboard"_s,
                                      .run =
@@ -654,6 +824,18 @@ void Launcher::addAppActions(QList<PaletteItem>& apps) {
                                : launch::inTerminal(command, true);
                 },
             .after = After::Confirm};
+        app.actions << PaletteAction{
+            .title = tr("Find leftover files..."),
+            .icon = u"folder"_s,
+            .run =
+                [this, id, title] {
+                    m_model.pushPage(
+                        {.title = tr("Leftover files of %1").arg(title),
+                         .placeholder = tr("Search folders"),
+                         .items = [this, id](const QString&) { return leftoverRows(id); }});
+                    return QString();
+                },
+            .after = After::Stay};
     }
 }
 
@@ -681,9 +863,18 @@ QList<PaletteItem> Launcher::toolCommands() {
                                .items = [this](const QString& query) { return askRows(query); },
                                .filtered = false});
     }
-    result << simple(u"captures"_s, u"camera"_s, u"screenshots recordings pictures videos"_s,
-                     tr("Screenshots and recordings"), tr("Search captures"),
-                     [this] { return captureRows(); });
+    result << pageCommand(u"captures"_s, u"camera"_s, {u"screenshots recordings pictures videos"_s},
+                          {.title = tr("Screenshots and recordings"),
+                           .placeholder = tr("Search by name; date:today, date:week"),
+                           .items = [this](const QString& query) { return captureRows(query); },
+                           .filtered = false,
+                           .grid = true});
+    PaletteItem newest =
+        item(u"palette.newest-screenshot"_s, tr("Copy the newest screenshot"), u"icon:clipboard"_s,
+             {{.title = tr("Copy"), .icon = u"clipboard"_s, .run = copyNewestScreenshot}});
+    newest.keywords = {u"paste last latest screenshot picture"_s};
+    newest.kind = tr("Command");
+    result << newest;
     result << simple(u"collection"_s, u"layers"_s, u"file buffer basket several zip move"_s,
                      tr("File collection"), tr("Search the collection"),
                      [this] { return collectionRows(); });
@@ -703,6 +894,28 @@ QList<PaletteItem> Launcher::toolCommands() {
                      tr("Now playing"), tr("Search players"), sources::players);
     result << simple(u"sound"_s, u"sound"_s, u"audio output input speaker headphones microphone"_s,
                      tr("Sound devices"), tr("Search sound devices"), sources::soundDevices);
+    result << simple(u"drives"_s, u"folder"_s, u"eject usb disk unmount removable"_s,
+                     tr("Eject drives"), tr("Search drives"), sources::drives);
+    if (has(u"wpctl"_s)) {
+        PaletteItem volume = row(
+            tr("Set the volume..."), u"sound"_s,
+            [this] {
+                ask(tr("Set the volume"), tr("A number from 0 to 100"), [](const QString& text) {
+                    bool ok = false;
+                    const int percent = QString(text).remove(u'%').trimmed().toInt(&ok);
+                    constexpr int kMost = 100;
+                    return ok && percent >= 0 && percent <= kMost
+                               ? sources::setVolume(percent)
+                               : tr("Type a number from 0 to 100.");
+                });
+                return QString();
+            },
+            After::Stay);
+        volume.id = u"page.set-volume"_s;
+        volume.kind = tr("Command");
+        volume.keywords = {u"sound audio level loud quiet percent"_s};
+        result << volume;
+    }
     if (has(u"nmcli"_s)) {
         result << simple(u"wifi"_s, u"link"_s, u"wi-fi wireless network internet connect"_s,
                          tr("Wi-Fi networks"), tr("Search networks"), sources::wifiNetworks);

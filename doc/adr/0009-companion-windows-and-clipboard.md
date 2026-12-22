@@ -21,7 +21,10 @@ Option B. The extension in `extensions/gnome-shell/companion@daylayer.io/` offer
 | Method | What it does |
 |---|---|
 | `ListWindows` | Titles, app names, icons and workspaces of normal windows |
-| `Do(window, what)` | One action from a fixed list: 14 places, activate, close, minimise and so on |
+| `Do(window, what)` | One action from a fixed list: activate, close, minimise, show the desktop, dismiss notifications, quit all apps and so on. Until 2026-12-22 it also placed windows in 14 places |
+| `Frame(window)`, `MoveResize(window, x, y, width, height)` | Added 2026-12-22: where a window is and the free area of its screen, and putting it at a rectangle. Daylayer works out the place (`core/window/tiling.cpp`) |
+| `App(id, what)` | Added 2026-12-22: quit, force quit (as GNOME's "not responding" dialog), hide or restart the app of a `.desktop` file |
+| `BlockApps(ids)` | Added 2026-12-22: quits these apps now and whenever they start, until the list is empty or Daylayer leaves the bus; focus time uses it |
 | `WatchClipboard(on)` | Starts or stops sending copied text to Daylayer. Off until the user turns clipboard history on |
 | `SkipFlash` | GNOME's white flash and sound are left out of the next screenshot, if it comes within two seconds. Daylayer freezes the screen before the user selects, so GNOME's flash comes too early; Daylayer shows its own when the picture is taken. The extension takes no picture: the portal and its permission stay as they are |
 

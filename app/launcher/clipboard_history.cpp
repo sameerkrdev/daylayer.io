@@ -4,13 +4,16 @@
 #include "preferences.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -47,14 +50,22 @@ ClipboardHistory::ClipboardHistory() {
     update();
 }
 
-void ClipboardHistory::addText(const QString& text) {
+void ClipboardHistory::addText(const QString& text, const QString& source) {
     update();
     if (!m_paused && !m_folder.isEmpty() && !text.trimmed().isEmpty() && text.size() <= kMaxText) {
-        add({.text = text, .image = {}, .copied = {}});
+        add({.text = text, .image = {}, .copied = {}, .source = source});
     }
 }
 
-void ClipboardHistory::addImage(const QByteArray& png) {
+void ClipboardHistory::addFiles(const QStringList& paths, const QString& source) {
+    update();
+    const QString text = paths.join(u'\n');
+    if (!m_paused && !m_folder.isEmpty() && !paths.isEmpty() && text.size() <= kMaxText) {
+        add({.text = text, .image = {}, .copied = {}, .files = true, .source = source});
+    }
+}
+
+void ClipboardHistory::addImage(const QByteArray& png, const QString& source) {
     update();
     if (m_paused || m_folder.isEmpty() || png.isEmpty() || png.size() > kMaxImage) {
         return;
@@ -71,13 +82,14 @@ void ClipboardHistory::addImage(const QByteArray& png) {
         }
         QFile::setPermissions(path, kPrivate);
     }
-    add({.text = {}, .image = path, .copied = {}});
+    add({.text = {}, .image = path, .copied = {}, .source = source});
 }
 
 void ClipboardHistory::add(Clip clip) {
     const auto same = std::ranges::find(m_clips, clip.key(), &Clip::key);
     if (same != m_clips.end()) {
         clip.pinned = same->pinned;
+        clip.title = same->title;
         m_clips.erase(same);
     }
     clip.copied = QDateTime::currentDateTime();
@@ -99,6 +111,26 @@ void ClipboardHistory::setPinned(const QString& key, bool pinned) {
     const auto found = std::ranges::find(m_clips, key, &Clip::key);
     if (found != m_clips.end()) {
         found->pinned = pinned;
+        save();
+    }
+}
+
+void ClipboardHistory::setTitle(const QString& key, const QString& title) {
+    const auto found = std::ranges::find(m_clips, key, &Clip::key);
+    if (found != m_clips.end()) {
+        found->title = title.trimmed();
+        save();
+    }
+}
+
+void ClipboardHistory::removeSince(const QDateTime& since) {
+    const auto gone = [&since](const Clip& clip) { return !clip.pinned && clip.copied >= since; };
+    for (const Clip& clip : std::as_const(m_clips)) {
+        if (gone(clip)) {
+            forget(clip);
+        }
+    }
+    if (m_clips.removeIf(gone) > 0) {
         save();
     }
 }
@@ -162,6 +194,68 @@ bool isLink(const QString& text) {
     const QUrl url(trimmed, QUrl::StrictMode);
     return url.isValid() && (url.scheme() == u"http" || url.scheme() == u"https") &&
            !url.host().isEmpty();
+}
+
+QString agoText(const QDateTime& when, const QDateTime& now) {
+    constexpr qint64 kMinute = 60;
+    constexpr qint64 kHour = 60 * kMinute;
+    constexpr int kWeek = 7;
+    const qint64 seconds = when.secsTo(now);
+    const qint64 days = when.date().daysTo(now.date());
+    const auto tr = [](const char* text, qint64 n) {
+        return QCoreApplication::translate("ClipboardHistory", text, nullptr, static_cast<int>(n));
+    };
+    if (seconds < kMinute) {
+        return tr("Just now", -1);
+    }
+    if (seconds < kHour) {
+        return tr("%n min ago", seconds / kMinute);
+    }
+    if (days == 0) {
+        return tr("%n h ago", seconds / kHour);
+    }
+    if (days == 1) {
+        return tr("Yesterday", -1);
+    }
+    if (days < kWeek) {
+        return tr("%n days ago", days);
+    }
+    return QLocale().toString(when.date(), QLocale::ShortFormat);
+}
+
+QString sizeText(const Clip& clip) {
+    // No plural forms without a translation, so English chooses here.
+    const auto count = [](qsizetype n, const char* one, const char* many) {
+        return QCoreApplication::translate("ClipboardHistory", n == 1 ? one : many).arg(n);
+    };
+    if (clip.files) {
+        return count(clip.text.count(u'\n') + 1, "%1 file", "%1 files");
+    }
+    if (clip.image.isEmpty()) {
+        return count(clip.text.size(), "%1 character", "%1 characters");
+    }
+    const QSize size = QImageReader(clip.image).size();
+    return QCoreApplication::translate("ClipboardHistory", "%1 × %2, %3")
+        .arg(size.width())
+        .arg(size.height())
+        .arg(QLocale().formattedDataSize(QFileInfo(clip.image).size(), 0,
+                                         QLocale::DataSizeSIFormat));
+}
+
+bool appIgnored(const QString& name, const QString& id, const QString& list) {
+    if (name.isEmpty() && id.isEmpty()) {
+        return false;
+    }
+    constexpr QStringView kDesktop = u".desktop";
+    const QStringView bareId =
+        id.endsWith(kDesktop) ? QStringView(id).chopped(kDesktop.size()) : QStringView(id);
+    const auto lines = QStringView(list).split(u'\n');
+    return std::ranges::any_of(lines, [&](QStringView line) {
+        const QStringView app = line.trimmed();
+        return !app.isEmpty() && (app.compare(name, Qt::CaseInsensitive) == 0 ||
+                                  app.compare(id, Qt::CaseInsensitive) == 0 ||
+                                  app.compare(bareId, Qt::CaseInsensitive) == 0);
+    });
 }
 
 QList<Clip> ClipboardHistory::clips() const {
@@ -243,7 +337,10 @@ void ClipboardHistory::load() {
         Clip clip{.text = entry.value(u"text"_s).toString(),
                   .image = {},
                   .copied = QDateTime::fromString(entry.value(u"copied"_s).toString(), Qt::ISODate),
-                  .pinned = entry.value(u"pinned"_s).toBool()};
+                  .pinned = entry.value(u"pinned"_s).toBool(),
+                  .files = entry.value(u"files"_s).toBool(),
+                  .title = entry.value(u"title"_s).toString(),
+                  .source = entry.value(u"source"_s).toString()};
         if (const QString image = entry.value(u"image"_s).toString(); !image.isEmpty()) {
             clip.image = m_folder + u'/' + QFileInfo(image).fileName(); // A name, not a path.
             if (!QFileInfo::exists(clip.image)) {
@@ -264,6 +361,15 @@ void ClipboardHistory::save() const {
     for (const Clip& clip : m_clips) {
         QJsonObject entry{{u"copied"_s, clip.copied.toString(Qt::ISODate)},
                           {u"pinned"_s, clip.pinned}};
+        if (clip.files) {
+            entry.insert(u"files"_s, true);
+        }
+        if (!clip.title.isEmpty()) {
+            entry.insert(u"title"_s, clip.title);
+        }
+        if (!clip.source.isEmpty()) {
+            entry.insert(u"source"_s, clip.source);
+        }
         if (clip.image.isEmpty()) {
             entry.insert(u"text"_s, clip.text);
         } else {

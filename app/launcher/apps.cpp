@@ -41,6 +41,8 @@ PaletteItem appItem(const QString& id, const core::DesktopEntry& entry) {
     actions.append({.title = tr("Show the app's file"), .icon = u"folder"_s, .run = [entry] {
                         return launch::showInFolder(entry.path);
                     }});
+    actions.append(copyAction(tr("Copy the name"), entry.name));
+    actions.append(copyAction(tr("Copy the path"), entry.path));
     PaletteItem result = item(u"app:"_s + id, entry.name, u"app:"_s + entry.icon, actions);
     result.kind = tr("App");
     // What it is, when the name does not already say so ("Files", "File Manager").

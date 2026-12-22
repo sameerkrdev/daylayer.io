@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A bordered text box, one line or several (scrolls when the text is longer than the box). The
-// owner keeps the text: set `text`, and edited() reports what the user typed.
+// owner keeps the text: set `text`, and edited() reports what the user typed. In one line,
+// Enter reports accepted().
 import QtQuick
 import Daylayer
 
@@ -12,6 +13,7 @@ Rectangle {
     property bool singleLine: false
     property bool monospace: false // Read once, when the box is made.
     signal edited(string text)
+    signal accepted
 
     implicitWidth: 240
     implicitHeight: singleLine ? input.contentHeight + 2 * Tokens.padSmall : 180
@@ -64,8 +66,16 @@ Rectangle {
             tabStopDistance: 4 * space.advanceWidth
             Accessible.role: Accessible.EditableText
             Accessible.name: area.label
-            Keys.onReturnPressed: event => event.accepted = area.singleLine
-            Keys.onEnterPressed: event => event.accepted = area.singleLine
+            Keys.onReturnPressed: event => {
+                event.accepted = area.singleLine;
+                if (area.singleLine)
+                    area.accepted();
+            }
+            Keys.onEnterPressed: event => {
+                event.accepted = area.singleLine;
+                if (area.singleLine)
+                    area.accepted();
+            }
             onTextChanged: if (activeFocus)
                 area.edited(text)
             onCursorRectangleChanged: flick.follow(cursorRectangle)

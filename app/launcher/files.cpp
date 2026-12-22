@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "launch.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QClipboard>
@@ -87,8 +88,11 @@ QList<PaletteItem> filesAt(const QString& typed) {
     if (start.startsWith(u'.')) {
         filters |= QDir::Hidden;
     }
-    const QFileInfoList entries =
-        QDir(folder).entryInfoList(filters, QDir::DirsFirst | QDir::Name | QDir::IgnoreCase);
+    // QDir::Time puts the newest first.
+    const QDir::SortFlags order = preferences::filesSort() == u"modified"
+                                      ? QDir::DirsFirst | QDir::Time
+                                      : QDir::DirsFirst | QDir::Name | QDir::IgnoreCase;
+    const QFileInfoList entries = QDir(folder).entryInfoList(filters, order);
     for (const QFileInfo& entry : entries) {
         if (result.size() < kMaxListed && entry.fileName().startsWith(start, Qt::CaseInsensitive)) {
             result.append(file(entry.filePath(), entry.isDir()));

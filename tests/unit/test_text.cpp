@@ -3,17 +3,27 @@
 #include "core/palette/quick_link.h"
 #include "core/palette/reminder.h"
 #include "core/palette/snippet.h"
+#include "core/palette/snippet_files.h"
 #include "core/text/qr_code.h"
 #include "core/text/text_tools.h"
 
 #include <QTest>
 
+using daylayer::core::chooseArgument;
 using daylayer::core::expandSnippet;
 using daylayer::core::fillLink;
 using daylayer::core::generatorAnswers;
 using daylayer::core::linkFields;
+using daylayer::core::linksFromJson;
+using daylayer::core::linksToJson;
+using daylayer::core::PaletteStore;
 using daylayer::core::parseReminder;
 using daylayer::core::qrCode;
+using daylayer::core::SnippetArgument;
+using daylayer::core::snippetArguments;
+using daylayer::core::SnippetContext;
+using daylayer::core::snippetsFromFile;
+using daylayer::core::snippetsToJson;
 using daylayer::core::TextTool;
 using daylayer::core::textTools;
 
@@ -129,23 +139,142 @@ private slots:
                  expected);
     }
 
+    static QString fill(const char* text, const SnippetContext& context) {
+        return expandSnippet(QString::fromUtf8(text), context);
+    }
+    static QString fill(const char* text) {
+        return fill(text, {.now = now(), .clipboard = {u"{uuid}"_s}});
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.
     void fillsSnippets() {
-        QCOMPARE(expandSnippet("Hi {clipboard}, {name} {clipboard}", "{uuid}", now()),
-                 QString("Hi {uuid}, {name} {uuid}"));
-        QCOMPARE(expandSnippet("{date+20}", {}, now()),
-                 QLocale().toString(QDate(2026, 12, 31), QLocale::ShortFormat));
-        QVERIFY(!expandSnippet("{date} {time} {uuid}", {}, now()).contains(u'{'));
+        QCOMPARE(fill("Hi {clipboard}, {name} {clipboard}"), u"Hi {uuid}, {name} {uuid}"_s);
+        QCOMPARE(fill("{date+20}"), QLocale().toString(QDate(2026, 12, 31), QLocale::ShortFormat));
+        QVERIFY(!fill("{date} {time} {datetime} {day} {uuid}").contains(u'{'));
+        QCOMPARE(fill("{date format=\"yyyy-MM-dd\" offset=\"+1y -2M +3d\"}"), u"2027-10-14"_s);
+        QCOMPARE(fill("{datetime format=\"EEEE d MMM, HH:mm\" offset=\"+90m\" locale=\"en_GB\"}"),
+                 u"Friday 11 Dec, 11:30"_s);
+        QCOMPARE(fill("{day locale=\"fr-FR\"}"), u"vendredi"_s);
+        QCOMPARE(fill("{date offset=\"soon\"}"), u"{date offset=\"soon\"}"_s);
+        QCOMPARE(fill("a{cursor}b"), u"ab"_s);
+        QCOMPARE(fill("{calculator 6*7} {calculator nope}"), u"42 {calculator nope}"_s);
+        QCOMPARE(fill("{clipboard | uppercase} {clipboard | trim | percent-encode}"),
+                 u"{UUID} %7Buuid%7D"_s);
+        QCOMPARE(fill("{clipboard | wobble}"), u"{clipboard | wobble}"_s);
+        QCOMPARE(fill("Unclosed {date"), u"Unclosed {date"_s);
+        QCOMPARE(fill("int f() { return {x}; }"), u"int f() { return {x}; }"_s);
+
+        SnippetContext context{.now = now(),
+                               .clipboard = {u"now"_s, u"older"_s},
+                               .selection = u"  Picked\n"_s,
+                               .arguments = {{u"argument"_s, u"Ann"_s}, {u"tone"_s, u"sa"_s}}};
+        context.snippet = [](const QString& name) {
+            if (name == u"sig") {
+                return u"-- {argument}"_s;
+            }
+            return name == u"loop" ? u"{snippet name=loop}"_s : QString();
+        };
+        QCOMPARE(fill("{clipboard offset=1} {clipboard offset=5}|", context), u"older |"_s);
+        QCOMPARE(fill("{selection | trim | lowercase}", context), u"picked"_s);
+        QCOMPARE(fill("{selection | json-stringify}", context), u"\"  Picked\\n\""_s);
+        QCOMPARE(fill("{argument} {argument name=\"tone\" options=\"happy|sad\"} "
+                      "{argument name=\"x\" default=\"y\"}",
+                      context),
+                 u"Ann sad y"_s);
+        QCOMPARE(fill("Hi{snippet name=\"sig\"} {snippet name=gone}", context),
+                 u"Hi-- Ann {snippet name=gone}"_s);
+        QVERIFY(fill("{snippet name=loop}", context).contains(u"loop"_s)); // Ends.
+        QCOMPARE(fill("{calculator {clipboard offset=1}}", {.clipboard = {u""_s, u"2+3"_s}}),
+                 u"5"_s);
+    }
+
+    static void findsArguments() {
+        const QString text =
+            u"{argument} {argument name=\"tone\" default=\"kind\" options=\"kind, firm\"} "
+            u"{argument | uppercase} {owner} {date}"_s;
+        QCOMPARE(
+            snippetArguments(text),
+            QList<SnippetArgument>(
+                {{.name = u"argument"_s},
+                 {.name = u"tone"_s, .fallback = u"kind"_s, .options = {u"kind"_s, u"firm"_s}}}));
+        QCOMPARE(snippetArguments(text, true).size(), 3);
+        const SnippetArgument options{.name = u"a"_s, .options = {u"Red"_s, u"Blue"_s}};
+        QCOMPARE(chooseArgument({}, options), u"Red"_s);
+        QCOMPARE(chooseArgument(u"bl"_s, options), u"Blue"_s);
+        QCOMPARE(chooseArgument(u"green"_s, options), u"green"_s);
     }
 
     static void fillsQuickLinks() {
-        QCOMPARE(linkFields(u"https://github.com/{owner}/{repo}?q={clipboard}&r={owner}"_s),
-                 QStringList({u"owner"_s, u"repo"_s}));
+        QCOMPARE(
+            linkFields(u"https://github.com/{owner}/{repo}?q={clipboard}&r={owner}&d={date}"_s),
+            QStringList({u"owner"_s, u"repo"_s}));
         QCOMPARE(fillLink(u"https://github.com/{owner}/{repo}"_s, u"qt  qt base"_s),
                  u"https://github.com/qt/qt%20base"_s); // The last field takes the rest.
         QCOMPARE(fillLink(u"https://x.org/{a}/{b}/{c}"_s, u"one"_s), u"https://x.org/one//"_s);
         QCOMPARE(fillLink(u"https://x.org/?q={query}"_s, u"a&b c"_s),
                  u"https://x.org/?q=a%26b%20c"_s);
-        QCOMPARE(fillLink(u"https://x.org/{clipboard}"_s, u"a"_s), u"https://x.org/{clipboard}"_s);
+        QCOMPARE(fillLink(u"https://x.org/{clipboard}"_s, u"a"_s, u"a b"_s),
+                 u"https://x.org/a%20b"_s);
+        QCOMPARE(
+            fillLink(u"https://x.org/{argument name=\"lang\" default=\"en\"}/{query | raw}"_s, {}),
+            u"https://x.org/en/"_s);
+        QCOMPARE(fillLink(u"https://x.org/{argument name=\"lang\" default=\"en\"}/{q | raw}"_s,
+                          u"de a/b"_s),
+                 u"https://x.org/de/a/b"_s);
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.
+    static void importsSnippets() {
+        const QList<PaletteStore::Entry> snippets{{.name = u"sig"_s,
+                                                   .value = u"Best,\nAnn"_s,
+                                                   .keyword = u";sig"_s,
+                                                   .tags = {u"mail"_s},
+                                                   .pinned = true}};
+        QCOMPARE(snippetsFromFile(snippetsToJson(snippets)), snippets);
+        const QList<PaletteStore::Entry> links{{.name = u"gh"_s,
+                                                .value = u"https://github.com/{query}"_s,
+                                                .app = u"firefox.desktop"_s,
+                                                .hidden = true}};
+        QCOMPARE(linksFromJson(linksToJson(links)), links);
+        // Raycast's own export.
+        QCOMPARE(snippetsFromFile(R"([{"name":"Hi","text":"Hello","keyword":"!hi"},{"name":"x"}])")
+                     .size(),
+                 1);
+        // Alfred, one file of an .alfredsnippets archive.
+        const auto alfred = snippetsFromFile(
+            R"({"alfredsnippet":{"snippet":"Was {clipboard:1}","uid":"1","name":"Old","keyword":"ol"}})");
+        QCOMPARE(alfred.size(), 1);
+        QCOMPARE(alfred.constFirst().value, u"Was {clipboard offset=1}"_s);
+        QCOMPARE(alfred.constFirst().keyword, u"ol"_s);
+        // Espanso.
+        const auto espanso = snippetsFromFile("# mine\n"
+                                              "matches:\n"
+                                              "  - trigger: \":sig\"\n"
+                                              "    replace: \"Best,\\nAnn $|$\"\n"
+                                              "  - trigger: ':addr' # home\n"
+                                              "    label: Address\n"
+                                              "    replace: |\n"
+                                              "      1 Road\n"
+                                              "\n"
+                                              "      Town\n"
+                                              "    vars:\n"
+                                              "      - name: x\n"
+                                              "        type: clipboard\n"
+                                              "  - triggers: [\":a\", \":b\"]\n"
+                                              "    replace: >-\n"
+                                              "      one\n"
+                                              "      two\n"
+                                              "  - trigger: \":img\"\n"
+                                              "    image_path: /x.png\n");
+        QCOMPARE(espanso.size(), 3);
+        QCOMPARE(espanso.at(0).value, u"Best,\nAnn {cursor}"_s);
+        QCOMPARE(espanso.at(0).keyword, u":sig"_s);
+        QCOMPARE(espanso.at(1).name, u"Address"_s);
+        QCOMPARE(espanso.at(1).keyword, u":addr"_s);
+        QCOMPARE(espanso.at(1).value, u"1 Road\n\nTown\n"_s);
+        QCOMPARE(espanso.at(2).keyword, u":a"_s);
+        QCOMPARE(espanso.at(2).value, u"one two"_s);
+        QVERIFY(snippetsFromFile("not: [snippets").isEmpty());
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.

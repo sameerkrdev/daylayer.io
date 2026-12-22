@@ -3,6 +3,7 @@
 
 #include "core/answers/answers.h"
 #include "core/answers/calculator.h"
+#include "core/files/file_search.h"
 #include "core/palette/quick_link.h"
 #include "launch.h"
 #include "palette.h"
@@ -20,11 +21,14 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSettings>
 
 #include <chrono>
 
@@ -73,17 +77,36 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);
-    connect(&m_companion, &Companion::copied, this, [this](const QString& text) {
-        m_history.addText(text);
-        m_picker.refresh();
-    });
+    connect(&m_lookup, &Lookup::queryWanted, &m_palette, &Palette::search);
+    connect(&m_currency, &Currency::queryWanted, &m_palette, &Palette::search);
+    connect(&m_companion, &Companion::copied, this,
+            [this](const QString& text, const QString& app, const QString& appId) {
+                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                    m_history.addText(text, app);
+                    m_picker.refresh();
+                }
+            });
+    connect(&m_companion, &Companion::copiedFiles, this,
+            [this](const QStringList& paths, const QString& app, const QString& appId) {
+                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                    m_history.addFiles(paths, app);
+                    m_picker.refresh();
+                }
+            });
     connect(&m_companion, &Companion::typeFailed, this, [] {
         launch::notify(tr("Not typed"),
                        tr("The app did not take the text. Open the picker again and copy it."));
     });
-    connect(&m_companion, &Companion::copiedImage, this, [this](const QByteArray& png) {
-        m_history.addImage(png);
-        m_picker.refresh();
+    connect(&m_companion, &Companion::copiedImage, this,
+            [this](const QByteArray& png, const QString& app, const QString& appId) {
+                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                    m_history.addImage(png, app);
+                    m_picker.refresh();
+                }
+            });
+    connect(&m_picker, &Picker::editWanted, this, [this](const QString& snippet) {
+        m_palette.show({});
+        editSnippet(snippet);
     });
     connect(&m_picker, &Picker::commandWanted, this, [this](const QString& id) {
         if (id.startsWith(u"page.")) {
@@ -94,10 +117,14 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     connect(&m_companion, &Companion::windowsChanged, this, [this] {
         m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
                          PaletteModel::Home::SearchOnly);
-        m_model.setGroup(tr("Window"),
-                         Companion::isRunning() ? ifOn(u"windows"_s, Companion::commands())
-                                                : QList<PaletteItem>(),
-                         PaletteModel::Home::SearchOnly);
+        m_model.setGroup(
+            tr("Window"),
+            Companion::isRunning()
+                ? ifOn(u"windows"_s,
+                       m_companion.commands([this](const QString& title, const QString& prompt,
+                                                   const auto& next) { ask(title, prompt, next); }))
+                : QList<PaletteItem>(),
+            PaletteModel::Home::SearchOnly);
         if (m_model.onPage()) {
             m_model.refresh();
         }
@@ -158,7 +185,7 @@ void Launcher::addSources() {
                       [this](const QString& query) { return answers(query); });
     m_model.addSource(tr("Files"), Place::AfterResults, [this](const QString& query) {
         return on(u"files"_s) && preferences::paletteFiles()
-                   ? files(query).mid(0, kMaxFilesInResults)
+                   ? files(query, core::FileType::All).mid(0, kMaxFilesInResults)
                    : QList<PaletteItem>();
     });
     m_model.addSource(tr("Use what you typed"), Place::AfterResults,
@@ -220,35 +247,9 @@ void Launcher::loadGroups() {
 void Launcher::loadLinks() {
     QList<PaletteItem> links;
     for (const core::PaletteStore::Entry& link : m_store.links()) {
-        if (!core::linkFields(link.value).isEmpty()) {
-            continue; // These show up under what was typed.
+        if (!link.hidden) {
+            links.append(linkItem(link));
         }
-        PaletteItem entry =
-            item(u"link:"_s + link.name, link.name, u"icon:link"_s,
-                 {{.title = tr("Open"),
-                   .icon = u"play"_s,
-                   .run =
-                       [value = link.value] {
-                           const QString copied = QGuiApplication::clipboard()->text().trimmed();
-                           return launch::open(
-                               QUrl(QString(value).replace(
-                                        u"{clipboard}"_s,
-                                        QString::fromLatin1(QUrl::toPercentEncoding(copied))),
-                                    QUrl::StrictMode));
-                       }},
-                  sources::copyAction(tr("Copy the link"), link.value),
-                  {.title = tr("Delete the quick link"),
-                   .icon = u"trash"_s,
-                   .run =
-                       [this, name = link.name] {
-                           m_store.removeLink(name);
-                           loadLinks();
-                           return QString();
-                       },
-                   .after = After::Confirm}});
-        entry.subtitle = link.value;
-        entry.kind = tr("Quick link");
-        links.append(entry);
     }
     m_model.setGroup(tr("Quick links"), ifOn(u"web"_s, links), PaletteModel::Home::SearchOnly);
 }
@@ -288,6 +289,59 @@ void Launcher::loadTogether() {
     m_model.setGroup(tr("Groups"), groups, PaletteModel::Home::SearchOnly);
 }
 
+// An answer of the calculator to `question`, with what can be done with it.
+PaletteItem Launcher::answerItem(const core::Answer& answer, const QString& question) {
+    PaletteItem entry = item({}, answer.text, u"icon:calculator"_s, {});
+    entry.text = answer.copy;
+    entry.actions = {
+        {.title = tr("Copy the answer"), .icon = u"clipboard"_s, .run = [this, answer] {
+             launch::copy(answer.copy);
+             if (answer.keep) {
+                 keepCalculation(answer.detail + u" = "_s + answer.text);
+             }
+             return QString();
+         }}};
+    if (answer.text != answer.copy) {
+        entry.actions.append(sources::copyAction(tr("Copy as shown"), answer.text));
+    }
+    entry.actions.append(
+        sources::copyAction(tr("Copy the question and answer"), question + u" = "_s + answer.copy));
+    entry.actions.append({.title = tr("Put the answer in the search bar"),
+                          .icon = u"search"_s,
+                          .run =
+                              [this, answer] {
+                                  m_palette.search(answer.copy);
+                                  return QString();
+                              },
+                          .after = After::Stay});
+    if (!answer.swap.isEmpty()) {
+        entry.actions.append({.title = tr("Swap the units"),
+                              .icon = u"redo"_s,
+                              .run =
+                                  [this, swap = answer.swap] {
+                                      m_palette.search(swap);
+                                      return QString();
+                                  },
+                              .after = After::Stay});
+    }
+    entry.actions.append({.title = tr("Show in large letters"),
+                          .icon = u"fullscreen"_s,
+                          .run =
+                              [this, answer] {
+                                  emit m_model.presented(preview::largeText(answer.copy));
+                                  return QString();
+                              },
+                          .after = After::Stay});
+    entry.subtitle = answer.detail;
+    if (const QColor color(answer.copy); answer.copy.startsWith(u'#') && color.isValid()) {
+        constexpr qsizetype kWithAlpha = 9; // CSS #RRGGBBAA; Qt reads #AARRGGBB.
+        entry.icon = u"color:"_s + (answer.copy.size() == kWithAlpha
+                                        ? u'#' + answer.copy.right(2) + answer.copy.mid(1, 6)
+                                        : answer.copy);
+    }
+    return entry;
+}
+
 QList<PaletteItem> Launcher::answers(const QString& query) {
     QList<PaletteItem> result;
     QString text = query.trimmed();
@@ -319,7 +373,9 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
     if (!on(u"calculator"_s)) {
         return result;
     }
-    QList<core::Answer> found = core::answersTo(text, QDateTime::currentDateTime());
+    const core::AnswerSettings settings{
+        .remPixels = static_cast<double>(std::max(1, preferences::calculatorRemPixels()))};
+    QList<core::Answer> found = core::answersTo(text, QDateTime::currentDateTime(), settings);
     if (found.isEmpty() && text.startsWith(u'=')) {
         text = text.sliced(1).trimmed();
         if (const auto value = core::calculate(text)) {
@@ -329,31 +385,7 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
         }
     }
     for (const core::Answer& answer : std::as_const(found)) {
-        PaletteItem entry = item({}, answer.text, u"icon:calculator"_s, {});
-        entry.text = answer.copy;
-        entry.actions = {{.title = tr("Copy the answer"),
-                          .icon = u"clipboard"_s,
-                          .run =
-                              [this, answer] {
-                                  launch::copy(answer.copy);
-                                  if (answer.keep) {
-                                      keepCalculation(answer.detail + u" = "_s + answer.text);
-                                  }
-                                  return QString();
-                              }},
-                         {.title = tr("Show in large letters"),
-                          .icon = u"fullscreen"_s,
-                          .run =
-                              [this, answer] {
-                                  emit m_model.presented(preview::largeText(answer.copy));
-                                  return QString();
-                              },
-                          .after = After::Stay}};
-        entry.subtitle = answer.detail;
-        if (const QColor color(answer.copy); answer.copy.startsWith(u'#') && color.isValid()) {
-            entry.icon = u"color:"_s + answer.copy;
-        }
-        result.append(entry);
+        result.append(answerItem(answer, text));
     }
     return result;
 }
@@ -364,13 +396,130 @@ void Launcher::keepCalculation(const QString& line) {
     m_calculations = m_calculations.first(std::min(m_calculations.size(), kMaxCalculations));
 }
 
-QList<PaletteItem> Launcher::files(const QString& query) {
+QList<PaletteItem> Launcher::calculationRows() {
+    const QString key = u"calculator/pinned"_s;
+    const QStringList pinned = QSettings().value(key).toStringList();
+    QStringList lines = pinned;
+    for (const QString& line : std::as_const(m_calculations)) {
+        if (!lines.contains(line)) {
+            lines.append(line);
+        }
+    }
     QList<PaletteItem> result;
-    const QList<FileHit> hits = m_fileIndex.search(query);
+    for (const QString& line : std::as_const(lines)) {
+        const bool isPinned = pinned.contains(line);
+        const QString answer = line.section(u" = "_s, -1).remove(u',');
+        PaletteItem row = item({}, line, isPinned ? u"icon:star"_s : u"icon:calculator"_s,
+                               {sources::copyAction(tr("Copy the answer"), answer),
+                                sources::copyAction(tr("Copy the question and answer"), line),
+                                {.title = tr("Put the answer in the search bar"),
+                                 .icon = u"search"_s,
+                                 .run =
+                                     [this, answer] {
+                                         m_palette.search(answer);
+                                         return QString();
+                                     },
+                                 .after = After::Stay},
+                                {.title = isPinned ? tr("Unpin") : tr("Pin"),
+                                 .icon = u"star"_s,
+                                 .run =
+                                     [this, key, line, isPinned] {
+                                         QStringList now = QSettings().value(key).toStringList();
+                                         now.removeAll(line);
+                                         if (!isPinned) {
+                                             now.prepend(line);
+                                         }
+                                         QSettings().setValue(key, now);
+                                         m_model.refresh();
+                                         return QString();
+                                     },
+                                 .after = After::Stay},
+                                {.title = tr("Remove from the history"),
+                                 .icon = u"trash"_s,
+                                 .run =
+                                     [this, key, line] {
+                                         QStringList now = QSettings().value(key).toStringList();
+                                         now.removeAll(line);
+                                         QSettings().setValue(key, now);
+                                         m_calculations.removeAll(line);
+                                         m_model.refresh();
+                                         return QString();
+                                     },
+                                 .after = After::Stay}});
+        row.kind = isPinned ? tr("Pinned") : QString();
+        result.append(row);
+    }
+    return result;
+}
+
+QList<PaletteItem> Launcher::files(const QString& query, core::FileType type) {
+    QList<PaletteItem> result;
+    const QList<FileHit> hits = m_fileIndex.search(query, type);
     for (const FileHit& hit : hits) {
-        result.append(sources::file(hit.path, hit.folder));
+        PaletteItem file = sources::file(hit.path, hit.folder);
+        file.actions.append({.title = tr("Leave out of the search"),
+                             .icon = u"close"_s,
+                             .run = [this, path = hit.path] { return leaveOut(path); },
+                             .after = After::Stay});
+        result.append(file);
     }
     return withApps(result);
+}
+
+QString Launcher::leaveOut(const QString& path) {
+    const QString name = FileIndex::ignoreFile();
+    QFile file(name);
+    if (!QDir().mkpath(QFileInfo(name).path()) ||
+        !file.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {
+        return tr("Could not write the ignore file.");
+    }
+    file.write((core::ignoreLine(path, QDir::homePath()) + u'\n').toUtf8());
+    file.close();
+    m_fileIndex.readAgain();
+    m_model.refresh();
+    return tr("Left out. Remove the line from ~/.config/daylayer/ignore to find it again.");
+}
+
+QString Launcher::fileTypeName(core::FileType type) {
+    switch (type) {
+    case core::FileType::All:
+        return tr("All");
+    case core::FileType::Folders:
+        return tr("Folders");
+    case core::FileType::Files:
+        return tr("Files");
+    case core::FileType::Documents:
+        return tr("Documents");
+    case core::FileType::Images:
+        return tr("Images");
+    case core::FileType::Videos:
+        return tr("Videos");
+    case core::FileType::Audio:
+        return tr("Audio");
+    case core::FileType::Archives:
+        return tr("Archives");
+    case core::FileType::Code:
+        return tr("Code");
+    }
+    return {};
+}
+
+PalettePage Launcher::fileSearchPage() {
+    return {.title = tr("Search files"),
+            .placeholder =
+                tr("Type part of a name; .pdf or ext:pdf for one kind; Ctrl+P for a type"),
+            .items = [this](const QString& query) { return files(query, m_fileType); },
+            .filtered = false,
+            .onKeys = [this](const QString& keys) -> std::optional<QString> {
+                if (keys != u"Ctrl+P" && keys != u"Ctrl+Shift+P") {
+                    return std::nullopt;
+                }
+                const int step = keys == u"Ctrl+P" ? 1 : -1;
+                const int next =
+                    (static_cast<int>(m_fileType) + step + core::kFileTypes) % core::kFileTypes;
+                m_fileType = static_cast<core::FileType>(next);
+                return tr("Showing: %1. Ctrl+P for the next type.").arg(fileTypeName(m_fileType));
+            }};
 }
 
 PaletteAction Launcher::openWithAction(const QUrl& url) {
@@ -393,6 +542,21 @@ QList<PaletteItem> Launcher::withApps(QList<PaletteItem> items) {
         constexpr qsizetype kAt = 2;
         if (!file.file.isEmpty() && file.actions.size() >= kAt) {
             file.actions.insert(kAt, openWithAction(QUrl::fromLocalFile(file.file)));
+            file.actions.append(
+                {.title = tr("Save as a quick link"),
+                 .icon = u"link"_s,
+                 .run =
+                     [this, path = file.file] {
+                         ask(tr("Save as a quick link"), tr("Type a name, then press Enter"),
+                             [this, path](const QString& name) {
+                                 m_store.addLink(
+                                     {.name = name, .value = QUrl::fromLocalFile(path).toString()});
+                                 loadLinks();
+                                 return tr("Saved. Type its name to open it.");
+                             });
+                         return QString();
+                     },
+                 .after = After::Stay});
             file.actions.insert(kAt, {.title = tr("File tools..."),
                                       .icon = u"sliders"_s,
                                       .run =
@@ -441,19 +605,19 @@ QList<PaletteItem> Launcher::siteSearch(const QString& typed) {
 }
 
 PaletteItem Launcher::linkSearch(const core::PaletteStore::Entry& link, const QString& query) {
-    const QUrl url = web::filledIn(link.value, query);
-    PaletteItem result =
-        item({}, tr("%1: “%2”").arg(link.name, query), u"icon:link"_s,
-             {{.title = tr("Open"), .icon = u"play"_s, .run = [url] { return launch::open(url); }},
-              {.title = tr("Delete the quick link"),
-               .icon = u"trash"_s,
-               .run =
-                   [this, name = link.name] {
-                       m_store.removeLink(name);
-                       m_model.refresh();
-                       return QString();
-                   },
-               .after = After::Confirm}});
+    PaletteItem result = item({}, tr("%1: “%2”").arg(link.name, query), u"icon:link"_s,
+                              {{.title = tr("Open"),
+                                .icon = u"play"_s,
+                                .run = [link, query] { return openLink(link, query); }},
+                               {.title = tr("Delete the quick link"),
+                                .icon = u"trash"_s,
+                                .run =
+                                    [this, name = link.name] {
+                                        m_store.removeLink(name);
+                                        m_model.refresh();
+                                        return QString();
+                                    },
+                                .after = After::Confirm}});
     result.kind = tr("Quick link");
     return result;
 }

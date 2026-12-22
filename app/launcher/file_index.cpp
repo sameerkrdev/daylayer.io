@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "file_index.h"
 
+#include "core/files/file_search.h"
 #include "core/palette/fuzzy.h"
 #include "preferences.h"
 
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QMetaObject>
 #include <QSet>
+#include <QStandardPaths>
 #include <QStorageInfo>
 
 #include <algorithm>
@@ -83,6 +86,8 @@ struct LeftOut {
     QSet<QString> names;
     QSet<QString> paths{u"/proc"_s, u"/sys"_s, u"/dev"_s, u"/run"_s};
     QStringList endings;
+    bool hidden = true;       // Whether hidden files and folders are found.
+    core::IgnoreRules global; // ~/.config/daylayer/ignore.
 
     void add(const QString& line) {
         const QString entry = line.trimmed();
@@ -98,15 +103,25 @@ struct LeftOut {
     }
     [[nodiscard]] bool has(const QFileInfo& file) const {
         const QString name = file.fileName();
-        return names.contains(name) || paths.contains(file.filePath()) ||
+        return (!hidden && name.startsWith(u'.')) || names.contains(name) ||
+               paths.contains(file.filePath()) ||
                std::ranges::any_of(endings,
                                    [&name](const QString& end) { return name.endsWith(end); });
     }
 };
 
-// Where to look: the home folder and mounted drives, or the whole computer.
+// Where to look: the home folder, mounted drives and the folders the user added, or the whole
+// computer.
 QStringList roots(bool wholeComputer, const LeftOut& leftOut) {
     QStringList result{wholeComputer ? u"/"_s : QDir::homePath()};
+    for (const QString& line : preferences::filesAlsoSearch().split(u'\n')) {
+        const QString folder = QDir::cleanPath(line.trimmed().startsWith(u'~')
+                                                   ? QDir::homePath() + line.trimmed().sliced(1)
+                                                   : line.trimmed());
+        if (folder.startsWith(u'/') && QFileInfo(folder).isDir()) {
+            result.append(folder);
+        }
+    }
     for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
         const QString path = volume.rootPath();
         const bool drive =
@@ -116,27 +131,65 @@ QStringList roots(bool wholeComputer, const LeftOut& leftOut) {
             result.append(path);
         }
     }
+    // A folder inside another is read with it.
+    result.removeDuplicates();
+    result.removeIf([&result](const QString& folder) {
+        return std::ranges::any_of(result, [&folder](const QString& other) {
+            return other != folder && folder.startsWith(other == u"/" ? other : other + u'/');
+        });
+    });
     return result;
+}
+
+// The ignore files that a folder may hold, as in .gitignore; .ignore is also read by ripgrep and
+// fd.
+bool isIgnoreFile(const QString& name) {
+    return name == u".daylayerignore" || name == u".ignore";
+}
+
+// What is in `folder`; `rules` gains the lines of the ignore files among them.
+QFileInfoList entriesOf(const QString& folder, std::shared_ptr<const core::IgnoreRules>& rules) {
+    QDirIterator files(folder.isEmpty() ? u"/"_s : folder,
+                       QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
+    QFileInfoList entries;
+    while (files.hasNext()) {
+        const QFileInfo file = files.nextFileInfo();
+        if (QFile text(file.filePath());
+            isIgnoreFile(file.fileName()) && text.open(QIODevice::ReadOnly)) {
+            auto more = std::make_shared<core::IgnoreRules>(*rules);
+            more->add(QString::fromUtf8(text.readAll()), folder);
+            rules = std::move(more);
+        }
+        entries.append(file);
+    }
+    return entries;
 }
 
 std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const LeftOut& leftOut,
                                             const std::atomic<bool>& stop) {
     auto names = std::make_shared<FileNames>();
+    // The ignore rules of each folder: the global ones and those of the folders above.
+    auto global = std::make_shared<const core::IgnoreRules>(leftOut.global);
+    std::vector<std::shared_ptr<const core::IgnoreRules>> rules;
     for (const QString& root : roots) {
         names->folders.push_back(root == u"/" ? QString() : root); // No "//" in paths below.
+        rules.push_back(global);
     }
     // `folders` grows while this goes through it.
     for (std::size_t at = 0; at < names->folders.size() && !stop; ++at) {
         const QString folder = names->folders.at(at);
-        QDirIterator files(folder.isEmpty() ? u"/"_s : folder,
-                           QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden);
-        while (files.hasNext() && names->entries.size() < kMaxEntries) {
-            const QFileInfo file = files.nextFileInfo();
-            if (leftOut.has(file)) {
+        std::shared_ptr<const core::IgnoreRules> here = rules.at(at);
+        const QFileInfoList entries = entriesOf(folder, here);
+        for (const QFileInfo& file : std::as_const(entries)) {
+            if (names->entries.size() >= kMaxEntries) {
+                break;
+            }
+            const bool isFolder = file.isDir() && !file.isSymLink();
+            if (leftOut.has(file) ||
+                (!here->isEmpty() && here->leavesOut(file.filePath(), isFolder))) {
                 continue;
             }
             const QByteArray name = file.fileName().toUtf8();
-            const bool isFolder = file.isDir() && !file.isSymLink();
             names->entries.push_back({.folder = static_cast<quint32>(at),
                                       .start = static_cast<quint32>(names->text.size()),
                                       .size = static_cast<quint16>(name.size()),
@@ -144,6 +197,7 @@ std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const Left
             names->text += name;
             if (isFolder) {
                 names->folders.push_back(file.filePath());
+                rules.push_back(here);
             }
         }
     }
@@ -152,6 +206,9 @@ std::shared_ptr<const FileNames> namesUnder(const QStringList& roots, const Left
 
 // Every term must be in the name, or, for some of them, in the folder's path.
 int fileScore(const QStringList& terms, const QString& name, const QString& folder) {
+    if (terms.isEmpty()) {
+        return 1; // Only a type or an ending was asked for.
+    }
     int total = 0;
     bool inName = false;
     for (const QString& term : terms) {
@@ -171,16 +228,25 @@ int fileScore(const QStringList& terms, const QString& name, const QString& fold
     return inName ? total : 0;
 }
 
-QList<FileHit> hitsIn(const FileNames& names, const QString& query) {
+// `wanted` is the query and the type, as FileIndex::search() keeps them.
+QList<FileHit> hitsIn(const FileNames& names, const QString& wanted) {
     struct Scored {
         qsizetype score;
         const FileNames::Entry* entry;
     };
-    const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
+    const core::FileQuery query = core::parseFileQuery(wanted.section(u'\n', 0, 0));
+    const auto type = static_cast<core::FileType>(wanted.section(u'\n', 1).toInt());
+    const QString ending = u'.' + query.ending;
+    const QStringList terms = query.words.split(u' ', Qt::SkipEmptyParts);
     std::vector<Scored> scored;
     for (const FileNames::Entry& entry : names.entries) {
         const QString name =
             QString::fromUtf8(QByteArrayView(names.text).sliced(entry.start, entry.size));
+        if (!core::hasType(type, name, entry.isFolder) ||
+            (!query.ending.isEmpty() &&
+             (entry.isFolder || !name.endsWith(ending, Qt::CaseInsensitive)))) {
+            continue;
+        }
         const QString& folder = names.folders.at(entry.folder);
         if (const int score = fileScore(terms, name, folder); score > 0) {
             // Among equals: near the top first, and hidden ones last.
@@ -224,11 +290,13 @@ FileIndex::~FileIndex() {
     m_threads.waitForDone();
 }
 
-QList<FileHit> FileIndex::search(const QString& query) {
-    const QString wanted = query.simplified();
-    if (wanted.size() < kMinQuery) {
+QList<FileHit> FileIndex::search(const QString& query, core::FileType type) {
+    const QString typed = query.simplified();
+    const core::FileQuery parsed = core::parseFileQuery(typed);
+    if (parsed.words.size() < kMinQuery && parsed.ending.isEmpty() && type == core::FileType::All) {
         return {};
     }
+    const QString wanted = typed + u'\n' + QString::number(static_cast<int>(type));
     if (wanted == m_hitsFor) {
         return m_hits;
     }
@@ -244,12 +312,29 @@ QList<FileHit> FileIndex::search(const QString& query) {
     return {};
 }
 
+void FileIndex::readAgain() {
+    m_names.reset();
+    m_hits.clear();
+    m_hitsFor.clear();
+    readNames();
+}
+
+QString FileIndex::ignoreFile() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
+           u"/daylayer/ignore"_s;
+}
+
 void FileIndex::readNames() {
     if (std::exchange(m_reading, true)) {
         return;
     }
     // Settings are read here, on this thread.
     LeftOut leftOut;
+    leftOut.hidden = preferences::filesHidden();
+    if (QFile file(ignoreFile()); file.open(QIODevice::ReadOnly)) {
+        leftOut.global.add(core::expandHome(QString::fromUtf8(file.readAll()), QDir::homePath()),
+                           {});
+    }
     if (preferences::filesLeaveOutUsual()) {
         for (const QString& line : usuallyLeftOut()) {
             leftOut.add(line);

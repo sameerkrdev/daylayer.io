@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A shortcut shown as key caps. `trigger` is the desktop's description, such as
-// "Press <Control><Alt>space" from the GlobalShortcuts portal.
+// "Press <Control><Alt>space" from the GlobalShortcuts portal, or plain keys such as "Ctrl+K".
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -10,6 +10,7 @@ Row {
     id: combo
 
     property string trigger
+    property int capHeight: 26
     readonly property var keys: keysOf(trigger)
 
     // "Press <Control><Alt>space" → ["Ctrl", "Alt", "Space"].
@@ -17,6 +18,8 @@ Row {
         if (!text)
             return [];
         const plain = text.replace(/^Press /, "");
+        if (!plain.includes("<"))
+            return plain.split(/\+(?=.)/);
         const names = {
             Control: "Ctrl",
             Primary: "Ctrl",
@@ -32,7 +35,7 @@ Row {
         return result;
     }
 
-    spacing: 4
+    spacing: 2
     Accessible.role: Accessible.StaticText
     Accessible.name: keys.length > 0 ? keys.join(" + ") : qsTr("No shortcut")
 
@@ -44,10 +47,10 @@ Row {
 
             required property string modelData
 
-            width: Math.max(28, keyText.implicitWidth + 2 * Tokens.padSmall)
-            height: 26
+            width: Math.max(combo.capHeight, keyText.implicitWidth + Tokens.padSmall)
+            height: combo.capHeight
             radius: 6
-            color: Tokens.elevated
+            color: "transparent" // An outline only.
             border.color: Tokens.border
 
             Text {
@@ -55,7 +58,7 @@ Row {
 
                 anchors.centerIn: parent
                 text: keycap.modelData
-                color: Tokens.text
+                color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
         }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One choice out of a few, as buttons on one track. With a `wrapWidth` they wrap at it. `options`
-// is a list of {value, label}.
+// One choice out of a few, as macOS draws it: a grey track with the chosen one raised on a light
+// chip. With a `wrapWidth` they wrap at it. `options` is a list of {value, label}.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -16,15 +16,14 @@ Rectangle {
 
     implicitWidth: flow.childrenRect.width + 2 * flow.x
     implicitHeight: flow.childrenRect.height + 2 * flow.y
-    radius: Tokens.radiusCard
-    color: Tokens.side
-    border.color: Tokens.border
+    radius: Tokens.radiusControl + 2
+    color: Tokens.fill
 
     Flow {
         id: flow
 
-        x: 3
-        y: 3
+        x: 2
+        y: 2
         width: segmented.wrapWidth > 0 ? segmented.wrapWidth - 2 * x : undefined
 
         Repeater {
@@ -37,11 +36,11 @@ Rectangle {
                 readonly property bool checked: segmented.current === modelData.value
 
                 width: segmentText.implicitWidth + 2 * Tokens.padMedium
-                height: 30
+                height: 28
                 radius: segmented.radius - flow.x
-                color: checked ? Tokens.focus : (segmentMouse.containsMouse ? Tokens.selected : "transparent")
-                border.color: checked ? Tokens.text : Tokens.focus
-                border.width: activeFocus ? Tokens.focusWidth : 0
+                color: checked ? Tokens.chip : (segmentMouse.containsMouse ? Tokens.elevated : "transparent")
+                border.color: activeFocus ? Tokens.focus : Tokens.border
+                border.width: activeFocus ? Tokens.focusWidth : (checked ? 1 : 0)
                 activeFocusOnTab: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label
@@ -54,7 +53,7 @@ Rectangle {
 
                     anchors.centerIn: parent
                     text: segment.modelData.label
-                    color: segment.checked ? Tokens.surface : Tokens.text
+                    color: Tokens.text
                     font.pointSize: Tokens.textHint
                     font.weight: segment.checked ? Font.DemiBold : Font.Normal
                 }

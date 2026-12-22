@@ -8,6 +8,8 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <optional>
+#include <utility>
 
 namespace daylayer::core {
 
@@ -51,7 +53,7 @@ constexpr auto kUnits = std::to_array<Unit>({
     {Kind::Length, u"yd|yard|yards", 0.9144},
     {Kind::Length, u"mi|mile|miles", 1609.344},
     {Kind::Length, u"nmi|nautical mile|nautical miles", 1852},
-    // CSS: 96 pixels to the inch, 16 to the rem.
+    // CSS: 96 pixels to the inch, 16 to the rem unless the user sets another (unitFactor()).
     {Kind::Length, u"px|pixel|pixels", 0.0254 / 96},
     {Kind::Length, u"rem|em", 0.0254 / 6},
     {Kind::Mass, u"mg|milligram|milligrams", 1e-6},
@@ -67,6 +69,9 @@ constexpr auto kUnits = std::to_array<Unit>({
     {Kind::Time, u"h|hr|hrs|hour|hours", 3600},
     {Kind::Time, u"days|d|day", 86400},
     {Kind::Time, u"weeks|week", 604800},
+    // Eight-hour days and forty-hour weeks.
+    {Kind::Time, u"workdays|workday|work days|work day", 28800},
+    {Kind::Time, u"workweeks|workweek|work weeks|work week", 144000},
     {Kind::Time, u"months|month", 2629800},
     {Kind::Time, u"years|year|yr|yrs", 31557600},
     {Kind::Data, u"bit|bits|b", 0.125},
@@ -154,9 +159,142 @@ double rounded(double value) {
     return QString::number(value, 'g', 8).toDouble();
 }
 
+bool isUnit(const Unit* unit, const char16_t* name) {
+    return unit != nullptr && namesOf(*unit).constFirst() == QStringView(name);
+}
+
+// How many base units one of `unit` is, with the user's rem and the pixels per inch asked for.
+double unitFactor(const Unit& unit, const AnswerSettings& settings, double pixelsPerInch) {
+    constexpr double kInch = 0.0254;
+    if (isUnit(&unit, u"px")) {
+        return kInch / pixelsPerInch;
+    }
+    if (isUnit(&unit, u"rem")) {
+        return kInch / pixelsPerInch * settings.remPixels;
+    }
+    return unit.factor;
+}
+
+// The seconds in "145 mins", "1h 30m 15s"; nothing when a part is not a time.
+std::optional<double> secondsIn(const QString& text) {
+    static const QRegularExpression whole(u"^(?:\\d+(?:\\.\\d+)?\\s*[a-z]+\\s*)+$"_s,
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression part(u"(\\d+(?:\\.\\d+)?)\\s*([a-z]+)"_s,
+                                         QRegularExpression::CaseInsensitiveOption);
+    if (!whole.match(text).hasMatch()) {
+        return std::nullopt;
+    }
+    double seconds = 0;
+    for (const QRegularExpressionMatch& piece : part.globalMatch(text)) {
+        QString name = piece.captured(2);
+        if (name.compare(u"m", Qt::CaseInsensitive) == 0) {
+            name = u"min"_s; // Among times, minutes rather than metres.
+        }
+        const Unit* unit = findUnit(name);
+        if (unit == nullptr || unit->kind != Kind::Time) {
+            return std::nullopt;
+        }
+        seconds += piece.captured(1).toDouble() * unit->factor;
+    }
+    return seconds;
+}
+
+// "145 mins to timespan", "90 seconds to mixed": a time in days, hours, minutes and seconds.
+QList<Answer> spanAnswers(const QString& query) {
+    static const QRegularExpression pattern(
+        u"^(.+?)\\s+(?:to|in|into|as)\\s+(?:timespan|time\\s+span|mixed|hms|hours\\s+and\\s+minutes)$"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = pattern.match(query);
+    const auto seconds = match.hasMatch() ? secondsIn(match.captured(1)) : std::nullopt;
+    if (!seconds) {
+        return {};
+    }
+    const QString text = timeSpan(*seconds);
+    return {{.text = text, .detail = match.captured(1), .copy = text}};
+}
+
+// "1 TB at 100 Mbps", "4 GB over 20 MB/s": how long a download or copy takes.
+QList<Answer> transferAnswers(const QString& query) {
+    static const QRegularExpression pattern(
+        u"^(.+?)\\s*([a-z]+)\\s+(?:at|over|with|on)\\s+(\\d[\\d,]*(?:\\.\\d+)?)\\s*([a-z]+?)(?:ps|/s)$"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = pattern.match(query);
+    if (!match.hasMatch()) {
+        return {};
+    }
+    const Unit* size = findUnit(match.captured(2));
+    const Unit* speed = findUnit(match.captured(4));
+    const auto amount = calculate(match.captured(1));
+    const double rate = QString(match.captured(3)).remove(u',').toDouble();
+    if (size == nullptr || speed == nullptr || size->kind != Kind::Data ||
+        speed->kind != Kind::Data || !amount || rate <= 0) {
+        return {};
+    }
+    const double seconds = *amount * size->factor / (rate * speed->factor);
+    const QString text = timeSpan(seconds);
+    return {{.text = text,
+             .detail = u"%1 %2 at %3 %4/s"_s.arg(formatGrouped(*amount), match.captured(2),
+                                                 match.captured(3), match.captured(4)),
+             .copy = text}};
+}
+
+// "1.75 as fraction": 7/4, and 1 3/4.
+QList<Answer> fractionAnswers(const QString& query) {
+    static const QRegularExpression pattern(
+        u"^(.+?)\\s+(?:to|in|into|as)\\s+(?:an?\\s+)?fractions?$"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    const auto match = pattern.match(query);
+    const auto value = match.hasMatch() ? calculate(match.captured(1)) : std::nullopt;
+    constexpr double kLargest = 1e12;
+    if (!value || std::abs(*value) > kLargest) {
+        return {};
+    }
+    // Continued fractions: the closest with a denominator up to 10,000.
+    constexpr qint64 kMostBelow = 10000;
+    constexpr int kSteps = 64;
+    const double size = std::abs(*value);
+    qint64 top = 1;
+    qint64 bottom = 0;
+    qint64 lastTop = 0;
+    qint64 lastBottom = 1;
+    double rest = size;
+    for (int step = 0; step < kSteps; ++step) {
+        const auto whole = static_cast<qint64>(std::floor(rest));
+        const qint64 nextBottom = (whole * bottom) + lastBottom;
+        if (nextBottom > kMostBelow) {
+            break;
+        }
+        const qint64 nextTop = (whole * top) + lastTop;
+        lastTop = top;
+        lastBottom = bottom;
+        top = nextTop;
+        bottom = nextBottom;
+        const double left = rest - static_cast<double>(whole);
+        if (left < 1e-12 ||
+            std::abs((static_cast<double>(top) / static_cast<double>(bottom)) - size) < 1e-12) {
+            break;
+        }
+        rest = 1 / left;
+    }
+    if (bottom == 0) {
+        return {};
+    }
+    const QString sign = *value < 0 ? u"-"_s : QString();
+    const bool exact =
+        std::abs((static_cast<double>(top) / static_cast<double>(bottom)) - size) < 1e-9;
+    const QString detail = (exact ? QString() : u"About, "_s) + match.captured(1);
+    const QString fraction = sign + u"%1/%2"_s.arg(top).arg(bottom);
+    QList<Answer> result{{.text = fraction, .detail = detail, .copy = fraction}};
+    if (top > bottom && bottom > 1) {
+        const QString mixed = sign + u"%1 %2/%3"_s.arg(top / bottom).arg(top % bottom).arg(bottom);
+        result.append({.text = mixed, .detail = u"Mixed number"_s, .copy = mixed});
+    }
+    return result;
+}
+
 QList<Answer> baseAnswers(const QString& query) {
     static const QRegularExpression pattern(
-        u"^(.+?)\\s+(?:to|in|into|as)\\s+(hex|hexadecimal|bin|binary|oct|octal|dec|decimal)$"_s,
+        u"^(.+?)\\s+(?:to|in|into|as)\\s+(hex|hexadecimal|bin|binary|oct|octal|dec|decimal|base\\s*(\\d{1,2}))$"_s,
         QRegularExpression::CaseInsensitiveOption);
     constexpr double kMaxInteger = 9007199254740992; // 2^53: doubles hold every integer up to it.
     const auto match = pattern.match(query);
@@ -167,7 +305,13 @@ QList<Answer> baseAnswers(const QString& query) {
     const auto number = static_cast<quint64>(*value);
     const QString base = match.captured(2).toLower().first(3);
     QString text = QString::number(number);
-    if (base == u"hex") {
+    constexpr int kMostDigits = 36; // 0 to 9 and a to z.
+    if (const int other = match.captured(3).toInt(); base == u"bas") {
+        if (other < 2 || other > kMostDigits) {
+            return {};
+        }
+        text = QString::number(number, other).toUpper();
+    } else if (base == u"hex") {
         text = u"0x"_s + QString::number(number, 16).toUpper();
     } else if (base == u"bin") {
         text = u"0b"_s + QString::number(number, 2);
@@ -180,64 +324,91 @@ QList<Answer> baseAnswers(const QString& query) {
 // "1 hour 20 min in min", "1h 30m to seconds": the times added up.
 QList<Answer> durationAnswers(const QString& query) {
     static const QRegularExpression whole(
-        u"^((?:\\d+(?:\\.\\d+)?\\s*[a-z]+\\s*){2,})\\s*(?:to|in|into|as)\\s+([a-z]+)$"_s,
+        u"^((?:\\d+(?:\\.\\d+)?\\s*[a-z]+\\s*){2,})\\s*(?:to|in|into|as)\\s+([a-z ]+)$"_s,
         QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression part(u"(\\d+(?:\\.\\d+)?)\\s*([a-z]+)"_s,
-                                         QRegularExpression::CaseInsensitiveOption);
     const auto match = whole.match(query);
     const Unit* to = match.hasMatch() ? findUnit(match.captured(2)) : nullptr;
-    if (to == nullptr || to->kind != Kind::Time) {
+    const auto seconds = to != nullptr && to->kind == Kind::Time
+                             ? secondsIn(match.captured(1).trimmed())
+                             : std::nullopt;
+    if (!seconds) {
         return {};
     }
-    double seconds = 0;
-    QStringList parts;
-    for (const QRegularExpressionMatch& piece : part.globalMatch(match.captured(1))) {
-        QString name = piece.captured(2);
-        if (name.compare(u"m", Qt::CaseInsensitive) == 0) {
-            name = u"min"_s; // Among times, minutes rather than metres.
-        }
-        const Unit* unit = findUnit(name);
-        if (unit == nullptr || unit->kind != Kind::Time) {
-            return {};
-        }
-        seconds += piece.captured(1).toDouble() * unit->factor;
-        parts.append(piece.captured(1) + u' ' + namesOf(*unit).constFirst());
-    }
-    const double result = rounded(seconds / to->factor);
+    const double result = rounded(*seconds / to->factor);
     const QString unit = namesOf(*to).constFirst();
     return {{.text = formatGrouped(result) + u' ' + unit,
-             .detail = parts.join(u' '),
+             .detail = match.captured(1).simplified(),
              .copy = formatNumber(result) + u' ' + unit}};
 }
 
 } // namespace
 
-QList<Answer> unitAnswers(const QString& query) {
-    if (QList<Answer> bases = baseAnswers(query); !bases.isEmpty()) {
-        return bases;
+QString timeSpan(double seconds) {
+    constexpr qint64 kMinute = 60;
+    constexpr qint64 kHour = 3600;
+    constexpr qint64 kDay = 86400;
+    if (!std::isfinite(seconds) || std::abs(seconds) > 1e15) {
+        return {};
     }
-    if (QList<Answer> times = durationAnswers(query); !times.isEmpty()) {
-        return times;
+    auto left = static_cast<qint64>(std::llround(std::abs(seconds)));
+    QStringList parts;
+    for (const auto& [size, name] : {std::pair{kDay, u"d"}, std::pair{kHour, u"h"},
+                                     std::pair{kMinute, u"min"}, std::pair{qint64{1}, u"s"}}) {
+        if (left >= size) {
+            parts.append(u"%1 %2"_s.arg(left / size).arg(QStringView(name)));
+            left %= size;
+        }
+    }
+    if (parts.isEmpty()) {
+        return seconds == 0 ? u"0 s"_s : u"%1 s"_s.arg(formatNumber(rounded(seconds)));
+    }
+    return (seconds < 0 ? u"-"_s : QString()) + parts.join(u' ');
+}
+
+QList<Answer> unitAnswers(const QString& query, const AnswerSettings& settings) {
+    for (QList<Answer> found : {baseAnswers(query), fractionAnswers(query), spanAnswers(query),
+                                durationAnswers(query), transferAnswers(query)}) {
+        if (!found.isEmpty()) {
+            return found;
+        }
+    }
+    // "2 in in px at 72 ppi".
+    static const QRegularExpression density(u"\\s+at\\s+(\\d+(?:\\.\\d+)?)\\s*(?:ppi|dpi)$"_s,
+                                            QRegularExpression::CaseInsensitiveOption);
+    constexpr double kCssPixels = 96;
+    double pixelsPerInch = kCssPixels;
+    QString text = query;
+    if (const auto found = density.match(text); found.hasMatch()) {
+        pixelsPerInch = found.captured(1).toDouble();
+        text.truncate(found.capturedStart());
+        if (pixelsPerInch <= 0) {
+            return {};
+        }
     }
     static const QRegularExpression pattern(
-        u"^(.+?)\\s*([a-z°][a-z0-9°²³/ ]*?)\\s+(?:to|in|into|as)\\s+([a-z°][a-z0-9°²³/ ]*)$"_s,
+        u"^(.+?)\\s*([a-z°][a-z0-9°²³/ ]*?)\\s+(to|in|into|as)\\s+([a-z°][a-z0-9°²³/ ]*)$"_s,
         QRegularExpression::CaseInsensitiveOption);
-    const auto match = pattern.match(query);
+    const auto match = pattern.match(text);
     if (!match.hasMatch()) {
         return {};
     }
     const Unit* from = findUnit(match.captured(2));
-    const Unit* to = findUnit(match.captured(3));
+    const Unit* to = findUnit(match.captured(4));
     const auto value = calculate(match.captured(1));
     if (from == nullptr || to == nullptr || from->kind != to->kind || !value) {
         return {};
     }
     const double result =
-        rounded(((*value + from->offset) * from->factor / to->factor) - to->offset);
+        rounded(((*value + from->offset) * unitFactor(*from, settings, pixelsPerInch) /
+                 unitFactor(*to, settings, pixelsPerInch)) -
+                to->offset);
     const QString unit = namesOf(*to).constFirst();
+    const QString rest = query.sliced(text.size());
     return {{.text = formatGrouped(result) + u' ' + unit,
-             .detail = formatGrouped(*value) + u' ' + namesOf(*from).constFirst(),
-             .copy = formatNumber(result) + u' ' + unit}};
+             .detail = formatGrouped(*value) + u' ' + namesOf(*from).constFirst() + rest,
+             .copy = formatNumber(result) + u' ' + unit,
+             .swap = match.captured(1) + u' ' + match.captured(4) + u' ' + match.captured(3) +
+                     u' ' + match.captured(2) + rest}};
 }
 
 } // namespace daylayer::core

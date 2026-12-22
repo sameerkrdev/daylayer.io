@@ -34,6 +34,7 @@ public:
     static constexpr int kSectionRole = Qt::UserRole + 5;
     static constexpr int kAliasRole = Qt::UserRole + 6;
     static constexpr int kActionRole = Qt::UserRole + 7; // The first action's title.
+    static constexpr int kKeysRole = Qt::UserRole + 8;   // Its shortcut, "Ctrl+Alt+E".
 
     enum class Home : std::uint8_t { Listed, SearchOnly };
     enum class Place : std::uint8_t { BeforeResults, AfterResults };
@@ -71,8 +72,19 @@ public:
     Q_INVOKABLE void setKeys(const QString& id, const QString& keys);
     Q_INVOKABLE void setAlias(const QString& id, const QString& alias);
     // Commands that fit `query`, those with keys or an alias first:
-    // [{id, title, kind, alias, keys}].
-    [[nodiscard]] Q_INVOKABLE QVariantList commands(const QString& query) const;
+    // [{id, title, kind, alias, keys, enabled}].
+    static constexpr int kMostCommands = 40;
+    [[nodiscard]] Q_INVOKABLE QVariantList commands(const QString& query,
+                                                    int most = kMostCommands) const;
+    // Lists and finds a command, or not. Its keys rest while it is off.
+    Q_INVOKABLE void setCommandEnabled(const QString& id, bool enabled);
+    // The first row of the next (`step` 1) or this or the previous (`step` -1) section, for
+    // Ctrl+Down and Ctrl+Up; `row` when there is none.
+    [[nodiscard]] Q_INVOKABLE int sectionStart(int row, int step) const;
+    // For Tab and Shift+Tab while a path such as ~/Documents/ is typed: the path of the folder in
+    // `row` to go into, or (`up`) the folder above the typed one. Empty when no path is typed or
+    // the row is not a folder.
+    [[nodiscard]] Q_INVOKABLE QString pathStep(int row, bool up) const;
     // A look at a row, for PalettePreview.qml.
     [[nodiscard]] Q_INVOKABLE QVariantMap preview(int row) const;
 

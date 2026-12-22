@@ -23,11 +23,12 @@ void touch(const QString& path) {
 }
 
 // The hits for `query`, once the index has read the names and searched.
-QList<FileHit> hitsFor(FileIndex& index, const QString& query) {
+QList<FileHit> hitsFor(FileIndex& index, const QString& query,
+                       daylayer::core::FileType type = daylayer::core::FileType::All) {
     QList<FileHit> hits;
     std::ignore = QTest::qWaitFor(
         [&] {
-            hits = index.search(query);
+            hits = index.search(query, type);
             return !hits.isEmpty();
         },
         5000);
@@ -35,10 +36,18 @@ QList<FileHit> hitsFor(FileIndex& index, const QString& query) {
 }
 
 // Nothing for `query`, also once the search has had time to run.
-bool neverFound(FileIndex& index, const QString& query) {
-    const bool before = index.search(query).isEmpty();
+bool neverFound(FileIndex& index, const QString& query,
+                daylayer::core::FileType type = daylayer::core::FileType::All) {
+    const bool before = index.search(query, type).isEmpty();
     QTest::qWait(200);
-    return before && index.search(query).isEmpty();
+    return before && index.search(query, type).isEmpty();
+}
+
+void write(const QString& path, const QByteArray& text) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(text);
 }
 
 } // namespace
@@ -55,6 +64,7 @@ private slots:
         QCoreApplication::setOrganizationName(QStringLiteral("daylayer-test"));
         QVERIFY(m_home.isValid());
         qputenv("HOME", m_home.path().toUtf8()); // QDir::homePath() reads it each time.
+        qputenv("XDG_CONFIG_HOME", m_home.filePath(".config").toUtf8());
         // The user's own, and this computer's drives, which would only make the test slow.
         QStringList leftOut{QStringLiteral("~/Documents/private"), QStringLiteral("*.log")};
         for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
@@ -70,6 +80,15 @@ private slots:
         // Left out by the user.
         touch(m_home.filePath("Documents/private/zqx-diary.txt"));
         touch(m_home.filePath("work/zqx-run.log"));
+        // Kinds of files.
+        touch(m_home.filePath("work/zqx-paper.pdf"));
+        touch(m_home.filePath("work/zqx-paper.txt"));
+        // Left out by ignore files: one in a folder, and the global one.
+        write(m_home.filePath("work/secret/.daylayerignore"), "*.md\n");
+        touch(m_home.filePath("work/secret/zqx-note.md"));
+        touch(m_home.filePath("work/secret/zqx-kept.txt"));
+        write(FileIndex::ignoreFile(), "~/work/zqx-global.txt\n");
+        touch(m_home.filePath("work/zqx-global.txt"));
     }
 
     void findsByNameAtAnyDepth() {
@@ -93,6 +112,34 @@ private slots:
              {"zqx-module", "node_modules", "zqx-thrown", "zqx-compiled", "zqx-diary", "zqx-run"}) {
             QVERIFY2(neverFound(index, QString::fromLatin1(name)), name);
         }
+    }
+
+    void keepsOneEndingOrType() {
+        FileIndex index;
+        const QList<FileHit> hits = hitsFor(index, QStringLiteral("zqx-paper .pdf"));
+        QCOMPARE(hits.size(), 1);
+        QVERIFY(hits.first().path.endsWith(QStringLiteral(".pdf")));
+        QCOMPARE(
+            hitsFor(index, QStringLiteral("zqx-paper"), daylayer::core::FileType::Documents).size(),
+            2);
+        QVERIFY(neverFound(index, QStringLiteral("zqx-paper"), daylayer::core::FileType::Images));
+        QCOMPARE(
+            hitsFor(index, QStringLiteral("zqx-app"), daylayer::core::FileType::Folders).size(), 1);
+    }
+
+    void followsIgnoreFiles() {
+        FileIndex index;
+        QCOMPARE(hitsFor(index, QStringLiteral("zqx-kept")).size(), 1);
+        QVERIFY(neverFound(index, QStringLiteral("zqx-note")));
+        QVERIFY(neverFound(index, QStringLiteral("zqx-global")));
+    }
+
+    void hiddenFilesCanBeLeftOut() {
+        QSettings().setValue(QStringLiteral("preferences/filesHidden"), false);
+        FileIndex index;
+        QVERIFY(!hitsFor(index, QStringLiteral("zqx-report")).isEmpty());
+        QVERIFY(neverFound(index, QStringLiteral("zqx-app")));
+        QSettings().remove(QStringLiteral("preferences/filesHidden"));
     }
 
     void leavingOutCanBeTurnedOff() {

@@ -24,6 +24,8 @@ Research snapshot: 2026-12-10. All implementation decisions are proposals unless
 | [18-launcher-research](18-launcher-research.md) | Raycast, Alfred and Paletro feature by feature; how extension stores work |
 | [19-documentation-site](19-documentation-site.md) | The public documentation site in `site/`, and how to publish it |
 | [20-clevershot-research](20-clevershot-research.md) | Clevershot feature by feature, and which Daylayer feature plans each one |
+| [21-raycast-parity](21-raycast-parity.md) | Raycast manual, all core and AI features, with Daylayer's status for each; the backlog for matching Raycast |
+| [22-raycast-videos](22-raycast-videos.md) | What 13 Raycast videos show: screens, sizes, motion and user flows |
 | [adr/](adr/README.md) | Architecture decision records |
 
 Module-specific specifications are in [modules/](modules/README.md). IDs in the catalog map to these files. P0 is first public release intent, P1 follow-up, P2 advanced/later. A priority is not a promise of OS support. No feature is considered shipped until tested on the stated platform.

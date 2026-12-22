@@ -19,7 +19,7 @@ What you use most comes first. You do not need to type exact names: `vsc` finds 
 
 ## Do more with a result
 
-Press **Ctrl+K** for all actions. For an app, for example:
+Press **Ctrl+K** for all actions, and type to filter them. For an app, for example:
 
 | Action | What it does |
 |---|---|
@@ -45,3 +45,21 @@ https://github.com/search?q={query}
 ```
 
 For more than one blank, give each a name. Each word you type fills the next one, and the last takes the rest. With a link named `ghr` set to `https://github.com/{owner}/{repo}`, typing `ghr qt qtbase` opens `https://github.com/qt/qtbase`.
+
+A blank can have a default: `{argument name="lang" default="en"}`. The other [placeholders](text.md#placeholders), such as `{clipboard}` and `{date}`, work in links too. Opened from its row or its own shortcut without words, a link with blanks takes the text you selected, or else what you copied.
+
+Search for **Quick links** to see all of them. Ctrl+K on one edits it, makes a copy, copies its name, sets its tags, leaves it out of the search, or chooses the app that opens it. Type `#tag` there to see one tag. **Export quick links** and **Import quick links** save them to a file and read one back, in Raycast's format too. When you copied an address before **New quick link**, Daylayer offers it.
+
+## Keys
+
+| Keys | What they do |
+|---|---|
+| Enter, Ctrl+Enter, Alt+Enter | Run the first, second or third action |
+| Tab | Ask the AI what you typed, when AI is on |
+| Ctrl+Up, Ctrl+Down | Jump between sections |
+| Ctrl+Space | Show or hide the preview |
+| Esc | Clear the search, then go back, then close |
+| Ctrl+Esc | Back to the start |
+| Ctrl+, | Open the settings |
+
+For a smaller window, turn on **Compact palette** in **Settings**, **General**.

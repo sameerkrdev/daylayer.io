@@ -13,7 +13,7 @@ qt_add_executable(daylayer
 # Design tokens live in ui/tokens and are exposed as the Tokens singleton of this module.
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set_source_files_properties(qml/Preferences.qml qml/settings/SettingsModules.qml
+set_source_files_properties(qml/Preferences.qml
     qml/settings/ExtensionCatalog.qml
     qml/markup/MarkupTools.qml qml/studio/FrameStyle.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -24,12 +24,15 @@ set(shared_qml
     qml/Preferences.qml
     qml/controls/Card.qml
     qml/controls/Divider.qml
+    qml/controls/FooterAction.qml
     qml/controls/Icon.qml
+    qml/controls/IconTile.qml
     qml/controls/IconButton.qml
     qml/controls/KeyCombo.qml
     qml/controls/KeyField.qml
     qml/controls/Logo.qml
     qml/controls/Panel.qml
+    qml/controls/Pill.qml
     qml/controls/ResizeHandles.qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
@@ -68,22 +71,29 @@ if(LINUX)
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
         qml/picker/PickerWindow.qml
-        qml/settings/DashboardPage.qml
-        qml/settings/EnableCard.qml
+        qml/settings/AiSettings.qml
+        qml/settings/CalculatorSettings.qml
+        qml/settings/ClipboardSettings.qml
+        qml/settings/CommandTable.qml
         qml/settings/ExtensionCatalog.qml
-        qml/settings/ExtensionDetail.qml
-        qml/settings/ExtensionsPage.qml
+        qml/settings/FeaturePage.qml
+        qml/settings/FeatureUses.qml
+        qml/settings/FilesSettings.qml
+        qml/settings/FocusSettings.qml
         qml/settings/FolderRow.qml
         qml/settings/GeneralPage.qml
+        qml/settings/GuidePage.qml
+        qml/settings/HomePage.qml
         qml/settings/NavItem.qml
-        qml/settings/PalettePage.qml
         qml/settings/RecordingPage.qml
         qml/settings/ScreenshotPage.qml
-        qml/settings/SettingsModules.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
-    qml/settings/ShortcutsPage.qml
-    qml/settings/SitesCard.qml
+        qml/settings/ShortcutsPage.qml
+        qml/settings/SitesCard.qml
+        qml/settings/WebSettings.qml
+        qml/settings/WelcomeTour.qml
+        qml/settings/WindowsSettings.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
         qml/studio/StudioWindow.qml
@@ -91,10 +101,11 @@ if(LINUX)
     set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/apps.cpp launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
         launcher/currency.cpp launcher/currency.h launcher/devices.cpp
+        launcher/emoji_uses.cpp launcher/emoji_uses.h
         launcher/file_index.cpp launcher/file_index.h launcher/files.cpp
         launcher/icon_provider.h
         launcher/launch.cpp launcher/launch.h launcher/launcher.cpp launcher/launcher.h
-        launcher/launcher_pages.cpp launcher/launcher_tools.cpp
+        launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
         launcher/lookup.cpp launcher/lookup.h
         launcher/lists.cpp launcher/palette_item.h
         launcher/preview.cpp launcher/preview.h

@@ -19,6 +19,6 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 - **Parts talk through properties and signals.** A shared part gets what it needs as properties and reports back with signals. It does not reach into its parent with ids or `parent.` chains. Data that C++ owns comes in as a `required property`.
 - **A header comment per file.** Each file starts with the SPDX line and says what the part is for, and any rule a caller must follow.
 - **Register every file.** A new file is added to `shared_qml` or `capture_qml` in [app/CMakeLists.txt](../CMakeLists.txt); a singleton also gets `QT_QML_SINGLETON_TYPE`.
-- **Add a settings page** by adding an entry to `settings/SettingsModules.qml`, a page file next to it, and a `Component` for it in `settings/SettingsWindow.qml`.
+- **Settings for a feature** go on that feature's page, nowhere else: a file such as `settings/ClipboardSettings.qml`, a `Component` for it in `settings/SettingsWindow.qml`, and its id in the `settingsPage` map there. The feature itself is an entry in `settings/ExtensionCatalog.qml`, which also gives the sidebar, Home and the guide.
 
 The coding rules in [doc/14-engineering-standards.md](../../doc/14-engineering-standards.md) apply as well: tokens instead of hard-coded styles, accessible names and keyboard access on every control, logic in C++.

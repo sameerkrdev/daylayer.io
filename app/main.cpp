@@ -143,7 +143,7 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                       {QStringLiteral("enable features docker screenshot clipboard store")},
                       [&palette, &settings] {
                           palette.hide();
-                          settings.show({}, QStringLiteral("extensions"));
+                          settings.show({}, QStringLiteral("home"));
                       });
     result << command(QStringLiteral("app.quit"), QStringLiteral("Quit Daylayer"),
                       QStringLiteral("power"), {QStringLiteral("exit close")},
@@ -437,6 +437,11 @@ int main(int argc, char* argv[]) {
         }
     };
     QObject::connect(&server, &InstanceServer::runRequested, runCommand);
+    QObject::connect(&settings, &SettingsWindow::paletteWanted, &palette,
+                     [&palette](const QString& text) {
+                         palette.show({});
+                         palette.search(text);
+                     });
     QObject::connect(&server, &InstanceServer::openRequested, &settings,
                      [&settings](const QString& token) { settings.show(token); });
 

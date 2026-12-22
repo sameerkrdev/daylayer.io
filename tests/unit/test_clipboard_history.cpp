@@ -10,10 +10,13 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+using daylayer::app::agoText;
+using daylayer::app::appIgnored;
 using daylayer::app::Clip;
 using daylayer::app::ClipboardHistory;
 using daylayer::app::colourOf;
 using daylayer::app::isLink;
+using daylayer::app::sizeText;
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -142,6 +145,66 @@ private slots:
         history.update();
         QVERIFY(history.clips().isEmpty());
         QVERIFY(!QFile::exists(path));
+    }
+
+    void keepsFilesNamesAndSourcesAfterARestart() {
+        set("clipboardKeep", true);
+        {
+            ClipboardHistory history;
+            history.addFiles({u"/tmp/a.txt"_s, u"/tmp/b.txt"_s}, u"Files"_s);
+            history.addText(u"secret"_s);
+            history.setTitle(u"secret"_s, u"  My note "_s);
+            history.addText(u"secret"_s); // Copied again: the name stays.
+        }
+        const ClipboardHistory history;
+        const QList<Clip> clips = history.clips();
+        QCOMPARE(clips.size(), 2);
+        QCOMPARE(clips.at(0).title, u"My note"_s);
+        QVERIFY(clips.at(1).files);
+        QCOMPARE(clips.at(1).text, u"/tmp/a.txt\n/tmp/b.txt"_s);
+        QCOMPARE(clips.at(1).source, u"Files"_s);
+    }
+
+    void removesRecentClipsButPinned() {
+        ClipboardHistory history;
+        history.addText(u"old"_s);
+        history.addText(u"pinned"_s);
+        history.setPinned(u"pinned"_s, true);
+        history.addText(u"new"_s);
+        history.removeSince(QDateTime::currentDateTime().addSecs(1)); // Nothing that new.
+        QCOMPARE(texts(history).size(), 3);
+        history.removeSince(QDateTime::currentDateTime().addSecs(-60));
+        QCOMPARE(texts(history), QStringList({u"pinned"_s}));
+    }
+
+    static void tellsHowLongAgo() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(15, 0));
+        QCOMPARE(agoText(now.addSecs(-20), now), u"Just now"_s);
+        QCOMPARE(agoText(now.addSecs(-300), now), u"5 min ago"_s);
+        QCOMPARE(agoText(now.addSecs(-10'859), now), u"3 h ago"_s);
+        QCOMPARE(agoText(now.addSecs(-57'600), now), u"Yesterday"_s);
+        QCOMPARE(agoText(now.addDays(-4), now), u"4 days ago"_s);
+        QVERIFY(!agoText(now.addDays(-30), now).contains(u"ago"_s));
+    }
+
+    void tellsTheSize() {
+        QCOMPARE(sizeText({.text = u"héllo"_s, .image = {}, .copied = {}}), u"5 characters"_s);
+        QCOMPARE(sizeText({.text = u"/a\n/b\n/c"_s, .image = {}, .copied = {}, .files = true}),
+                 u"3 files"_s);
+        QCOMPARE(sizeText({.text = u"/a"_s, .image = {}, .copied = {}, .files = true}),
+                 u"1 file"_s);
+        ClipboardHistory history;
+        history.addImage(png(Qt::yellow));
+        QVERIFY(sizeText(history.clips().first()).startsWith(u"4 × 4, "_s));
+    }
+
+    static void leavesOutChosenApps() {
+        const QString list = u"KeePassXC\n  org.gnome.Terminal \n\n"_s;
+        QVERIFY(appIgnored(u"keepassxc"_s, u"org.keepassxc.KeePassXC.desktop"_s, list));
+        QVERIFY(appIgnored(u"Terminal"_s, u"org.gnome.Terminal.desktop"_s, list));
+        QVERIFY(!appIgnored(u"Firefox"_s, u"firefox.desktop"_s, list));
+        QVERIFY(!appIgnored({}, {}, list)); // Not known: kept.
+        QVERIFY(!appIgnored(u"Firefox"_s, {}, QString()));
     }
 
     static void tellsColoursApart() {

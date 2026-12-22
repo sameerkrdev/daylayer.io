@@ -2,7 +2,8 @@
 // The emoji, clipboard and snippet picker (see picker.h), as Windows' Win+. and Win+V: three tabs,
 // a search field that keeps the keyboard, then an emoji grid with its groups and skin tones, the
 // clipboard history as cards with a filter by kind, or the snippets. Arrows choose, Enter picks,
-// Tab changes the tab, Escape closes.
+// Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows what else can be done
+// with the chosen emoji or clip, Tab changes the tab, Escape closes.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -15,17 +16,44 @@ Window {
     property string tab: "emoji" // Or "clipboard", "snippets".
     property int group: 0
     property string clipKind: "" // "text", "link", "colour", "picture"; empty for all.
-    property var asking: null // The snippet whose {argument} is being typed.
+    property var asking: null // The snippet whose arguments are being typed.
+    property int argumentIndex: 0
+    property var argumentValues: ({})
+    property string deleting: "" // The snippet whose delete button was pressed once.
     property bool choosingTone: false
+    property var menu: [] // The actions menu (Ctrl+K): [{id, label, keys}]; empty when closed.
+    property int menuIndex: 0
+    property string confirming: "" // A delete in the menu that waits for Enter again.
+    // While the search field takes a name or words: {id, label, key, query}, `query` being the
+    // search to go back to.
+    property var entering: null
+    property string editing: "" // The key of the clip whose text is edited before pasting.
+    readonly property string query: entering ? entering.query : search.text
+    readonly property int shownGroup: group < 0 && !backend.hasFrequent ? 0 : group
+    readonly property var groupButtons: (backend.hasFrequent ? [
+            {
+                name: qsTr("Frequently used"),
+                icon: "🕘",
+                value: -1
+            }
+        ] : []).concat(backend.groups.map((item, index) => ({
+                name: item.name,
+                icon: item.icon,
+                value: index
+            })))
+    readonly property var toneNames: [qsTr("No skin tone"), qsTr("Light skin tone"), qsTr("Medium-light skin tone"), qsTr("Medium skin tone"), qsTr("Medium-dark skin tone"), qsTr("Dark skin tone")]
     readonly property bool emojiTab: tab === "emoji"
     readonly property bool clipsTab: tab === "clipboard"
     readonly property bool snippetsTab: tab === "snippets"
     readonly property var tabs: ["emoji", "clipboard", "snippets"]
     readonly property var tones: ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"]
-    readonly property var emoji: backend.findEmoji(search.text, group, Preferences.emojiTone)
+    readonly property var emoji: {
+        backend.revision; // Read again when the pinned or used emoji changed.
+        return backend.findEmoji(query, shownGroup, Preferences.emojiTone);
+    }
     readonly property var clips: {
         backend.revision; // Read again when the history changed.
-        return backend.findClips(search.text, clipKind);
+        return backend.findClips(query, clipKind);
     }
     readonly property var snippets: {
         backend.revision;
@@ -34,28 +62,315 @@ Window {
     readonly property var currentEmoji: emoji[grid.currentIndex] ?? null
     readonly property var currentClip: clips[list.currentIndex] ?? null
     readonly property var currentSnippet: snippets[snippetList.currentIndex] ?? null
+    readonly property var askingFor: asking ? asking.arguments[argumentIndex] : null
 
-    function pickCurrent() {
+    // `other`: copy an emoji, or do with a clip what Enter does not.
+    function pickCurrent(other) {
         if (emojiTab && currentEmoji) {
-            backend.pick(currentEmoji.text);
+            backend.pickEmoji(currentEmoji.base, currentEmoji.text, other);
         } else if (clipsTab && currentClip) {
-            backend.pickClip(currentClip.key);
+            backend.pickClip(currentClip.key, other);
         } else if (snippetsTab && asking) {
-            backend.pickSnippet(asking.name, search.text);
+            argumentValues[askingFor.name] = search.text;
+            if (argumentIndex + 1 < asking.arguments.length) {
+                argumentIndex += 1;
+                search.clear();
+            } else {
+                useSnippet(asking.name, argumentValues, other);
+            }
         } else if (snippetsTab && currentSnippet) {
-            pickSnippet(currentSnippet);
+            pickSnippet(currentSnippet, other);
         }
     }
 
-    // A snippet with an {argument} asks for it in the search field first.
-    function pickSnippet(snippet) {
-        if (!snippet.asks) {
-            backend.pickSnippet(snippet.name, "");
+    function useSnippet(name, values, copy) {
+        if (copy)
+            backend.copySnippet(name, values);
+        else
+            backend.pickSnippet(name, values);
+    }
+
+    // A snippet with arguments asks for each in the search field first.
+    function pickSnippet(snippet, copy) {
+        if (snippet.arguments.length === 0) {
+            useSnippet(snippet.name, {}, copy);
             return;
         }
         asking = snippet;
+        argumentIndex = 0;
+        argumentValues = {};
         search.clear();
         search.forceActiveFocus();
+    }
+
+    // Ctrl+1 to 9.
+    function pickAt(index) {
+        if (emojiTab && index < emoji.length)
+            backend.pickEmoji(emoji[index].base, emoji[index].text, false);
+        else if (clipsTab && index < clips.length)
+            backend.pickClip(clips[index].key, false);
+        else if (snippetsTab && !asking && index < snippets.length)
+            pickSnippet(snippets[index], false);
+        else
+            return false;
+        return true;
+    }
+
+    function emojiActions(item) {
+        const items = [
+            {
+                id: "pick",
+                label: backend.canType ? qsTr("Paste") : qsTr("Copy"),
+                keys: "Enter"
+            }
+        ];
+        if (backend.canType)
+            items.push({
+                id: "copy",
+                label: qsTr("Copy"),
+                keys: "Ctrl+Enter"
+            });
+        if (item.tone)
+            backend.tones(item.base).forEach((text, index) => items.push({
+                    id: "tone",
+                    value: text,
+                    label: text + "  " + toneNames[index],
+                    keys: ""
+                }));
+        items.push({
+            id: "pin",
+            label: item.pinned ? qsTr("Unpin") : qsTr("Pin to Frequently used"),
+            keys: "Ctrl+P"
+        }, {
+            id: "words",
+            label: qsTr("Your own search words…"),
+            keys: ""
+        }, {
+            id: "name",
+            label: qsTr("Copy the name"),
+            keys: ""
+        }, {
+            id: "code",
+            label: qsTr("Copy the code point, %1").arg(backend.codePoints(item.text)),
+            keys: ""
+        });
+        return items;
+    }
+
+    function clipActions(item) {
+        const text = item.kind !== "picture" && item.kind !== "files";
+        const paste = qsTr("Paste");
+        const copy = qsTr("Copy");
+        const pasteFirst = Preferences.clipboardPrimary !== "copy";
+        const items = [];
+        if (text && backend.canType)
+            items.push({
+                id: "primary",
+                label: pasteFirst ? paste : copy,
+                keys: "Enter"
+            }, {
+                id: "other",
+                label: pasteFirst ? copy : paste,
+                keys: "Ctrl+Enter"
+            });
+        else
+            items.push({
+                id: "primary",
+                label: copy,
+                keys: "Enter"
+            });
+        if (text && sequence().length > 1)
+            items.push({
+                id: "sequence",
+                label: qsTr("Paste one after another, from here to the newest"),
+                keys: ""
+            });
+        items.push({
+            id: "pin",
+            label: item.pinned ? qsTr("Unpin") : qsTr("Pin, to keep it"),
+            keys: "Ctrl+P"
+        }, {
+            id: "rename",
+            label: item.title ? qsTr("Rename…") : qsTr("Give it a name…"),
+            keys: "Ctrl+E"
+        });
+        if (text)
+            items.push({
+                id: "edit",
+                label: qsTr("Edit, then paste…"),
+                keys: ""
+            }, {
+                id: "snippet",
+                label: qsTr("Save as a snippet…"),
+                keys: ""
+            });
+        items.push({
+            id: "delete",
+            label: qsTr("Delete"),
+            keys: "Delete"
+        }, {
+            id: "recent",
+            minutes: 5,
+            label: qsTr("Delete the last 5 minutes"),
+            keys: "",
+            confirm: true
+        }, {
+            id: "recent",
+            minutes: 60,
+            label: qsTr("Delete the last hour"),
+            keys: "",
+            confirm: true
+        }, {
+            id: "recent",
+            minutes: 24 * 60,
+            label: qsTr("Delete the last 24 hours"),
+            keys: "",
+            confirm: true
+        }, {
+            id: "all",
+            label: qsTr("Delete all, but the pinned clips"),
+            keys: "",
+            confirm: true
+        });
+        return items;
+    }
+
+    // The text clips from the chosen one up to the newest, in the order they were copied.
+    function sequence() {
+        return clips.slice(0, list.currentIndex + 1).filter(item => item.kind !== "picture" && item.kind !== "files").map(item => item.key).reverse();
+    }
+
+    function openMenu() {
+        const items = emojiTab && currentEmoji ? emojiActions(currentEmoji) : (clipsTab && currentClip ? clipActions(currentClip) : []);
+        menuIndex = 0;
+        confirming = "";
+        menu = items;
+    }
+
+    function runAction(index) {
+        const action = menu[index];
+        if (action.confirm && confirming !== action.label) {
+            confirming = action.label;
+            menuIndex = index;
+            return;
+        }
+        menu = [];
+        const item = emojiTab ? currentEmoji : currentClip;
+        switch (action.id) {
+        case "pick":
+        case "primary":
+            pickCurrent(false);
+            break;
+        case "copy":
+        case "other":
+            pickCurrent(true);
+            break;
+        case "tone":
+            backend.pickEmoji(item.base, action.value, false);
+            break;
+        case "pin":
+            if (emojiTab)
+                backend.pinEmoji(item.base, !item.pinned);
+            else
+                backend.pin(item.key, !item.pinned);
+            break;
+        case "words":
+            startEntering("words", qsTr("Your words for %1, with spaces between").arg(item.text), item.base, item.words);
+            break;
+        case "name":
+            backend.copy(item.name);
+            break;
+        case "code":
+            backend.copy(backend.codePoints(item.text));
+            break;
+        case "sequence":
+            backend.startSequence(sequence());
+            break;
+        case "rename":
+            startEntering("rename", qsTr("A name for the clip; empty takes it away"), item.key, item.title);
+            break;
+        case "edit":
+            editing = item.key;
+            editor.text = item.text;
+            editor.forceActiveFocus();
+            break;
+        case "snippet":
+            startEntering("snippet", qsTr("A name for the snippet"), item.key, "");
+            break;
+        case "delete":
+            backend.remove(item.key);
+            break;
+        case "recent":
+            backend.removeRecent(action.minutes);
+            break;
+        case "all":
+            backend.clear();
+            break;
+        }
+    }
+
+    // The search field takes a name or words for `key`, starting with `value`.
+    function startEntering(id, label, key, value) {
+        entering = {
+            id: id,
+            label: label,
+            key: key,
+            query: search.text
+        };
+        search.text = value;
+        search.selectAll();
+        search.forceActiveFocus();
+    }
+
+    function finishEntering(save) {
+        const done = entering;
+        const value = search.text;
+        const index = list.currentIndex;
+        entering = null;
+        search.text = done.query;
+        list.currentIndex = index;
+        if (!save)
+            return;
+        if (done.id === "words")
+            backend.setEmojiWords(done.key, value);
+        else if (done.id === "rename")
+            backend.renameClip(done.key, value);
+        else if (done.id === "snippet")
+            backend.saveSnippet(done.key, value);
+    }
+
+    function finishEditing(paste) {
+        const text = editor.text;
+        editing = "";
+        search.forceActiveFocus();
+        if (!paste)
+            return;
+        if (Preferences.clipboardPrimary === "copy")
+            backend.copy(text);
+        else
+            backend.pick(text);
+    }
+
+    function handleMenuKey(event) {
+        switch (event.key) {
+        case Qt.Key_Escape:
+        case Qt.Key_K:
+            menu = [];
+            break;
+        case Qt.Key_Up:
+            menuIndex = Math.max(0, menuIndex - 1);
+            confirming = "";
+            break;
+        case Qt.Key_Down:
+            menuIndex = Math.min(menu.length - 1, menuIndex + 1);
+            confirming = "";
+            break;
+        case Qt.Key_Return:
+        case Qt.Key_Enter:
+            runAction(menuIndex);
+            break;
+        }
+        return true; // The search text stays as it is while the menu is open.
     }
 
     function move(key) {
@@ -81,6 +396,18 @@ Window {
     }
 
     function handleKey(event) {
+        const control = (event.modifiers & Qt.ControlModifier) !== 0;
+        if (root.menu.length > 0)
+            return root.handleMenuKey(event);
+        if (root.entering) {
+            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.finishEntering(event.key !== Qt.Key_Escape);
+                return true;
+            }
+            return event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
+        }
+        if (control && event.key >= Qt.Key_1 && event.key <= Qt.Key_9)
+            return root.pickAt(event.key - Qt.Key_1);
         switch (event.key) {
         case Qt.Key_Escape:
             if (root.asking)
@@ -90,7 +417,17 @@ Window {
             return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            root.pickCurrent();
+            root.pickCurrent(control);
+            return true;
+        case Qt.Key_K:
+            if (!control || root.snippetsTab)
+                return false;
+            root.openMenu();
+            return true;
+        case Qt.Key_E:
+            if (!control || !root.clipsTab || !root.currentClip)
+                return false;
+            root.startEntering("rename", qsTr("A name for the clip; empty takes it away"), root.currentClip.key, root.currentClip.title);
             return true;
         case Qt.Key_Tab:
         case Qt.Key_Backtab:
@@ -111,17 +448,24 @@ Window {
             root.backend.remove(root.currentClip.key);
             return true;
         case Qt.Key_P:
-            if (!root.clipsTab || !root.currentClip || !(event.modifiers & Qt.ControlModifier))
+            if (!control)
                 return false;
-            root.backend.pin(root.currentClip.key, !root.currentClip.pinned);
+            if (root.clipsTab && root.currentClip)
+                root.backend.pin(root.currentClip.key, !root.currentClip.pinned);
+            else if (root.emojiTab && root.currentEmoji)
+                root.backend.pinEmoji(root.currentEmoji.base, !root.currentEmoji.pinned);
+            else if (root.snippetsTab && root.currentSnippet && !root.asking)
+                root.backend.pinSnippet(root.currentSnippet.name, !root.currentSnippet.pinned);
+            else
+                return false;
             return true;
         }
         return false;
     }
 
     title: emojiTab ? qsTr("Emoji") : (clipsTab ? qsTr("Clipboard") : qsTr("Snippets"))
-    width: 440
-    height: 480
+    width: 480
+    height: 520
     flags: Qt.FramelessWindowHint
     color: "transparent"
     visible: false
@@ -129,15 +473,20 @@ Window {
     onVisibleChanged: {
         if (!visible)
             return;
+        menu = [];
+        entering = null;
+        editing = "";
         search.clear();
-        group = 0;
+        group = backend.hasFrequent ? -1 : 0;
         asking = null;
+        deleting = "";
         choosingTone = false;
         grid.currentIndex = 0;
-        list.currentIndex = 0;
         snippetList.currentIndex = 0;
         grid.positionViewAtBeginning();
         list.positionViewAtBeginning();
+        // Pasting one after another: the next clip is chosen.
+        list.currentIndex = Math.max(0, clips.findIndex(item => item.key === backend.nextClip));
         search.forceActiveFocus();
     }
     onActiveChanged: {
@@ -145,13 +494,16 @@ Window {
             root.hide();
     }
     onTabChanged: {
+        menu = [];
+        entering = null;
+        editing = "";
         asking = null;
         choosingTone = false;
         search.clear();
         search.forceActiveFocus();
     }
     onEmojiChanged: grid.currentIndex = 0
-    onGroupChanged: grid.positionViewAtBeginning()
+    onShownGroupChanged: grid.positionViewAtBeginning()
     onClipKindChanged: list.currentIndex = 0
 
     Rectangle {
@@ -165,7 +517,7 @@ Window {
         id: tabBar
 
         x: Tokens.padMedium
-        y: Tokens.padMedium
+        anchors.top: searchBox.bottom
         options: [
             {
                 value: "emoji",
@@ -227,7 +579,7 @@ Window {
                     required property int index
 
                     text: modelData
-                    label: [qsTr("No skin tone"), qsTr("Light skin tone"), qsTr("Medium-light skin tone"), qsTr("Medium skin tone"), qsTr("Medium-dark skin tone"), qsTr("Dark skin tone")][index]
+                    label: root.toneNames[index]
                     checked: Preferences.emojiTone === index
                     activeFocusOnTab: false
                     onActivated: {
@@ -244,32 +596,28 @@ Window {
     Rectangle {
         id: searchBox
 
-        anchors.top: tabBar.bottom
-        anchors.topMargin: Tokens.padSmall
-        x: Tokens.padMedium
-        width: parent.width - 2 * Tokens.padMedium
-        height: 36
-        radius: Tokens.radiusControl
-        color: Tokens.canvas
-        border.color: search.activeFocus ? Tokens.focus : Tokens.border
-        border.width: search.activeFocus ? Tokens.focusWidth : 1
+        width: parent.width
+        height: 52
+        color: "transparent"
 
         TextInput {
             id: search
 
             anchors.fill: parent
-            anchors.leftMargin: Tokens.padMedium
-            anchors.rightMargin: Tokens.padMedium
+            anchors.leftMargin: Tokens.padLarge + 4
+            anchors.rightMargin: Tokens.padLarge + 4
             color: Tokens.text
             selectionColor: Tokens.focus
             selectedTextColor: Tokens.surface
-            font.pointSize: Tokens.textBody
+            font.pointSize: Tokens.textBody + 1.5
             verticalAlignment: TextInput.AlignVCenter
             clip: true
             Accessible.role: Accessible.EditableText
-            Accessible.name: root.asking ? qsTr("What goes into “%1”").arg(root.asking.name) : (root.emojiTab ? qsTr("Search emoji") : (root.clipsTab ? qsTr("Search the clipboard history") : qsTr("Search snippets")))
-            Accessible.description: qsTr("Arrows choose, Enter picks, Tab changes between emoji, clipboard and snippets, Escape closes.")
+            Accessible.name: root.entering ? root.entering.label : root.askingFor ? qsTr("What goes into “%1”").arg(root.askingFor.name) + (root.askingFor.options.length > 0 ? " (" + root.askingFor.options.join(", ") + ")" : "") + (root.askingFor.fallback !== "" ? qsTr(", empty for “%1”").arg(root.askingFor.fallback) : "") : (root.emojiTab ? qsTr("Search emoji") : (root.clipsTab ? qsTr("Search the clipboard history") : qsTr("Search snippets")))
+            Accessible.description: qsTr("Arrows choose, Enter picks, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows more actions, Tab changes between emoji, clipboard and snippets, Escape closes.")
             onTextChanged: {
+                if (root.entering)
+                    return;
                 list.currentIndex = 0;
                 snippetList.currentIndex = 0;
             }
@@ -295,25 +643,24 @@ Window {
         id: groups
 
         visible: root.emojiTab && search.text === ""
-        anchors.top: searchBox.bottom
+        anchors.top: tabBar.bottom
         anchors.topMargin: Tokens.padSmall
         x: Tokens.padMedium
         spacing: 2
 
         Repeater {
-            model: root.backend.groups
+            model: root.groupButtons
 
             IconButton {
                 required property var modelData
-                required property int index
 
-                width: (root.width - 2 * Tokens.padMedium) / root.backend.groups.length - 2
+                width: (root.width - 2 * Tokens.padMedium) / root.groupButtons.length - 2
                 text: modelData.icon
                 label: modelData.name
-                checked: root.group === index
+                checked: root.shownGroup === modelData.value
                 activeFocusOnTab: false
                 onActivated: {
-                    root.group = index;
+                    root.group = modelData.value;
                     search.forceActiveFocus();
                 }
             }
@@ -323,21 +670,21 @@ Window {
         id: grid
 
         visible: root.emojiTab
-        anchors.top: groups.visible ? groups.bottom : searchBox.bottom
+        anchors.top: groups.visible ? groups.bottom : tabBar.bottom
         anchors.topMargin: Tokens.padSmall
         anchors.bottom: footer.top
         x: Tokens.padSmall
         width: parent.width - 2 * Tokens.padSmall
         clip: true
         model: root.emoji
-        cellWidth: Math.floor(width / 9)
+        cellWidth: Math.floor(width / 8) // As the Windows and macOS emoji panels, a little denser.
         cellHeight: cellWidth
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Emoji")
 
-        delegate: Rectangle {
+        delegate: Item {
             id: cell
 
             required property var modelData
@@ -345,16 +692,22 @@ Window {
 
             width: GridView.view.cellWidth
             height: GridView.view.cellHeight
-            radius: Tokens.radiusControl
-            color: GridView.isCurrentItem ? Tokens.selected : "transparent"
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData.name
             Accessible.selected: GridView.isCurrentItem
 
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 3
+                radius: Tokens.radiusControl
+                color: cell.GridView.isCurrentItem ? Tokens.selected : Tokens.elevated
+                border.color: Tokens.muted
+                border.width: cell.GridView.isCurrentItem ? 2 : 0
+            }
             Text {
                 anchors.centerIn: parent
                 text: cell.modelData.text
-                font.pixelSize: cell.height * 0.6
+                font.pixelSize: cell.height * 0.5
                 Accessible.ignored: true
             }
             MouseArea {
@@ -362,7 +715,7 @@ Window {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onPositionChanged: grid.currentIndex = cell.index
-                onClicked: root.backend.pick(cell.modelData.text)
+                onClicked: root.backend.pickEmoji(cell.modelData.base, cell.modelData.text, false)
             }
         }
     }
@@ -372,7 +725,7 @@ Window {
         id: clipTools
 
         visible: root.clipsTab && root.backend.historyOn
-        anchors.top: searchBox.bottom
+        anchors.top: tabBar.bottom
         anchors.topMargin: Tokens.padSmall
         x: Tokens.padMedium
         width: parent.width - 2 * Tokens.padMedium
@@ -402,6 +755,10 @@ Window {
                 {
                     value: "colour",
                     label: qsTr("Colours")
+                },
+                {
+                    value: "files",
+                    label: qsTr("Files")
                 }
             ]
             current: root.clipKind
@@ -424,12 +781,6 @@ Window {
                 activeFocusOnTab: false
                 onActivated: root.backend.setPaused(!root.backend.paused)
             }
-            IconButton {
-                icon: "trash"
-                label: qsTr("Clear all, but the pinned clips")
-                activeFocusOnTab: false
-                onActivated: root.backend.clear()
-            }
         }
     }
     ListView {
@@ -442,113 +793,183 @@ Window {
         x: Tokens.padMedium
         width: parent.width - 2 * Tokens.padMedium
         clip: true
-        spacing: Tokens.padSmall
+        spacing: 2
         model: root.clips
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Clipboard history")
 
-        delegate: Rectangle {
-            id: card
+        delegate: Item {
+            id: entry
 
             required property var modelData
             required property int index
-            readonly property bool picture: modelData.kind === "picture"
-            readonly property bool colour: modelData.kind === "colour"
-            readonly property bool link: modelData.kind === "link"
+            // "Pinned" over the first pinned clip and "Recent" over the first other one, when
+            // some are pinned.
+            readonly property bool header: root.clips.length > 0 && root.clips[0].pinned && (index === 0 || root.clips[index - 1].pinned !== modelData.pinned)
 
             width: ListView.view.width
-            height: Math.max(content.height, buttons.height) + 2 * Tokens.padMedium
-            radius: Tokens.radiusCard
-            color: ListView.isCurrentItem ? Tokens.selected : Tokens.canvas
-            border.color: Tokens.border
-            Accessible.role: Accessible.ListItem
-            Accessible.name: picture ? qsTr("Picture") : modelData.text
-            Accessible.selected: ListView.isCurrentItem
+            height: card.y + card.height
 
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onPositionChanged: list.currentIndex = card.index
-                onClicked: root.backend.pickClip(card.modelData.key)
+            Text {
+                id: headerText
+
+                visible: entry.header
+                height: visible ? implicitHeight + Tokens.padSmall : 0
+                text: entry.modelData.pinned ? qsTr("Pinned") : qsTr("Recent")
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
             }
-            Item {
-                id: content
+            Rectangle {
+                id: card
 
-                x: Tokens.padMedium
-                y: Tokens.padMedium
-                width: buttons.x - x - Tokens.padSmall
-                height: card.picture ? 96 : Math.max(clipText.height, mark.height)
+                readonly property var modelData: entry.modelData
+                readonly property bool picture: modelData.kind === "picture"
+                readonly property bool colour: modelData.kind === "colour"
+                readonly property bool link: modelData.kind === "link"
+                readonly property bool files: modelData.kind === "files"
 
-                // A colour's swatch, or a link's icon.
-                Rectangle {
-                    id: mark
+                y: headerText.height
+                width: parent.width
+                height: Math.max(content.height, buttons.height) + 2 * Tokens.padSmall
+                radius: Tokens.radiusControl
+                color: entry.ListView.isCurrentItem ? Tokens.selected : "transparent"
+                Accessible.role: Accessible.ListItem
+                Accessible.name: modelData.title || (picture ? qsTr("Picture") : modelData.text)
+                Accessible.description: modelData.details
+                Accessible.selected: entry.ListView.isCurrentItem
 
-                    visible: card.colour || card.link
-                    width: visible ? 24 : 0
-                    height: width
-                    radius: Tokens.radiusControl
-                    color: card.colour ? card.modelData.colour : "transparent"
-                    border.color: Tokens.border
-                    border.width: card.colour ? 1 : 0
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onPositionChanged: list.currentIndex = entry.index
+                    onClicked: root.backend.pickClip(card.modelData.key, false)
+                }
+                Column {
+                    id: content
 
-                    Icon {
-                        visible: card.link
-                        anchors.fill: parent
-                        name: "link"
-                        color: Tokens.muted
+                    x: Tokens.padMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: buttons.x - x - Tokens.padSmall
+                    spacing: 2
+
+                    Text {
+                        visible: card.modelData.title !== ""
+                        width: parent.width
+                        text: card.modelData.title
+                        color: Tokens.text
+                        font.pointSize: Tokens.textBody
+                        font.weight: Font.DemiBold
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                    }
+                    Item {
+                        width: parent.width
+                        height: card.picture ? 96 : Math.max(clipText.height, mark.height)
+
+                        // A colour's swatch, or a link's or files' icon.
+                        Rectangle {
+                            id: mark
+
+                            visible: card.colour || card.link || card.files
+                            width: visible ? 24 : 0
+                            height: width
+                            radius: Tokens.radiusControl
+                            color: card.colour ? card.modelData.colour : "transparent"
+                            border.color: Tokens.border
+                            border.width: card.colour ? 1 : 0
+
+                            Icon {
+                                visible: card.link || card.files
+                                anchors.fill: parent
+                                name: card.files ? "folder" : "link"
+                                color: Tokens.muted
+                            }
+                        }
+                        Text {
+                            id: clipText
+
+                            visible: !card.picture
+                            x: mark.visible ? mark.width + Tokens.padSmall : 0
+                            y: mark.visible && lineCount === 1 ? (mark.height - height) / 2 : 0
+                            width: parent.width - x
+                            text: card.modelData.text
+                            color: Tokens.text
+                            font.pointSize: Tokens.textBody
+                            wrapMode: card.link || card.files ? Text.WrapAnywhere : Text.Wrap
+                            maximumLineCount: 3
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            Component.onCompleted: if (card.colour)
+                                font.family = "monospace"
+                        }
+                        Image {
+                            visible: card.picture
+                            anchors.fill: parent
+                            source: card.modelData.image
+                            sourceSize: Qt.size(width * 2, height * 2)
+                            fillMode: Image.PreserveAspectFit
+                            horizontalAlignment: Image.AlignLeft
+                            asynchronous: true
+                            Accessible.ignored: true
+                        }
+                    }
+                    // When, how big and where from; and the Ctrl+number that picks it.
+                    Item {
+                        width: parent.width
+                        height: details.implicitHeight
+
+                        Text {
+                            id: details
+
+                            width: parent.width - quickKey.width - Tokens.padSmall
+                            text: card.modelData.details
+                            color: Tokens.muted
+                            font.pointSize: Tokens.textHint
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            Accessible.ignored: true
+                        }
+                        Text {
+                            id: quickKey
+
+                            anchors.right: parent.right
+                            text: entry.index < 9 ? "Ctrl+" + (entry.index + 1) : ""
+                            color: Tokens.muted
+                            font.pointSize: Tokens.textHint
+                            Accessible.ignored: true
+                        }
                     }
                 }
-                Text {
-                    id: clipText
+                // On the chosen clip only, besides the star of a pinned one.
+                Row {
+                    id: buttons
 
-                    visible: !card.picture
-                    x: mark.visible ? mark.width + Tokens.padSmall : 0
-                    anchors.verticalCenter: mark.visible ? mark.verticalCenter : undefined
-                    width: parent.width - x
-                    text: card.modelData.text
-                    color: Tokens.text
-                    font.pointSize: Tokens.textBody
-                    wrapMode: card.link ? Text.WrapAnywhere : Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    Component.onCompleted: if (card.colour)
-                        font.family = "monospace"
-                }
-                Image {
-                    visible: card.picture
-                    anchors.fill: parent
-                    source: card.modelData.image
-                    sourceSize: Qt.size(width * 2, height * 2)
-                    fillMode: Image.PreserveAspectFit
-                    horizontalAlignment: Image.AlignLeft
-                    asynchronous: true
-                    Accessible.ignored: true
-                }
-            }
-            Column {
-                id: buttons
+                    x: card.width - width - Tokens.padSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
 
-                x: card.width - width - Tokens.padSmall
-                y: Tokens.padSmall
-                spacing: 2
-
-                IconButton {
-                    icon: "star"
-                    filledIcon: card.modelData.pinned
-                    checked: card.modelData.pinned
-                    label: card.modelData.pinned ? qsTr("Unpin (Ctrl+P)") : qsTr("Pin, to keep it (Ctrl+P)")
-                    activeFocusOnTab: false
-                    onActivated: root.backend.pin(card.modelData.key, !card.modelData.pinned)
-                }
-                IconButton {
-                    icon: "trash"
-                    label: qsTr("Remove (Delete)")
-                    activeFocusOnTab: false
-                    onActivated: root.backend.remove(card.modelData.key)
+                    IconButton {
+                        opacity: entry.ListView.isCurrentItem || card.modelData.pinned ? 1 : 0
+                        icon: "star"
+                        filledIcon: card.modelData.pinned
+                        checked: card.modelData.pinned
+                        label: card.modelData.pinned ? qsTr("Unpin (Ctrl+P)") : qsTr("Pin, to keep it (Ctrl+P)")
+                        activeFocusOnTab: false
+                        onActivated: root.backend.pin(card.modelData.key, !card.modelData.pinned)
+                    }
+                    IconButton {
+                        opacity: entry.ListView.isCurrentItem ? 1 : 0
+                        icon: "trash"
+                        label: qsTr("Remove (Delete)")
+                        activeFocusOnTab: false
+                        onActivated: root.backend.remove(card.modelData.key)
+                    }
                 }
             }
         }
@@ -580,13 +1001,13 @@ Window {
         id: snippetList
 
         visible: root.snippetsTab && !root.asking
-        anchors.top: searchBox.bottom
+        anchors.top: tabBar.bottom
         anchors.topMargin: Tokens.padSmall
         anchors.bottom: footer.top
         x: Tokens.padMedium
         width: parent.width - 2 * Tokens.padMedium
         clip: true
-        spacing: Tokens.padSmall
+        spacing: 2
         model: root.snippets
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
@@ -600,10 +1021,9 @@ Window {
             required property int index
 
             width: ListView.view.width
-            height: Math.max(snippetText.height, removeSnippet.height) + 2 * Tokens.padMedium
-            radius: Tokens.radiusCard
-            color: ListView.isCurrentItem ? Tokens.selected : Tokens.canvas
-            border.color: Tokens.border
+            height: Math.max(snippetText.height, snippetButtons.height) + 2 * Tokens.padSmall
+            radius: Tokens.radiusControl
+            color: ListView.isCurrentItem ? Tokens.selected : "transparent"
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData.name
             Accessible.description: modelData.text
@@ -614,19 +1034,20 @@ Window {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onPositionChanged: snippetList.currentIndex = snippetCard.index
-                onClicked: root.pickSnippet(snippetCard.modelData)
+                onClicked: root.pickSnippet(snippetCard.modelData, false)
             }
             Column {
                 id: snippetText
 
                 x: Tokens.padMedium
-                y: Tokens.padMedium
-                width: removeSnippet.x - x - Tokens.padSmall
+                anchors.verticalCenter: parent.verticalCenter
+                width: snippetButtons.x - x - Tokens.padSmall
                 spacing: 2
 
                 Text {
                     width: parent.width
-                    text: snippetCard.modelData.name
+                    // The name, its keyword and tags.
+                    text: [snippetCard.modelData.name, snippetCard.modelData.keyword].concat(snippetCard.modelData.tags.map(tag => "#" + tag)).filter(part => part !== "").join("  ·  ")
                     color: Tokens.text
                     font.pointSize: Tokens.textBody
                     font.weight: Font.DemiBold
@@ -644,15 +1065,49 @@ Window {
                     textFormat: Text.PlainText
                 }
             }
-            IconButton {
-                id: removeSnippet
+            Row {
+                id: snippetButtons
+
+                opacity: snippetCard.ListView.isCurrentItem ? 1 : 0
 
                 x: snippetCard.width - width - Tokens.padSmall
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "trash"
-                label: qsTr("Delete the snippet")
-                activeFocusOnTab: false
-                onActivated: root.backend.removeSnippet(snippetCard.modelData.name)
+                spacing: 2
+
+                IconButton {
+                    icon: "star"
+                    filledIcon: snippetCard.modelData.pinned
+                    checked: snippetCard.modelData.pinned
+                    label: snippetCard.modelData.pinned ? qsTr("Unpin (Ctrl+P)") : qsTr("Pin to the top (Ctrl+P)")
+                    activeFocusOnTab: false
+                    onActivated: root.backend.pinSnippet(snippetCard.modelData.name, !snippetCard.modelData.pinned)
+                }
+                IconButton {
+                    icon: "pen"
+                    label: qsTr("Edit")
+                    activeFocusOnTab: false
+                    onActivated: root.backend.editSnippet(snippetCard.modelData.name)
+                }
+                IconButton {
+                    icon: "duplicate"
+                    label: qsTr("Duplicate")
+                    activeFocusOnTab: false
+                    onActivated: root.backend.duplicateSnippet(snippetCard.modelData.name)
+                }
+                IconButton {
+                    icon: "trash"
+                    checked: root.deleting === snippetCard.modelData.name
+                    label: checked ? qsTr("Press again to delete") : qsTr("Delete the snippet")
+                    activeFocusOnTab: false
+                    onActivated: {
+                        if (!checked) {
+                            root.deleting = snippetCard.modelData.name;
+                            return;
+                        }
+                        root.deleting = "";
+                        root.backend.removeSnippet(snippetCard.modelData.name);
+                    }
+                }
             }
         }
     }
@@ -680,7 +1135,7 @@ Window {
     // The snippet whose argument is being typed.
     Text {
         visible: root.snippetsTab && root.asking !== null
-        anchors.top: searchBox.bottom
+        anchors.top: tabBar.bottom
         anchors.topMargin: Tokens.padMedium
         x: Tokens.padMedium
         width: parent.width - 2 * Tokens.padMedium
@@ -701,25 +1156,221 @@ Window {
         font.pointSize: Tokens.textBody
     }
 
-    // What the keys do, and the chosen emoji's name.
+    // As the palette's foot: what is chosen or going on, then the main action and the others.
     Item {
         id: footer
 
+        readonly property bool busy: root.menu.length > 0 || root.entering !== null || root.editing !== ""
+        readonly property bool copies: !root.backend.canType || (root.clipsTab && (Preferences.clipboardPrimary === "copy" || ["picture", "files"].includes(root.currentClip?.kind)))
+
         anchors.bottom: parent.bottom
         width: parent.width
-        height: 36
+        height: 52
 
-        Text {
-            x: Tokens.padMedium
-            width: parent.width - 2 * Tokens.padMedium
+        Pill {
+            visible: footText.text !== ""
+            x: Tokens.padSmall
             anchors.verticalCenter: parent.verticalCenter
-            text: {
-                const keys = root.asking ? qsTr("Enter puts it in, Escape goes back") : (root.backend.canType ? qsTr("Enter types it in") : qsTr("Enter copies; paste with Ctrl+V"));
-                return root.emojiTab && root.currentEmoji ? root.currentEmoji.text + "  " + root.currentEmoji.name + "  ·  " + keys : keys;
+            width: Math.min(footText.implicitWidth + 2 * Tokens.padMedium, keys.x - 2 * Tokens.padSmall)
+
+            Text {
+                id: footText
+
+                x: Tokens.padMedium
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                text: {
+                    if (root.entering)
+                        return root.entering.label;
+                    if (root.editing !== "")
+                        return qsTr("Edit the text, then paste it");
+                    if (root.askingFor)
+                        return root.askingFor.name;
+                    if (root.clipsTab && root.backend.sequenceLeft > 0)
+                        return qsTr("One after another: %n left", "", root.backend.sequenceLeft);
+                    if (root.emojiTab)
+                        return root.currentEmoji ? root.currentEmoji.name : "";
+                    const count = root.clipsTab ? root.clips.length : root.snippets.length;
+                    if (root.clipsTab)
+                        return count === 1 ? qsTr("1 clip") : qsTr("%1 clips").arg(count);
+                    return count === 1 ? qsTr("1 snippet") : qsTr("%1 snippets").arg(count);
+                }
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
             }
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-            elide: Text.ElideRight
+        }
+        Pill {
+            id: keys
+
+            anchors.right: parent.right
+            anchors.rightMargin: Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            width: keysRow.implicitWidth + 2 * Tokens.space
+
+            Row {
+                id: keysRow
+
+                anchors.centerIn: parent
+                spacing: Tokens.space
+
+                FooterAction {
+                    text: root.entering ? qsTr("Save") : (root.menu.length > 0 ? qsTr("Run") : (footer.copies ? qsTr("Copy") : qsTr("Paste")))
+                    keys: root.editing !== "" ? "Ctrl+↵" : "↵"
+                    onActivated: {
+                        if (root.menu.length > 0)
+                            root.runAction(root.menuIndex);
+                        else if (root.entering)
+                            root.finishEntering(true);
+                        else if (root.editing !== "")
+                            root.finishEditing(true);
+                        else
+                            root.pickCurrent(false);
+                    }
+                }
+                FooterAction {
+                    visible: footer.busy || root.asking !== null
+                    quiet: true
+                    text: qsTr("Back")
+                    keys: "Esc"
+                    onActivated: {
+                        if (root.menu.length > 0)
+                            root.menu = [];
+                        else if (root.entering)
+                            root.finishEntering(false);
+                        else if (root.editing !== "")
+                            root.finishEditing(false);
+                        else
+                            root.asking = null;
+                        search.forceActiveFocus();
+                    }
+                }
+                FooterAction {
+                    visible: !footer.busy && !root.asking && !root.snippetsTab
+                    quiet: true
+                    text: qsTr("Actions")
+                    keys: "Ctrl+K"
+                    onActivated: root.openMenu()
+                }
+                FooterAction {
+                    visible: root.snippetsTab && !root.asking && root.backend.canType
+                    quiet: true
+                    text: qsTr("Copy")
+                    keys: "Ctrl+↵"
+                    onActivated: root.pickCurrent(true)
+                }
+            }
+        }
+    }
+
+    // Edit a clip's text before pasting it.
+    Rectangle {
+        visible: root.clipsTab && root.editing !== ""
+        anchors.top: tabBar.bottom
+        anchors.topMargin: Tokens.padSmall
+        anchors.bottom: footer.top
+        x: 1
+        width: parent.width - 2
+        color: Tokens.surface
+
+        TextArea {
+            id: editor
+
+            x: Tokens.padMedium
+            y: 0
+            width: parent.width - 2 * Tokens.padMedium
+            height: parent.height - Tokens.padSmall
+            label: qsTr("The clip's text. Ctrl+Enter pastes it, Escape goes back.")
+        }
+    }
+    Shortcut {
+        enabled: root.editing !== ""
+        sequences: ["Ctrl+Return", "Ctrl+Enter"]
+        onActivated: root.finishEditing(true)
+    }
+    Shortcut {
+        enabled: root.editing !== ""
+        sequence: "Escape"
+        onActivated: root.finishEditing(false)
+    }
+
+    // The actions menu (Ctrl+K), over the foot, at the right.
+    Rectangle {
+        visible: root.menu.length > 0
+        z: 2
+        anchors.right: parent.right
+        anchors.rightMargin: Tokens.padMedium
+        anchors.bottom: footer.top
+        anchors.bottomMargin: Tokens.padSmall
+        width: Math.min(parent.width - 2 * Tokens.padMedium, 320)
+        height: Math.min(menuList.contentHeight, parent.height - 120) + 2 * Tokens.padSmall
+        radius: Tokens.radiusTransient
+        color: Tokens.surface
+        border.color: Tokens.border
+        Accessible.role: Accessible.PopupMenu
+        Accessible.name: qsTr("Actions")
+
+        ListView {
+            id: menuList
+
+            anchors.fill: parent
+            anchors.margins: Tokens.padSmall
+            clip: true
+            model: root.menu
+            currentIndex: root.menuIndex
+            highlightMoveDuration: 0
+            boundsBehavior: Flickable.StopAtBounds
+
+            delegate: Rectangle {
+                id: action
+
+                required property var modelData
+                required property int index
+                readonly property bool confirming: root.confirming === modelData.label
+
+                width: ListView.view.width
+                height: 30
+                radius: Tokens.radiusControl
+                color: ListView.isCurrentItem ? Tokens.selected : "transparent"
+                Accessible.role: Accessible.MenuItem
+                Accessible.name: actionText.text
+                Accessible.selected: ListView.isCurrentItem
+
+                Text {
+                    id: actionText
+
+                    x: Tokens.padSmall
+                    width: parent.width - actionKeys.width - 3 * Tokens.padSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: action.confirming ? qsTr("Sure? Press Enter again") : action.modelData.label
+                    color: action.confirming ? Tokens.error : Tokens.text
+                    font.pointSize: Tokens.textBody
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                }
+                Text {
+                    id: actionKeys
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: Tokens.padSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: action.modelData.keys
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                    Accessible.ignored: true
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onPositionChanged: root.menuIndex = action.index
+                    onClicked: {
+                        root.runAction(action.index);
+                        search.forceActiveFocus();
+                    }
+                }
+            }
         }
     }
 }

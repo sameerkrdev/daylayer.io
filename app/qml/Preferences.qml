@@ -13,7 +13,7 @@ Settings {
     property string theme: "system" // system, light or dark
     property string accentColor: "orange" // A name in Tokens.accents.
 
-    // Palette extensions (ADR 0012, ExtensionsPage.qml): only the system ones start on.
+    // Palette extensions (ADR 0012, settings/HomePage.qml): only the system ones start on.
     // preferences::extensionOn() in C++ has the same defaults.
     property bool appsEnabled: true
     property bool filesEnabled: true
@@ -29,9 +29,15 @@ Settings {
     property bool aiEnabled: false
     property bool everydayEnabled: false
 
+    // Onboarding.
+    property bool tourSeen: false // The welcome tour was finished or skipped.
+    property bool paletteTips: true // A tip at the foot of the empty palette.
+    property int paletteTip: 0 // How many tips were shown; each shows once.
+
     // Command palette.
-    property int paletteRows: 8
+    property int paletteRows: 9
     property bool paletteClearQuery: true
+    property bool paletteCompact: false // Only the search bar until something is typed.
     property bool paletteFiles: true // File names in the results.
     // Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
     // Leave out build output, caches, program data and system folders (see file_index.cpp).
@@ -40,15 +46,32 @@ Settings {
     // a name ending after "*".
     property string filesAlsoLeftOut: ""
     property bool filesWholeComputer: false // Not only the home folder and mounted drives.
+    property string filesAlsoSearch: "" // More folders to search, one per line.
+    property bool filesHidden: true // Hidden files and folders are found too.
+    property string filesSort: "name" // A folder being browsed: name or modified.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
     property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.
     property bool clipboardKeep: false // Save the history, to be there after a restart.
     property int clipboardMost: 100 // Clips kept, pinned ones aside.
     property int clipboardDays: 30 // Days a clip is kept, or 0 for as long as there is room.
+    // Apps whose copies the history leaves out, one per line, by name or desktop id.
+    property string clipboardIgnoredApps: ""
+    property string clipboardPrimary: "paste" // What Enter does with a clip: paste or copy.
     property int emojiTone: 0 // The skin tone put on emoji, 1 to 5; 0 for none (yellow).
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
     property string paletteAssistant: "auto" // auto, off, claude or ollama
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
+    property int calculatorRemPixels: 16 // CSS pixels to the rem, for "2 rem in px".
+    property string translateFrom: "en" // ISO 639-1 codes, for "hello in german".
+    property string translateTo: "de"
+
+    // Windows (settings/WindowsSettings.qml).
+    property int windowsGap: 0 // Pixels around and between tiled windows.
+    property bool windowsCycleHalves: true // A half run again becomes 2/3, then 1/3.
+
+    // Focus time (settings/FocusSettings.qml): apps it quits and keeps from starting, one name or
+    // .desktop file per line.
+    property string focusBlockedApps: ""
 
     // Screenshot.
     property bool screenshotEnabled: false // An extension.
