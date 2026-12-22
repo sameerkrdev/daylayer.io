@@ -10,22 +10,22 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
 import Graphene from 'gi://Graphene';
+import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import {InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as AppDisplay from 'resource:///org/gnome/shell/ui/appDisplay.js';
 import * as Background from 'resource:///org/gnome/shell/ui/background.js';
+import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {grown, inside, isThemeFile, partsOf, rgba, withStyle, withoutStyle} from './lookMath.js';
 
 const MOVE_MS = 150;
 const GROW_MS = 120;
-const SLIDE_MS = 250; // The top bar, in or out.
-const LOOK_MS = 150; // How often a shown top bar looks whether it may hide again.
-const UNUSED_MS = 750; // So long it stays after its last use.
-const EDGE_MS = 150; // So long the pointer rests at the top edge before it comes.
+const LOOK_MS = 50; // How often a shown top bar looks whether it may hide again.
+const FREE_MS = 100; // So long the top edge still holds the pointer once the bar is there.
 const REBUILD_MS = 400; // After screens, themes or docks changed; they do so several times.
 const FAR = 100000; // Off every screen.
 const DOCK = 'dashtodockContainer'; // Of Ubuntu Dock and Dash to Dock.
@@ -326,15 +326,34 @@ function items(undo, {clock, hideActivities}) {
     undo.on(sessionMode, 'updated', place);
 }
 
-// The top bar slides away, and comes back when the pointer touches the top edge or a menu opens,
-// in the overview too. While it is away nothing runs.
+// How the dock hides and comes: the push it wants in pixels, and its times in ms. These are the
+// dock's own defaults where there is none.
+function dockHabits() {
+    const id = 'org.gnome.shell.extensions.dash-to-dock';
+    const settings = Gio.SettingsSchemaSource.get_default().lookup(id, true)
+        ? new Gio.Settings({schema_id: id}) : null;
+    const get = (key, otherwise) => settings?.get_double(key) ?? otherwise;
+    return {
+        push: get('pressure-threshold', 100),
+        within: get('show-delay', 0.25) * 1000,
+        stay: get('hide-delay', 0.2) * 1000,
+        slide: get('animation-time', 0.2) * 1000,
+    };
+}
+
+// The top bar slides away, and comes back as the dock does: when the pointer is pushed against the
+// top edge. Resting there, as on a tab of a window, is not enough, and clicks at the edge go to
+// the window. It also comes with its menus, and in the overview too. While it is away nothing runs.
 function autohide(undo) {
     const {layoutManager, panel} = Main;
     const {panelBox, primaryMonitor} = layoutManager;
     if (!primaryMonitor)
         return;
     const look = undo.timer();
-    const rest = undo.timer();
+    const release = undo.timer();
+    const habits = dockHabits();
+    let pressure = null;
+    let barrier = null;
     let shown = true;
     let unused = 0; // In ms.
     const track = affectsStruts => {
@@ -348,6 +367,33 @@ function autohide(undo) {
     });
     track(false);
 
+    const disarm = () => {
+        pressure?.destroy(); // Takes its barriers along.
+        barrier?.destroy();
+        pressure = barrier = null;
+    };
+    undo.add(disarm);
+    // Only while the bar is away, and not over a full screen, which would hold the pointer in.
+    const arm = () => {
+        disarm();
+        if (shown || primaryMonitor.inFullscreen)
+            return;
+        const {x, y, width} = primaryMonitor;
+        pressure = new Layout.PressureBarrier(habits.push, habits.within,
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+        barrier = new Meta.Barrier({
+            backend: global.backend, x1: x + 1, x2: x + width - 1, y1: y, y2: y,
+            directions: Meta.BarrierDirection.POSITIVE_Y,
+        });
+        pressure.addBarrier(barrier);
+        pressure.connect('trigger', () => {
+            // Not while something is dragged, such as a tab or a window.
+            if (!(global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK))
+                show(false);
+        });
+    };
+    undo.on(global.display, 'in-fullscreen-changed', arm);
+
     const isUsed = () => {
         const [x, y] = global.get_pointer();
         const focus = global.stage.key_focus;
@@ -358,57 +404,43 @@ function autohide(undo) {
     };
     const check = () => {
         unused = isUsed() ? 0 : unused + LOOK_MS;
-        if (unused < UNUSED_MS) {
+        if (unused <= habits.stay) {
             look(LOOK_MS, check);
             return;
         }
         shown = false;
-        edge.reactive = true;
         // It only slides: fading would show the windows through a bar that is not see-through.
         panelBox.ease({
             translation_y: -panelBox.height,
-            duration: SLIDE_MS,
-            mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
+            duration: habits.slide,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             // Not where a screen above this one could be. It stays mapped: GNOME's keys for its
             // menus work only then.
             onComplete: () => {
-                if (!shown)
+                if (!shown) {
                     panelBox.translation_y = -FAR;
+                    arm();
+                }
             },
         });
     };
     const show = atOnce => {
         if (!shown) {
             shown = true;
-            edge.reactive = false; // The bar's own buttons reach to the edge.
+            release(habits.slide + FREE_MS, disarm);
             // On its way out it turns round where it is.
             const from = Math.max(panelBox.translation_y, -panelBox.height);
             panelBox.remove_transition('translation-y');
             panelBox.translation_y = atOnce ? 0 : from;
             panelBox.ease({
                 translation_y: 0,
-                duration: SLIDE_MS,
+                duration: habits.slide,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
         }
         unused = 0;
         look(LOOK_MS, check);
     };
-    const edge = new St.Widget({
-        reactive: false, x: primaryMonitor.x, y: primaryMonitor.y,
-        width: primaryMonitor.width, height: 1,
-    });
-    edge.track_hover = true;
-    layoutManager.addChrome(edge, {trackFullscreen: true});
-    undo.add(() => edge.destroy());
-    // Not when the pointer only passes, as to a tab at the top of a window.
-    edge.connect('enter-event', () => {
-        rest(panelBox.translation_y > -FAR ? 0 : EDGE_MS, () => { // On its way out: at once.
-            if (edge.hover)
-                show(false);
-        });
-        return Clutter.EVENT_PROPAGATE;
-    });
     for (const {menu} of [panel.statusArea.quickSettings, panel.statusArea.dateMenu].filter(Boolean)) {
         undo.on(menu, 'open-state-changed', (_menu, open) => {
             if (open)
