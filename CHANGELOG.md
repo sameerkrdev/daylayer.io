@@ -176,7 +176,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Changed
 
 - Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
-- The three-finger switch between windows goes to the last window after a quick swipe, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.
+- The three-finger switch between windows goes to the last window after an ordinary swipe and further only when you go on, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.
 - The hidden top bar, once pushed out, stays until the pointer moves away from it. Tested with a made-up mouse only.
 - Scrolling a page no longer changes a slider that comes under the pointer; click the slider first.
 - The clipboard history, emoji and snippets no longer have a bar to change between them: each has its own shortcut or command. The kinds of clips have icons and the full width, Tab goes to the next kind (or group of emoji), and pausing is beside the search.

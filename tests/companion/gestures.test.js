@@ -8,7 +8,7 @@ import {
     reach,
     readActions,
     settle,
-    snapTarget,
+    snapTarget, windowAt,
 } from "../../extensions/gnome-shell/companion@daylayer.io/gesturelogic.js";
 
 function reader(...ours) {
@@ -160,4 +160,16 @@ test("a swipe that the touchpad takes for a pinch", () => {
     const other = reader("3-left", "3-pinch-in");
     other.feed({ type: "pinch", phase: "begin", scale: 1 });
     assert.equal(other.feed({ type: "pinch", phase: "update", scale: 1, dx: -30 }), false);
+});
+
+test("an ordinary swipe goes to the last window, a longer one further", () => {
+    assert.equal(windowAt(30, 30, 5), 1);
+    assert.equal(windowAt(250, 100, 5), 1);
+    assert.equal(windowAt(900, 900, 5), 1); // A quick one, however long.
+    assert.equal(windowAt(950, 900, 5), 2); // Going on from there.
+    assert.equal(windowAt(300, 100, 5), 2);
+    assert.equal(windowAt(400, 100, 5), 3);
+    assert.equal(windowAt(5000, 100, 5), 4); // Not round to the first ones.
+    assert.equal(windowAt(-60, 0, 5), 0); // Back: stay.
+    assert.equal(windowAt(200, 100, 1), 0);
 });

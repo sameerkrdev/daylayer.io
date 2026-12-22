@@ -369,6 +369,22 @@ function autohide(undo) {
     });
     track(false);
 
+    // A maximised window covers the whole screen now, and GNOME would show it without what lies
+    // over it, such as the bar. Under the bar it never does that. A real full screen may have it.
+    const {compositor} = global;
+    let drawn = false;
+    const draw = wanted => {
+        if (wanted === drawn)
+            return;
+        drawn = wanted;
+        if (wanted)
+            compositor.disable_unredirect();
+        else
+            compositor.enable_unredirect();
+    };
+    undo.add(() => draw(false));
+    draw(!primaryMonitor.inFullscreen);
+
     const disarm = () => {
         pressure?.destroy(); // Takes its barriers along.
         barrier?.destroy();
@@ -397,7 +413,10 @@ function autohide(undo) {
             show(false);
         });
     };
-    undo.on(global.display, 'in-fullscreen-changed', arm);
+    undo.on(global.display, 'in-fullscreen-changed', () => {
+        draw(!primaryMonitor.inFullscreen);
+        arm();
+    });
 
     const isUsed = () => {
         const [x, y] = global.get_pointer();
