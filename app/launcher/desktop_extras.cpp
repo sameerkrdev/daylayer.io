@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "desktop_extras.h"
 
+#include "bar_icons.h"
 #include "core/desktop/desktop_settings.h"
 #include "core/desktop/games.h"
 #include "core/desktop/streams.h"
@@ -348,6 +349,10 @@ DesktopExtras::DesktopExtras(QObject* parent) : QObject(parent) {
 bool DesktopExtras::hasHyper() {
     return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(u"GNOME") &&
            !QStandardPaths::findExecutable(u"gsettings"_s).isEmpty();
+}
+
+QStringList DesktopExtras::barIcons() {
+    return BarIcons::features();
 }
 
 bool DesktopExtras::hasTray() {

@@ -67,9 +67,11 @@ const QDBusArgument& operator>>(const QDBusArgument& argument, TrayMenuPropertie
     return argument;
 }
 
-TrayIcon::TrayIcon(std::function<void(const QString&)> activated, QList<Entry> entries)
-    : m_activated(std::move(activated)), m_entries(std::move(entries)),
-      m_connection(u"daylayer-tray"_s), m_item(new QObject(this)), m_menu(new QObject(this)) {
+TrayIcon::TrayIcon(About about, std::function<void(const QString&)> activated,
+                   std::function<QList<Entry>()> menu)
+    : m_about(std::move(about)), m_activated(std::move(activated)), m_menuNow(std::move(menu)),
+      m_connection(u"daylayer-tray-"_s + m_about.id), m_item(new QObject(this)),
+      m_menu(new QObject(this)) {
     qDBusRegisterMetaType<TrayMenuItem>();
     qDBusRegisterMetaType<TrayMenuProperties>();
     qDBusRegisterMetaType<QList<TrayMenuProperties>>();
@@ -123,8 +125,9 @@ void TrayIcon::show() {
         !bus.registerObject(kMenuPath, m_menu)) {
         return;
     }
+    static int number = 0;
     const QString name =
-        u"org.kde.StatusNotifierItem-%1-1"_s.arg(QCoreApplication::applicationPid());
+        u"org.kde.StatusNotifierItem-%1-%2"_s.arg(QCoreApplication::applicationPid()).arg(++number);
     bus.registerService(name);
     QDBusMessage call = QDBusMessage::createMethodCall(kWatcher, kWatcherPath, kWatcher,
                                                        u"RegisterStatusNotifierItem"_s);
@@ -137,13 +140,22 @@ void TrayIcon::hide() {
 }
 
 void TrayIcon::activate() {
-    m_activated(std::exchange(m_token, {}));
+    if (m_activated) {
+        m_activated(std::exchange(m_token, {}));
+    }
 }
 
-void TrayIcon::choose(int entry) {
-    if (entry >= 1 && entry <= m_entries.size()) {
-        m_entries.at(entry - 1).run();
+void TrayIcon::choose(int id) {
+    const Entry entry = m_entries.value(id - m_firstId); // A copy: running it may refresh().
+    if (entry.run) {
+        entry.run(std::exchange(m_token, {}));
     }
+}
+
+void TrayIcon::refresh() {
+    m_firstId += static_cast<int>(m_entries.size());
+    m_entries = m_menuNow();
+    ++m_revision;
 }
 
 TrayItemAdaptor::TrayItemAdaptor(QObject* parent, TrayIcon& icon)
@@ -172,29 +184,38 @@ void TrayItemAdaptor::ProvideXdgActivationToken(const QString& token) {
 TrayMenuAdaptor::TrayMenuAdaptor(QObject* parent, TrayIcon& icon)
     : QDBusAbstractAdaptor(parent), m_icon(icon) {}
 
-// 0 is the menu itself, 1 the first entry.
+// 0 is the menu itself.
 QVariantMap TrayMenuAdaptor::propertiesOf(int id) const {
     if (id == 0) {
         return {{u"children-display"_s, u"submenu"_s}};
     }
-    if (id < 1 || id > m_icon.entries().size()) {
+    const qsizetype at = id - m_icon.firstId();
+    if (at < 0 || at >= m_icon.entries().size()) {
         return {};
     }
-    return {{u"label"_s, m_icon.entries().at(id - 1).title},
-            {u"enabled"_s, true},
+    const TrayIcon::Entry& entry = m_icon.entries().at(at);
+    if (entry.title.isEmpty()) {
+        return {{u"type"_s, u"separator"_s}, {u"visible"_s, true}};
+    }
+    // "_" would underline the letter after it.
+    return {{u"label"_s, QString(entry.title).replace(u'_', u"__"_s)},
+            {u"enabled"_s, static_cast<bool>(entry.run)},
             {u"visible"_s, true}};
 }
 
 uint TrayMenuAdaptor::GetLayout(int parentId, int /*recursionDepth*/,
                                 const QStringList& /*propertyNames*/, TrayMenuItem& layout) {
+    if (m_icon.revision() == 0) {
+        m_icon.refresh();
+    }
     layout = {.id = parentId, .properties = propertiesOf(parentId), .children = {}};
     if (parentId == 0) {
-        for (int id = 1; id <= m_icon.entries().size(); ++id) {
+        for (int id = m_icon.firstId(); id < m_icon.firstId() + m_icon.entries().size(); ++id) {
             layout.children.append(QVariant::fromValue(
                 TrayMenuItem{.id = id, .properties = propertiesOf(id), .children = {}}));
         }
     }
-    return 1; // The menu's revision: it never changes.
+    return m_icon.revision();
 }
 
 QList<TrayMenuProperties>
@@ -217,9 +238,11 @@ void TrayMenuAdaptor::Event(int id, const QString& eventId, const QDBusVariant& 
     }
 }
 
-// NOLINTNEXTLINE(readability-convert-member-functions-to-static): the bus calls it.
-bool TrayMenuAdaptor::AboutToShow(int /*id*/) {
-    return false;
+bool TrayMenuAdaptor::AboutToShow(int id) {
+    if (id == 0) {
+        m_icon.refresh();
+    }
+    return id == 0; // The desktop reads it again.
 }
 
 } // namespace daylayer::app

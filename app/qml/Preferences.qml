@@ -144,6 +144,8 @@ Settings {
     property string ownCurrency: "" // A code such as EUR, for "20 usd"; empty for the computer's.
     property string networkProxy: "system" // system, none, or http://host:port or socks5://host:port
     property bool trayIcon: false // Where the desktop shows such icons.
+    // The features with an icon of their own there, where they are on.
+    property string barIcons: "clipboard notes monitor calendar"
     property string translateWith: "mymemory" // Or "offline".
     property bool translateLive: false // Sends the text while it is typed.
     property bool webIcons: false // Fetches the icons of websites.

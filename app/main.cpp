@@ -6,6 +6,7 @@
 #ifdef Q_OS_LINUX
 #include "ai/tools/tool_server.h"
 #include "backup.h"
+#include "bar_icons.h"
 #include "capture_controller.h"
 #include "core/browser/browser_setup.h"
 #include "extensions/extension_cli.h"
@@ -686,11 +687,29 @@ int main(int argc, char* argv[]) {
                     .settings = &settings,
                     .runCommand = runCommand});
     daylayer::app::TrayIcon tray(
+        {.id = QStringLiteral("daylayer"),
+         .title = QStringLiteral("Daylayer"),
+         .icon = QStringLiteral(DAYLAYER_APP_ID)},
         [&palette](const QString& token) { palette.toggle(token); },
-        {{.title = QStringLiteral("Open the palette"), .run = [&palette] { palette.show({}); }},
-         {.title = QStringLiteral("Settings"), .run = [&settings] { settings.show({}); }},
-         {.title = QStringLiteral("Quit Daylayer"), .run = [] { QCoreApplication::quit(); }}});
-    const auto showTray = [&tray] { tray.setWanted(daylayer::app::preferences::trayIcon()); };
+        [&palette, &settings] {
+            return QList<daylayer::app::TrayIcon::Entry>{
+                {.title = QStringLiteral("Open the palette"),
+                 .run = [&palette](const QString& token) { palette.show(token); }},
+                {.title = QStringLiteral("Settings"),
+                 .run = [&settings](const QString& token) { settings.show(token); }},
+                {.title = QStringLiteral("Quit Daylayer"),
+                 .run = [](const QString&) { QCoreApplication::quit(); }}};
+        });
+    daylayer::app::BarIcons barIcons(launcher, [&palette, &capture, &launcher, runCommand](
+                                                   const QString& id, const QString& token) {
+        if (!runBuiltIn(id, token, palette, capture, launcher)) {
+            runCommand(id, token);
+        }
+    });
+    const auto showTray = [&tray, &barIcons] {
+        tray.setWanted(daylayer::app::preferences::trayIcon());
+        barIcons.update();
+    };
     showTray();
     if (auto* extras = palette.engine().singletonInstance<daylayer::app::DesktopExtras*>(
             "Daylayer", "DesktopExtras")) {

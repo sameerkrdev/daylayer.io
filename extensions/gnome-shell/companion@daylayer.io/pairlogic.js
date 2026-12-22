@@ -68,3 +68,8 @@ export class PairWait {
         done?.(id);
     }
 }
+
+// Whether the app with this WM class pastes with Ctrl+Shift+V, as terminals do.
+export function pastesWithShift(name) {
+    return /term|console|konsole|ptyxis|kgx|kitty|alacritty|ghostty|tilix|^foot/i.test(name ?? '');
+}

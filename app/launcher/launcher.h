@@ -97,6 +97,7 @@ public:
     [[nodiscard]] BrowserLink& browser() { return m_browser; }
     [[nodiscard]] Extensions& extensions() { return m_installed; }
     [[nodiscard]] Monitor& monitor() { return m_monitor; }
+    [[nodiscard]] FocusTime& focus() { return m_focus; }
     [[nodiscard]] DesktopWidgets& desktopWidgets() { return m_desktop; }
     // For a key given to an app (CMD-136): hides it when it is in front, or brings its window
     // there; `start` runs when it has none. False when this is not about an app that is to be

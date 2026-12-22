@@ -20,6 +20,8 @@ class DesktopExtras : public QObject {
     Q_PROPERTY(bool hasHyper READ hasHyper CONSTANT)
     // Whether the desktop shows icons of running programs in its panel now.
     Q_PROPERTY(bool hasTray READ hasTray CONSTANT)
+    // The features that can have an icon of their own there.
+    Q_PROPERTY(QStringList barIcons READ barIcons CONSTANT)
     Q_PROPERTY(bool hyper READ hyper WRITE setHyper NOTIFY hyperChanged)
 
 public:
@@ -27,6 +29,7 @@ public:
 
     [[nodiscard]] static bool hasHyper();
     [[nodiscard]] static bool hasTray();
+    [[nodiscard]] static QStringList barIcons();
     [[nodiscard]] static bool hyper();
     void setHyper(bool on);
     // Deletes the counts. A message for the user.

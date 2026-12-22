@@ -821,14 +821,44 @@ void Companion::watchClipboard(bool on) {
     }
 }
 
-bool Companion::placeAtCursor() {
+namespace {
+
+bool askNow(const QString& method) {
     constexpr int kWaitMs = 300;
-    if (!isRunning()) {
+    if (!Companion::isRunning()) {
         return false;
     }
-    const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(
-        companionCall(u"PlaceAtCursor"_s), QDBus::Block, kWaitMs);
+    const QDBusReply<bool> reply =
+        QDBusConnection::sessionBus().call(companionCall(method), QDBus::Block, kWaitMs);
     return reply.isValid() && reply.value();
+}
+
+} // namespace
+
+bool Companion::placeAtCursor() {
+    return askNow(u"PlaceAtCursor"_s);
+}
+
+bool Companion::canPaste() { // An older extension does not know it.
+    return askNow(u"CanPaste"_s);
+}
+
+void Companion::paste() {
+    QDBusConnection::sessionBus().asyncCall(companionCall(u"Paste"_s));
+}
+
+void Companion::pasteThis(const QString& type, const QByteArray& data,
+                          const std::function<void()>& failed) {
+    QDBusMessage call = companionCall(u"PasteThis"_s);
+    call << type << data;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, failed] {
+        watcher->deleteLater();
+        if (watcher->isError()) {
+            failed();
+        }
+    });
 }
 
 void Companion::type(const QString& text, const std::function<void()>& failed) {

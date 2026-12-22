@@ -129,6 +129,15 @@ public:
     // Places the next Daylayer window at the text cursor of the app that had the keyboard when
     // the last shortcut was pressed, or at the pointer. Whether type() can type into that app.
     [[nodiscard]] static bool placeAtCursor();
+    // Whether paste() has a window to go to.
+    [[nodiscard]] static bool canPaste();
+    // Presses Ctrl+V in the window that had the keyboard when the shortcut was pressed, for what
+    // was just picked and copied (ADR 0041). Nothing happens if that window does not come back.
+    static void paste();
+    // Copies `data`, picked from an icon in the top bar, and pastes it into the window the user is
+    // in. `failed` runs when the extension did not take it.
+    void pasteThis(const QString& type, const QByteArray& data,
+                   const std::function<void()>& failed);
     // Types `text` into that app through GNOME's input method (ADR 0015, ADR 0022); when it could
     // not, `failed` is called, or typeFailed() follows if there is none.
     void type(const QString& text, const std::function<void()>& failed = {});

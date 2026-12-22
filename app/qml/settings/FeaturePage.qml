@@ -77,6 +77,7 @@ Column {
             label: qsTr("Turn on %1").arg(detail.entry.name)
             onToggled: value => {
                 Preferences[detail.entry.setting] = value;
+                DesktopExtras.changed(); // Its icon in the top bar.
                 // The palette lists its commands a moment later.
                 commandsLater.restart();
             }
@@ -187,6 +188,30 @@ Column {
         }
     }
 
+    Card {
+        visible: DesktopExtras.hasTray && DesktopExtras.barIcons.includes(detail.entry.id)
+        width: parent.width
+
+        SettingRow {
+            id: barRow
+
+            readonly property var chosen: Preferences.barIcons.split(" ").filter(id => id !== "")
+
+            icon: "monitor"
+            title: qsTr("Icon in the top bar")
+            description: qsTr("Its own icon with a small menu, while %1 is on.").arg(detail.entry.name)
+
+            Toggle {
+                checked: barRow.chosen.includes(detail.entry.id)
+                label: qsTr("Icon in the top bar for %1").arg(detail.entry.name)
+                onToggled: value => {
+                    const others = barRow.chosen.filter(id => id !== detail.entry.id);
+                    Preferences.barIcons = (value ? [...others, detail.entry.id] : others).join(" ");
+                    DesktopExtras.changed();
+                }
+            }
+        }
+    }
     ShortcutCard {
         visible: (detail.entry.shortcut ?? "") !== ""
         backend: detail.backend

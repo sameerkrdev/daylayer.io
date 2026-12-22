@@ -42,6 +42,7 @@ class Picker : public QObject {
     Q_PROPERTY(bool paused READ paused NOTIFY clipsChanged)
     // Whether a pick is typed into the app; otherwise it is copied.
     Q_PROPERTY(bool canType READ canType NOTIFY canTypeChanged)
+    Q_PROPERTY(bool canPaste READ canPaste NOTIFY canTypeChanged)
     // Whether there are pinned or used emoji, for the "Frequently used" group.
     Q_PROPERTY(bool hasFrequent READ hasFrequent NOTIFY clipsChanged)
     // The clip to paste next, one after another (startSequence()); empty when there is none.
@@ -71,7 +72,9 @@ public:
     [[nodiscard]] int revision() const { return m_revision; }
     [[nodiscard]] static bool historyOn();
     [[nodiscard]] bool paused() const;
-    [[nodiscard]] bool canType() const { return m_canType; }
+    // Whether a text, or a picture or file, can go into the app that had the keyboard.
+    [[nodiscard]] bool canType() const { return m_canType || m_canPaste; }
+    [[nodiscard]] bool canPaste() const { return m_canPaste; }
     [[nodiscard]] bool hasFrequent() const;
     // Reads the used, pinned and named emoji again, after a backup was put back.
     void readAgain();
@@ -116,7 +119,7 @@ public:
     // Copies `text`, then closes.
     Q_INVOKABLE void copy(const QString& text);
     // A clip: what the user chose for Enter (paste or copy), or the other one when `other`. A
-    // text is pasted as pick() does; pictures and files are always copied.
+    // text is pasted as pick() does, and pictures and files where canPaste().
     Q_INVOKABLE void pickClip(const QString& key, bool other);
     // The texts of `keys`, one per line, as pick() or copy() do (CLP-063).
     Q_INVOKABLE void pickJoined(const QStringList& keys, bool copy);
@@ -163,6 +166,8 @@ private:
     };
     void hide();
     void copyClip(const Clip& clip);
+    // What was just copied, into the app that had the keyboard.
+    void paste();
     // `focused`: a Daylayer window has the keyboard, without which GNOME does not say what is
     // copied; then the clipboard history does, if it is on.
     [[nodiscard]] QString fillSnippet(const QString& name, const QVariantMap& arguments,
@@ -182,7 +187,8 @@ private:
     std::function<QString(const QString&)> m_textOf;
     int m_revision = 0;
     bool m_reading = false;
-    bool m_canType = false;
+    bool m_canType = false;   // Through the input method.
+    bool m_canPaste = false;  // By pressing Ctrl+V.
     bool m_replacing = false; // The snippet asked for goes in place of the keyword just typed.
 };
 

@@ -35,9 +35,12 @@ QStringList texts(const ClipboardHistory& history) {
     return result;
 }
 
-QByteArray png(QColor color) {
+QByteArray png(QColor color, const QString& comment = {}) {
     QImage image(4, 4, QImage::Format_RGB32);
     image.fill(color);
+    if (!comment.isEmpty()) {
+        image.setText(QStringLiteral("Comment"), comment);
+    }
     QByteArray bytes;
     QBuffer buffer(&bytes);
     buffer.open(QIODevice::WriteOnly);
@@ -110,6 +113,7 @@ private slots:
         ClipboardHistory history;
         history.addImage(png(Qt::red));
         history.addImage(png(Qt::red)); // The same picture again.
+        history.addImage(png(Qt::red, QStringLiteral("another file")));
         QCOMPARE(history.clips().size(), 1);
         const QString path = history.clips().first().image;
         QVERIFY(path.startsWith(m_root.filePath(QStringLiteral("XDG_RUNTIME_DIR"))));

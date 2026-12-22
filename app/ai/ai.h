@@ -136,6 +136,9 @@ public:
     // Shows the chat window: with the chat `id`, a new one with the preset `preset`, or without
     // both the last chat while it is in use, else a new one.
     void openWindow(const QString& id, const QString& preset, const QString& activationToken);
+    // Those that are listed or in the archive, not the passing ones.
+    [[nodiscard]] QList<core::Chat> keptChats() const;
+    void loadChats();
 
     // Reads again who answers by default. Between two readings what is shown and what is done stay
     // the same.
@@ -373,8 +376,6 @@ private:
     // Keeps what the answer says, or tells why not when the user `asked` for it.
     void learnt(const QString& project, const AiAnswer& answer, const QString& problem,
                 const QDateTime& began, bool asked);
-    // Those that are listed or in the archive, not the passing ones.
-    [[nodiscard]] QList<core::Chat> keptChats() const;
     [[nodiscard]] QString shownInWindow() const;
     [[nodiscard]] QString chatForWindow();
     void archiveOld();
@@ -388,7 +389,6 @@ private:
     // The chat that it goes on in, if there still is one.
     [[nodiscard]] QString chatFor(const core::Automation& automation);
     void answered(const QString& id, const QString& name, const QString& problem);
-    void loadChats();
     void save(const core::Chat& chat);
     void keepModels(const core::AiProvider& provider, const AiNetwork::Models& models);
     void lookForKeys();

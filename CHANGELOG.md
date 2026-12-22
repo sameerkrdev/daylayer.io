@@ -6,6 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Icons in the top bar for single features, each with a small menu, where the desktop has a place for such icons: clipboard (click a copy to paste it), notes, monitor and calendar where these features are on, and, when you turn them on, screenshots, Customise, focus time, AI and widgets. The switch is on each feature's page.
 - Notes is a new window with two sizes: a full one with all pages at its side, tabs and a status line, and the small one from before (F11 changes it). Pages can hold other pages and link to each other with `[[`. New pages can be to-do lists, Markdown, plain text, code or JSON, or start from a template. Not tested by hand.
 - Notes: Markdown's signs show only where you type, unless you turn them on. Tables, coloured boxes, folding, pictures in their place, a handle to move blocks, icons, a preview, and find and replace. Not tested by hand.
 - Notes opens and saves any text file (Ctrl+O, Ctrl+S, dropping a file, or `daylayer notes <file>`), with its encoding and line ends. Changes you have not saved come back after a restart. Not tested by hand.
@@ -174,6 +175,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Clipboard history, emoji and snippets are pasted into every app now, pictures and files too. Before, an app that does not tell GNOME about its text box, as many Chrome, Electron and X11 apps, only got them copied. Needs the GNOME extension.
+- A picture that was copied is listed once in the clipboard history, also after it was pasted. A copy made while no window is in front is no longer lost.
 - `2027-03-01 - 2026-12-21` gave −36 (the numbers subtracted); it now gives the 70 days between the dates.
 - Shortcuts: GNOME no longer asks to confirm Daylayer's keys after every login and after the screen is unlocked, and Settings no longer sends you to GNOME Settings for them, while the GNOME extension is on. Daylayer now waits for the extension instead of handing its keys to GNOME meanwhile, and the extension answers Daylayer before it has noticed it. Not tested on a real login yet.
 - Recording: pictures put on the video no longer come back in the next recording. A chosen picture now has its own bar with a trash button, as drawings do, and Delete takes it off too. Not tested.

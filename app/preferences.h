@@ -331,6 +331,13 @@ inline QString ownCurrency() {
 inline bool trayIcon() {
     return value("trayIcon", false).toBool();
 }
+// The features with an icon of their own in the panel, where they are on (CMD-187).
+inline bool barIcon(const QString& id) {
+    return value("barIcons", QStringLiteral("clipboard notes monitor calendar"))
+        .toString()
+        .split(QLatin1Char(' '))
+        .contains(id);
+}
 // How Daylayer reaches the network (CMD-141): "system", "none", or "http://host:port" or
 // "socks5://host:port".
 inline QString networkProxy() {

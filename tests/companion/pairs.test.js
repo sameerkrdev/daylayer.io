@@ -6,6 +6,7 @@ import {
     PairWait,
     byFirst,
     findStep,
+    pastesWithShift,
     readStep,
 } from "../../extensions/gnome-shell/companion@daylayer.io/pairlogic.js";
 
@@ -68,4 +69,11 @@ test("a pair ends once: by its key, a wrong key, or the time", () => {
     late.run();
     late.wait.key(held(), key("t"));
     assert.deepEqual(late.told, [null]);
+});
+
+test("terminals paste with Shift", () => {
+    for (const name of ["org.gnome.Terminal", "gnome-terminal-server", "org.gnome.Ptyxis", "kitty", "org.wezfurlong.wezterm"])
+        assert.ok(pastesWithShift(name), name);
+    for (const name of ["google-chrome", "Code", "org.gnome.TextEditor", "firefox", null])
+        assert.ok(!pastesWithShift(name), name);
 });

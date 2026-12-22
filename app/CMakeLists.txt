@@ -254,7 +254,8 @@ if(LINUX)
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
         customiser.cpp customiser.h
         picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h studio.cpp studio.h
-        translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h)
+        translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h
+        bar_icons.cpp bar_icons.h)
 endif()
 
 qt_add_qml_module(daylayer

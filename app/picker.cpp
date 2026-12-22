@@ -138,6 +138,7 @@ void Picker::show(const QString& tab, const QString& activationToken) {
     m_window->requestActivate();
     // After show(): the companion places the window when it takes the keyboard.
     m_canType = Companion::placeAtCursor();
+    m_canPaste = Companion::canPaste();
     emit canTypeChanged();
 }
 
@@ -378,11 +379,19 @@ QVariantList Picker::findSnippets(const QString& query) const {
 void Picker::pick(const QString& text) {
     if (m_canType) {
         m_canType = false; // The companion types once per shortcut.
+        m_canPaste = false;
         hide();
         m_companion.type(text);
         return;
     }
     copy(text);
+    paste();
+}
+
+void Picker::paste() {
+    if (std::exchange(m_canPaste, false)) {
+        Companion::paste();
+    }
 }
 
 void Picker::copy(const QString& text) {
@@ -411,6 +420,9 @@ void Picker::pickClip(const QString& key, bool other) {
         return;
     }
     copyClip(*clip);
+    if (!copy) {
+        paste();
+    }
 }
 
 void Picker::pickJoined(const QStringList& keys, bool copy) {

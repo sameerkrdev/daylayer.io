@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -147,11 +148,17 @@ void ClipboardHistory::addImage(const QByteArray& png, const QString& source) {
     if (m_paused || m_folder.isEmpty() || png.isEmpty() || png.size() > kMaxImage) {
         return;
     }
-    // Named by its content: the same picture copied again is the same file.
-    const QString path =
-        m_folder + u'/' +
-        QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex()) +
-        u".png"_s;
+    // Named by what it shows: the same picture copied again is the same file, also when the program
+    // that copied it, such as Daylayer itself, packed it in another way.
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    const QImage image = QImage::fromData(png).convertToFormat(QImage::Format_RGBA8888);
+    if (image.isNull()) {
+        hash.addData(png);
+    } else {
+        hash.addData(QByteArray::number(image.width()));
+        hash.addData(QByteArrayView(image.constBits(), image.sizeInBytes()));
+    }
+    const QString path = m_folder + u'/' + QString::fromLatin1(hash.result().toHex()) + u".png"_s;
     if (!QFileInfo::exists(path)) {
         if (!writeFile(path, png)) {
             return;

@@ -148,6 +148,7 @@ One searchable keyboard-first entry point for all modules.
 | CMD-184 | P1 | A calm page in place of a resting website, which opens it for some minutes after a wait of ten seconds |
 | CMD-185 | P1 | Settings page "Browser": connect and disconnect, steps to load the extension, what each part may see |
 | CMD-186 | P2 | Packages of the extension for Chromium browsers and Firefox (`scripts/package-browser-extension.mjs`); published nowhere |
+| CMD-187 | P1 | An icon in the panel for single features, each with a small menu: clipboard, notes, monitor, calendar, screenshots, Customise, focus time, AI, widgets. The first four are on where the feature is on; each has a switch on its feature's page |
 
 ## User experience and implementation
 

@@ -3,6 +3,7 @@
 // ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039 and ADR 0040). It answers Daylayer, and nothing
 // else, over the session bus. It keeps no history and makes no network calls, and writes no file but
 // the marker in tiling.js.
+import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import IBus from 'gi://IBus';
@@ -16,7 +17,7 @@ import {ScreenshotService} from 'resource:///org/gnome/shell/ui/screenshot.js';
 
 import {Actions} from './actions.js';
 import {Meeting} from './meeting.js';
-import {byFirst} from './pairlogic.js';
+import {byFirst, pastesWithShift} from './pairlogic.js';
 import {Pairs} from './pairs.js';
 import {Tiler, plain, screens} from './tiling.js';
 
@@ -146,6 +147,17 @@ const INTERFACE = `
     </method>
     <method name="PlaceAtCursor">
       <arg type="b" name="canType" direction="out"/>
+    </method>
+    <method name="CanPaste">
+      <arg type="b" name="can" direction="out"/>
+    </method>
+    <method name="PasteThis">
+      <arg type="s" name="type" direction="in"/>
+      <arg type="ay" name="data" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
+    </method>
+    <method name="Paste">
+      <arg type="b" name="done" direction="out"/>
     </method>
     <method name="Type">
       <arg type="s" name="text" direction="in"/>
@@ -392,6 +404,7 @@ function typedBetween(last, now) {
 export default class DaylayerCompanion extends Extension {
     enable() {
         this._skipFlashUntil = 0;
+        this._keyboard = null; // Made for the first Paste().
         // Where the text cursor was last reported, and in which window; never the text.
         this._caret = null;
         Main.inputMethod.connectObject('cursor-location-changed', (_method, rect) => {
@@ -496,6 +509,7 @@ export default class DaylayerCompanion extends Extension {
         this._watchFront(false);
         this._caret = null;
         this._target = null;
+        this._keyboard = null;
         this._injections.clear();
         this._injections = null;
         this._watchClipboard(false);
@@ -1002,6 +1016,77 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
+    // Whether Paste() has a window to paste into: the one that had the keyboard when the shortcut
+    // was pressed (ADR 0041).
+    CanPasteAsync(_parameters, invocation) {
+        this._reply(invocation, '(b)', () => this._pasteTarget() !== null);
+    }
+
+    _pasteTarget() {
+        const window = this._target?.window;
+        return window && window.get_wm_class() !== DAYLAYER && findWindow(window.get_id()) === window
+            ? window : null;
+    }
+
+    // Presses Ctrl+V once, for what the user has just picked and Daylayer has copied, in the window
+    // that had the keyboard when the shortcut was pressed: once it has the keyboard back, and only
+    // then. For the apps that Type() cannot reach, and for pictures and files (ADR 0041).
+    PasteAsync(_parameters, invocation) {
+        if (!this._fromDaylayer(invocation))
+            return;
+        const window = this._pasteTarget();
+        this._target = null; // Once per shortcut.
+        this._pasteInto(window, done => invocation.return_value(new GLib.Variant('(b)', [done])));
+    }
+
+    // Copies a clip that the user picked in the menu of Daylayer's icon in the top bar, which has
+    // no window that could copy, and pastes it into the window they are in (ADR 0041).
+    PasteThisAsync([type, data], invocation) {
+        if (!this._fromDaylayer(invocation))
+            return;
+        const window = global.display.focus_window;
+        St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, type, new GLib.Bytes(data));
+        this._pasteInto(window?.get_wm_class() === DAYLAYER ? null : window,
+            done => invocation.return_value(new GLib.Variant('(b)', [done])));
+    }
+
+    _pasteInto(window, answer) {
+        if (!window || this._typing) {
+            answer(false);
+            return;
+        }
+        const {CONTROL_MASK, SHIFT_MASK, MOD1_MASK, SUPER_MASK, MOD4_MASK} = Clutter.ModifierType;
+        const held = CONTROL_MASK | SHIFT_MASK | MOD1_MASK | SUPER_MASK | MOD4_MASK;
+        const deadline = GLib.get_monotonic_time() + TYPE_WAIT_MS * 1000;
+        let ready = false;
+        this._typing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+            // A key the user still holds would make another shortcut of it.
+            const back = global.display.focus_window === window && Main.modalCount === 0 &&
+                !(global.get_pointer()[2] & held);
+            const wait = !back || !ready; // One round more, so that the app knows of its focus.
+            ready = back;
+            if (wait && GLib.get_monotonic_time() < deadline)
+                return GLib.SOURCE_CONTINUE;
+            this._typing = 0;
+            if (back)
+                this._pressPaste(pastesWithShift(window.get_wm_class()));
+            answer(back);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    // shortcut: a layout without the letter V, such as Hindi, pastes nothing; what was picked is
+    // copied all the same. Press the key by its place there if someone asks.
+    _pressPaste(shift) {
+        this._keyboard ??= Clutter.get_default_backend().get_default_seat()
+            .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        const keys = [Clutter.KEY_Control_L, ...shift ? [Clutter.KEY_Shift_L] : [], Clutter.KEY_v];
+        const press = (key, state) =>
+            this._keyboard.notify_keyval(GLib.get_monotonic_time(), key, state);
+        keys.forEach(key => press(key, Clutter.KeyState.PRESSED));
+        keys.reverse().forEach(key => press(key, Clutter.KeyState.RELEASED));
+    }
+
     // Whether Type() can type into the window used last: it had a text box when Daylayer's
     // shortcut was pressed (ADR 0024). Unlike PlaceAtCursor(), it moves nothing.
     CanTypeAsync(_parameters, invocation) {
@@ -1205,7 +1290,8 @@ export default class DaylayerCompanion extends Extension {
                 return;
             // The app that had the keyboard when it was copied: its name and id only, for the
             // history's source line and the apps the user leaves out.
-            const app = Shell.WindowTracker.get_default().get_window_app(global.display.focus_window);
+            const front = global.display.focus_window;
+            const app = front && Shell.WindowTracker.get_default().get_window_app(front);
             const from = [app?.get_name() ?? '', app?.get_id() ?? ''];
             // Each copy goes to Daylayer alone, right after where it came from: other programs on
             // the bus do not see it.

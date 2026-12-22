@@ -65,6 +65,12 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.h)
     target_link_libraries(test_clipboard_history PRIVATE Qt6::Gui)
 
+    daylayer_add_test(test_tray_icon)
+    target_sources(test_tray_icon PRIVATE ${PROJECT_SOURCE_DIR}/app/tray_icon.cpp
+        ${PROJECT_SOURCE_DIR}/app/tray_icon.h)
+    target_link_libraries(test_tray_icon PRIVATE Qt6::DBus)
+    target_compile_definitions(test_tray_icon PRIVATE DAYLAYER_APP_ID="io.daylayer.Daylayer")
+
     daylayer_add_test(test_encryption)
     target_sources(test_encryption PRIVATE ${PROJECT_SOURCE_DIR}/app/encryption.cpp)
 

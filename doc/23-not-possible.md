@@ -21,7 +21,7 @@ State: 2026-12-22. This is the short list of Raycast features that Daylayer cann
 | Search the menu bar of the app in front | Wayland gives no access to other apps' menus | None |
 | Turn the screen off, screen saver | GNOME offers no call for the first that programs may use, and has no screen saver | Lock the screen |
 | Share sheet | GNOME has no share sheet or share portal | Copy the file, or Open with |
-| Icon in the panel, on plain GNOME | GNOME has no place for such icons without another extension | Daylayer offers the icon where a place exists (CMD-140) |
+| Icon in the panel, on plain GNOME | GNOME has no place for such icons without another extension | Daylayer offers its icons where a place exists (CMD-140, CMD-187) |
 | Taking Super+. for the emoji window | GNOME gives it to IBus, and Daylayer does not change another program's keys | Free it in IBus's preferences first, or use other keys |
 | Gestures for back, forward, the next tab and closing a tab (not in Raycast; asked for with INP-100) | An app takes them only as keys, and the companion makes up no key presses (rule 2, [ADR 0038](adr/0038-touchpad-gestures.md)) | Many browsers go back and forward with two fingers themselves; a gesture can close the whole window |
 | The overview's dash at the left or right, another app grid (not in Raycast; asked for with WRK-114) | GNOME's overview would have to be replaced, and each GNOME release would break it ([ADR 0037](adr/0037-desktops-in-the-companion.md)) | The dash at the top or none; Ubuntu Dock can stand at a side |

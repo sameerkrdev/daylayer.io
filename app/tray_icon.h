@@ -30,20 +30,27 @@ struct TrayMenuProperties {
 QDBusArgument& operator<<(QDBusArgument& argument, const TrayMenuProperties& item);
 const QDBusArgument& operator>>(const QDBusArgument& argument, TrayMenuProperties& item);
 
-// Daylayer's icon in the panel (CMD-140), over D-Bus as a StatusNotifierItem with a small menu, so
-// that no other Qt module is needed. It is only there when the user turned it on and the desktop
-// has a place for it: KDE does, GNOME with an extension such as Ubuntu's AppIndicators.
+// An icon of Daylayer in the panel (CMD-140, CMD-187), over D-Bus as a StatusNotifierItem with a
+// small menu, so that no other Qt module is needed. It is only there when the user turned it on and
+// the desktop has a place for it: KDE does, GNOME with an extension such as Ubuntu's AppIndicators.
 class TrayIcon : public QObject {
     Q_OBJECT
 
 public:
+    // Without a title a line between entries; without `run` one that only tells something.
     struct Entry {
-        QString title;
-        std::function<void()> run;
+        QString title{};
+        std::function<void(const QString& token)> run{};
     };
-    // `activated` runs on a click, the entries are the menu.
-    // It gets an xdg-activation token where the desktop gives one.
-    TrayIcon(std::function<void(const QString& token)> activated, QList<Entry> entries);
+    struct About {
+        QString id;
+        QString title;
+        QString icon; // Of the desktop's icon theme.
+    };
+    // `activated` runs on a click; without it a click opens the menu, too. `menu` is asked each
+    // time the menu opens. Both get an xdg-activation token where the desktop gives one.
+    TrayIcon(About about, std::function<void(const QString& token)> activated,
+             std::function<QList<Entry>()> menu);
     ~TrayIcon() override;
     Q_DISABLE_COPY_MOVE(TrayIcon)
 
@@ -54,8 +61,15 @@ public:
 
     void setToken(const QString& token) { m_token = token; }
     void activate();
-    void choose(int entry); // From 1.
+    void choose(int id);
+    // Makes the menu anew. Its entries get ids that were not used before, as desktops keep what
+    // they know of an id.
+    void refresh();
+    [[nodiscard]] const About& about() const { return m_about; }
+    [[nodiscard]] bool isMenuOnly() const { return !m_activated; }
     [[nodiscard]] const QList<Entry>& entries() const { return m_entries; }
+    [[nodiscard]] int firstId() const { return m_firstId; }
+    [[nodiscard]] uint revision() const { return m_revision; }
 
 private slots:
     void show();
@@ -63,9 +77,13 @@ private slots:
 private: // NOLINT(readability-redundant-access-specifiers)
     void hide();
 
+    About m_about;
     std::function<void(const QString&)> m_activated;
+    std::function<QList<Entry>()> m_menuNow;
     QString m_token;
     QList<Entry> m_entries;
+    int m_firstId = 1;
+    uint m_revision = 0;
     QString m_connection; // Its own, as the desktop drops the icon when that ends.
     QObject* m_item;
     QObject* m_menu;
@@ -88,11 +106,11 @@ public:
     TrayItemAdaptor(QObject* parent, TrayIcon& icon);
 
     [[nodiscard]] static QString category() { return QStringLiteral("ApplicationStatus"); }
-    [[nodiscard]] static QString id() { return QStringLiteral("daylayer"); }
-    [[nodiscard]] static QString title() { return QStringLiteral("Daylayer"); }
+    [[nodiscard]] QString id() const { return m_icon.about().id; }
+    [[nodiscard]] QString title() const { return m_icon.about().title; }
     [[nodiscard]] static QString status() { return QStringLiteral("Active"); }
-    [[nodiscard]] static QString iconName() { return QStringLiteral(DAYLAYER_APP_ID); }
-    [[nodiscard]] static bool itemIsMenu() { return false; }
+    [[nodiscard]] QString iconName() const { return m_icon.about().icon; }
+    [[nodiscard]] bool itemIsMenu() const { return m_icon.isMenuOnly(); }
     [[nodiscard]] static QDBusObjectPath menu();
 
     // The names are the interface's.
@@ -109,7 +127,7 @@ private:
     TrayIcon& m_icon;
 };
 
-// com.canonical.dbusmenu, for a flat menu that never changes.
+// com.canonical.dbusmenu, for a flat menu.
 class TrayMenuAdaptor : public QDBusAbstractAdaptor {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "com.canonical.dbusmenu")

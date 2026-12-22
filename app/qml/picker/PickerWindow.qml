@@ -201,7 +201,7 @@ Window {
         const copy = qsTr("Copy");
         const pasteFirst = Preferences.clipboardPrimary !== "copy";
         const items = [];
-        if (text && backend.canType)
+        if (text ? backend.canType : backend.canPaste)
             items.push({
                 id: "primary",
                 label: pasteFirst ? paste : copy,
@@ -1348,7 +1348,7 @@ Window {
         id: footer
 
         readonly property bool busy: root.menu.length > 0 || root.entering !== null || root.editing !== ""
-        readonly property bool copies: !root.backend.canType || (root.clipsTab && (Preferences.clipboardPrimary === "copy" || (root.gathered.length === 0 && ["picture", "files"].includes(root.currentClip?.kind)))) || (root.snippetsTab && Preferences.snippetPrimary === "copy")
+        readonly property bool copies: !root.backend.canType || (root.clipsTab && (Preferences.clipboardPrimary === "copy" || (!root.backend.canPaste && root.gathered.length === 0 && ["picture", "files"].includes(root.currentClip?.kind)))) || (root.snippetsTab && Preferences.snippetPrimary === "copy")
 
         anchors.bottom: parent.bottom
         width: parent.width
