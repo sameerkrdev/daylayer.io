@@ -12,6 +12,8 @@
 #include <QUrl>
 #include <QVariantMap>
 
+#include <sys/types.h>
+
 #include <functional>
 
 // Where the palette's items come from, apart from those in launcher.cpp, which need the palette.
@@ -101,6 +103,9 @@ struct ScriptHost {
 
 // The user's own running programs.
 [[nodiscard]] QList<PaletteItem> processes();
+// Sends a signal such as SIGTERM to one of the user's own processes, if it is still the one that
+// started at `started` (core::ProcessStat).
+[[nodiscard]] QString stopProcess(pid_t pid, qint64 started, int signal);
 // Network ports that programs of this computer listen on.
 [[nodiscard]] QList<PaletteItem> ports();
 // The computer's name, memory, disk, battery, addresses and so on.

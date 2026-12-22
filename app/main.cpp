@@ -30,6 +30,7 @@
 #include <QDBusConnection>
 #include <QDBusServiceWatcher>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QFont>
 #include <QFontDatabase>
 #include <QGuiApplication>
@@ -54,6 +55,7 @@ using daylayer::app::InstanceServer;
 using daylayer::core::Action;
 
 constexpr int kDefaultBenchRounds = 50;
+constexpr QLatin1StringView kOpenFile{"notes.open"}; // `daylayer notes <file>`.
 
 // ADR 0006: software rendering keeps GPU drivers out of the resident process, and Qt's
 // built-in GNOME theme reads the colour scheme from the portal without loading GTK.
@@ -283,6 +285,9 @@ QList<daylayer::platform::GlobalShortcuts::Shortcut>
 portalList(const QList<daylayer::core::PaletteStore::Shortcut>& shortcuts) {
     QList<daylayer::platform::GlobalShortcuts::Shortcut> all;
     for (const auto& shortcut : shortcuts) {
+        if (!daylayer::core::keySteps(shortcut.keys).second.isEmpty()) {
+            continue; // The portal knows no pairs; they need the companion.
+        }
         all.append({.id = shortcut.id,
                     .description = shortcut.title,
                     // The portal has no name for Hyper: the desktop asks for other keys.
@@ -307,6 +312,7 @@ struct ShortcutParts {
     std::function<void(const QString&, const QString&)> runCommand;
 };
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one connection after the other.
 void setUpShortcuts(const ShortcutParts& keys) {
     using daylayer::app::Companion;
     using daylayer::platform::GlobalShortcuts;
@@ -319,8 +325,13 @@ void setUpShortcuts(const ShortcutParts& keys) {
             keys.runCommand(QStringLiteral("page.schedule"), token);
             return;
         }
+        if (id == QLatin1StringView("monitor")) { // A click on its numbers there (SYS-103).
+            keys.runCommand(QStringLiteral("page.monitor"), token);
+            return;
+        }
+        // Or the user gave it to a gesture or a corner of the screen, which need no keys.
         if (runBuiltIn(id, token, *keys.palette, *keys.capture, *keys.launcher) ||
-            keys.store->keysOf(id).isEmpty()) {
+            (keys.store->keysOf(id).isEmpty() && !keys.launcher->desktopParts().runs(id))) {
             return;
         }
         const auto run = [keys, id, token] { keys.runCommand(id, token); };
@@ -342,14 +353,16 @@ void setUpShortcuts(const ShortcutParts& keys) {
     startWait->start(kCompanionWait);
     auto ran = std::make_shared<bool>(false);
     const daylayer::app::FrontWatch& front = keys.launcher->frontWatch();
-    const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, &front,
+    const daylayer::app::PaletteModel& model = keys.palette->model();
+    const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, &front, &model,
                                 bindThroughPortal, startWait, ran] {
         if (Companion::isRunning()) {
             *ran = true;
             shortcuts.stop();
             // None while an app fills the screen, if the user wants that (SYS-062).
-            companion.grabKeys(front.keysRest() ? QList<daylayer::core::PaletteStore::Shortcut>()
-                                                : shortcutList(store));
+            companion.grabKeys(front.keysRest() || model.recordingKeys()
+                                   ? QList<daylayer::core::PaletteStore::Shortcut>()
+                                   : shortcutList(store));
         } else if (!Companion::isTurnedOn() || (!*ran && !startWait->isActive())) {
             bindThroughPortal();
         } else {
@@ -371,20 +384,27 @@ void setUpShortcuts(const ShortcutParts& keys) {
                             << "). Bind 'daylayer toggle' in the desktop "
                                "keyboard settings instead.\n";
     });
-    QObject::connect(&companion, &Companion::keysGrabbed,
-                     [&settings, &store](const QStringList& taken) {
-                         QVariantMap accelerators;
-                         for (const auto& shortcut : shortcutList(store)) {
-                             if (!taken.contains(shortcut.id)) {
-                                 accelerators.insert(
-                                     shortcut.id, daylayer::core::gnomeAccelerator(shortcut.keys));
-                             }
-                         }
-                         settings.setShortcuts(accelerators, true, taken);
-                     });
+    QObject::connect(
+        &companion, &Companion::keysGrabbed, [&settings, &store](const QStringList& taken) {
+            QVariantMap accelerators;
+            for (const auto& shortcut : shortcutList(store)) {
+                if (!taken.contains(shortcut.id)) {
+                    const bool pair = !daylayer::core::keySteps(shortcut.keys).second.isEmpty();
+                    accelerators.insert(shortcut.id,
+                                        pair ? shortcut.keys
+                                             : daylayer::core::gnomeAccelerator(shortcut.keys));
+                }
+            }
+            settings.setShortcuts(accelerators, true, taken);
+        });
     QObject::connect(&companion, &Companion::keysRefused, bindThroughPortal);
     QObject::connect(&keys.palette->model(), &daylayer::app::PaletteModel::shortcutsChanged,
                      bindShortcuts);
+    QObject::connect(&model, &daylayer::app::PaletteModel::recordingKeysChanged, [bindShortcuts] {
+        if (Companion::isRunning()) { // The portal would ask the user again.
+            bindShortcuts();
+        }
+    });
     QObject::connect(&settings, &SettingsWindow::builtInKeysChanged, bindShortcuts);
     QObject::connect(keys.companionWatcher, &QDBusServiceWatcher::serviceOwnerChanged,
                      bindShortcuts);
@@ -459,6 +479,12 @@ std::optional<int> onlyAsks(int& argc, char** argv) {
         }
         return sendRequest(Action::Run, QString::fromLocal8Bit(args[2]), typed);
     }
+    if (args.size() == 3 && std::string_view(args[1]) == "notes") {
+        const QCoreApplication app(argc, argv);
+        // Daylayer runs in another folder.
+        const QString file = QFileInfo(QString::fromLocal8Bit(args[2])).absoluteFilePath();
+        return sendRequest(Action::Run, kOpenFile, {QStringLiteral("file=") + file});
+    }
     return std::nullopt;
 }
 
@@ -500,7 +526,8 @@ int main(int argc, char* argv[]) {
     parser.setApplicationDescription(
         QStringLiteral("Daylayer M0 prototype. Starts Daylayer and shows its window; "
                        "'daylayer toggle' shows or hides the palette and 'daylayer run <id>' "
-                       "runs one of its commands. 'daylayer mcp' is for other AI programs, and "
+                       "runs one of its commands. 'daylayer notes <file>' opens a text "
+                       "file. 'daylayer mcp' is for other AI programs, and "
                        "'daylayer extension' for those who write extensions."));
     parser.addHelpOption();
     parser.addVersionOption();
@@ -539,6 +566,11 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 #ifdef Q_OS_LINUX
+    if (benchRounds == 0) {
+        // The companion extension answers only the program that has this name (ADR 0009), and the
+        // parts of the launcher call it as soon as they are made.
+        QDBusConnection::sessionBus().registerService(QStringLiteral(DAYLAYER_APP_ID));
+    }
     daylayer::app::Launcher launcher(palette, store);
     palette.setAi(&launcher.ai());
     std::optional<daylayer::app::ToolServer> toolServer;
@@ -564,8 +596,6 @@ int main(int argc, char* argv[]) {
         QTextStream(stdout) << "Could not register with the desktop portal: " << portalError
                             << '\n';
     }
-    // The companion extension answers the program that has this name (ADR 0009).
-    QDBusConnection::sessionBus().registerService(QStringLiteral(DAYLAYER_APP_ID));
     Studio studio(palette.engine());
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
     daylayer::app::Backup backup(palette.engine(), store, palette.model(), launcher);
@@ -573,6 +603,14 @@ int main(int argc, char* argv[]) {
                             launcher.calendar(), store, backup);
     settings.setAi(&launcher.ai());
     settings.setTiling(&launcher.tiling());
+    settings.setLook(&launcher.look());
+    settings.setDesktopParts(&launcher.desktopParts());
+    settings.setMonitor(&launcher.monitor());
+    settings.setDesktopWidgets(&launcher.desktopWidgets());
+    QObject::connect(&launcher.desktopWidgets(), &daylayer::app::DesktopWidgets::settingsWanted,
+                     &settings, [&settings](const QString& token) {
+                         settings.show(token, QStringLiteral("desktopWidgets"));
+                     });
     settings.setBrowser(&launcher.browser());
     daylayer::app::ExtensionStore extensionStore(launcher.extensions());
     settings.setExtensions(&launcher.extensions(), &extensionStore);
@@ -599,8 +637,12 @@ int main(int argc, char* argv[]) {
     };
     QObject::connect(
         &server, &InstanceServer::runRequested, &palette,
-        [&palette, runCommand](const QString& id, const QMap<QString, QString>& arguments,
-                               const QString& token) {
+        [&palette, &launcher, runCommand](
+            const QString& id, const QMap<QString, QString>& arguments, const QString& token) {
+            if (id == kOpenFile) {
+                launcher.notes().showPath(arguments.value(QStringLiteral("file")), token);
+                return;
+            }
             if (arguments.isEmpty()) {
                 runCommand(id, token);
                 return;

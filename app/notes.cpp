@@ -1,42 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "notes.h"
 
-#include "core/notes/note_text.h"
+#include "core/notes/note_pages.h"
 #include "launcher/clipboard_history.h"
 #include "launcher/companion.h"
 #include "launcher/launch.h"
-#include "note_highlighter.h"
-#include "platform/linux/portal.h"
 #include "preferences.h"
 
-#include <QAbstractTextDocumentLayout>
-#include <QClipboard>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDate>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
-#include <QImage>
 #include <QLocale>
-#include <QMimeData>
-#include <QPainter>
-#include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QSaveFile>
+#include <QSet>
 #include <QSettings>
 #include <QStandardPaths>
-#include <QTextBlock>
-#include <QTextCursor>
-#include <QTextDocument>
-#include <QtMath>
 
 #include <algorithm>
 #include <chrono>
-#include <optional>
 #include <utility>
 
 namespace daylayer::app {
@@ -50,25 +37,13 @@ constexpr auto kSaveDelay = 1s;
 constexpr auto kSaveAgain = 5s; // After a failure.
 constexpr auto kSettle = 300ms;
 constexpr auto kMessageTime = 6s;
-constexpr qsizetype kMostPins = 9; // Ctrl+1 to Ctrl+9.
+constexpr qint64 kLargestDraft = qint64{64} << 20;
+constexpr qsizetype kMostWatched = 200; // Folders.
 
-const QString kPinsKey = u"notes/pinned"_s;
-const QString kLastKey = u"notes/last"_s;
-
-// The document's text. toPlainText() would turn no-break spaces into spaces.
-QString textOf(const QTextDocument& document) {
-    return document.toRawText()
-        .replace(QChar::ParagraphSeparator, u'\n')
-        .replace(QChar::LineSeparator, u'\n');
-}
-
-QString pictureLink(const QUrl& file) {
-    QString name = QFileInfo(file.toLocalFile()).completeBaseName();
-    name.remove(u'[').remove(u']');
-    QString link = file.toString(QUrl::FullyEncoded);
-    link.replace(u'(', u"%28"_s).replace(u')', u"%29"_s);
-    return u"![%1](%2)"_s.arg(name, link);
-}
+constexpr QLatin1StringView kLastKey("notes/last"); // Of versions without tabs.
+constexpr QLatin1StringView kTabsKey("notes/tabs");
+constexpr QLatin1StringView kLooksKey("notes/looks");
+constexpr QLatin1StringView kOpenKey("notes/open");
 
 bool hasEvery(const QStringList& terms, const QString& text) {
     return std::ranges::all_of(
@@ -98,12 +73,29 @@ QString excerptOf(const core::Note& note, const QStringList& terms) {
 
 } // namespace
 
+// Tells whether a file is still as it was; empty when there is none.
+QString Notes::fileHash(const QString& path) {
+    QFile file(path);
+    if (path.isEmpty() || !QFileInfo(path).isFile() || !file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    return hash.addData(&file) ? QString::fromLatin1(hash.result().toHex()) : QString();
+}
+
 Notes::Notes(QQmlEngine& engine, Companion& companion, QObject* parent)
     : QObject(parent), m_engine(engine), m_companion(companion),
-      m_pins(QSettings().value(kPinsKey).toStringList()) {
+      m_tabs(core::NoteTabs::fromJson(QSettings().value(kTabsKey).toByteArray())),
+      m_pins(QSettings().value(kPinsKey).toStringList()),
+      m_open(QSettings().value(kOpenKey).toStringList()),
+      m_looks(QSettings().value(kLooksKey).toMap()) {
     m_save.setSingleShot(true);
     connect(&m_save, &QTimer::timeout, this, [this] {
-        flush();
+        if (outsidePath().isEmpty()) {
+            flush();
+        } else {
+            keepDraft();
+        }
         describe();
     });
     m_settle.setSingleShot(true);
@@ -115,11 +107,13 @@ Notes::Notes(QQmlEngine& engine, Companion& companion, QObject* parent)
     m_messageEnd.setSingleShot(true);
     m_messageEnd.setInterval(kMessageTime);
     connect(&m_messageEnd, &QTimer::timeout, this, [this] { setMessage({}); });
-    connect(qApp, &QCoreApplication::aboutToQuit, this, &Notes::leave);
+    connect(qApp, &QCoreApplication::aboutToQuit, this, [this] { leave(); });
 }
 
 Notes::~Notes() {
-    flush();
+    if (m_unsaved && (!outsidePath().isEmpty() || !flush())) {
+        keepDraft();
+    }
 }
 
 void Notes::run(const QString& command, const QString& activationToken) {
@@ -175,15 +169,48 @@ void Notes::useFolder() {
     const QString folder =
         chosen.isEmpty() ? QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) +
                                u"/Daylayer Notes"_s
-                         : chosen;
-    // Text that could not be saved keeps its folder.
-    if (folder == m_store.folder() || !flush()) {
+                         : QDir::cleanPath(chosen);
+    if (folder == m_store.folder()) {
         return;
+    }
+    if (m_store.folder().isEmpty()) {
+        m_store.setFolder(folder); // The tabs of last time are of this folder.
+        return;
+    }
+    // Text that could not be saved keeps its folder.
+    if (!flush() || !leave()) {
+        return;
+    }
+    // Before any tab closes, as the editor's text belongs to the current one.
+    if (std::ranges::any_of(m_tabs.all(), [](const core::NoteTab& tab) {
+            return tab.path.isEmpty() && !tab.draft.isEmpty();
+        })) {
+        setMessage(tr("A page is not saved yet. Open its tab first."), true);
+        return;
+    }
+    for (qsizetype at = m_tabs.all().size() - 1; at >= 0; --at) {
+        if (m_tabs.all().at(at).path.isEmpty()) {
+            m_tabs.close(at);
+        }
     }
     m_store.setFolder(folder);
     m_visited.clear();
     m_at = -1;
-    load({}, {});
+    if (m_loaded) {
+        load();
+    }
+    touch();
+}
+
+void Notes::raise(const QString& activationToken) {
+    if (!activationToken.isEmpty()) {
+        // Qt's Wayland plugin consumes and clears this variable in requestActivate().
+        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
+    }
+    m_raise = (m_raise || !m_window->isVisible()) && m_window->property("compact").toBool();
+    m_window->show();
+    m_window->raise();
+    m_window->requestActivate();
 }
 
 void Notes::show(const QString& file, const QString& activationToken) {
@@ -191,28 +218,49 @@ void Notes::show(const QString& file, const QString& activationToken) {
         return;
     }
     useFolder();
+    if (!m_loaded) {
+        load();
+    }
     if (!file.isEmpty()) {
         open(file);
-    } else if (m_file.isEmpty() && !m_unsaved) {
+    } else if (m_tabs.all().size() == 1 && m_tabs.current().isNew() && !m_unsaved) {
         // The note from last time, or the newest.
         const QString last = QSettings().value(kLastKey).toString();
-        const QList<core::Note> notes = m_store.notes();
-        if (std::ranges::find(notes, last, &core::Note::file) != notes.end()) {
+        const QList<core::Note>& all = notes();
+        if (std::ranges::find(all, last, &core::Note::file) != all.end()) {
             open(last);
-        } else if (!notes.isEmpty()) {
-            open(notes.first().file);
+        } else if (!all.isEmpty()) {
+            open(QString(all.constFirst().file)); // The list may change while it opens.
         }
     }
     watch();
-    if (!activationToken.isEmpty()) {
-        // Qt's Wayland plugin consumes and clears this variable in requestActivate().
-        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
-    }
-    m_raise = m_raise || !m_window->isVisible();
-    m_window->show();
-    m_window->raise();
-    m_window->requestActivate();
+    raise(activationToken);
     filesChanged(); // What happened while the window was hidden.
+}
+
+void Notes::showPath(const QString& path, const QString& activationToken) {
+    if (!preferences::extensionOn(u"notes"_s)) {
+        launch::notify(tr("Notes are off"),
+                       tr("Turn on Notes in Daylayer's settings to open files with it."));
+        return;
+    }
+    if (!createWindow()) {
+        return;
+    }
+    useFolder();
+    if (!m_loaded) {
+        load();
+    }
+    raise(activationToken);
+    filesChanged();
+    openPath(path);
+}
+
+void Notes::showAgain() {
+    if (!m_window.isNull()) {
+        m_window->hide();
+        QTimer::singleShot(0, this, [this] { raise({}); });
+    }
 }
 
 void Notes::hide() {
@@ -221,51 +269,137 @@ void Notes::hide() {
     }
 }
 
+const QList<core::Note>& Notes::notes() {
+    if (m_notesOf != m_revision) {
+        m_notes = m_store.notes();
+        m_notesOf = m_revision;
+    }
+    return m_notes;
+}
+
+void Notes::touch() {
+    ++m_revision;
+    emit changed();
+}
+
 QString Notes::title() const {
-    return core::noteTitle(m_text);
+    const core::NoteTab& tab = m_tabs.current();
+    if (!tab.path.isEmpty()) {
+        return QFileInfo(tab.path).fileName();
+    }
+    if (!tab.file.isEmpty() && !core::isMarkdown(tab.file)) {
+        return QFileInfo(tab.file).fileName();
+    }
+    const QString whole =
+        tab.ending == u"md" || !tab.file.isEmpty() ? core::noteTitle(m_text) : QString();
+    return whole.sliced(core::noteIcon(whole).size()).trimmed();
+}
+
+QString Notes::icon() const {
+    const core::NoteTab& tab = m_tabs.current();
+    const bool markdown = tab.path.isEmpty() &&
+                          (tab.file.isEmpty() ? tab.ending == u"md" : core::isMarkdown(tab.file));
+    return markdown ? core::noteIcon(core::noteTitle(m_text)) : QString();
+}
+
+QString Notes::lastChange() const {
+    const core::NoteTab& tab = m_tabs.current();
+    const QFileInfo info(tab.path.isEmpty() ? m_store.path(tab.file) : tab.path);
+    return tab.isNew() || !info.exists()
+               ? QString()
+               : QLocale().toString(info.lastModified(), QLocale::ShortFormat);
 }
 
 bool Notes::pinned() const {
-    return !m_file.isEmpty() && m_pins.contains(m_file);
+    return !file().isEmpty() && m_pins.contains(file());
 }
 
-void Notes::attach(QQuickTextDocument* document) {
-    m_document = document->textDocument();
-    m_highlighter = new NoteHighlighter(m_document);
+QVariantMap Notes::look() const {
+    const core::NoteTab& tab = m_tabs.current();
+    QVariantMap look{{u"view"_s, tab.view},
+                     {u"font"_s, u"default"_s},
+                     {u"small"_s, false},
+                     {u"wide"_s, false},
+                     {u"locked"_s, false}};
+    look.insert(m_looks.value(tab.path.isEmpty() ? tab.file : tab.path).toMap());
+    return look;
 }
 
-void Notes::setStyle(const QColor& faint, const QColor& accent, const QColor& fill, qreal size) {
-    if (!m_highlighter.isNull()) {
-        m_highlighter->setStyle({.faint = faint, .accent = accent, .fill = fill, .size = size});
+bool Notes::locked() const {
+    return m_inexact || look().value(u"locked"_s).toBool();
+}
+
+void Notes::ask(const QString& title, const QString& text, const QList<Choice>& choices,
+                const Answer& answer, const std::optional<QString>& input) {
+    QVariantList list;
+    for (const Choice& choice : choices) {
+        list.append(QVariantMap{
+            {u"id"_s, choice.id}, {u"title"_s, choice.title}, {u"danger"_s, choice.danger}});
+    }
+    m_question = {{u"title"_s, title}, {u"text"_s, text}, {u"choices"_s, list}};
+    if (input) {
+        m_question[u"input"_s] = *input;
+    }
+    m_answer = answer;
+    emit questionChanged();
+}
+
+void Notes::dropQuestion() {
+    m_answer = {};
+    if (!m_question.isEmpty()) {
+        m_question.clear();
+        emit questionChanged();
+    }
+}
+
+void Notes::answer(const QString& id, const QString& input) {
+    const Answer answered = std::exchange(m_answer, {});
+    dropQuestion(); // The answer may ask the next one.
+    if (answered && !id.isEmpty()) {
+        answered(id, input);
     }
 }
 
 void Notes::edited() {
-    if (m_loading || m_document.isNull()) {
+    if (m_loading || !m_loaded || m_inexact) {
         return;
     }
-    const QString text = textOf(*m_document);
+    const QString text = m_view.text();
     if (text == m_text) {
         return; // Only the styling changed.
     }
+    const bool first = !m_unsaved;
     m_text = text;
     m_unsaved = true;
+    m_view.typed();
     if (!m_save.isActive()) {
         m_save.start(kSaveDelay);
+    }
+    if (first && !outsidePath().isEmpty()) {
+        emit changed(); // The dot in the tab.
     }
 }
 
 bool Notes::flush() {
-    if (!m_unsaved) {
+    core::NoteTab& tab = m_tabs.current();
+    if (!m_unsaved || !tab.path.isEmpty()) {
         return true;
     }
-    if (m_file.isEmpty() && m_text.trimmed().isEmpty()) {
+    if (tab.file.isEmpty() && m_text.trimmed().isEmpty()) {
         m_unsaved = false; // Nothing was written.
+        dropDraft();
         return true;
     }
-    const core::NoteStore::Saved saved = m_store.save(m_file, m_text, m_base);
+    // Half of a sign, as a program can paste it, cannot be written.
+    const QString text = m_text.isValidUtf16() ? m_text : QString::fromUtf8(m_text.toUtf8());
+    const core::NoteStore::Saved saved =
+        m_store.save(tab.file, text, m_base, tab.folder, tab.ending);
     if (!saved.ok) {
-        const QString problem = tr("Not saved: could not write to %1.").arg(m_store.folder());
+        const bool kept = keepDraft();
+        const QString problem =
+            kept ? tr("Not saved: could not write to %1. Your text is kept until that works.")
+                       .arg(m_store.folder())
+                 : tr("Not saved: could not write to %1.").arg(m_store.folder());
         setMessage(problem, true);
         if (m_window.isNull() || !m_window->isVisible()) {
             launch::notify(tr("Note not saved"), problem);
@@ -275,86 +409,172 @@ bool Notes::flush() {
     }
     m_save.stop();
     m_unsaved = false;
-    m_base = m_text;
-    if (m_file.isEmpty()) {
-        m_file = saved.file;
-        visit(m_file);
+    m_base = text;
+    dropDraft();
+    if (tab.file.isEmpty()) {
+        tab.file = saved.file;
+        if (!tab.view.isEmpty()) {
+            setLookOf(tab.file, u"view"_s, tab.view);
+        }
+        visit(tab.file);
+        remember();
+    }
+    m_disk.raw = core::withLineEnds(m_disk.raw, text);
+    if (!core::encodeText(m_disk.raw, m_disk.encoding)) {
+        m_disk.encoding = core::TextEncoding::Utf8;
     }
     setMessage(saved.conflict.isEmpty()
                    ? QString()
                    : tr("Another program changed this note. Its version is in “%1”.")
-                         .arg(QFileInfo(saved.conflict).completeBaseName()));
+                         .arg(core::fileBase(saved.conflict)));
+    touch();
     watch();
-    ++m_revision;
-    emit changed();
     return true;
 }
 
-// Before another note takes its place or the window goes: saves, and names a new note.
-void Notes::leave() {
-    if (!flush() || m_file.isEmpty()) {
-        return;
+// Before another tab takes its place or the window goes: saves, and names a new page. False when
+// the text can be kept nowhere.
+bool Notes::leave() {
+    if (!m_loaded) {
+        return true;
     }
-    const QString name = m_store.settleName(m_file, title());
-    if (name != m_file) {
-        renamed(m_file, name);
-        m_file = name;
+    if (outsidePath().isEmpty()) {
+        if (!flush() && m_tabs.current().draft.isEmpty()) {
+            return false;
+        }
+    } else if (m_unsaved && !keepDraft()) {
+        return false;
     }
-    QSettings().setValue(kLastKey, m_file);
+    const QString name = QFileInfo(file()).fileName();
+    if (!m_unsaved && (name.startsWith(u"Note ") || name.startsWith(u"New page"))) {
+        const QList<core::Note> before = notes();
+        const QString now = m_store.settleName(file(), core::noteTitle(m_text));
+        if (now != file()) {
+            follow(file(), now, before);
+        }
+    }
+    remember();
+    return true;
 }
 
-void Notes::renamed(const QString& from, const QString& to) {
-    std::ranges::replace(m_visited, from, to);
-    if (const qsizetype pin = m_pins.indexOf(from); pin >= 0) {
-        m_pins[pin] = to;
-        QSettings().setValue(kPinsKey, m_pins);
+// Which tabs are open, for the next start. No text is in it.
+void Notes::remember() {
+    core::NoteTab& tab = m_tabs.current();
+    if (m_loaded) {
+        tab.cursor = m_view.position();
+        tab.folds = m_view.folds();
     }
+    QSettings().setValue(kTabsKey, m_tabs.toJson());
 }
 
-void Notes::load(const QString& file, const QString& text, bool keepCursor) {
+// Shows the current tab's file, or its draft when it has one.
+void Notes::load(int cursor) {
+    constexpr qint64 kLargest = qint64{4} << 20;
+    dropQuestion();
     setMessage({});
-    m_file = file;
-    m_base = text;
-    m_text = text;
-    m_unsaved = false;
     m_save.stop();
-    m_loading = true;
-    emit loaded(text, keepCursor);
-    m_loading = false;
-    if (!m_document.isNull()) {
-        m_text = textOf(*m_document); // With the line ends of the editor.
+    m_refused.clear();
+    core::NoteTab& tab = m_tabs.current();
+    const QString where = tab.path.isEmpty() ? m_store.path(tab.file) : tab.path;
+    const std::optional<core::TextFile> disk =
+        tab.isNew() ? std::nullopt : core::readTextFile(where, kLargest);
+    const std::optional<core::TextFile> draft =
+        tab.draft.isEmpty() ? std::nullopt
+                            : core::readTextFile(draftPath(tab.draft), kLargestDraft);
+    const QString unread = !tab.draft.isEmpty() && !draft && QFileInfo::exists(draftPath(tab.draft))
+                               ? draftPath(tab.draft)
+                               : QString();
+    const bool lost = !tab.isNew() && !disk && !draft;
+    if (lost) { // Never an editor over a file that could not be read.
+        tab = core::NoteTab();
+    }
+    m_disk = disk.value_or(core::TextFile());
+    m_base = m_disk.text;
+    const QString hash = tab.isNew() ? QString() : fileHash(where);
+    if (!draft) {
+        tab.draft.clear();
+        tab.hash = hash;
+    } else if (tab.path.isEmpty() && tab.hash != hash) {
+        m_base.clear(); // Changed since: saving keeps both.
+    }
+    m_unsaved = draft.has_value();
+    showText(draft ? draft->text : m_base, cursor < 0 ? tab.cursor : cursor);
+    m_view.setFolds(tab.folds);
+    if (!unread.isEmpty()) {
+        setMessage(tr("Your unsaved changes could not be read. They are still in %1.").arg(unread),
+                   true);
+    } else if (lost) {
+        setMessage(tr("This file is gone or cannot be read any more."));
+    } else if (m_unsaved && tab.path.isEmpty()) {
+        m_save.start(kSaveDelay); // Perhaps it can be saved now.
     }
     watch();
     describe();
 }
 
-void Notes::open(const QString& file) {
-    if (file == m_file) {
+void Notes::showText(const QString& text, int cursor) {
+    m_text = text;
+    m_inexact = false;
+    if (m_window.isNull()) {
         return;
     }
-    leave();
-    if (m_unsaved) {
-        return; // Not saved: it stays on the screen, with the message.
+    m_loading = true;
+    emit loaded(text, cursor);
+    m_loading = false;
+    m_loaded = true;
+    m_inexact = m_view.text() != text;
+    useKind();
+    if (m_inexact) {
+        setMessage(tr("This text has characters that cannot be edited here. It can only be read."),
+                   true);
     }
-    const std::optional<QString> text = m_store.read(file);
-    if (!text) {
+}
+
+void Notes::useKind() {
+    const core::NoteTab& tab = m_tabs.current();
+    QString name = tab.path.isEmpty() ? tab.file : tab.path;
+    const QString where = tab.path.isEmpty() ? m_store.path(tab.file) : tab.path;
+    name = name.isEmpty() ? u"new."_s + tab.ending : name;
+    const QString folder = tab.isNew() ? m_store.folder() : QFileInfo(where).path();
+    m_kind = core::noteKind(name, m_text, look().value(u"view"_s).toString());
+    m_view.setKind(m_kind, name, folder, tab.path.isEmpty() ? m_store.folder() : folder);
+    m_view.setLocked(locked());
+}
+
+QString Notes::language() const {
+    const core::NoteTab& tab = m_tabs.current();
+    const QString file = tab.path.isEmpty() ? tab.file : tab.path;
+    const core::CodeLanguage* language =
+        core::languageOf(tab.isNew() ? u"new."_s + tab.ending : file);
+    return language == nullptr ? QString() : QString(language->name);
+}
+
+void Notes::open(const QString& file, bool newTab) {
+    const core::NoteTab& now = m_tabs.current();
+    if (file.isEmpty() || (m_loaded && now.path.isEmpty() && file == now.file) || !leave()) {
+        return; // Text that is nowhere stays on the screen, with the message.
+    }
+    core::NoteTab wanted;
+    wanted.file = file;
+    if (const qsizetype at = m_tabs.find(wanted); at >= 0) {
+        m_tabs.choose(at);
+    } else if (!m_store.read(file)) {
         setMessage(tr("This note cannot be read."));
         return;
+    } else if ((newTab && !now.isNew()) || !now.path.isEmpty() || !now.draft.isEmpty()) {
+        m_tabs.add(wanted);
+    } else {
+        m_tabs.current() = wanted;
     }
     visit(file);
-    load(file, *text);
+    load();
+    afterTabs();
 }
 
 void Notes::openPinned(int number) {
     if (number >= 1 && number <= m_pins.size()) {
-        open(m_pins.at(number - 1));
-    }
-}
-
-void Notes::create() {
-    leave();
-    if (!m_unsaved) {
-        load({}, {});
+        const QString file = m_pins.at(number - 1);
+        open(file);
     }
 }
 
@@ -375,6 +595,7 @@ void Notes::openToday() {
         setMessage(tr("Could not write to %1.").arg(m_store.folder()));
         return;
     }
+    touch();
     open(file);
 }
 
@@ -388,15 +609,18 @@ void Notes::visit(const QString& file) {
 }
 
 void Notes::step(int by) {
-    leave(); // May add the note to m_visited, or rename it there.
-    // Back from a new note without text is the note before it.
-    const qsizetype to = m_at + (m_file.isEmpty() && by < 0 ? 0 : by);
-    if (m_unsaved || to < 0 || to >= m_visited.size()) {
+    if (!leave()) { // May add the note to m_visited, or rename it there.
         return;
     }
-    if (const std::optional<QString> text = m_store.read(m_visited.at(to))) {
-        m_at = to;
-        load(m_visited.at(to), *text);
+    // Back from a new note without text, or another file, is the note before it.
+    const qsizetype to = m_at + (file().isEmpty() && by < 0 ? 0 : by);
+    if (to < 0 || to >= m_visited.size()) {
+        return;
+    }
+    const QString file = m_visited.at(to);
+    if (m_store.read(file)) {
+        m_at = to; // So that open() does not cut off what comes after.
+        open(file);
     } else {
         m_visited.removeAt(to); // Deleted or moved since.
         m_at -= by < 0 ? 1 : 0;
@@ -405,6 +629,7 @@ void Notes::step(int by) {
 }
 
 void Notes::togglePin(const QString& file) {
+    constexpr qsizetype kMostPins = 9; // Ctrl+1 to Ctrl+9.
     if (file.isEmpty()) {
         return;
     }
@@ -420,39 +645,65 @@ void Notes::togglePin(const QString& file) {
         m_pins.append(file);
     }
     QSettings().setValue(kPinsKey, m_pins);
-    ++m_revision;
-    emit changed();
+    touch();
 }
 
-void Notes::remove(const QString& file) {
-    const bool open = file == m_file;
-    if (open && file.isEmpty()) {
+// `key` of how a file is shown; a default is not kept.
+void Notes::setLookOf(const QString& file, const QString& key, const QVariant& value) {
+    QVariantMap look = m_looks.value(file).toMap();
+    if (!value.isValid() || value == QVariant(false) || value.toString().isEmpty() ||
+        value == QVariant(u"default"_s)) {
+        look.remove(key);
+    } else {
+        look.insert(key, value);
+    }
+    if (look.isEmpty()) {
+        m_looks.remove(file);
+    } else {
+        m_looks.insert(file, look);
+    }
+    QSettings().setValue(kLooksKey, m_looks);
+}
+
+void Notes::setLook(const QString& key, const QVariant& value) {
+    core::NoteTab& tab = m_tabs.current();
+    if (!flush()) {
         return;
     }
-    if (open && !flush()) {
-        return;
-    }
-    if (!m_store.moveToTrash(file)) {
-        setMessage(tr("Could not move the note to the trash."));
-        return;
-    }
-    m_pins.removeAll(file);
-    QSettings().setValue(kPinsKey, m_pins);
-    for (qsizetype at = m_visited.size() - 1; at >= 0; --at) {
-        if (m_visited.at(at) == file) {
-            m_visited.removeAt(at);
-            m_at -= at <= m_at ? 1 : 0;
+    if (tab.isNew()) {
+        if (key != u"view") {
+            setMessage(tr("Write something first."));
+            return;
         }
+        tab.view = value.toString();
+    } else {
+        setLookOf(tab.path.isEmpty() ? tab.file : tab.path, key, value);
     }
-    m_at = m_visited.isEmpty() ? -1 : std::max<qsizetype>(m_at, 0);
-    if (open) {
-        const QString before = m_visited.value(m_at);
-        const std::optional<QString> text = before.isEmpty() ? std::nullopt : m_store.read(before);
-        load(text ? before : QString(), text.value_or(QString()));
+    useKind();
+    describe();
+}
+
+// A file has another name now: everything that remembers it follows.
+void Notes::movedFile(const QString& from, const QString& to) {
+    std::ranges::replace(m_visited, from, to);
+    std::ranges::replace(m_pins, from, to);
+    std::ranges::replace(m_open, core::pageStem(from), core::pageStem(to));
+    m_tabs.renamed(from, to);
+    if (const QVariant look = m_looks.take(from); look.isValid()) {
+        m_looks.insert(to, look);
     }
-    ++m_revision;
+    QSettings settings;
+    settings.setValue(kPinsKey, m_pins);
+    settings.setValue(kOpenKey, m_open);
+    settings.setValue(kLooksKey, m_looks);
+}
+
+void Notes::toggleInside(const QString& stem) {
+    if (m_open.removeAll(stem) == 0) {
+        m_open.append(stem);
+    }
+    QSettings().setValue(kOpenKey, m_open);
     emit changed();
-    setMessage(tr("Moved to the trash."));
 }
 
 QList<Notes::Found> Notes::search(const QString& query) {
@@ -471,8 +722,8 @@ QList<Notes::Found> Notes::search(const QString& query) {
         result.append({.note = note, .excerpt = excerpt, .pin = pin});
     }
     std::ranges::stable_sort(result, {}, [&terms](const Found& found) {
-        const int unpinned =
-            static_cast<int>(kMostPins) + (hasEvery(terms, found.note.title) ? 1 : 2);
+        constexpr int kMostPins = 9;
+        const int unpinned = kMostPins + (hasEvery(terms, found.note.title) ? 1 : 2);
         return found.pin > 0 ? found.pin : unpinned;
     });
     return result;
@@ -496,6 +747,9 @@ QString Notes::append(const QString& file, const QString& text) {
     if (!flush()) {
         return tr("Could not write to %1.").arg(m_store.folder());
     }
+    if (!file.isEmpty() && !core::isMarkdown(file) && core::noteEnding(file) != u"txt") {
+        return tr("Text can only be added to a page or a text file."); // It would break the code.
+    }
     const std::optional<QString> old = file.isEmpty() ? QString() : m_store.read(file);
     if (!old) {
         return tr("This note cannot be read.");
@@ -511,257 +765,30 @@ QString Notes::append(const QString& file, const QString& text) {
     }
     if (file.isEmpty()) {
         (void)m_store.settleName(saved.file, core::noteTitle(joined));
-    } else if (file == m_file) {
-        load(file, joined);
+    } else if (m_loaded && file == this->file()) {
+        load(m_view.position());
     }
-    ++m_revision;
-    emit changed();
+    touch();
     return {};
-}
-
-QPoint Notes::format(const QString& what, int start, int end) {
-    if (m_document.isNull()) {
-        return {-1, -1};
-    }
-    const QString text = textOf(*m_document);
-    const std::optional<core::NoteEdit> edit = what == u"enter"
-                                                   ? core::continueNote(text, start)
-                                                   : core::formatNote(text, start, end, what);
-    return apply(edit);
-}
-
-QPoint Notes::apply(const std::optional<core::NoteEdit>& edit) {
-    if (!edit) {
-        return {-1, -1};
-    }
-    QTextCursor cursor(m_document);
-    cursor.setPosition(static_cast<int>(edit->from));
-    cursor.setPosition(static_cast<int>(edit->from + edit->length), QTextCursor::KeepAnchor);
-    cursor.insertText(edit->text);
-    return {static_cast<int>(edit->selectionStart), static_cast<int>(edit->selectionEnd)};
-}
-
-QString Notes::contentAs(const QString& format) const {
-    if (format == u"md") {
-        return m_text;
-    }
-    if (format == u"txt") {
-        return core::plainNote(m_text);
-    }
-    QTextDocument document;
-    // HTML in the note is shown as text, not taken over.
-    document.setMarkdown(m_text, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownNoHTML) |
-                                     QTextDocument::MarkdownDialectGitHub);
-    document.setMetaInformation(QTextDocument::DocumentTitle, title());
-    return document.toHtml();
-}
-
-void Notes::copyAs(const QString& format) {
-    const QString content = contentAs(format);
-    if (format == u"html") {
-        auto* data = new QMimeData; // The clipboard owns it.
-        data->setHtml(content);
-        data->setText(content);
-        QGuiApplication::clipboard()->setMimeData(data);
-    } else {
-        QGuiApplication::clipboard()->setText(content);
-    }
-    setMessage(tr("Copied."));
-}
-
-void Notes::copySlide(int position) {
-    constexpr int kWidth = 760;
-    constexpr int kEdge = 60;
-    constexpr int kScale = 2; // Sharp on any screen.
-    constexpr int kMostHeight = 8000;
-    constexpr int kText = 18; // Pixels.
-    const QString text = core::noteSlide(m_text, position);
-    if (text.isEmpty()) {
-        setMessage(tr("There is nothing to copy here."));
-        return;
-    }
-    QTextDocument document;
-    QFont font = QGuiApplication::font();
-    font.setPixelSize(kText);
-    document.setDefaultFont(font);
-    document.setBaseUrl(QUrl::fromLocalFile(path(m_file))); // Pictures beside the notes.
-    // HTML is shown as text. The document loads local pictures only, nothing from the web.
-    document.setMarkdown(text, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownNoHTML) |
-                                   QTextDocument::MarkdownDialectGitHub);
-    document.setTextWidth(kWidth);
-    const int height = qCeil(document.size().height());
-    if (height > kMostHeight) {
-        setMessage(tr("That is too long for a picture. Set the parts apart with lines of ---."));
-        return;
-    }
-    QImage image(QSize(kWidth + (2 * kEdge), height + (2 * kEdge)) * kScale, QImage::Format_RGB32);
-    image.fill(Qt::white);
-    QPainter painter(&image);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.scale(kScale, kScale);
-    painter.translate(kEdge, kEdge);
-    QAbstractTextDocumentLayout::PaintContext context;
-    context.palette.setColor(QPalette::Text, Qt::black); // The dark look's text is white.
-    document.documentLayout()->draw(&painter, context);
-    painter.end();
-    QGuiApplication::clipboard()->setImage(image);
-    setMessage(tr("Copied as a picture."));
-}
-
-void Notes::exportAs(const QString& format) {
-    leave(); // Saves the note and names it.
-    if (m_unsaved || m_file.isEmpty()) {
-        return;
-    }
-    watch();
-    const QDir downloads(QStandardPaths::writableLocation(QStandardPaths::DownloadLocation));
-    const QString name = QFileInfo(m_file).completeBaseName();
-    QString path = downloads.filePath(name + u'.' + format);
-    for (int number = 2; QFileInfo::exists(path); ++number) {
-        path = downloads.filePath(u"%1 %2.%3"_s.arg(name).arg(number).arg(format));
-    }
-    const QByteArray bytes = contentAs(format).toUtf8();
-    QSaveFile file(path);
-    const bool saved = downloads.mkpath(u"."_s) && file.open(QIODevice::WriteOnly) &&
-                       file.write(bytes) == bytes.size() && file.commit();
-    setMessage((saved ? tr("Saved %1") : tr("Could not write %1.")).arg(path));
-}
-
-int Notes::listItemAt(int position) const {
-    return m_document.isNull()
-               ? -1
-               : static_cast<int>(core::noteItemStart(textOf(*m_document), position));
-}
-
-QPoint Notes::moveItem(int from, int to) {
-    return m_document.isNull() ? QPoint(-1, -1)
-                               : apply(core::moveNoteItem(textOf(*m_document), from, to));
-}
-
-QVariantList Notes::emoji(const QString& word) {
-    constexpr qsizetype kMost = 8;
-    if (m_emoji.isEmpty()) {
-        QFile file(u":/daylayer/emoji.tsv"_s);
-        if (file.open(QIODevice::ReadOnly)) {
-            m_emoji = QString::fromUtf8(file.readAll()).split(u'\n', Qt::SkipEmptyParts);
-        }
-    }
-    // Names that start with the word first, then any name or search word that does.
-    QVariantList first;
-    QVariantList others;
-    const QString start = word.toLower();
-    for (const QString& line : std::as_const(m_emoji)) {
-        const QStringList fields = line.split(u'\t');
-        if (fields.size() < 3 || fields.at(2) == u"symbol") {
-            continue;
-        }
-        const QVariantMap one{{u"text"_s, fields.at(0)}, {u"name"_s, fields.at(1)}};
-        if (fields.at(1).startsWith(start, Qt::CaseInsensitive)) {
-            first.append(one);
-        } else if ((u' ' + fields.at(1) + u' ' + fields.at(2))
-                       .contains(u' ' + start, Qt::CaseInsensitive)) {
-            others.append(one);
-        }
-        if (first.size() >= kMost) {
-            break;
-        }
-    }
-    first << others;
-    return first.first(std::min(first.size(), kMost));
-}
-
-bool Notes::pastePicture() {
-    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
-    if (data == nullptr) {
-        return false;
-    }
-    if (data->hasUrls()) {
-        return addPictures(data->urls());
-    }
-    if (!data->hasImage() || data->hasText()) {
-        return false; // Office programs add a picture of the text they copy.
-    }
-    const auto picture = qvariant_cast<QImage>(data->imageData());
-    const QString name = u"picture-"_s +
-                         QDateTime::currentDateTime().toString(u"yyyy-MM-dd-HHmmss-zzz"_s) +
-                         u".png"_s;
-    const QString folder = m_store.folder() + u"/pictures"_s;
-    if (picture.isNull() || !QDir().mkpath(folder) || !picture.save(folder + u'/' + name)) {
-        setMessage(tr("Could not write to %1.").arg(folder));
-        return true;
-    }
-    emit insertWanted(u"![%1](pictures/%2)"_s.arg(tr("Picture"), name));
-    return true;
-}
-
-bool Notes::addPictures(const QList<QUrl>& urls) {
-    static const QStringList kinds{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
-    QStringList links;
-    for (const QUrl& url : urls) {
-        if (url.isLocalFile() && kinds.contains(QFileInfo(url.toLocalFile()).suffix().toLower())) {
-            links << pictureLink(url);
-        }
-    }
-    if (links.isEmpty()) {
-        return false;
-    }
-    emit insertWanted(links.join(u'\n'));
-    return true;
-}
-
-QList<core::NoteStore::Deleted> Notes::deleted() {
-    useFolder();
-    return m_store.deleted();
-}
-
-QString Notes::restore(const core::NoteStore::Deleted& note) {
-    const QString file = m_store.restore(note);
-    if (file.isEmpty()) {
-        return tr("Could not put the note back.");
-    }
-    show(file);
-    return {};
-}
-
-void Notes::choosePicture() {
-    platform::chooseFile(
-        this, tr("Add a picture"), false,
-        [this](const QUrl& url) { emit insertWanted(pictureLink(url)); },
-        [this] {
-            if (!m_window.isNull()) {
-                m_window->requestActivate();
-            }
-        });
-}
-
-void Notes::openLink(int position) {
-    if (m_document.isNull()) {
-        return;
-    }
-    const QTextBlock block = m_document->findBlock(position);
-    const QString link = core::noteLink(block.text(), position - block.position());
-    if (!link.isEmpty()) {
-        setMessage(launch::open(QUrl(link)));
-    }
-}
-
-void Notes::openFile(const QUrl& url) {
-    if (m_images.contains(url)) {
-        setMessage(launch::open(url));
-    }
-}
-
-void Notes::showInFolder() {
-    if (flush() && !m_file.isEmpty()) {
-        setMessage(launch::showInFolder(m_store.path(m_file)));
-    }
 }
 
 void Notes::describe() {
-    m_words = core::countWords(m_text);
-    m_characters = core::countCharacters(m_text);
+    // The pictures that have a line of their own are in the text already.
+    QStringList lines = m_text.split(u'\n');
+    if (m_view.showsPictures()) {
+        lines.removeIf([](const QString& line) { return !core::notePicture(line).isEmpty(); });
+    }
+    const core::NoteTab& tab = m_tabs.current();
+    const QString where = tab.path.isEmpty() ? m_store.path(tab.file) : tab.path;
+    const QString folder = tab.isNew() ? m_store.folder() : QFileInfo(where).path();
+    const bool markdown = m_kind == core::NoteKind::Page || m_kind == core::NoteKind::Tasks ||
+                          m_kind == core::NoteKind::Markdown;
     m_images.clear();
-    for (const QString& image : core::noteImages(m_text, m_store.folder())) {
+    const QStringList images =
+        markdown ? core::noteImages(lines.join(u'\n'), folder,
+                                    tab.path.isEmpty() ? m_store.folder() : folder)
+                 : QStringList();
+    for (const QString& image : images) {
         m_images.append(QUrl::fromLocalFile(image));
     }
     emit changed();
@@ -769,40 +796,56 @@ void Notes::describe() {
 
 // Saving replaces the file, which ends watching it, so this is called again after each save.
 void Notes::watch() {
-    if (!m_watcher.directories().contains(m_store.folder())) {
-        if (!m_watcher.directories().isEmpty()) {
-            m_watcher.removePaths(m_watcher.directories());
-        }
-        if (QFileInfo::exists(m_store.folder())) {
-            m_watcher.addPath(m_store.folder());
+    QSet<QString> wanted;
+    if (QFileInfo::exists(m_store.folder())) {
+        wanted.insert(m_store.folder());
+    }
+    const QList<core::Note>& all = notes();
+    for (const core::Note& note : all) {
+        if (wanted.size() < kMostWatched) {
+            wanted.insert(QFileInfo(m_store.path(note.file)).path());
         }
     }
-    const QString open = m_file.isEmpty() ? QString() : m_store.path(m_file);
-    QStringList others = m_watcher.files();
-    others.removeAll(open);
-    if (!others.isEmpty()) {
-        m_watcher.removePaths(others);
+    const core::NoteTab& tab = m_tabs.current();
+    const QString open = tab.path.isEmpty() ? m_store.path(tab.file) : tab.path;
+    if (!tab.isNew() && QFileInfo::exists(open)) {
+        wanted.insert(open);
     }
-    if (!open.isEmpty() && QFileInfo::exists(open)) {
-        m_watcher.addPath(open); // Does nothing when it is watched already.
+    const QStringList before = m_watcher.directories() + m_watcher.files();
+    const QSet<QString> watched(before.begin(), before.end());
+    const QSet<QString> gone = watched - wanted;
+    const QSet<QString> added = wanted - watched;
+    if (!gone.isEmpty()) {
+        m_watcher.removePaths(QStringList(gone.begin(), gone.end()));
+    }
+    if (!added.isEmpty()) {
+        m_watcher.addPaths(QStringList(added.begin(), added.end()));
     }
 }
 
 void Notes::filesChanged() {
-    // With text that is not saved yet, flush() compares and keeps both.
-    if (!m_file.isEmpty() && !m_unsaved) {
-        const std::optional<QString> now = m_store.read(m_file);
+    if (!m_loaded) {
+        return;
+    }
+    touch(); // First: watch() goes by the notes that are there now.
+    core::NoteTab& tab = m_tabs.current();
+    if (!tab.path.isEmpty()) {
+        outsideChanged();
+    } else if (!tab.file.isEmpty() && !m_unsaved) {
+        // With text that is not saved yet, flush() compares and keeps both.
+        const std::optional<QString> now = m_store.read(tab.file);
         if (now && *now != m_base) {
-            load(m_file, *now, true);
+            load(m_view.position());
             setMessage(tr("Another program changed this note. This is how it is now."));
-        } else if (!now && !QFileInfo::exists(m_store.path(m_file))) {
-            m_file.clear();
+        } else if (!now && !QFileInfo::exists(m_store.path(tab.file))) {
+            tab.ending = core::noteEnding(tab.file);
+            tab.folder = core::pageFolder(tab.file);
+            tab.file.clear();
             m_base.clear();
             setMessage(tr("This note's file is gone. Type here to save it again."), true);
         }
     }
     watch();
-    ++m_revision;
     emit changed();
 }
 

@@ -24,6 +24,19 @@ Option 3. Daylayer keeps one list of keys: the built-in ones and those given to 
 
 The companion reads no keys other than the ones Daylayer registered. It sees a press only when GNOME Shell matches one of them.
 
+**2026-12-22, proposed: shortcuts of two steps** (INP-120 to INP-124), such as Super+W and then T, for all of Daylayer's shortcuts. A shortcut is saved as `Meta+W, T`; what was saved before stays as it is.
+
+- The companion takes only the first step from GNOME, with `grab_accelerator()` as before. When it is pressed, a sheet on the screen lists the possible second steps and has the keyboard for a moment (1.5 seconds at first, settable from 0.5 to 5), through the shell's own modal grab.
+- The sheet goes with the second step, Esc, a click, any other key, or the time. The key pressed is compared and forgotten. Only the id of the command leaves GNOME Shell.
+- It does not start on the lock screen, over a menu or a dialog, or while a window is dragged.
+- A plain letter, digit, sign, space, Enter, Tab or arrow can only be a second step. Alone it would be lost for typing everywhere, so the recorder refuses it and says why. Keys that type nothing, such as F5, Print and the media keys, may stand alone.
+- Keys that are also the first step of a pair are refused, with the reason. Two pairs may share their first step.
+- While a box in Settings waits for keys, Daylayer's own shortcuts rest, so that a second pair with the same first step can be pressed there. Keys that GNOME has never reach the box.
+- Settings names what GNOME itself does with the keys, read with `gsettings`. Daylayer does not change GNOME's keys: it says to free them there.
+- Pairs go in a call of their own, `GrabPairs`. An older companion does not know it, and Settings then marks them as not working. Without the companion there are no pairs, as the portal has none.
+
+This is no keyboard hook in the sense of rule 2: nothing is read before the user presses a shortcut of theirs, and what takes the keyboard is in sight.
+
 ## Consequences
 
 - Settings shows a key field for each built-in shortcut when the companion runs, and marks keys that are taken by GNOME or another app.

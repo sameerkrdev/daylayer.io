@@ -44,6 +44,8 @@ Everything is off until the user turns it on. A small grid to draw a window's pl
 
 **2026-12-22, later:** the maintainer was told of the patent claim and decided to build that grid all the same (WRK-090), so the last sentence above no longer holds. `Show` takes `grid`, which places only the window used last, through the same code as the picker. The patent claim has **still not been verified**. The maintainer should have it looked at before a release.
 
+**2026-12-22, round five (proposed with [ADR 0037](0037-desktops-in-the-companion.md)):** places also come at the left, right and bottom edge, the right mouse button does the same as Ctrl during a drag, the free places show live pictures of the other windows, and there are layouts per desktop, an icon in the top bar, rows in the title bar's menu and, if the user wants, Super with the arrows. A button in the settings may now turn off another extension that places windows. Daylayer still never does so by itself.
+
 ## Consequences
 
 - No rule is weakened: no input is made up, no device is read, no private interface is called. ADR 0004's "writes no files" gets the one exception above.

@@ -148,7 +148,15 @@ const QList<Operation>& operations() {
         {"minimize-others", "Hide all other windows", u"minimize others except front"},
         {"quit-others", "Quit all other apps", u"close except front", After::Confirm, true},
         {"quit-all", "Quit all apps", u"close everything", After::Confirm, true},
-        {"show-desktop", "Show the desktop", u"minimize all windows hide", After::Hide, true},
+        {"show-desktop", "Show the desktop, or bring the windows back",
+         u"minimize all windows hide", After::Hide, true},
+        {"overview", "Open or close the overview", u"gnome activities windows", After::Hide, true},
+        {"apps", "Show all apps", u"gnome grid overview", After::Hide, true},
+        {"last-window", "Go to the window used before", u"switch back alt tab", After::Hide, true},
+        {"notifications", "Open or close the notification list", u"calendar bell", After::Hide,
+         true},
+        {"quick-settings", "Open or close quick settings", u"gnome wifi volume panel", After::Hide,
+         true},
         {"dismiss-notifications", "Dismiss all notifications", u"clear notification banners",
          After::Hide, true},
         {"workspace-next", "Switch to the next workspace", u"desktop right go", After::Hide, true},
@@ -249,8 +257,12 @@ Companion::Companion() {
                                           SLOT(onScreensChanged()));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"LayoutPicked"_s, this,
                                           SLOT(onLayoutPicked(QString, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"LayoutPickedOn"_s, this,
+                                          SLOT(onLayoutPickedOn(QString, int, QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ModeKey"_s, this,
                                           SLOT(onModeKey(QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"WidgetEvent"_s, this,
+                                          SLOT(onWidgetEvent(QString)));
     auto* watcher = new QDBusServiceWatcher(kName, QDBusConnection::sessionBus(),
                                             QDBusServiceWatcher::WatchForRegistration, this);
     connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, &Companion::came);
@@ -309,7 +321,8 @@ void Companion::survey(const Survey& done) {
                 screens.append({.name = monitors.at(i).connector,
                                 .area = rectOf(all.at(i)[u"area"]),
                                 .key = keys.at(i),
-                                .model = monitors.at(i).model});
+                                .model = monitors.at(i).model,
+                                .desktop = all.at(i)[u"desktop"].toInt()});
             }
             done(windows, screens);
         });
@@ -409,6 +422,24 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
         command.keywords = QString::fromUtf16(operation.keywords).split(u' ');
         result.append(command);
     }
+    // GNOME's desktops by number (INP-125).
+    constexpr int kDesktops = 9;
+    for (const auto& [what, title] :
+         {std::pair{u"desktop"_s, tr("Go to desktop %1")},
+          std::pair{u"to-desktop"_s, tr("Window: To desktop %1")},
+          std::pair{u"follow-to-desktop"_s, tr("Window: To desktop %1, and go there")}}) {
+        for (int i = 1; i <= kDesktops; ++i) {
+            const QString id = what + u'-' + QString::number(i);
+            PaletteItem command = item(u"window."_s + id, title.arg(i), u"icon:layers"_s,
+                                       {{.title = tr("Run"),
+                                         .icon = u"play"_s,
+                                         .run = [this, id] { return doOrSay(id); },
+                                         .after = After::Hide}});
+            command.kind = tr("Window");
+            command.keywords = {u"workspace switch move number"_s};
+            result.append(command);
+        }
+    }
     // Exact sizes and places (WRK-040).
     for (const auto& [what, title, prompt] :
          {std::tuple{u"size"_s, tr("Window: Resize to a size..."),
@@ -435,6 +466,22 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
         result.append(command);
     }
     return result;
+}
+
+QString Companion::doOrSay(const QString& what) {
+    if (!isRunning()) {
+        return act(0, what); // Says what is missing.
+    }
+    QDBusMessage call = companionCall(u"Do"_s);
+    call << 0U << what;
+    askYesNo(call, [](bool done) {
+        if (!done) {
+            launch::notify(
+                tr("Nothing happened"),
+                tr("There is no window for it. If there is one: %1").arg(oldExtension()));
+        }
+    });
+    return {};
 }
 
 QString Companion::arrange(uint id, const QString& what) {
@@ -518,11 +565,18 @@ void Companion::askYesNo(const QDBusMessage& call, const std::function<void(bool
     });
 }
 
-void Companion::setTiling(const QJsonObject& config, const std::function<void(bool)>& done) {
+void Companion::turnOff(const QString& uuid, const std::function<void(bool)>& done) {
+    QDBusMessage call = companionCall(u"TurnOff"_s);
+    call << uuid;
+    askYesNo(call, done);
+}
+
+void Companion::setPart(const QString& method, const QJsonObject& config,
+                        const std::function<void(bool)>& done) {
     if (!isRunning()) {
         return;
     }
-    QDBusMessage call = companionCall(u"SetTiling"_s);
+    QDBusMessage call = companionCall(method);
     call << QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
@@ -530,6 +584,14 @@ void Companion::setTiling(const QJsonObject& config, const std::function<void(bo
         watcher->deleteLater();
         done(!watcher->isError());
     });
+}
+
+void Companion::setTiling(const QJsonObject& config, const std::function<void(bool)>& done) {
+    setPart(u"SetTiling"_s, config, done);
+}
+
+void Companion::setLook(const QJsonObject& config, const std::function<void(bool)>& done) {
+    setPart(u"SetLook"_s, config, done);
 }
 
 void Companion::show(const QString& what, const QJsonObject& details,
@@ -555,6 +617,54 @@ void Companion::setMeeting(const QString& words, const std::function<void(bool)>
         watcher->deleteLater();
         done(!watcher->isError());
     });
+}
+
+void Companion::setNumbers(const QString& words,
+                           const std::function<void(bool known, bool seen)>& done) {
+    QDBusMessage call = companionCall(u"SetNumbers"_s);
+    call << words;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher;
+        done(!reply.isError(), !reply.isError() && reply.value());
+    });
+}
+
+void Companion::setWidgets(const QJsonObject& config,
+                           const std::function<void(const QString&)>& done) {
+    QDBusMessage call = companionCall(u"SetWidgets"_s);
+    call << QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusError error = watcher->error();
+        if (error.type() == QDBusError::UnknownMethod) {
+            done(oldExtension());
+        } else {
+            done(watcher->isError()
+                     ? tr("GNOME could not show the widgets: %1").arg(error.message())
+                     : QString());
+        }
+    });
+}
+
+void Companion::widgetData(const QJsonObject& contents) {
+    QDBusMessage call = companionCall(u"WidgetData"_s);
+    call << QString::fromUtf8(QJsonDocument(contents).toJson(QJsonDocument::Compact));
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
+void Companion::showWidgets(const QString& what, const std::function<void(bool)>& done) {
+    QDBusMessage call = companionCall(u"ShowWidgets"_s);
+    call << what;
+    askYesNo(call, done);
+}
+
+void Companion::onWidgetEvent(const QString& json) {
+    emit widgetEvent(QJsonDocument::fromJson(json.toUtf8()).object());
 }
 
 void Companion::toDesktop(uint id, int index) {
@@ -632,17 +742,31 @@ void Companion::blockApps(const QStringList& desktopIds) {
 
 void Companion::grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts) {
     QJsonArray list;
+    QJsonArray pairs;
     for (const core::PaletteStore::Shortcut& shortcut : shortcuts) {
-        list.append(QJsonObject{{u"id"_s, shortcut.id},
-                                {u"accelerator"_s, core::gnomeAccelerator(shortcut.keys)}});
+        const core::KeySteps steps = core::keySteps(shortcut.keys);
+        const QString first = core::gnomeAccelerator(steps.first);
+        if (steps.second.isEmpty()) {
+            list.append(QJsonObject{{u"id"_s, shortcut.id}, {u"accelerator"_s, first}});
+        } else {
+            pairs.append(QJsonObject{{u"id"_s, shortcut.id},
+                                     {u"first"_s, first},
+                                     {u"second"_s, core::gnomeAccelerator(steps.second)},
+                                     {u"shown"_s, steps.second},
+                                     {u"title"_s, shortcut.title}});
+        }
     }
+    const int turn = ++m_grabs;
     QDBusMessage call = companionCall(u"GrabKeys"_s);
     call << QString::fromUtf8(QJsonDocument(list).toJson(QJsonDocument::Compact));
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, pairs, turn] {
         const QDBusPendingReply<QString> reply = *watcher;
         watcher->deleteLater();
+        if (turn != m_grabs) {
+            return; // Other keys were sent meanwhile.
+        }
         if (reply.isError()) {
             qWarning().noquote() << "The extension took no shortcuts:" << reply.error().message();
             emit keysRefused();
@@ -652,9 +776,42 @@ void Companion::grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts) {
         for (const QJsonValue id : QJsonDocument::fromJson(reply.value().toUtf8()).array()) {
             taken.append(id.toString());
         }
-        emit keysGrabbed(taken);
+        if (pairs.isEmpty()) {
+            emit keysGrabbed(taken);
+        } else {
+            grabPairs(pairs, taken);
+        }
     });
-}
+} // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the watcher has a parent.
+
+// Those of two steps (INP-120). GrabKeys, which came before, has let the earlier ones go.
+void Companion::grabPairs(const QJsonArray& pairs, const QStringList& taken) {
+    QDBusMessage call = companionCall(u"GrabPairs"_s);
+    const QJsonObject asked{{u"pairs"_s, pairs}, {u"wait"_s, preferences::shortcutWait()}};
+    call << QString::fromUtf8(QJsonDocument(asked).toJson(QJsonDocument::Compact));
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    const int turn = m_grabs;
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, pairs, taken, turn] {
+        const QDBusPendingReply<QString> reply = *watcher;
+        watcher->deleteLater();
+        if (turn != m_grabs) {
+            return;
+        }
+        QStringList refused = taken;
+        // An older extension knows no pairs: none of them works until the next login.
+        const QJsonArray ids = reply.isError()
+                                   ? QJsonArray()
+                                   : QJsonDocument::fromJson(reply.value().toUtf8()).array();
+        for (const QJsonValue id : ids) {
+            refused.append(id.toString());
+        }
+        for (const QJsonValue pair : reply.isError() ? pairs : QJsonArray()) {
+            refused.append(pair[u"id"].toString());
+        }
+        emit keysGrabbed(refused);
+    });
+} // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the watcher has a parent.
 
 void Companion::watchClipboard(bool on) {
     if (isRunning()) {
@@ -760,20 +917,21 @@ void Companion::skipFlash() {
     }
 }
 
+QString Companion::turnOn() {
+    bool ok = false;
+    const QString text = launch::output({u"gnome-extensions"_s, u"enable"_s, kUuid}, ok);
+    return ok ? tr("It is on.")
+              : tr("GNOME does not know it yet. Log out and in, then choose this again. (%1)")
+                    .arg(text);
+}
+
 QList<PaletteItem> Companion::help() {
     const PaletteItem about =
         item({}, tr("GNOME shows windows only to its own extensions. Daylayer has one."),
              u"icon:info"_s, {});
-    PaletteItem enable = item(
-        {}, tr("Turn on the Daylayer extension"), u"icon:check"_s,
-        {{.title = tr("Turn on"), .icon = u"check"_s, .run = [] {
-              bool ok = false;
-              const QString text = launch::output({u"gnome-extensions"_s, u"enable"_s, kUuid}, ok);
-              return ok ? tr("It is on.")
-                        : tr("GNOME does not know it yet. Log out and in, then choose this again. "
-                             "(%1)")
-                              .arg(text);
-          }}});
+    PaletteItem enable =
+        item({}, tr("Turn on the Daylayer extension"), u"icon:check"_s,
+             {{.title = tr("Turn on"), .icon = u"check"_s, .run = &Companion::turnOn}});
     enable.subtitle = tr("After installing: log out and in once, then choose this.");
     return {about, enable};
 }

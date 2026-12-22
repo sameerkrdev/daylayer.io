@@ -34,6 +34,8 @@ struct AnswerSettings {
 // The kinds of answer, for tests and for answersTo().
 [[nodiscard]] QList<Answer> unitAnswers(const QString& query, const AnswerSettings& settings = {});
 [[nodiscard]] QList<Answer> dateAnswers(const QString& query, const QDateTime& now);
+// The IANA name of the time zone of a city or country, "Asia/Tokyo"; empty when it is not known.
+[[nodiscard]] QByteArray timeZoneOf(const QString& place);
 [[nodiscard]] QList<Answer> colorAnswers(const QString& query);
 [[nodiscard]] QList<Answer> generatorAnswers(const QString& query, const QDateTime& now);
 // Tips, discounts, tax, splitting a bill, compound interest and percentage changes.

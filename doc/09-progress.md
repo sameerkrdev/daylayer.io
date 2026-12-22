@@ -511,6 +511,14 @@ NOT-050 to NOT-067, the Notes extension, off at first. The window is `app/qml/no
 
 **Not tested:** by hand, on a real desktop or with a screen reader. The companion change was not run in GNOME; it takes effect after logging out and in.
 
+### The new window — 2026-12-22
+
+NOT-090 to NOT-111, with NOT-003 to NOT-005, NOT-007, NOT-009, NOT-019, NOT-020, NOT-022, NOT-024, NOT-028, NOT-034 and NOT-035.
+
+- The rules are in `core/notes/` (text files, tabs, pages and links, types, find, tables, JSON, code, blocks), with `tests/unit/test_note_files.cpp`, `test_note_editing.cpp` and `test_notes.cpp`. `app/notes.cpp` has the window and saving, `notes_tabs.cpp` tabs and drafts, `notes_pages.cpp` pages and types, `notes_content.cpp` copies and pictures, and `app/note_view.cpp` the text. The window is in `app/qml/notes/`.
+- Left out: printing, an entry in "Open with", columns side by side, database views, comments, recurring tasks and sync.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. The window was run offscreen: line ends, encodings, a page changed by another program, a folder that cannot be written, and unsaved text after a restart. **Not tested:** by hand.
+
 ## Raycast gaps outside AI — 2026-12-22
 
 The open rows of [21-raycast-parity.md](21-raycast-parity.md), sections 1, 8 to 11, 14 to 18, 20, 21, 26, 27 and 33, are built or say why not:
@@ -586,6 +594,14 @@ It builds and the unit tests pass (new: `test_sealed.cpp`, `test_site_rules.cpp`
 
 **Not tested:** anything by hand; KWallet; a real website or proxy; Argos Translate; files from TextExpander and aText (their layout comes from the documentation and from memory); the meeting in the top bar. The patent claim named in ADR 0028 has not been verified.
 
+## Resource monitor and widgets — 2026-12-22
+
+SYS-090 to SYS-099 and SYS-103 to SYS-105 ([the monitor](modules/sys.md#the-monitor)), and NOT-120 to NOT-141 ([widgets on the desktop](modules/not.md#widgets-on-the-desktop)), under the proposed [ADR 0039](adr/0039-widgets-on-the-desktop.md). Both are off at first.
+
+- Written: the monitor's window, its numbers in the top bar and its limits; twenty kinds of widgets, edit mode, and a settings page for each of the two.
+- Run: `node --test tests/companion/*.test.js` for places, dates and the Markdown of sticky notes, and a syntax check of the companion's files with Node.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. **Not tested:** the other kinds of widgets, the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
+
 ## Extension kit and store — 2026-12-22
 
 AUT-030 to AUT-041 with CMD-026, CMD-027, AUT-018, AUT-019 and AUT-022 to AUT-024 ([the module](modules/aut.md#extensions-of-others)), under the ADRs [0033](adr/0033-extension-protocol.md) and [0034](adr/0034-extension-sandbox.md). Off at first.
@@ -594,3 +610,23 @@ AUT-030 to AUT-041 with CMD-026, CMD-027, AUT-018, AUT-019 and AUT-022 to AUT-02
 - The store is not open. Its address and public key are placeholders in `app/extensions/extension_store.cpp`, and nothing is downloaded while the key is empty. The maintainer has to create the repository, the key and the address.
 - Run on 2026-12-22: `reading-list` in the real palette offscreen, and a program that tries to leave the sandbox (18 ways, with and without network).
 - **Not tested:** anything by hand. Unit tests pass; they are in `tests/unit/test_extensions.cpp`, `test_extension_process.cpp`, `sdk/test_sdk.py` and `store/scripts/test_store.py`.
+
+## Customising the desktop — 2026-12-22
+
+SYS-110 to SYS-127 ([the module](modules/sys.md#customising-the-desktop)), with [ADR 0040](adr/0040-customising-the-desktop.md). Off at first.
+
+- Written: the table of settings, look files, the sun and the search for themes in `core/look/`; `app/customiser.*`; the window in `app/qml/look/`; `look.js` and `lookMath.js` in the companion.
+- Run: `node --test tests/companion/*.test.js` passes (8 tests, only the sums in `lookMath.js`).
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the window opened, and `look.js` changed the top bar, the blur and the overview and put them back. The names it uses were read in the sources of GNOME Shell 50.1 and Ubuntu Dock.
+- **Not tested:** anything by hand; Dash to Dock from extensions.gnome.org; more than one screen; fractional scaling; how much power blur takes.
+
+## Windows, desktops, gestures and keys — 2026-12-22
+
+WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](adr/0037-desktops-in-the-companion.md) and [ADR 0038](adr/0038-touchpad-gestures.md), and an addition to [ADR 0014](adr/0014-shortcuts-through-the-companion.md). All of it is off at first.
+
+- Companion: `tiling.js` (sides, live pictures, border), and new `desktops.js`, `overviewparts.js`, `gestures.js`, `actions.js`, `layoutsbutton.js`, `windowmenu.js` and `pairs.js`. What needs no shell is in `geometry.js`, `gesturelogic.js` and `pairlogic.js`.
+- App: `app/launcher/desktop_parts.cpp` sends the settings; `app/launcher/tiling.cpp` has layouts per desktop, import and export. Pages: `DesktopsSettings.qml`, `GesturesSettings.qml` and more on the Windows page.
+- Shortcuts of two steps: `core/palette/trigger.cpp` reads and compares them, `app/shortcut_owner.h` finds clashes, `KeyField.qml` records them.
+- Run: the Node tests of the modules without the shell (`node --test tests/companion/*.test.js`), and the syntax of the companion's files.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50: choices at all four sides, the edge, Ctrl, the free place, the title bar's menu, the top bar's icon, small desktops at the left, and shortcuts of two steps. **Not tested:** gestures on a touchpad, hot corners, the layout editor, more than one screen, and anything by hand.
+- Not built: the dash at a side, back and forward, tabs. Why is in [23-not-possible.md](23-not-possible.md).

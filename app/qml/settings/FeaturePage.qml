@@ -196,11 +196,19 @@ Column {
         visible: detail.commands.length > 0
         text: qsTr("Commands")
     }
+    TextArea {
+        id: commandFilter
+
+        visible: detail.commands.length > 12
+        width: parent.width
+        singleLine: true
+        label: qsTr("Search these commands")
+    }
     CommandTable {
         visible: detail.commands.length > 0
         width: parent.width
         backend: detail.backend
-        commands: detail.commands
+        commands: detail.commands.filter(command => command.title.toLowerCase().includes(commandFilter.text.trim().toLowerCase()))
         onChanged: detail.refresh()
     }
     Timer {

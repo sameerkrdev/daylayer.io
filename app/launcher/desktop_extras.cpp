@@ -5,6 +5,7 @@
 #include "core/desktop/games.h"
 #include "core/desktop/streams.h"
 #include "core/desktop/year_store.h"
+#include "core/look/sun.h"
 #include "launch.h"
 #include "output_files.h"
 #include "palette_model.h"
@@ -18,12 +19,15 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QImage>
+#include <QLocale>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimeZone>
 #include <QUrl>
 
 #include <algorithm>
 #include <chrono>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -427,6 +431,65 @@ QList<PaletteItem> extras::commands(const ToolHost& host) {
     return result;
 }
 
+namespace {
+
+struct Darkness {
+    bool dark = false;
+    QDateTime until;
+};
+
+std::optional<Darkness> byClock(const QDateTime& now) {
+    const QTime from = QTime::fromString(preferences::darkFrom(), u"H:mm"_s);
+    const QTime until = QTime::fromString(preferences::darkUntil(), u"H:mm"_s);
+    if (!from.isValid() || !until.isValid() || from == until) {
+        return std::nullopt;
+    }
+    return Darkness{.dark = core::isDark(now.time(), from, until),
+                    .until = core::nextChange(now, from, until)};
+}
+
+std::optional<core::Place> placeOf(const QString& typed) {
+    QFile file(u"/usr/share/zoneinfo/zone.tab"_s);
+    const QByteArray zones = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    if (!typed.trimmed().isEmpty()) {
+        return core::placeFrom(typed, zones);
+    }
+    const QString zone = QString::fromLatin1(QTimeZone::systemTimeZoneId());
+    return core::placeFrom(zone.section(u'/', -1).replace(u'_', u' '), zones);
+}
+
+std::optional<Darkness> bySun(const QDateTime& now) {
+    const std::optional<core::Place> place = placeOf(preferences::darkPlace());
+    if (!place) {
+        return std::nullopt;
+    }
+    return Darkness{.dark = core::isSunDown(now, *place),
+                    .until = core::nextSunChange(now, *place)};
+}
+
+} // namespace
+
+QString DesktopExtras::sunText(const QString& place) {
+    const std::optional<core::Place> found = placeOf(place);
+    if (!found) {
+        return place.trimmed().isEmpty()
+                   ? tr("Type a city or a place such as 52.5, 13.4.")
+                   : tr("This city is not in the list. Type a bigger one nearby, or a place such "
+                        "as 52.5, 13.4.");
+    }
+    const QDateTime start = QDate::currentDate().startOfDay();
+    const QDateTime first = core::nextSunChange(start, *found);
+    const QDateTime second = core::nextSunChange(first, *found);
+    if (first.date() != start.date() || second.date() != start.date()) {
+        return tr("The sun does not both rise and set there today.");
+    }
+    const bool rises = core::isSunDown(start, *found);
+    const QLocale locale;
+    return tr("Today sunrise is at %1 and sunset at %2.")
+        .arg(locale.toString((rises ? first : second).time(), QLocale::ShortFormat),
+             locale.toString((rises ? second : first).time(), QLocale::ShortFormat));
+}
+
 DarkSchedule::DarkSchedule() {
     m_next.setSingleShot(true);
     connect(&m_next, &QTimer::timeout, this, &DarkSchedule::check);
@@ -434,8 +497,10 @@ DarkSchedule::DarkSchedule() {
 }
 
 void DarkSchedule::update() {
-    const QString now = u"%1 %2 %3"_s.arg(preferences::darkSchedule())
-                            .arg(preferences::darkFrom(), preferences::darkUntil());
+    const QString now =
+        u"%1 %2 %3 %4 %5"_s.arg(preferences::darkSchedule())
+            .arg(preferences::darkBySun())
+            .arg(preferences::darkFrom(), preferences::darkUntil(), preferences::darkPlace());
     if (now != std::exchange(m_settings, now)) {
         m_last = -1; // Otherwise what the user chose meanwhile stays.
     }
@@ -444,14 +509,17 @@ void DarkSchedule::update() {
 
 void DarkSchedule::check() {
     m_next.stop();
-    const QTime from = QTime::fromString(preferences::darkFrom(), u"H:mm"_s);
-    const QTime until = QTime::fromString(preferences::darkUntil(), u"H:mm"_s);
-    if (!preferences::darkSchedule() || !from.isValid() || !until.isValid() || from == until) {
+    if (!preferences::darkSchedule()) {
         return;
     }
     const QDateTime now = QDateTime::currentDateTime();
-    const int dark = core::isDark(now.time(), from, until) ? 1 : 0;
-    if (dark != m_last && preferences::extensionOn(u"systemCommands"_s)) {
+    const std::optional<Darkness> darkness = preferences::darkBySun() ? bySun(now) : byClock(now);
+    if (!darkness) {
+        return;
+    }
+    const int dark = darkness->dark ? 1 : 0;
+    if (dark != m_last &&
+        (preferences::extensionOn(u"systemCommands"_s) || preferences::extensionOn(u"look"_s))) {
         const QString problem =
             launch::start({u"gsettings"_s, u"set"_s, u"org.gnome.desktop.interface"_s,
                            u"color-scheme"_s, dark == 1 ? u"prefer-dark"_s : u"default"_s});
@@ -462,7 +530,7 @@ void DarkSchedule::check() {
     }
     // Timers stand still while the computer sleeps, so it looks now and then.
     constexpr qint64 kMostWait = qint64{15} * 60 * 1000;
-    const qint64 wait = now.msecsTo(core::nextChange(now, from, until));
+    const qint64 wait = now.msecsTo(darkness->until);
     m_next.start(static_cast<int>(std::clamp<qint64>(wait + 500, 1000, kMostWait)));
 }
 

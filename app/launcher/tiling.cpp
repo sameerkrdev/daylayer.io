@@ -4,7 +4,9 @@
 #include "core/window/layout.h"
 #include "core/window/tiling.h"
 #include "launch.h"
+#include "output_files.h"
 #include "palette_model.h"
+#include "platform/linux/portal.h"
 #include "sources.h"
 #include "window_tools.h"
 
@@ -195,6 +197,16 @@ const QList<Command>& table() {
         {"swap-right", "Swap with the window on the right", u"exchange direction"},
         {"swap-up", "Swap with the window above", u"exchange direction"},
         {"swap-down", "Swap with the window below", u"exchange direction"},
+        {"place-best", "To the best free place", u"zone empty largest"},
+        {"place-left", "To the leftmost place", u"zone layout"},
+        {"place-right", "To the rightmost place", u"zone layout"},
+        {"join-left", "Also over the place on the left", u"zone join merge wider span"},
+        {"join-right", "Also over the place on the right", u"zone join merge wider span"},
+        {"join-up", "Also over the place above", u"zone join merge taller span"},
+        {"join-down", "Also over the place below", u"zone join merge taller span"},
+        {"layout-next", "Next layout on this screen", u"zone switch"},
+        {"layout-previous", "Previous layout on this screen", u"zone switch"},
+        {"new-layout", "New layout", u"zone editor create"},
         {"layout-picker", "Choose a layout and a place", u"zone snap picker grid"},
         {"draw-place", "Draw its place on a grid", u"free region cells drag size"},
         {"keyboard-mode", "Move windows with the keyboard", u"mode keys resize"},
@@ -263,13 +275,18 @@ Tiling::Tiling(QQmlEngine& engine, ToolHost host, WindowTools& tools)
       m_preferences(engine.singletonInstance<QObject*>("Daylayer", "Preferences")) {
     if (m_preferences != nullptr) {
         for (const char* signal :
-             {SIGNAL(windowsSnapEdgesChanged()), SIGNAL(windowsSnapCtrlChanged()),
-              SIGNAL(windowsSnapBarChanged()), SIGNAL(windowsFillChanged()),
-              SIGNAL(windowsNeighboursChanged()), SIGNAL(windowsBorderChanged()),
-              SIGNAL(windowsAutomaticChanged()), SIGNAL(windowsReturnChanged()),
-              SIGNAL(windowsSessionChanged()), SIGNAL(windowsLeftAloneChanged()),
-              SIGNAL(windowsRulesChanged()), SIGNAL(windowsGapChanged()),
-              SIGNAL(windowsGapEdgesChanged()), SIGNAL(windowsEnabledChanged())}) {
+             {SIGNAL(windowsSnapEdgesChanged()),    SIGNAL(windowsSnapCtrlChanged()),
+              SIGNAL(windowsSnapBarChanged()),      SIGNAL(windowsFillChanged()),
+              SIGNAL(windowsNeighboursChanged()),   SIGNAL(windowsBorderChanged()),
+              SIGNAL(windowsAutomaticChanged()),    SIGNAL(windowsReturnChanged()),
+              SIGNAL(windowsSessionChanged()),      SIGNAL(windowsLeftAloneChanged()),
+              SIGNAL(windowsRulesChanged()),        SIGNAL(windowsGapChanged()),
+              SIGNAL(windowsGapEdgesChanged()),     SIGNAL(windowsEnabledChanged()),
+              SIGNAL(windowsSnapSidesChanged()),    SIGNAL(windowsNearChanged()),
+              SIGNAL(windowsHoldKeyChanged()),      SIGNAL(windowsTitleMenuChanged()),
+              SIGNAL(windowsTopBarChanged()),       SIGNAL(windowsArrowsChanged()),
+              SIGNAL(windowsPerDesktopChanged()),   SIGNAL(windowsBorderWidthChanged()),
+              SIGNAL(windowsBorderRadiusChanged()), SIGNAL(windowsBorderColorChanged())}) {
             connect(m_preferences, signal, this, SLOT(push()));
         }
     }
@@ -288,6 +305,17 @@ Tiling::Tiling(QQmlEngine& engine, ToolHost host, WindowTools& tools)
                                                       &Companion::Screen::name);
                 if (screen != m_screens.cend()) {
                     (void)useLayout(screen->key, layout);
+                }
+            });
+    connect(&companion, &Companion::layoutPickedOn, this,
+            [this](const QString& connector, int desktop, const QString& layout) {
+                const auto screen = std::ranges::find(std::as_const(m_screens), connector,
+                                                      &Companion::Screen::name);
+                constexpr int kMostDesktops = 36; // As GNOME has them.
+                if (screen != m_screens.cend() && desktop >= 0 && desktop < kMostDesktops) {
+                    (void)m_tools.changeBook([&](core::WindowBook& book) {
+                        book.deskLayouts[screen->key].insert(desktop, layout);
+                    });
                 }
             });
     connect(&companion, &Companion::screensChanged, this, [this] {
@@ -336,9 +364,14 @@ QList<core::ZoneLayout> Tiling::allLayouts() const {
 }
 
 core::ZoneLayout Tiling::layoutOf(const Companion::Screen& screen) const {
+    return layoutOf(screen, m_desktop);
+}
+
+core::ZoneLayout Tiling::layoutOf(const Companion::Screen& screen, int desktop) const {
     const QList<core::ZoneLayout> all = allLayouts();
-    const auto chosen = std::ranges::find(all, m_tools.book().screenLayouts.value(screen.key),
-                                          &core::ZoneLayout::id);
+    const auto chosen = std::ranges::find(
+        all, core::layoutFor(m_tools.book(), screen.key, desktop, on("windowsPerDesktop")),
+        &core::ZoneLayout::id);
     if (chosen != all.end()) {
         return *chosen;
     }
@@ -425,8 +458,12 @@ void Tiling::look() {
                  .directory = {}},
                 this, [this](const QString& text, bool ok) {
                     QString found;
-                    for (const QString& uuid : text.split(u'\n')) {
-                        found = ok && found.isEmpty() ? nameOfOther(uuid.trimmed()) : found;
+                    for (const QString& line : text.split(u'\n')) {
+                        const QString uuid = line.trimmed();
+                        if (ok && found.isEmpty() && !nameOfOther(uuid).isEmpty()) {
+                            found = nameOfOther(uuid);
+                            m_otherId = uuid;
+                        }
                     }
                     if (std::exchange(m_other, found) != found) {
                         emit otherChanged();
@@ -435,11 +472,20 @@ void Tiling::look() {
     push();
 }
 
+void Tiling::turnOffOther() {
+    m_host.companion->turnOff(m_otherId, [this](bool done) {
+        if (!done) {
+            openExtensions();
+        }
+        QTimer::singleShot(1s, this, &Tiling::look); // GNOME takes a moment.
+    });
+}
+
 void Tiling::openExtensions() {
     if (!launch::start({u"gnome-extensions-app"_s}).isEmpty()) {
         launch::notify(
             tr("Turn off “%1” yourself").arg(m_other),
-            tr("Daylayer does not turn off other extensions. On Ubuntu, Tiling Assistant is "
+            tr("Daylayer could not turn it off. On Ubuntu, Tiling Assistant is "
                "“Enhanced Tiling” in Settings, Ubuntu Desktop. GNOME's Extensions app has all "
                "others; it is not installed here."));
     }
@@ -451,12 +497,22 @@ QString Tiling::setDefaultKeys(bool on) {
     return message;
 }
 
+QString Tiling::resetKeys() {
+    const QString message = m_tools.resetKeys();
+    emit changed();
+    return message;
+}
+
 QString Tiling::useLayout(const QString& screen, const QString& layout) {
-    if (m_tools.book().screenLayouts.value(screen) == layout) {
+    // Chosen in the settings it is for all desktops of the screen.
+    if (m_tools.book().screenLayouts.value(screen) == layout &&
+        !m_tools.book().deskLayouts.contains(screen)) {
         return {};
     }
-    return m_tools.changeBook(
-        [&](core::WindowBook& book) { book.screenLayouts.insert(screen, layout); });
+    return m_tools.changeBook([&](core::WindowBook& book) {
+        book.screenLayouts.insert(screen, layout);
+        book.deskLayouts.remove(screen);
+    });
 }
 
 QString Tiling::deleteLayout(const QString& id) {
@@ -464,6 +520,10 @@ QString Tiling::deleteLayout(const QString& id) {
         book.layouts.removeIf([&id](const core::ZoneLayout& layout) { return layout.id == id; });
         book.screenLayouts.removeIf(
             [&id](const QHash<QString, QString>::iterator& entry) { return entry.value() == id; });
+        for (QMap<int, QString>& desks : book.deskLayouts) {
+            desks.removeIf(
+                [&id](const QMap<int, QString>::iterator& entry) { return entry.value() == id; });
+        }
     });
 }
 
@@ -598,8 +658,45 @@ QString Tiling::saveLayout(const QString& id, const QString& name, const QVarian
         }
         if (!screen.isEmpty()) {
             book.screenLayouts.insert(screen, layout.id);
+            book.deskLayouts.remove(screen);
         }
     });
+}
+
+QVariantMap Tiling::exportLayouts() const {
+    const QString path = outputPath({}, QStandardPaths::DownloadLocation, {}, u" layouts.json"_s);
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) ||
+        file.write(core::layoutsToJson(m_tools.book().layouts)) < 0 || !file.commit()) {
+        return {{u"error"_s, tr("Could not write %1.").arg(path)}};
+    }
+    return {{u"path"_s, path}};
+}
+
+void Tiling::importLayouts() {
+    platform::chooseFile(this, tr("Choose a file with layouts"), false, [this](const QUrl& url) {
+        constexpr qint64 kMostBytes = qint64{256} * 1024;
+        QFile file(url.toLocalFile());
+        if (!file.open(QIODevice::ReadOnly)) {
+            emit imported(tr("Could not read the file."));
+        } else {
+            addLayouts(file.read(kMostBytes));
+        }
+    });
+}
+
+void Tiling::addLayouts(const QByteArray& json) {
+    QList<core::ZoneLayout> added = core::layoutsFromJson(json);
+    if (added.isEmpty()) {
+        emit imported(tr("There are no layouts from Daylayer in this file."));
+        return;
+    }
+    for (core::ZoneLayout& layout : added) {
+        layout.id = QUuid::createUuid().toString(QUuid::Id128);
+    }
+    const QString problem =
+        m_tools.changeBook([&added](core::WindowBook& book) { book.layouts += added; });
+    emit imported(problem.isEmpty() ? tr("Layouts added: %1").arg(added.size()) : problem);
 }
 
 void Tiling::tryLayout(const QString& screen, const QString& name, const QVariantList& zones) {
@@ -619,6 +716,22 @@ void Tiling::tryLayout(const QString& screen, const QString& name, const QVarian
 
 // What the companion gets.
 
+QJsonObject companionColors(QQmlEngine& engine) {
+    QJsonObject colors;
+    const QObject* tokens = engine.singletonInstance<QObject*>("Daylayer", "Tokens");
+    if (tokens == nullptr) {
+        return colors;
+    }
+    for (const auto& [name, token] :
+         {std::pair{u"accent"_s, "accentFill"}, std::pair{u"onAccent"_s, "onAccent"},
+          std::pair{u"surface"_s, "surface"}, std::pair{u"canvas"_s, "canvas"},
+          std::pair{u"selected"_s, "selected"}, std::pair{u"text"_s, "text"},
+          std::pair{u"muted"_s, "muted"}, std::pair{u"border"_s, "border"}}) {
+        colors.insert(name, tokens->property(token).value<QColor>().name());
+    }
+    return colors;
+}
+
 QJsonObject Tiling::config() const {
     if (!on("windowsEnabled")) {
         return {};
@@ -629,23 +742,33 @@ QJsonObject Tiling::config() const {
             {u"id"_s, layout.id}, {u"name"_s, layout.name}, {u"zones"_s, jsonOf(layout.zones)}});
     }
     QJsonObject screens;
+    QJsonObject desks;
     for (const Companion::Screen& screen : m_screens) {
-        screens.insert(screen.name, layoutOf(screen).id);
-    }
-    QJsonObject colors;
-    if (const QObject* tokens = m_engine.singletonInstance<QObject*>("Daylayer", "Tokens")) {
-        for (const auto& [name, token] :
-             {std::pair{u"accent"_s, "accentFill"}, std::pair{u"onAccent"_s, "onAccent"},
-              std::pair{u"surface"_s, "surface"}, std::pair{u"canvas"_s, "canvas"},
-              std::pair{u"selected"_s, "selected"}, std::pair{u"text"_s, "text"},
-              std::pair{u"muted"_s, "muted"}, std::pair{u"border"_s, "border"}}) {
-            colors.insert(name, tokens->property(token).value<QColor>().name());
+        const core::WindowBook& book = m_tools.book();
+        screens.insert(screen.name, layoutOf(screen, -1).id); // Without the desktop's own.
+        QJsonObject one;
+        const QMap<int, QString> chosenHere = book.deskLayouts.value(screen.key);
+        for (auto desk = chosenHere.cbegin(); desk != chosenHere.cend(); ++desk) {
+            one.insert(QString::number(desk.key()), desk.value());
         }
+        desks.insert(screen.name, one);
     }
     const bool snaps = on("windowsSnapEdges") || on("windowsSnapCtrl");
     return {{u"edges"_s, on("windowsSnapEdges")},
             {u"ctrl"_s, on("windowsSnapCtrl")},
             {u"bar"_s, snaps && on("windowsSnapBar")},
+            {u"sides"_s, snaps && on("windowsSnapSides")},
+            {u"near"_s, setting("windowsNear").toInt()},
+            {u"holdKey"_s, text("windowsHoldKey")},
+            {u"menu"_s, on("windowsTitleMenu")},
+            {u"button"_s, on("windowsTopBar")},
+            {u"arrows"_s, on("windowsArrows")},
+            {u"automatic"_s, on("windowsAutomatic")},
+            {u"perDesktop"_s, on("windowsPerDesktop")},
+            {u"desks"_s, desks},
+            {u"borderWidth"_s, setting("windowsBorderWidth").toInt()},
+            {u"borderRadius"_s, setting("windowsBorderRadius").toInt()},
+            {u"borderColor"_s, text("windowsBorderColor")},
             {u"fill"_s, snaps && on("windowsFill")},
             {u"neighbours"_s, on("windowsNeighbours")},
             {u"border"_s, on("windowsBorder")},
@@ -656,10 +779,18 @@ QJsonObject Tiling::config() const {
             {u"leftAlone"_s, QJsonArray::fromStringList(appIds(text("windowsLeftAlone")))},
             {u"layouts"_s, layouts},
             {u"screens"_s, screens},
-            {u"colors"_s, colors},
+            {u"colors"_s, companionColors(m_engine)},
             {u"texts"_s, QJsonObject{{u"fill"_s, tr("What goes here?")},
                                      {u"none"_s, tr("No other windows on this desktop.")},
-                                     {u"keys"_s, tr("Move windows with the keyboard")}}},
+                                     {u"keys"_s, tr("Move windows with the keyboard")},
+                                     {u"best"_s, tr("Best free place")},
+                                     {u"leftmost"_s, tr("Leftmost place")},
+                                     {u"rightmost"_s, tr("Rightmost place")},
+                                     {u"layouts"_s, tr("Window layouts")},
+                                     {u"screen"_s, tr("Screen")},
+                                     {u"automatic"_s, tr("Tile windows automatically")},
+                                     {u"newLayout"_s, tr("New layout…")},
+                                     {u"editLayouts"_s, tr("Edit this layout…")}}},
             {u"keys"_s, modeKeys()}};
 }
 
@@ -669,7 +800,7 @@ void Tiling::push() {
         return;
     }
     m_host.companion->survey([this](const Windows&, const Screens& screens) {
-        m_screens = screens;
+        noteScreens(screens);
         m_host.companion->setTiling(config(), [this](bool known) {
             m_old = !known;
             emit changed();
@@ -717,6 +848,11 @@ QList<PaletteItem> Tiling::commands() {
     return result;
 }
 
+void Tiling::noteScreens(const Screens& screens) {
+    m_screens = screens;
+    m_desktop = screens.value(0).desktop;
+}
+
 QString Tiling::withWindows(const Seen& seen) {
     if (!Companion::isRunning()) {
         return Companion::act(0, {}); // Says what is missing.
@@ -725,13 +861,14 @@ QString Tiling::withWindows(const Seen& seen) {
         if (screens.isEmpty()) {
             launch::notify(tr("Not moved"), Companion::oldExtension());
         } else if (!windows.isEmpty()) {
-            m_screens = screens;
+            noteScreens(screens);
             seen(windows, screens);
         }
     });
     return {};
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one command after the other.
 QString Tiling::run(const QString& what) {
     if (what == u"layout-picker" || what == u"keyboard-mode") {
         showOrSay(what == u"keyboard-mode" ? u"keys"_s : u"picker"_s);
@@ -757,17 +894,33 @@ QString Tiling::run(const QString& what) {
     if (what == u"last-session") {
         return openSession();
     }
-    if (what == u"edit-layout") {
-        return withWindows([this](const Windows& windows, const Screens& screens) {
-            editLayout(
-                layoutOf(screens.value(windows.constFirst().screen, screens.constFirst())).id);
+    if (what == u"edit-layout" || what == u"new-layout") {
+        if (!Companion::isRunning()) {
+            return Companion::act(0, {}); // Says what is missing.
+        }
+        // Also with no window open, as from the button in the top bar.
+        m_host.companion->survey([this, what](const Windows& windows, const Screens& screens) {
+            noteScreens(screens);
+            const Companion::Screen screen = screens.value(windows.value(0).screen);
+            editLayout(layoutOf(screen).id, what == u"new-layout");
         });
+        return {};
     }
     if (what == u"zone-next" || what == u"zone-previous") {
         cycleInZone(what == u"zone-next" ? 1 : -1);
         return {};
     }
+    if (what.startsWith(u"place-")) {
+        return m_host.companion->doOrSay(what);
+    }
+    if (what == u"layout-next" || what == u"layout-previous") {
+        return changeLayout(what == u"layout-next" ? 1 : -1);
+    }
     if (const std::optional<core::Side> side = sideIn(what)) {
+        if (what.startsWith(u"join-")) {
+            joinPlace(*side);
+            return {};
+        }
         if (what.startsWith(u"zone-")) {
             toZone(*side);
             return {};
@@ -807,6 +960,47 @@ void Tiling::toZone(core::Side side) {
             m_host.companion->moveTo(window.id, window.frame, places.at(next));
         }
     });
+}
+
+// The window keeps its place and gets the one beside it too.
+void Tiling::joinPlace(core::Side side) {
+    (void)withWindows([this, side](const Windows& windows, const Screens& screens) {
+        const Companion::Window& window = windows.constFirst();
+        const QList<QRect> places = placesOf(screens.value(window.screen, screens.constFirst()));
+        if (const int next = core::nextTo(places, window.frame, side); next >= 0) {
+            m_host.companion->moveTo(window.id, window.frame, window.frame.united(places.at(next)));
+        }
+    });
+}
+
+QString Tiling::changeLayout(int step) {
+    if (!Companion::isRunning()) {
+        return Companion::act(0, {}); // Says what is missing.
+    }
+    m_host.companion->survey([this, step](const Windows& windows, const Screens& screens) {
+        if (screens.isEmpty()) {
+            launch::notify(tr("Not changed"), Companion::oldExtension());
+            return;
+        }
+        noteScreens(screens);
+        const Companion::Screen screen =
+            screens.value(windows.value(0).screen, screens.constFirst());
+        const QList<core::ZoneLayout> all = allLayouts();
+        const auto now = std::ranges::find(all, layoutOf(screen).id, &core::ZoneLayout::id);
+        const qsizetype next = (now - all.cbegin() + step + all.size()) % all.size();
+        const core::ZoneLayout& layout = all.at(next);
+        if (on("windowsPerDesktop")) {
+            (void)m_tools.changeBook([&](core::WindowBook& book) {
+                book.deskLayouts[screen.key].insert(m_desktop, layout.id);
+            });
+        } else {
+            (void)useLayout(screen.key, layout.id);
+        }
+        showOrSay(u"layout"_s, {{u"connector"_s, screen.name},
+                                {u"name"_s, layout.name},
+                                {u"zones"_s, jsonOf(layout.zones)}});
+    });
+    return {};
 }
 
 void Tiling::toPlace(int number) {
@@ -1043,8 +1237,11 @@ void Tiling::saveSession(const Windows& windows, const Screens& screens) {
     QSaveFile file(path);
     if (QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly)) {
         file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-        file.write(core::toJson(
-            {.commands = {}, .workspaces = {session}, .layouts = {}, .screenLayouts = {}}));
+        file.write(core::toJson({.commands = {},
+                                 .workspaces = {session},
+                                 .layouts = {},
+                                 .screenLayouts = {},
+                                 .deskLayouts = {}}));
         file.commit();
     }
 }

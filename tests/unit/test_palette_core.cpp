@@ -210,6 +210,51 @@ private slots:
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void readsPairsOfKeys() {
+        QCOMPARE(keySteps("Ctrl+Alt+E").first, QString("Ctrl+Alt+E")); // As saved before pairs.
+        QVERIFY(keySteps("Ctrl+Alt+E").second.isEmpty());
+        QCOMPARE(keySteps("Meta+W, T").first, QString("Meta+W"));
+        QCOMPARE(keySteps("Meta+W, T").second, QString("T"));
+        QCOMPARE(keySteps("Meta+W, Ctrl+Left").second, QString("Ctrl+Left"));
+        QCOMPARE(keySteps("Ctrl+,").first, QString("Ctrl+,"));
+        QVERIFY(keySteps("Ctrl+,").second.isEmpty());
+        QCOMPARE(keySteps("Ctrl+,, ,").first, QString("Ctrl+,"));
+        QCOMPARE(keySteps("Ctrl+,, ,").second, QString(","));
+        QCOMPARE(gnomeAccelerator(keySteps("Meta+W, Shift+Left").second), QString("<Shift>Left"));
+        QCOMPARE(gnomeAccelerator("Media Next"), QString("XF86AudioNext"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void knowsKeysThatAreForTyping() {
+        for (const char* key :
+             {"T", "1", "Space", "Return", "Tab", "Esc", "Left", "Shift+T", "?"}) {
+            QVERIFY2(!standsAlone(key), key);
+        }
+        for (const char* key : {"F5", "Shift+F5", "Print", "Media Play", "Ctrl+T", "Hyper+E"}) {
+            QVERIFY2(standsAlone(key), key);
+        }
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void findsClashingKeys() {
+        QCOMPARE(keyClash("Meta+W", "Meta+W"), KeyClash::Same);
+        QCOMPARE(keyClash("Meta+W", "Meta+W, T"), KeyClash::StartsOther);
+        QCOMPARE(keyClash("Meta+W, T", "Meta+W"), KeyClash::OtherStarts);
+        QCOMPARE(keyClash("Meta+W, T", "Meta+W, L"), KeyClash::None);
+        QCOMPARE(keyClash("Meta+W, T", "T"), KeyClash::None);
+        QCOMPARE(keyClash("", ""), KeyClash::None);
+        const auto gnome = gnomeKeys("org.gnome.desktop.wm.keybindings move-to-workspace-left "
+                                     "['<Super><Shift>Page_Up', '<Primary>Left']\n"
+                                     "org.gnome.desktop.wm.keybindings raise @as []\n"
+                                     "org.gnome.mutter.keybindings x ['']\n");
+        QCOMPARE(gnome.size(), 2);
+        QCOMPARE(gnome.value(comparable("<Shift><Super>Page_Up")),
+                 QString("move to workspace left"));
+        QCOMPARE(gnome.value(comparable(gnomeAccelerator("Ctrl+Left"))),
+                 QString("move to workspace left"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void learnsWhatWordsMean() {
         const QTemporaryDir dir;
         const QString path = dir.filePath("palette.json");

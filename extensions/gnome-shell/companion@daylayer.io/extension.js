@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023,
-// ADR 0024 and ADR 0028). It answers Daylayer, and nothing else, over the session bus. It keeps no
-// history and makes no network calls, and writes no file but the marker in tiling.js.
+// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039 and ADR 0040). It answers Daylayer, and nothing
+// else, over the session bus. It keeps no history and makes no network calls, and writes no file but
+// the marker in tiling.js.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import IBus from 'gi://IBus';
@@ -13,8 +14,24 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ScreenshotService} from 'resource:///org/gnome/shell/ui/screenshot.js';
 
+import {Actions} from './actions.js';
 import {Meeting} from './meeting.js';
+import {byFirst} from './pairlogic.js';
+import {Pairs} from './pairs.js';
 import {Tiler, plain, screens} from './tiling.js';
+
+// These use GNOME Shell's insides. When a later GNOME moves a file they need, only that part is gone.
+async function part(file, name) {
+    try {
+        return (await import(file))[name];
+    } catch (error) {
+        console.warn(`Daylayer companion: ${name}: ${error.message}`);
+        return null;
+    }
+}
+const Desktops = await part('./desktops.js', 'Desktops');
+const Gestures = await part('./gestures.js', 'Gestures');
+const Look = await part('./look.js', 'Look');
 
 const DAYLAYER = 'io.daylayer.Daylayer';
 const NAME = 'io.daylayer.Companion';
@@ -63,12 +80,42 @@ const INTERFACE = `
       <arg type="i" name="index" direction="in"/>
       <arg type="b" name="done" direction="out"/>
     </method>
+    <method name="SetLook">
+      <arg type="s" name="json" direction="in"/>
+    </method>
     <method name="SetTiling">
       <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="SetDesktops">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="SetGestures">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="TurnOff">
+      <arg type="s" name="uuid" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
     </method>
     <method name="SetMeeting">
       <arg type="s" name="words" direction="in"/>
     </method>
+    <method name="SetNumbers">
+      <arg type="s" name="words" direction="in"/>
+      <arg type="b" name="seen" direction="out"/>
+    </method>
+    <method name="SetWidgets">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="WidgetData">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="ShowWidgets">
+      <arg type="s" name="what" direction="in"/>
+      <arg type="b" name="shown" direction="out"/>
+    </method>
+    <signal name="WidgetEvent">
+      <arg type="s" name="json"/>
+    </signal>
     <method name="Show">
       <arg type="s" name="what" direction="in"/>
       <arg type="s" name="json" direction="in"/>
@@ -89,6 +136,10 @@ const INTERFACE = `
       <arg type="b" name="on" direction="in"/>
     </method>
     <method name="SkipFlash"/>
+    <method name="GrabPairs">
+      <arg type="s" name="json" direction="in"/>
+      <arg type="s" name="taken" direction="out"/>
+    </method>
     <method name="GrabKeys">
       <arg type="s" name="json" direction="in"/>
       <arg type="s" name="taken" direction="out"/>
@@ -145,6 +196,11 @@ const INTERFACE = `
     <signal name="ScreensChanged"/>
     <signal name="LayoutPicked">
       <arg type="s" name="connector"/>
+      <arg type="s" name="layout"/>
+    </signal>
+    <signal name="LayoutPickedOn">
+      <arg type="s" name="connector"/>
+      <arg type="i" name="desktop"/>
       <arg type="s" name="layout"/>
     </signal>
     <signal name="ModeKey">
@@ -222,9 +278,16 @@ const ACTIONS = {
     },
 };
 
+// Those that corners and gestures have as well, by their names in actions.js.
+const SHARED_ACTIONS = {
+    'overview': 'overview-toggle', 'apps': 'apps', 'show-desktop': 'show-desktop',
+    'notifications': 'notifications', 'quick-settings': 'quick-settings',
+    'last-window': 'last-window', 'workspace-next': 'desktop-next',
+    'workspace-previous': 'desktop-previous',
+};
+
 // Actions that need no window.
 const GLOBAL_ACTIONS = {
-    'show-desktop': () => onWorkspace().forEach(w => w.minimize()),
     'quit-all': () => runningApps().forEach(app => app.request_quit()),
     // As the Clear button of GNOME's notification list does.
     'dismiss-notifications': () => Main.messageTray.getSources().forEach(
@@ -237,18 +300,11 @@ const GLOBAL_ACTIONS = {
     // The same for the AI chat window, whose title ends as app/qml/ai/ChatWindow.qml sets it.
     'chat-above': () => chatWindows().forEach(w => w.make_above()),
     'chat-below': () => chatWindows().forEach(w => w.unmake_above()),
-    'workspace-next': () => switchWorkspace(Meta.MotionDirection.RIGHT),
-    'workspace-previous': () => switchWorkspace(Meta.MotionDirection.LEFT),
 };
 
 function chatWindows() {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
         w => w.get_wm_class() === DAYLAYER && w.get_title()?.endsWith('AI chat'));
-}
-
-function switchWorkspace(direction) {
-    global.workspace_manager.get_active_workspace().get_neighbor(direction)
-        .activate(global.get_current_time());
 }
 
 // Normal windows on the workspace shown now.
@@ -358,6 +414,10 @@ export default class DaylayerCompanion extends Extension {
         this._blocking = 0;
         this._front = []; // Signals that tell which app is in front, while Daylayer wants to know.
         this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
+        this._firsts = new Map(); // The same for first steps: {accelerator, choices}.
+        this._pairs = new Pairs({
+            chosen: id => this._tellPressed(id), colors: () => this._tiler.colors,
+        });
         this._accelerator = global.display.connect('accelerator-activated',
             (_display, action) => this._keyPressed(action));
         this._injections = new InjectionManager();
@@ -375,7 +435,11 @@ export default class DaylayerCompanion extends Extension {
             tell: (signal, value) => this._tell(signal, value),
             windows,
         });
+        this._makeDesktopParts();
         this._meeting = new Meeting(() => this._tellPressed('meeting'));
+        this._numbers = new Meeting(() => this._tellPressed('monitor'), 'daylayer-numbers');
+        this._widgets = null; // Made when Daylayer first asks for them.
+        this._widgetsAsked = 0;
         this._object = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._object.export(Gio.DBus.session, PATH);
         this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME,
@@ -394,16 +458,32 @@ export default class DaylayerCompanion extends Extension {
                 this._watchFront(false);
                 this._tiler.set({});
                 this._tiler.show('progress', '');
+                this._desktops?.set({});
+                this._gestures?.set({});
                 this._meeting.set('');
+                this._look?.set({});
+                this._numbers.set('');
+                this._clearWidgets();
             });
     }
 
     disable() {
         Main.inputMethod.disconnectObject(this);
+        this._gestures?.destroy();
+        this._gestures = null;
+        this._desktops?.destroy();
+        this._desktops = null;
         this._tiler.destroy();
         this._tiler = null;
         this._meeting.set('');
         this._meeting = null;
+        this._look?.destroy();
+        this._look = null;
+        this._numbers.set('');
+        this._numbers = null;
+        this._clearWidgets();
+        this._widgets = null;
+        this._widgetsAsked = 0;
         this._watchSnippets(null);
         this._stopPlacing();
         if (this._typing)
@@ -426,6 +506,35 @@ export default class DaylayerCompanion extends Extension {
         this._object.unexport();
         this._object = null;
         this._daylayer = null;
+    }
+
+    // Desktops by mouse and gestures. They use more of GNOME Shell's insides than the rest, so a
+    // later GNOME that breaks one of them leaves the others alone; Daylayer is told by an error.
+    _makeDesktopParts() {
+        const make = (name, run) => {
+            try {
+                return run();
+            } catch (error) {
+                console.warn(`Daylayer companion: ${name}: ${error.message}`);
+                return null;
+            }
+        };
+        const actions = new Actions({windows: onWorkspace, pressed: id => this._pressed(id)});
+        this._actions = actions;
+        this._look = make('look', () => new Look());
+        this._desktops = make('desktops', () => new Desktops(actions));
+        this._gestures = make('gestures',
+            () => new Gestures({tiler: this._tiler, actions, windows: onWorkspace}));
+    }
+
+    // A fault in the widgets turns off the widgets and nothing else.
+    _clearWidgets() {
+        this._widgetsAsked++; // Whatever is still being loaded is not wanted any more.
+        try {
+            this._widgets?.clear();
+        } catch (e) {
+            console.error(`Daylayer Companion: the widgets did not end well: ${e.message}`);
+        }
     }
 
     // Whether Daylayer made the call; refuses everyone else on the bus.
@@ -492,11 +601,19 @@ export default class DaylayerCompanion extends Extension {
     // `id` 0 is the window used last.
     DoAsync([id, what], invocation) {
         this._reply(invocation, '(b)', () => {
+            if (Object.hasOwn(SHARED_ACTIONS, what))
+                return this._actions.run(SHARED_ACTIONS[what]);
             if (Object.hasOwn(GLOBAL_ACTIONS, what)) {
                 GLOBAL_ACTIONS[what]();
                 return true;
             }
             const window = findWindow(id);
+            const [, how, number] = /^(desktop|(?:follow-)?to-desktop)-([1-9])$/.exec(what) ?? [];
+            if (how)
+                return this._toNumber(window, how, Number(number) - 1);
+            const place = /^place-(best|left|right)$/.exec(what)?.[1];
+            if (window && place)
+                return this._tiler.toPlace(window, place);
             if (window && what === 'restore')
                 return this._tiler.restore(window);
             if (!window || !Object.hasOwn(ACTIONS, what))
@@ -504,6 +621,19 @@ export default class DaylayerCompanion extends Extension {
             ACTIONS[what](window);
             return true;
         });
+    }
+
+    // 'desktop' goes to desktop `index`, from 0; 'to-desktop' takes the window there, and
+    // 'follow-to-desktop' does both.
+    _toNumber(window, how, index) {
+        if (how !== 'desktop' && (!window || !this._tiler.toDesktop(window, index)))
+            return false;
+        const desktop = global.workspace_manager.get_workspace_by_index(index);
+        if (how === 'follow-to-desktop')
+            desktop.activate_with_focus(window, global.get_current_time());
+        else if (how === 'desktop')
+            desktop?.activate(global.get_current_time());
+        return true;
     }
 
     // Where the window is, and the free area of its screen, for Daylayer to work out a place.
@@ -531,6 +661,7 @@ export default class DaylayerCompanion extends Extension {
                 area: plain(Main.layoutManager.getWorkAreaForMonitor(index)),
                 scale: global.display.get_monitor_scale(index),
                 primary: index === Main.layoutManager.primaryIndex,
+                desktop: global.workspace_manager.get_active_workspace_index(),
             })));
         });
     }
@@ -543,14 +674,90 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
+    // The desktop's look, all of it in look.js: the settings, `{}` for none.
+    SetLookAsync([json], invocation) {
+        this._reply(invocation, null, () => this._look.set(JSON.parse(json)));
+    }
+
     // Tiling, all of it in tiling.js: the settings and layouts, `{}` for none.
     SetTilingAsync([json], invocation) {
         this._reply(invocation, null, () => this._tiler.set(JSON.parse(json)));
     }
 
+    // Desktops by mouse, all of it in desktops.js; `{}` for GNOME's own.
+    SetDesktopsAsync([json], invocation) {
+        this._reply(invocation, null, () => {
+            if (!this._desktops)
+                throw new Error('This part does not work with this version of GNOME');
+            this._desktops.set(JSON.parse(json));
+        });
+    }
+
+    // Touchpad gestures, all of it in gestures.js; `{}` for GNOME's own.
+    SetGesturesAsync([json], invocation) {
+        this._reply(invocation, null, () => {
+            if (!this._gestures)
+                throw new Error('This part does not work with this version of GNOME');
+            this._gestures.set(JSON.parse(json));
+        });
+    }
+
+    // Turns off another extension that does the same job, when the user pressed the button for it
+    // in Daylayer's settings; GNOME's Extensions app turns it on again. Never this one.
+    TurnOffAsync([uuid], invocation) {
+        this._reply(invocation, '(b)', () =>
+            uuid !== this.uuid && Main.extensionManager.disableExtension(uuid));
+    }
+
     // The words in the top bar about the next meeting; empty for none.
     SetMeetingAsync([words], invocation) {
         this._reply(invocation, null, () => this._meeting.set(words));
+    }
+
+    // Numbers of the resource monitor in the top bar; empty takes them away. Whether they are in
+    // sight, so that Daylayer reads less often behind a film.
+    SetNumbersAsync([words], invocation) {
+        this._reply(invocation, '(b)', () => {
+            this._numbers.set(words);
+            return words !== '' && !Main.layoutManager.primaryMonitor?.inFullscreen;
+        });
+    }
+
+    // The widgets on the desktop, all of them; widgets.js says what is in the JSON. Loaded only
+    // now, so that a GNOME where it does not load keeps the rest of the companion.
+    async SetWidgetsAsync([json], invocation) {
+        if (!this._fromDaylayer(invocation))
+            return;
+        const asked = ++this._widgetsAsked;
+        try {
+            const config = JSON.parse(json);
+            if (config.on && !this._widgets) {
+                const {DesktopWidgets} = await import('./widgets.js');
+                if (asked !== this._widgetsAsked) {
+                    invocation.return_value(null);
+                    return;
+                }
+                this._widgets = new DesktopWidgets({
+                    tell: event => this._tell('WidgetEvent', new GLib.Variant('(s)', [event])),
+                    screens, injections: this._injections,
+                });
+            }
+            this._widgets?.set(config);
+            invocation.return_value(null);
+        } catch (error) {
+            console.error(`Daylayer Companion: the desktop widgets are off: ${error.message}`);
+            this._clearWidgets();
+            invocation.return_dbus_error('io.daylayer.Companion.Error', error.message);
+        }
+    }
+
+    WidgetDataAsync([json], invocation) {
+        this._reply(invocation, null, () => this._widgets?.data(JSON.parse(json)));
+    }
+
+    // Brings the widgets above the windows, to "edit" them or to "peek" at them.
+    ShowWidgetsAsync([what], invocation) {
+        this._reply(invocation, '(b)', () => this._widgets?.show(what) ?? false);
     }
 
     // Shows the layout picker, the keyboard mode, the free grid, a layout to try, or a workspace's progress.
@@ -696,18 +903,41 @@ export default class DaylayerCompanion extends Extension {
             for (const {id, accelerator} of JSON.parse(json)) {
                 if (typeof id !== 'string' || typeof accelerator !== 'string')
                     continue;
-                const action = global.display.grab_accelerator(accelerator,
-                    Meta.KeyBindingFlags.NONE);
-                if (action === Meta.KeyBindingAction.NONE) {
+                const action = this._grabKey(accelerator);
+                if (action === null)
                     taken.push(id);
-                    continue;
-                }
-                Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
-                    Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
-                this._keys.set(action, id);
+                else
+                    this._keys.set(action, id);
             }
             return JSON.stringify(taken);
         });
+    }
+
+    // Those of two steps, after GrabKeys: {wait (ms), pairs: [{id, first, second, shown, title}]}.
+    // Only the first steps are taken. Answers the ids whose first step something else has.
+    GrabPairsAsync([json], invocation) {
+        this._reply(invocation, '(s)', () => {
+            const {wait, pairs} = JSON.parse(json);
+            const taken = [];
+            for (const [accelerator, choices] of byFirst(pairs)) {
+                const action = this._grabKey(accelerator);
+                if (action === null)
+                    taken.push(...choices.map(({id}) => id));
+                else
+                    this._firsts.set(action, {accelerator, choices, wait});
+            }
+            return JSON.stringify(taken);
+        });
+    }
+
+    // GNOME's number for the shortcut, or null when something else has the keys.
+    _grabKey(accelerator) {
+        const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
+        if (action === Meta.KeyBindingAction.NONE)
+            return null;
+        Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+        return action;
     }
 
     // Places the next Daylayer window that opens soon under the text cursor of the window that
@@ -908,18 +1138,37 @@ export default class DaylayerCompanion extends Extension {
     }
 
     _ungrabKeys() {
-        for (const action of this._keys.keys()) {
+        this._pairs.stop();
+        for (const action of [...this._keys.keys(), ...this._firsts.keys()]) {
             Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
                 Shell.ActionMode.NONE);
             global.display.ungrab_accelerator(action);
         }
         this._keys.clear();
+        this._firsts.clear();
     }
 
     _keyPressed(action) {
-        const id = this._keys.get(action);
-        if (id === undefined || !this._daylayer)
+        if (!this._daylayer)
             return;
+        const id = this._keys.get(action);
+        const pair = this._firsts.get(action);
+        if (id !== undefined) {
+            this._pressed(id);
+        } else if (pair) {
+            this._aim(); // While the window still has the keyboard.
+            this._pairs.start(pair.accelerator, pair.choices, pair.wait);
+        }
+    }
+
+    // A shortcut, a gesture or a corner.
+    _pressed(id) {
+        this._aim();
+        this._tellPressed(id);
+    }
+
+    // Remembers what the next command is for.
+    _aim() {
         // Where the text cursor is, if the window with the keyboard reported it, else the pointer.
         const window = global.display.focus_window;
         const caret = this._caret?.window === window && Main.inputMethod.currentFocus
@@ -928,7 +1177,6 @@ export default class DaylayerCompanion extends Extension {
         this._target = caret
             ? {window, canType: true, x: caret.x, y: caret.y, height: caret.height}
             : {window, canType: false, x: pointerX, y: pointerY, height: 0};
-        this._tellPressed(id);
     }
 
     _tellPressed(id) {

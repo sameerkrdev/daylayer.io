@@ -223,7 +223,7 @@ private slots:
         QCOMPARE(store.notes().first().title, u"one"_s);
         write(store.path(u"a.md"_s), "longer");
         QCOMPARE(store.notes().first().title, u"longer"_s);
-        write(store.path(u"b.txt"_s), "not a note");
+        write(store.path(u"b.bin"_s), "not a note");
         QCOMPARE(store.notes().size(), 1);
     }
 

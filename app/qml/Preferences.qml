@@ -23,6 +23,20 @@ Settings {
     property bool confirmDeleting: true
     property string suggestionsDismissed: "" // Suggested keys not wanted, command ids, one per line.
 
+    // The resource monitor: its numbers in GNOME's top bar, and the limits it warns about, in
+    // percent and degrees; 0 for none.
+    property bool monitorBarProcessor: false
+    property bool monitorBarMemory: false
+    property bool monitorBarTemperature: false
+    property bool monitorBarNetwork: false
+    property int monitorLimitProcessor: 0
+    property int monitorLimitMemory: 0
+    property int monitorLimitTemperature: 0
+
+    // The widgets on the desktop.
+    property bool desktopWidgetsHidden: false
+    property bool desktopWidgetsLocked: false
+
     // Backups on a schedule (settings/BackupPage.qml).
     property string backupEvery: "off" // off, daily or weekly
     property string backupFolder: ""
@@ -40,6 +54,7 @@ Settings {
     property bool developerEnabled: false
     property bool clipboardEnabled: false
     property bool windowsEnabled: false
+    property bool lookEnabled: false
     property bool webEnabled: false
     property bool aiEnabled: false
     property bool everydayEnabled: false
@@ -47,8 +62,12 @@ Settings {
     property bool calendarEnabled: false
     property bool widgetsEnabled: false
     property bool notesEnabled: false
+    property bool monitorEnabled: false
+    property bool desktopWidgetsEnabled: false
     property bool readerEnabled: false
     property bool dictationEnabled: false
+    property bool desktopsEnabled: false
+    property bool gesturesEnabled: false
     property bool extensionsEnabled: false // Those of others: the store and own folders.
 
     // Onboarding.
@@ -177,9 +196,19 @@ Settings {
     property bool windowsSnapEdges: false
     property bool windowsSnapCtrl: false // Ctrl shows the places of the screen's layout.
     property bool windowsSnapBar: true // Layouts at the top; only with one of the two above.
+    property bool windowsSnapSides: true // Places at the other sides; likewise.
+    property int windowsNear: 54 // Pixels from a side where they come.
+    property string windowsHoldKey: "ctrl" // Or "alt" or "super".
+    property bool windowsTitleMenu: false // Places in the menu of a title bar.
+    property bool windowsTopBar: false // An icon in GNOME's top bar.
+    property bool windowsArrows: false // Super+arrows go through the places.
+    property bool windowsPerDesktop: false // A layout for each desktop.
     property bool windowsFill: true // "What goes here?"; only with one of the two above.
     property bool windowsNeighbours: false
     property bool windowsBorder: false
+    property int windowsBorderWidth: 2
+    property int windowsBorderRadius: -1 // As the window's own.
+    property string windowsBorderColor: "" // The theme's accent.
     property bool windowsAutomatic: false
     property bool windowsReturn: false // Windows go back when their screen does.
     property bool windowsSession: false // Offers the last session after login.
@@ -187,10 +216,34 @@ Settings {
     property string windowsLeftAlone: "" // Apps, one per line.
     property string windowsRules: "" // "Firefox: place 2, desktop 3", one per line.
 
+    // Desktops (settings/DesktopsSettings.qml, launcher/desktop_parts.h).
+    property bool desktopsVertical: false // One above the other.
+    property bool desktopsScrollBar: true // Scrolling on GNOME's top bar goes to the next one.
+    property string desktopsScrollEdge: "" // Or "left" or "right".
+    property bool desktopsSign: true // The name, when it changes.
+    property string desktopsStrip: "gnome" // "hidden", "left", "right", "top" or "bottom".
+    property int desktopsStripSize: 12 // Percent of the screen.
+    property bool desktopsStripNames: true
+    property string desktopsDash: "gnome" // "top" or "hidden".
+    property string desktopsCorners: "{}" // {"top-left": action, …, "bottom": action}.
+
+    // Gestures (settings/GesturesSettings.qml).
+    property string gestureActions: "{}" // {"3-left": action, …}; what is not there is GNOME's.
+    property int gestureSpeed: 100 // Percent.
+
     // Notes (settings/NotesSettings.qml, notes/NotesWindow.qml).
     property string notesFolder: "" // Empty: Documents/Daylayer Notes.
-    property int notesWidth: 420 // The window's size, as it was last.
+    property bool notesCompact: false // The small window over the others.
+    property int notesWidth: 420 // The small window's size, as it was last.
     property int notesHeight: 560
+    property int notesFullWidth: 1000
+    property int notesFullHeight: 680
+    property bool notesSidebar: true
+    property int notesSidebarWidth: 240
+    property bool notesSigns: false // Markdown's signs always show.
+    property bool notesWrap: true // Long lines in text and code files.
+    property int notesTabWidth: 4
+    property bool notesSinkDone: false // Ticked tasks go below the open ones.
     property int notesZoom: 100 // The text's size, in %.
 
     // Focus time (settings/FocusSettings.qml). Lists of apps have one per line: a name, a .desktop
@@ -220,6 +273,9 @@ Settings {
     property bool darkSchedule: false
     property string darkFrom: "20:00"
     property string darkUntil: "07:00"
+    property bool darkBySun: false // From sunset to sunrise, at darkPlace.
+    property string darkPlace: ""
+    property bool lookFollow: true // Daylayer's accent and mode follow the desktop's.
     property bool gameMode: false // Daylayer's keys rest while an app fills the screen.
     property bool yearCounts: false // Count uses for "My year", on this computer only.
 

@@ -112,7 +112,8 @@ Window {
 
     Connections {
         function onFolderChosen(key: string, path: string) {
-            Preferences[key] = path;
+            if (key in Preferences) // A widget's folder is not one.
+                Preferences[key] = path;
         }
         function onFailed(text: string) {
             root.message = text;
@@ -392,6 +393,11 @@ Window {
                     ai: aiSettings,
                     calculator: calculatorSettings,
                     windows: windowsSettings,
+                    look: lookSettings,
+                    desktops: desktopsSettings,
+                    gestures: gesturesSettings,
+                    monitor: monitorSettings,
+                    desktopWidgets: desktopWidgetsSettings,
                     everyday: everydaySettings,
                     calendar: calendarSettings,
                     widgets: widgetsSettings,
@@ -473,9 +479,44 @@ Window {
         CalculatorSettings {}
     }
     Component {
+        id: monitorSettings
+
+        MonitorSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: desktopWidgetsSettings
+
+        DesktopWidgetsSettings {
+            backend: root.backend
+        }
+    }
+    Component {
         id: windowsSettings
 
         WindowsSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: lookSettings
+
+        LookSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: desktopsSettings
+
+        DesktopsSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: gesturesSettings
+
+        GesturesSettings {
             backend: root.backend
         }
     }

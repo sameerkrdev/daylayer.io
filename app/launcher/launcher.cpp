@@ -75,7 +75,7 @@ QString extensionState() {
     QString state;
     for (const QString& id :
          {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s, u"web"_s,
-          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s}) {
+          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s, u"look"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();
@@ -99,11 +99,27 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
           .pageCommand =
               [this](const QString& id, const QString& icon, const QStringList& keywords,
                      const PalettePage& page) { return pageCommand(id, icon, keywords, page); }},
-      m_windowTools(m_tools), m_tiling(palette.engine(), m_tools, m_windowTools), m_focus(m_tools),
-      m_frontWatch(m_companion), m_form(palette.engine(), store),
-      m_translate(palette.engine(), m_companion),
+      m_windowTools(m_tools), m_tiling(palette.engine(), m_tools, m_windowTools),
+      m_desktopParts(palette.engine(), m_companion), m_focus(m_tools), m_frontWatch(m_companion),
+      m_form(palette.engine(), store), m_translate(palette.engine(), m_companion),
+      m_look(palette.engine(), m_companion),
       m_preferences(palette.engine().singletonInstance<QObject*>("Daylayer", "Preferences")),
-      m_installed(palette) {
+      m_installed(palette), m_monitor(palette.engine(), m_companion),
+      m_desktop({.engine = &palette.engine(),
+                 .companion = &m_companion,
+                 .notes = &m_notes,
+                 .calendar = &m_calendar,
+                 .lookup = &m_lookup,
+                 .focus = &m_focus,
+                 .history = &m_history,
+                 .extensions = &m_installed,
+                 .monitor = &m_monitor,
+                 .player = [this](const auto& found) { findPlayer(found); },
+                 .openPage =
+                     [this](const QString& id, const QString& token) {
+                         m_palette.show(token);
+                         m_model.runById(id);
+                     }}) {
 
     connect(&m_fileIndex, &FileIndex::found, &m_model, &PaletteModel::refresh);
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
@@ -134,6 +150,11 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
                                   m_ai.look(what, done);
                               }});
     connect(m_ai.tools(), &AiTools::changed, this, &Launcher::loadAi); // "Ask <server>".
+    connect(&m_notes, &Notes::reminderWanted, this,
+            [this](const QString& text, const QDateTime& when) {
+                m_store.addReminder({.name = text, .value = when.toString(Qt::ISODate)});
+                m_reminders.check();
+            });
     connect(&m_ai, &Ai::typeWanted, this, &Launcher::typeAnswer);
     connect(&m_ai, &Ai::changed, this, &Launcher::loadAi);
     setUpAttachments();
@@ -283,6 +304,7 @@ void Launcher::connectSnippets() {
 
 void Launcher::connectTools() {
     connect(&m_windowTools, &WindowTools::changed, this, &Launcher::loadWindowCommands);
+    connect(&m_look, &Customiser::settingsWanted, this, &Launcher::settingsWanted);
     connect(&m_model, &PaletteModel::used, this, &extras::countUsed);
     connect(&m_focus, &FocusTime::finished, this, &extras::countFocus);
     auto* settings =

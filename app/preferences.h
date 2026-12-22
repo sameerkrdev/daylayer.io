@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QByteArray>
 #include <QDir>
 #include <QFileInfo>
 #include <QList>
@@ -298,6 +299,14 @@ inline QString darkFrom() {
 inline QString darkUntil() {
     return value("darkUntil", QStringLiteral("07:00")).toString();
 }
+// From sunset to sunrise instead, at a place such as "Berlin" or "52.5, 13.4" (SYS-113). Without
+// one it is the city of the time zone.
+inline bool darkBySun() {
+    return value("darkBySun", false).toBool();
+}
+inline QString darkPlace() {
+    return value("darkPlace", QString()).toString();
+}
 // Daylayer's keys rest while an app fills the screen (SYS-062).
 inline bool gameMode() {
     return value("gameMode", false).toBool();
@@ -363,6 +372,15 @@ inline QString paletteBrowser() {
     return value("paletteBrowser", QString()).toString();
 }
 // Where the notes are; empty means "Daylayer Notes" in Documents.
+// The monitor's numbers in GNOME's top bar (SYS-103) and the limits it warns about, in percent or
+// degrees and 0 for none (SYS-104); `what` is Processor, Memory, Temperature or, in the bar only,
+// Network.
+inline bool monitorBar(const char* what) {
+    return value((QByteArray("monitorBar") + what).constData(), false).toBool();
+}
+inline int monitorLimit(const char* what) {
+    return value((QByteArray("monitorLimit") + what).constData(), 0).toInt();
+}
 inline QString notesFolder() {
     return value("notesFolder", QString()).toString();
 }
@@ -505,7 +523,12 @@ inline QList<BuiltInShortcut> builtInShortcuts() {
              .description = QStringLiteral("Start or finish dictating"),
              .keys = QStringLiteral("Ctrl+Alt+M")}};
 }
-// Keys such as "Ctrl+Alt+S", or empty for none.
+// How long the second step of a shortcut is waited for, in milliseconds (INP-122).
+inline int shortcutWait() {
+    constexpr int kUsual = 1500;
+    return QSettings().value(QStringLiteral("shortcutWait"), kUsual).toInt();
+}
+// Keys such as "Ctrl+Alt+S" or "Meta+W, T", or empty for none.
 inline QString shortcutKeys(const BuiltInShortcut& shortcut) {
     return QSettings().value(QStringLiteral("shortcuts/") + shortcut.id, shortcut.keys).toString();
 }

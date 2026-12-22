@@ -39,3 +39,7 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0033](0033-extension-protocol.md) | Extension protocol, version 1 | Accepted |
 | [0034](0034-extension-sandbox.md) | A sandbox for extensions | Accepted |
 | [0035](0035-browser-extension.md) | An optional browser extension | Accepted |
+| [0037](0037-desktops-in-the-companion.md) | GNOME's desktops by mouse, through the companion | Accepted |
+| [0038](0038-touchpad-gestures.md) | Touchpad gestures in the companion | Accepted |
+| [0039](0039-widgets-on-the-desktop.md) | Widgets on the desktop, and the monitor's numbers in the top bar | Accepted |
+| [0040](0040-customising-the-desktop.md) | Customising the desktop | Accepted |

@@ -22,10 +22,11 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise. The recording toolbar does it on GNOME Wayland as an X11 client ([ADR 0008](adr/0008-recording-toolbar-x11.md)) |
 | Enumerate other windows | C | C | Y | GNOME: with the optional companion ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)); otherwise protocol enumeration only if exposed, or the app launch list |
 | Move/resize other apps | C | C | C | GNOME: with the optional companion, also while a window is dragged ([ADR 0028](adr/0028-tiling-in-the-companion.md)); otherwise OS tiling instructions; launch groups without positioning |
+| Look of the desktop (theme, top bar, dock, blur) | C | N/C | C | GNOME: GSettings keys where they exist; the bar, blur and shell theme with the optional companion ([ADR 0040](adr/0040-customising-the-desktop.md)); not tested by hand |
 | Workspace save/restore | N/C | C | C | App group launch, manual arrangement; partial restore report. Session restore after login ([ADR 0016](adr/0016-session-save-and-restore.md)): on GNOME Wayland windows are listed and placed only through the optional companion; without it the apps start again and GNOME places them. Running programs cannot be frozen; unsaved state comes back only where the app saves it. Not tested |
 | Dock/taskbar/panel modification | N | C | C | Standalone favorites shelf; link OS settings; no shell injection |
 | True desktop-layer widgets, all workspaces, hidden switcher | N/C | C | C | Normal sticky windows and dashboard grid; geometry request best effort |
-| Global gestures, input remapping | N/C | C | C | In-app gestures, desktop shortcuts, opt-in supported facilities; no root keyboard hook |
+| Global gestures, input remapping | N/C | C | C | In-app gestures, desktop shortcuts, opt-in supported facilities; no root keyboard hook. GNOME: touchpad gestures with three and four fingers through the optional companion ([ADR 0038](adr/0038-touchpad-gestures.md)), not tested on a touchpad |
 | Text expansion anywhere | N/C | C | C | Palette snippets, copy-to-clipboard; no unapproved input |
 | File management, rename, media, notes, AI | Y | Y | Y | User-selected path permissions; file chooser for sandbox |
 | Resource sensors and processes | C | C | C | procfs/sysfs, per-user visibility, optional vendor GPU API; unavailable state |

@@ -11,7 +11,10 @@
 #include "core/answers/answers.h"
 #include "core/palette/palette_store.h"
 #include "currency.h"
+#include "customiser.h"
+#include "desktop/desktop_widgets.h"
 #include "desktop_extras.h"
+#include "desktop_parts.h"
 #include "dictation/dictation.h"
 #include "dictation/dictation_history.h"
 #include "dictation/media_pause.h"
@@ -24,6 +27,7 @@
 #include "local_tools.h"
 #include "lookup.h"
 #include "meeting_bar.h"
+#include "monitor/monitor.h"
 #include "notes.h"
 #include "palette_item.h"
 #include "picker.h"
@@ -88,8 +92,12 @@ public:
     [[nodiscard]] bool openChat(const QString& id, const QString& activationToken);
     [[nodiscard]] Ai& ai() { return m_ai; }
     [[nodiscard]] Tiling& tiling() { return m_tiling; }
+    [[nodiscard]] Customiser& look() { return m_look; }
+    [[nodiscard]] DesktopParts& desktopParts() { return m_desktopParts; }
     [[nodiscard]] BrowserLink& browser() { return m_browser; }
     [[nodiscard]] Extensions& extensions() { return m_installed; }
+    [[nodiscard]] Monitor& monitor() { return m_monitor; }
+    [[nodiscard]] DesktopWidgets& desktopWidgets() { return m_desktop; }
     // For a key given to an app (CMD-136): hides it when it is in front, or brings its window
     // there; `start` runs when it has none. False when this is not about an app that is to be
     // hidden.
@@ -127,6 +135,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void loadScripts();
     void readRecentFiles();
     // "New script" and "Switch theme".
+    [[nodiscard]] QList<PaletteItem> desktopWidgetCommands();
     [[nodiscard]] PaletteItem newScriptCommand();
     [[nodiscard]] QList<PaletteItem> themeRows();
     void loadTogether();
@@ -325,6 +334,10 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] static PaletteItem clockCard();
     void updateWidgets();
     void readPlayer();
+    // The media player that plays, or else one that is paused: its name on the bus and its
+    // properties; both empty when there is none.
+    using PlayerFound = std::function<void(const QString& service, const QVariantMap& properties)>;
+    void findPlayer(const PlayerFound& found);
     // Focus time's snooze and Auto Quit for one app (SYS-055, SYS-058).
     [[nodiscard]] QList<PaletteAction> restingActions(const QString& desktopId,
                                                       const QString& name);
@@ -364,6 +377,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     ToolHost m_tools;
     WindowTools m_windowTools;
     Tiling m_tiling; // After the tools, whose layouts it uses.
+    DesktopParts m_desktopParts;
     ScriptLines m_scriptLines;
     QList<PaletteItem> m_recentFiles; // For the empty palette.
     QDateTime m_recentRead;           // When the desktop's list of them had changed.
@@ -372,6 +386,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     DarkSchedule m_darkSchedule;
     EntryForm m_form;
     TranslateWindow m_translate;
+    Customiser m_look;
     BrowserHistory m_browserHistory;
     BrowserLink m_browser;
     QTimer m_browserLater;          // QML writes the settings a moment after a change.
@@ -396,6 +411,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     RecordingToolbar m_pill;       // Dictation's.
     QTimer m_pillEnd;
     Extensions m_installed;
+    Monitor m_monitor;
+    DesktopWidgets m_desktop; // After everything that its widgets show.
     int m_asked = 0;          // Questions to a local program so far, to know the last one's answer.
     QString m_dictationToken; // Of the last press, to open the palette with.
     // In memory only.

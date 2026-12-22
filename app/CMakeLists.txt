@@ -46,6 +46,7 @@ set(shared_qml
     qml/controls/Strip.qml
     qml/controls/TextArea.qml
     qml/controls/TextButton.qml
+    qml/controls/TimeField.qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
     qml/ai/AttachMenu.qml
@@ -96,6 +97,17 @@ if(LINUX)
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
+        qml/monitor/MonitorGraph.qml
+        qml/monitor/MonitorPages.qml
+        qml/monitor/MonitorProcesses.qml
+        qml/monitor/MonitorWindow.qml
+        qml/monitor/ProcessRow.qml
+        qml/notes/NoteEditor.qml
+        qml/notes/NotesFind.qml
+        qml/notes/NotesQuestion.qml
+        qml/notes/NotesSidebar.qml
+        qml/notes/NotesStatus.qml
+        qml/notes/NotesTabs.qml
         qml/notes/NotesWindow.qml
         qml/picker/PickerWindow.qml
         qml/settings/AboutPage.qml
@@ -114,19 +126,26 @@ if(LINUX)
         qml/settings/CalendarSettings.qml
         qml/settings/ClipboardSettings.qml
         qml/settings/CommandTable.qml
+        qml/settings/DesktopsSettings.qml
         qml/settings/DictationSettings.qml
         qml/settings/ExtensionCatalog.qml
+        qml/settings/DesktopWidgetsSettings.qml
         qml/settings/FeaturePage.qml
+        qml/settings/MonitorSettings.qml
+        qml/settings/OtherExtension.qml
         qml/settings/FeatureUses.qml
         qml/settings/FilesSettings.qml
         qml/settings/FocusSettings.qml
         qml/settings/FolderRow.qml
         qml/settings/GeneralPage.qml
+        qml/settings/GesturePicture.qml
+        qml/settings/GesturesSettings.qml
         qml/settings/GuidePage.qml
         qml/settings/HomePage.qml
         qml/settings/MissingProgram.qml
         qml/settings/NavItem.qml
         qml/settings/NotesSettings.qml
+        qml/settings/Notice.qml
         qml/settings/ReaderSettings.qml
         qml/settings/RecordingPage.qml
         qml/settings/ScreenshotPage.qml
@@ -149,8 +168,26 @@ if(LINUX)
         qml/settings/SystemSettings.qml
         qml/settings/WebSettings.qml
         qml/settings/WelcomeTour.qml
+        qml/settings/WidgetField.qml
         qml/settings/WidgetsSettings.qml
         qml/settings/WindowsSettings.qml
+        qml/settings/LookSettings.qml
+        qml/look/DarkTimes.qml
+        qml/look/LookBar.qml
+        qml/look/LookBlur.qml
+        qml/look/LookColors.qml
+        qml/look/LookDesktop.qml
+        qml/look/LookDock.qml
+        qml/look/LookFonts.qml
+        qml/look/LookList.qml
+        qml/look/LookPicks.qml
+        qml/look/LookPreview.qml
+        qml/look/LookRow.qml
+        qml/look/LookSlider.qml
+        qml/look/LookSwitches.qml
+        qml/look/LookThemes.qml
+        qml/look/LookWallpaper.qml
+        qml/look/LookWindow.qml
         qml/settings/WorkspaceCard.qml
         qml/windows/LayoutEditor.qml
         qml/windows/ZonePicture.qml
@@ -172,6 +209,10 @@ if(LINUX)
         launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
+        desktop/desktop_widgets.cpp desktop/desktop_widgets.h desktop/widget_contents.cpp
+        desktop/widget_kinds.cpp desktop/widget_kinds.h
+        monitor/monitor.cpp monitor/monitor.h monitor/process_table.cpp monitor/process_table.h
+        monitor/readings.cpp monitor/readings.h
         extensions/extension_cli.cpp extensions/extension_cli.h
         extensions/extension_process.cpp extensions/extension_process.h
         extensions/extension_store.cpp extensions/extension_store.h
@@ -198,6 +239,7 @@ if(LINUX)
         launcher/lookup.cpp launcher/lookup.h
         launcher/lists.cpp launcher/palette_item.h launcher/script_lines.cpp launcher/script_lines.h
         launcher/notes_page.cpp launcher/meeting_bar.cpp launcher/meeting_bar.h
+        launcher/desktop_parts.cpp launcher/desktop_parts.h
         launcher/preview.cpp launcher/preview.h
         launcher/program_search.cpp launcher/program_search.h launcher/reminders.cpp launcher/reminders.h
         launcher/sources.h launcher/system_commands.cpp
@@ -207,8 +249,10 @@ if(LINUX)
         markup_painter.cpp
         web_pictures.cpp web_pictures.h diagnostics.cpp diagnostics.h saved_pictures.cpp saved_pictures.h
         backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
-        markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h network_proxy.cpp network_proxy.h output_files.h preferences.h helper_path.h recording_devices.cpp
+        markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h
+        note_view.cpp note_view.h notes_content.cpp notes_pages.cpp notes_tabs.cpp network_proxy.cpp network_proxy.h output_files.h preferences.h shortcut_owner.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
+        customiser.cpp customiser.h
         picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h studio.cpp studio.h
         translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h)
 endif()
@@ -221,7 +265,8 @@ qt_add_qml_module(daylayer
 
 # The generated type registration includes launcher/desktop_extras.h by its bare name.
 target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/launcher ${CMAKE_CURRENT_SOURCE_DIR}/extensions)
+    ${CMAKE_CURRENT_SOURCE_DIR}/launcher ${CMAKE_CURRENT_SOURCE_DIR}/extensions
+    ${CMAKE_CURRENT_SOURCE_DIR}/desktop ${CMAKE_CURRENT_SOURCE_DIR}/monitor)
 # Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
 qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
     FILES ${PROJECT_SOURCE_DIR}/data/emoji/emoji.tsv)

@@ -23,7 +23,7 @@ Column {
 
     Text {
         width: parent.width
-        text: page.backend.ownsShortcuts ? qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work everywhere. A red box means something else already uses those keys.") : qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
+        text: page.backend.ownsShortcuts ? qsTr("Give any command, app or script its own keys, or a short name to type in the palette. Keys work everywhere: one such as F5, some together, or two one after the other. A red box means something else already uses those keys.") : qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
         color: Tokens.muted
         wrapMode: Text.WordWrap
         font.pointSize: Tokens.textBody
@@ -41,6 +41,27 @@ Column {
                 checked: DesktopExtras.hyper
                 label: qsTr("Caps Lock as the Hyper key")
                 onToggled: value => DesktopExtras.hyper = value
+            }
+        }
+    }
+    Card {
+        visible: page.backend.ownsShortcuts
+        width: parent.width
+
+        SettingRow {
+            icon: "timer"
+            title: qsTr("Wait for the second keys")
+            description: qsTr("A shortcut can be two steps, such as Super+W and then T. This is how long Daylayer waits for the second one, with a list of them on the screen.")
+
+            Stepper {
+                bordered: true
+                value: page.backend.shortcutWait
+                from: 500
+                to: 5000
+                stepSize: 250
+                suffix: " ms"
+                label: qsTr("Wait for the second keys")
+                onMoved: value => page.backend.shortcutWait = value
             }
         }
     }

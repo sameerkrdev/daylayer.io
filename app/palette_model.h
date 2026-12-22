@@ -95,6 +95,12 @@ public:
     // Shortcuts and aliases, for the palette and the settings window.
     // Keys as text, "Ctrl+Alt+E"; empty for ones that cannot be a shortcut.
     [[nodiscard]] Q_INVOKABLE static QString keysText(int key, int modifiers);
+    // The same for a second step, which may be a plain letter; and whether it needs a first one.
+    [[nodiscard]] Q_INVOKABLE static QString stepText(int key, int modifiers);
+    [[nodiscard]] Q_INVOKABLE static bool standsAlone(const QString& step);
+    // While a box waits for keys, Daylayer's own shortcuts rest: the box gets them instead.
+    Q_INVOKABLE void setRecordingKeys(bool on);
+    [[nodiscard]] bool recordingKeys() const { return m_recordingKeys; }
     // Runs the command that has these keys. {found, hide, message}.
     Q_INVOKABLE QVariantMap runKeys(int key, int modifiers);
     Q_INVOKABLE void setKeys(const QString& id, const QString& keys);
@@ -167,6 +173,7 @@ signals:
     // The user ran a command or started an app.
     void used(const QString& id, const QString& title);
     // The store's shortcuts have changed.
+    void recordingKeysChanged();
     void shortcutsChanged();
 
 private:
@@ -213,6 +220,7 @@ private:
     [[nodiscard]] PaletteAction groupAction(const QString& id, const QString& title);
     void addToGroup(const QString& name, const QString& id);
 
+    bool m_recordingKeys = false;
     core::PaletteStore& m_store;
     std::vector<Group> m_groups;
     std::vector<DynamicSource> m_sources;

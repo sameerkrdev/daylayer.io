@@ -1,7 +1,7 @@
 {
   "uuid": "companion@daylayer.io",
   "name": "Daylayer companion",
-  "description": "Lets Daylayer list, focus and arrange windows, show places for them while you drag, quit and restart apps, keep a clipboard history, take the shortcuts set in Daylayer, type what you pick or whose keyword you type, and flash the screen when a capture is taken instead of before. Optional: Daylayer works without it.",
+  "description": "Lets Daylayer list, focus and arrange windows, show places for them while you drag, arrange desktops, corners and touchpad gestures as you set them, quit and restart apps, keep a clipboard history, take the shortcuts set in Daylayer, type what you pick or whose keyword you type, change the look of the top bar, the dock and blur, show Daylayer's widgets on the desktop and its numbers in the top bar, and flash the screen when a capture is taken instead of before. Optional: Daylayer works without it.",
   "shell-version": ["50"],
   "url": "https://daylayer.io"
 }

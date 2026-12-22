@@ -16,6 +16,7 @@ Only when you choose one of these:
 | A money conversion | The European Central Bank | Nothing about you; it downloads a list of rates |
 | `weather` and a place | open-meteo.com | The place |
 | The weather card, once you turn it on and name a place | open-meteo.com, when the palette opens, at most every half hour | The place |
+| A weather widget on the desktop, once you name a place in its settings | open-meteo.com, every half hour while the widget is in sight | The place |
 | `define` and a word | dictionaryapi.dev | The word |
 | A translation | MyMemory (mymemory.translated.net), or nobody with **This computer** | The text and the two languages |
 | **Translate while I type** (off at first) | MyMemory, whenever you pause in the window **Translate** | What you typed there |

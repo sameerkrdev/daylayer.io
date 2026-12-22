@@ -82,6 +82,7 @@ QString extensionOf(const QString& id) {
         {u"page.copied"_s, u"developer"_s},
         {u"page.projects"_s, u"developer"_s},
         {u"page.processes"_s, u"developer"_s},
+        {u"page.monitor"_s, u"monitor"_s},
         {u"page.ports"_s, u"developer"_s},
         {u"page.services"_s, u"developer"_s},
         {u"palette.pick-color"_s, u"developer"_s},
@@ -442,6 +443,16 @@ QList<PaletteItem> Launcher::commands() {
                            .items = [this](const QString&) { return calculationRows(); }});
     result += snippetCommands();
     result += noteCommands();
+    result << command(
+        u"page.monitor"_s, tr("Resource monitor"), u"monitor"_s,
+        {u"system activity task manager processor cpu memory ram temperature network"_s},
+        [this] {
+            m_palette.hide();
+            m_monitor.show();
+            return QString();
+        },
+        After::Hide);
+    result += desktopWidgetCommands();
     result += translateCommands();
     result << command(
         u"palette.scripts"_s, tr("Open the scripts folder"), u"folder"_s,
@@ -493,6 +504,44 @@ QList<PaletteItem> Launcher::commands() {
         return !extension.isEmpty() && !preferences::extensionOn(extension);
     });
     return result;
+}
+
+// The widgets on the desktop; everything here can also be done with the mouse on them.
+QList<PaletteItem> Launcher::desktopWidgetCommands() {
+    if (!preferences::extensionOn(u"desktopWidgets"_s)) {
+        return {};
+    }
+    const auto command = [](const QString& id, const QString& title, const QString& icon,
+                            const QString& keywords, const std::function<QString()>& run) {
+        PaletteItem result = item(id, title, u"icon:"_s + icon,
+                                  {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
+        result.keywords = {keywords};
+        result.kind = tr("Command");
+        return result;
+    };
+    const bool hidden = m_desktop.isHidden();
+    const bool locked = m_desktop.isLocked();
+    return {command(u"desk.edit"_s, tr("Edit widgets"), u"grid"_s, u"desktop add gallery move"_s,
+                    [this] { return m_desktop.show(u"edit"_s); }),
+            command(u"desk.peek"_s, tr("Show widgets above the windows"), u"layers"_s,
+                    u"desktop peek front"_s, [this] { return m_desktop.show(u"peek"_s); }),
+            command(u"desk.note"_s, tr("New sticky note on the desktop"), u"note"_s,
+                    u"add memo post widget"_s,
+                    [this] {
+                        const QString problem = m_desktop.add(u"note"_s);
+                        return problem.isEmpty() ? m_desktop.show(u"note"_s) : problem;
+                    }),
+            command(u"desk.hide"_s, hidden ? tr("Show the widgets again") : tr("Hide all widgets"),
+                    u"layers"_s, u"desktop show hide"_s,
+                    [this, hidden] {
+                        m_desktop.setHidden(!hidden);
+                        return QString();
+                    }),
+            command(u"desk.lock"_s, locked ? tr("Unlock the widgets") : tr("Lock the widgets"),
+                    u"layers"_s, u"desktop move fixed"_s, [this, locked] {
+                        m_desktop.setLocked(!locked);
+                        return QString();
+                    })};
 }
 
 PaletteItem Launcher::newScriptCommand() {
@@ -585,6 +634,7 @@ QString Launcher::featureOf(const QString& id) {
     static const QList<std::pair<QString, QString>> kPrefixes{
         {u"system."_s, u"systemCommands"_s},
         {u"window."_s, u"windows"_s},
+        {u"look."_s, u"look"_s},
         {u"focus."_s, u"everyday"_s},
         {u"capture."_s, u"screenshot"_s},
         {u"page.captures"_s, u"screenshot"_s},
@@ -595,6 +645,7 @@ QString Launcher::featureOf(const QString& id) {
         {u"ssh:"_s, u"terminal"_s},
         {u"link:"_s, u"web"_s},
         {u"ext:"_s, u"extensions"_s},
+        {u"desk."_s, u"desktopWidgets"_s},
         {u"app.store"_s, u"extensions"_s},
     };
     for (const auto& [prefix, feature] : kPrefixes) {

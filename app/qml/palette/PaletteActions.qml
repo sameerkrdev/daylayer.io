@@ -3,7 +3,7 @@
 // result's name on top, the main actions with their keys as caps, a line, then the rest, and a
 // search line at the foot: typing narrows the list. An action with others under it (CMD-151) opens
 // them in its place: Right or Enter goes in, Left or Escape back. The palette keeps the keyboard and hands the
-// keys on to handleKey(). The notes window uses it too.
+// keys on to handleKey(). The notes window uses it too, with a line of `details` under some titles.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -149,10 +149,12 @@ Panel {
                 readonly property bool headed: root.filter === "" && (modelData.section ?? "") !== "" && modelData.section !== root.shown[index - 1]?.section
 
                 width: ListView.view.width
-                height: 36 + (headed ? 26 : (parted ? 2 * Tokens.space + 1 : 0))
+                readonly property int rowHeight: modelData.details ? 46 : 36
+
+                height: rowHeight + (headed ? 26 : (parted ? 2 * Tokens.space + 1 : 0))
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
-                Accessible.description: modelData.more ? qsTr("Opens more actions") : ""
+                Accessible.description: modelData.more ? qsTr("Opens more actions") : (modelData.details ?? "")
                 Accessible.selected: index === root.current
 
                 Text {
@@ -180,7 +182,7 @@ Panel {
                 Rectangle {
                     anchors.bottom: parent.bottom
                     width: parent.width
-                    height: 36
+                    height: action.rowHeight
                     radius: Tokens.radiusControl
                     color: action.index === root.current ? Tokens.selected : "transparent"
 
@@ -190,15 +192,28 @@ Panel {
                         name: action.modelData.icon
                         color: action.modelData.confirm ? Tokens.error : (action.index === root.current ? Tokens.text : Tokens.muted)
                     }
-                    Text {
+                    Column {
                         x: 36
                         width: parent.width - x - (keys.visible ? keys.width : 0) - (opens.visible ? opens.width : 0) - 2 * Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
-                        text: action.modelData.title
-                        textFormat: Text.PlainText
-                        color: action.modelData.confirm ? Tokens.error : Tokens.text
-                        elide: Text.ElideRight
-                        font.pointSize: Tokens.textBody
+
+                        Text {
+                            width: parent.width
+                            text: action.modelData.title
+                            textFormat: Text.PlainText
+                            color: action.modelData.confirm ? Tokens.error : Tokens.text
+                            elide: Text.ElideRight
+                            font.pointSize: Tokens.textBody
+                        }
+                        Text {
+                            visible: text !== ""
+                            width: parent.width
+                            text: action.modelData.details ?? ""
+                            textFormat: Text.PlainText
+                            color: Tokens.muted
+                            elide: Text.ElideRight
+                            font.pointSize: Tokens.textHint
+                        }
                     }
                     KeyCombo {
                         id: keys

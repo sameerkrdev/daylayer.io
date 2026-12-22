@@ -5,6 +5,7 @@
 #include "core/palette/suggest_keys.h"
 #include "launcher/preview.h"
 #include "preferences.h"
+#include "shortcut_owner.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -423,10 +424,13 @@ QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString&
             return QList<PaletteItem>{row};
         }
         row.title = clear ? tr("Remove %1").arg(m_store.keysOf(id)) : tr("Use %1").arg(keys);
-        for (const core::PaletteStore::Shortcut& other : m_store.shortcuts()) {
-            if (!clear && other.keys == keys && other.id != id) {
-                row.subtitle = tr("Takes it from “%1”").arg(other.title);
+        if (const auto other = shortcutOwner(m_store, keys, id)) {
+            if (other->clash != core::KeyClash::Same) {
+                row.title = tr("%1 cannot be used").arg(keys);
+                row.subtitle = tr("“%1” starts with these keys. Press others.").arg(other->title);
+                return QList<PaletteItem>{row};
             }
+            row.subtitle = tr("Takes it from “%1”").arg(other->title);
         }
         row.actions = {{.title = tr("Save"),
                         .icon = u"check"_s,
@@ -467,13 +471,7 @@ QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString&
                                  },
                              .after = PaletteAction::After::Stay};
     };
-    QStringList taken;
-    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
-        taken << preferences::shortcutKeys(shortcut);
-    }
-    for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
-        taken << shortcut.keys;
-    }
+    QStringList taken = usedKeys(m_store);
     constexpr int kOffered = 3;
     for (int i = 0; i < kOffered; ++i) {
         const QString keys = core::suggestKeys(title, taken);
@@ -491,24 +489,39 @@ QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString&
     return actions;
 }
 
-QString PaletteModel::keysText(int key, int modifiers) {
+QString PaletteModel::stepText(int key, int modifiers) {
     const auto held =
         Qt::KeyboardModifiers::fromInt(static_cast<unsigned int>(modifiers)) &
         (Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier | Qt::MetaModifier);
-    const bool function = key >= Qt::Key_F1 && key <= Qt::Key_F35;
-    const bool modifierOnly = (key >= Qt::Key_Shift && key <= Qt::Key_ScrollLock) ||
-                              key == Qt::Key_AltGr || key == Qt::Key_Super_L ||
-                              key == Qt::Key_Super_R || key == Qt::Key_Hyper_L ||
-                              key == Qt::Key_Hyper_R || key == 0 || key == Qt::Key_unknown;
-    // A letter alone, or with Shift, is for typing.
-    const bool hyperHeld = (static_cast<unsigned int>(modifiers) & Qt::GroupSwitchModifier) != 0;
-    if (modifierOnly ||
-        (!function && !hyperHeld && (held & ~Qt::ShiftModifier) == Qt::NoModifier)) {
+    // Compose and the dead keys, which only begin a letter.
+    constexpr int kFirstInput = 0x01001100;
+    constexpr int kLastInput = 0x010012ff;
+    const bool noKey = (key >= Qt::Key_Shift && key <= Qt::Key_ScrollLock) ||
+                       (key >= kFirstInput && key <= kLastInput) || key == Qt::Key_Super_L ||
+                       key == Qt::Key_Super_R || key == Qt::Key_Hyper_L || key == Qt::Key_Hyper_R ||
+                       key == 0 || key == Qt::Key_unknown;
+    if (noKey) {
         return {};
     }
     // Qt has no modifier for Hyper; KeyField.qml says it with this one.
+    const bool hyperHeld = (static_cast<unsigned int>(modifiers) & Qt::GroupSwitchModifier) != 0;
     return (hyperHeld ? u"Hyper+"_s : QString()) +
            QKeySequence(key | static_cast<int>(held.toInt())).toString(QKeySequence::PortableText);
+}
+
+bool PaletteModel::standsAlone(const QString& step) {
+    return core::standsAlone(step);
+}
+
+void PaletteModel::setRecordingKeys(bool on) {
+    if (std::exchange(m_recordingKeys, on) != on) {
+        emit recordingKeysChanged();
+    }
+}
+
+QString PaletteModel::keysText(int key, int modifiers) {
+    const QString step = stepText(key, modifiers);
+    return !step.isEmpty() && core::standsAlone(step) ? step : QString();
 }
 
 QVariantMap PaletteModel::runKeys(int key, int modifiers) {

@@ -82,6 +82,8 @@ add_library(daylayer_core STATIC
     desktop/proxy.h
     desktop/streams.cpp
     desktop/streams.h
+    desktop/widget_store.cpp
+    desktop/widget_store.h
     desktop/year_store.cpp
     desktop/year_store.h
     dictation/dictation.cpp
@@ -104,10 +106,34 @@ add_library(daylayer_core STATIC
     focus/focus.h
     ipc/request.cpp
     ipc/request.h
+    look/look_file.cpp
+    look/look_file.h
+    look/look_settings.cpp
+    look/look_settings.h
+    look/sun.cpp
+    look/sun.h
+    look/theme_scan.cpp
+    look/theme_scan.h
+    notes/note_code.cpp
+    notes/note_code.h
+    notes/note_find.cpp
+    notes/note_find.h
+    notes/note_json.cpp
+    notes/note_json.h
+    notes/note_kind.cpp
+    notes/note_kind.h
+    notes/note_pages.cpp
+    notes/note_pages.h
     notes/note_store.cpp
     notes/note_store.h
+    notes/note_table.cpp
+    notes/note_table.h
+    notes/note_tabs.cpp
+    notes/note_tabs.h
     notes/note_text.cpp
     notes/note_text.h
+    notes/text_file.cpp
+    notes/text_file.h
     palette/desktop_entry.cpp
     palette/desktop_entry.h
     palette/fuzzy.cpp
@@ -136,6 +162,8 @@ add_library(daylayer_core STATIC
     programs/install_hint.h
     system/diagnostics.cpp
     system/diagnostics.h
+    system/proc.cpp
+    system/proc.h
     system/saved_pictures.cpp
     system/saved_pictures.h
     text/qr_code.cpp

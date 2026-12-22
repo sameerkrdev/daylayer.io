@@ -28,6 +28,7 @@ jobs:
       - run: shellcheck scripts/*.sh .githooks/*
       - run: scripts/test-lint-commit-msg.sh
       - run: node --test tests/browser/*.test.js
+      - run: node --test tests/companion/*.test.js
       - run: python3 -I sdk/test_sdk.py
       - run: python3 store/scripts/test_store.py
 

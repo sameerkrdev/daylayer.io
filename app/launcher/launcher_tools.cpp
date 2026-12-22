@@ -892,6 +892,21 @@ QList<PaletteItem> Launcher::toolCommands() {
     newest.keywords = {u"paste last latest screenshot picture"_s};
     newest.kind = tr("Command");
     result << newest;
+    if (preferences::extensionOn(u"look"_s)) {
+        PaletteItem look = item(u"look.open"_s, tr("Customise the desktop"), u"icon:theme"_s,
+                                {{.title = tr("Open"),
+                                  .icon = u"play"_s,
+                                  .run =
+                                      [this] {
+                                          m_look.open();
+                                          return QString();
+                                      },
+                                  .after = After::Hide}});
+        look.kind = tr("Command");
+        look.keywords = {u"theme look wallpaper background dock top bar blur font icons cursor "
+                         "dark light night accent colour color tweaks appearance"_s};
+        result << look;
+    }
     result << simple(u"collection"_s, u"layers"_s, u"file buffer basket several zip move"_s,
                      tr("File collection"), tr("Search the collection"),
                      [this] { return collectionRows(); });

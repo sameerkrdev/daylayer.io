@@ -1,6 +1,6 @@
 # WRK — Window and workspace manager
 
-**Status:** WRK-090 and WRK-091 were built on 2026-12-22: the free grid (mouse, arrow keys, Esc) and `window.set` on two screens were run in a private headless GNOME 50, not by hand. Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. On 2026-12-22 WRK-009 (switch to the next or previous workspace) and WRK-038 to WRK-045 were added: Daylayer works out each place itself (`core/window/tiling.cpp`, unit tested) and the companion only moves the window. They need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in, so they are **not tested by hand** or live. Also added on 2026-12-22: WRK-050 to WRK-059 (own window commands, layouts of several apps, windows of the same app, key presets). Their logic is unit tested (`core/window/layout.cpp`) and a private headless GNOME 50 session ran a layout of two apps on two screens and an own command as they should; **not tested by hand**. Built on 2026-12-22 as well ([ADR 0028](../adr/0028-tiling-in-the-companion.md)): layouts and their editor, snapping while dragging, the picker, workspaces with a start panel, and the rest of WRK-070 to WRK-087, with WRK-003 to WRK-006, WRK-008, WRK-012, WRK-013, WRK-017, WRK-019, WRK-022, and the first step of WRK-028 to WRK-030. The companion's part ran with a virtual mouse and keyboard in a private headless GNOME 50.1; the new windows were rendered offscreen with stand-in data. On 2026-12-22 the app and the companion also ran together in a private headless GNOME 50 with a virtual mouse: window commands, snapping to the left edge, the earlier size on dragging away, Ctrl and a place, "What goes here?", the layout editor opening, and three windows tiled automatically. **Nothing was tested by hand or on a real screen.** All of it is off until the user turns it on. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
+**Status:** WRK-100 to WRK-118 ([ADR 0037](../adr/0037-desktops-in-the-companion.md)) were written on 2026-12-22. Run in a private headless GNOME 50 on 2026-12-22: the choices at all four sides, the screen's edge, Ctrl, the picture of what goes in the free place, the menu of the title bar and the icon in the top bar, and small desktops at the left of the overview. Not run: automatic tiling with these, hot corners, the layout editor. Nothing was tried by hand. WRK-090 and WRK-091 were built on 2026-12-22: the free grid (mouse, arrow keys, Esc) and `window.set` on two screens were run in a private headless GNOME 50, not by hand. Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. On 2026-12-22 WRK-009 (switch to the next or previous workspace) and WRK-038 to WRK-045 were added: Daylayer works out each place itself (`core/window/tiling.cpp`, unit tested) and the companion only moves the window. They need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in, so they are **not tested by hand** or live. Also added on 2026-12-22: WRK-050 to WRK-059 (own window commands, layouts of several apps, windows of the same app, key presets). Their logic is unit tested (`core/window/layout.cpp`) and a private headless GNOME 50 session ran a layout of two apps on two screens and an own command as they should; **not tested by hand**. Built on 2026-12-22 as well ([ADR 0028](../adr/0028-tiling-in-the-companion.md)): layouts and their editor, snapping while dragging, the picker, workspaces with a start panel, and the rest of WRK-070 to WRK-087, with WRK-003 to WRK-006, WRK-008, WRK-012, WRK-013, WRK-017, WRK-019, WRK-022, and the first step of WRK-028 to WRK-030. The companion's part ran with a virtual mouse and keyboard in a private headless GNOME 50.1; the new windows were rendered offscreen with stand-in data. On 2026-12-22 the app and the companion also ran together in a private headless GNOME 50 with a virtual mouse: window commands, snapping to the left edge, the earlier size on dragging away, Ctrl and a place, "What goes here?", the layout editor opening, and three windows tiled automatically. **Nothing was tested by hand or on a real screen.** All of it is off until the user turns it on. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
 
 Save app groups and layouts; automate window positioning only when supported. Save the session before logout and bring it back after login ([ADR 0016](../adr/0016-session-save-and-restore.md)).
 
@@ -74,7 +74,7 @@ Save app groups and layouts; automate window positioning only when supported. Sa
 | WRK-078 | P1 | A workspace can be saved again for another set of monitors; the one that fits is used |
 | WRK-079 | P1 | Save what is open into a workspace that is there; what each app opens stays |
 | WRK-080 | P1 | GNOME's edge tiling rests only while Daylayer's is on, and is put back, also after a crash |
-| WRK-081 | P1 | Say when another extension also moves windows, and let the user choose; never turn it off |
+| WRK-081 | P1 | Say when another extension also moves windows, and let the user choose; never turn it off by itself (WRK-117) |
 | WRK-082 | P1 | Six layouts to start from, turned for a screen that is higher than wide, and a chosen layout per monitor |
 | WRK-083 | P2 | Larger, smaller, and middle two thirds |
 | WRK-084 | P2 | The gap can be only between windows, not at the screen's edges |
@@ -83,10 +83,29 @@ Save app groups and layouts; automate window positioning only when supported. Sa
 | WRK-087 | P1 | Start panel: waiting, in place, open but not in place, did not open, for each app of a workspace |
 | WRK-090 | P2 | Draw a window's place on a grid of 12 by 8 cells, with the mouse or the keyboard |
 | WRK-091 | P2 | `daylayer run window.set` with a size, a place and a screen |
+| WRK-100 | P1 | One switch, "Arrange windows by mouse", for all that happens while a window is dragged |
+| WRK-101 | P1 | Near each side of the screen, a strip with the places that fit there; how near can be set |
+| WRK-102 | P2 | The key that shows the layout can be Ctrl, Alt or Super; the right mouse button does the same |
+| WRK-103 | P1 | After a drop, the free places show live pictures of the other windows, one place after the other |
+| WRK-104 | P1 | A layout for each desktop and screen |
+| WRK-105 | P1 | An icon in GNOME's top bar to choose, make and edit layouts, and for automatic tiling |
+| WRK-106 | P2 | Layouts as a JSON file, to export and import; checked when read |
+| WRK-107 | P1 | The title bar's menu has the best free place, the leftmost, the rightmost and the layouts |
+| WRK-108 | P2 | Super with the arrows goes through the places, only when the user turns it on |
+| WRK-109 | P2 | Width, colour and roundness of the border around the window in use |
+| WRK-110 | P2 | Desktops beside or below each other |
+| WRK-111 | P1 | Small desktops in the overview at any side, in a size of the user's |
+| WRK-112 | P1 | Close a desktop with a click, drag it to another place, drag windows between desktops |
+| WRK-113 | P1 | Names for desktops, GNOME's own setting, and a sign when the desktop changes |
+| WRK-114 | P2 | The dash in the overview at the top, or none |
+| WRK-115 | P1 | An action for each corner of the screen and for the bottom edge |
+| WRK-116 | P1 | The next desktop by scrolling on the top bar or at a side of the screen |
+| WRK-117 | P1 | A button that turns off another extension that does the same, never without it |
+| WRK-118 | P1 | Layout editor by mouse: click splits, Ctrl+click the other way, right-click takes a place away |
 
 Words, since 2026-12-22: a **layout** is places without apps, a **workspace** is the user's saved set of apps with their places, and GNOME's workspaces are called **desktops** in these features. WRK-053 to WRK-056 say "layout" for what is now a workspace; the file still does too (`layouts` in `windows.json`, next to `zoneLayouts`).
 
-Not built: a layout per desktop, raising the windows of a workspace together, matching windows by title, changing the layout with the wheel or digits during a drag, WRK-031's list of apps never to save, and the session helpers WRK-032 to WRK-036.
+Not built: raising the windows of a workspace together, matching windows by title, changing the layout with the wheel or digits during a drag, WRK-031's list of apps never to save, and the session helpers WRK-032 to WRK-036.
 
 ## User experience and implementation
 

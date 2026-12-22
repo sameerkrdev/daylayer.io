@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The layout editor (WRK-004): the places of a layout on a picture of the screen. A click chooses
-// a place to split, Shift+click more of them to merge; the lines between them are dragged. All of
-// it works from the keyboard too: Tab, S, Shift+S, M, the arrows on a line, Delete, Ctrl+Z, Ctrl+S.
+// The layout editor (WRK-004): the places of a layout on a picture of the screen. A click splits a
+// place, Ctrl+click the other way, a right-click takes it away; Shift+click chooses more of them to
+// merge; the lines between them are dragged. All of it works from the keyboard too: Tab, S, Shift+S, M, the arrows on a line, Delete, Ctrl+Z, Ctrl+S.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -54,6 +54,30 @@ Window {
         change(backend.split(zones, chosen[0], sideBySide));
         // The boxes are new ones now.
         Qt.callLater(() => boxes.itemAt(root.chosen[0])?.forceActiveFocus());
+    }
+    // The longer side in two, or the other one.
+    function splitAt(index: int, otherWay: bool): void {
+        chosen = [index];
+        split(wide(index) !== otherWay);
+    }
+    function wide(index: int): bool {
+        const ratio = screenNow ? screenNow.width / Math.max(1, screenNow.height) : 16 / 9;
+        return zones[index].width * ratio >= zones[index].height;
+    }
+    // Its space goes to the one beside it, or to more of them when none has the same side.
+    function removeAt(index: int): void {
+        for (let i = 0; i < zones.length; i++) {
+            const next = i === index ? [] : backend.merge(zones, [index, i]);
+            if (next.length === zones.length - 1) {
+                chosen = [];
+                change(next);
+                return;
+            }
+        }
+        const zone = zones[index];
+        const line = backend.lines(zones).find(one => one.vertical ? [zone.x, zone.x + zone.width].some(x => Math.abs(x - one.at) < 0.001) && one.from < zone.y + zone.height && one.to > zone.y : [zone.y, zone.y + zone.height].some(y => Math.abs(y - one.at) < 0.001) && one.from < zone.x + zone.width && one.to > zone.x);
+        chosen = [];
+        change(line ? backend.deleteLine(zones, line) : []);
     }
     function merge(): void {
         if (chosen.length < 2)
@@ -304,8 +328,31 @@ Window {
                         id: zoneMouse
 
                         anchors.fill: parent
+                        property bool otherWay: false
+
                         hoverEnabled: true
-                        onClicked: mouse => root.choose(zone.index, (mouse.modifiers & (Qt.ShiftModifier | Qt.ControlModifier)) !== 0)
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onPositionChanged: mouse => otherWay = (mouse.modifiers & Qt.ControlModifier) !== 0
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                root.removeAt(zone.index);
+                            else if (mouse.modifiers & Qt.ShiftModifier)
+                                root.choose(zone.index, true);
+                            else
+                                root.splitAt(zone.index, (mouse.modifiers & Qt.ControlModifier) !== 0);
+                        }
+                    }
+                    // Where a click would split it.
+                    Rectangle {
+                        readonly property bool upright: (zone.modelData.width * board.ratio >= zone.modelData.height) !== zoneMouse.otherWay
+
+                        visible: zoneMouse.containsMouse
+                        anchors.centerIn: parent
+                        width: upright ? 2 : parent.width - 16
+                        height: upright ? parent.height - 16 : 2
+                        radius: 1
+                        color: Tokens.accentFill
+                        opacity: 0.5
                     }
                     Column {
                         anchors.centerIn: parent
@@ -436,7 +483,7 @@ Window {
         anchors.bottomMargin: Tokens.padSmall
         x: Tokens.padLarge
         width: parent.width - 2 * x
-        text: root.message !== "" ? root.message : qsTr("Click a place to split it. Drag a line to move it. Shift+click chooses more places to merge.")
+        text: root.message !== "" ? root.message : qsTr("Click a place to split it, Ctrl+click for the other way, right-click to take it away. Drag a line to move it. Shift+click chooses places to merge.")
         color: root.message !== "" ? Tokens.error : Tokens.muted
         wrapMode: Text.Wrap
         font.pointSize: Tokens.textHint

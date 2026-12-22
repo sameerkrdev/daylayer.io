@@ -33,6 +33,8 @@ public:
     Q_INVOKABLE static QString clearYear();
     // Call it after changing a setting; the settings are saved a moment later.
     Q_INVOKABLE void changed() { m_later.start(); }
+    // When the sun rises and sets today at a place, or why that is not known.
+    Q_INVOKABLE [[nodiscard]] static QString sunText(const QString& place);
 
 signals:
     void hyperChanged();
@@ -55,8 +57,8 @@ void countFocus(int minutes);
 
 } // namespace extras
 
-// Turns the dark appearance on and off at the times in the settings (SYS-061). In between, the
-// user's own choice stays.
+// Turns the dark appearance on and off at the times in the settings (SYS-061), or with the sun
+// (SYS-113). In between, the user's own choice stays.
 class DarkSchedule : public QObject {
     Q_OBJECT
 

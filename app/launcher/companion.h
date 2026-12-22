@@ -6,6 +6,7 @@
 #include "palette_item.h"
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
 #include <QRect>
@@ -65,6 +66,7 @@ public:
         QRect area;   // Free of panels.
         QString key;  // As core::monitorKeys() names it; `name` from an older extension.
         QString model;
+        int desktop = 0; // The one of GNOME's that is shown, from 0.
     };
     // Looks at all windows, last used first, and the screens. No screens: an older extension, or
     // none.
@@ -75,13 +77,34 @@ public:
     // Settings and layouts for tiling inside GNOME (ADR 0028), none for an empty object. `done`
     // tells whether the extension knows how.
     void setTiling(const QJsonObject& config, const std::function<void(bool)>& done);
+    // The look of the top bar, the dock and blur (ADR 0040), GNOME's own for an empty object.
+    // `done` as for setTiling().
+    void setLook(const QJsonObject& config, const std::function<void(bool)>& done);
     // Shows the layout "picker", the keyboard mode's "keys", the free "grid", a "layout" to try, or
     // a workspace's "progress"; `done` gets false when it could not.
     void show(const QString& what, const QJsonObject& details,
               const std::function<void(bool)>& done = {});
+    // Desktops by mouse (ADR 0037) and gestures (ADR 0038), GNOME's own for an empty object;
+    // `method` is "SetDesktops" or "SetGestures". `done` tells whether the extension knows how.
+    void setPart(const QString& method, const QJsonObject& config,
+                 const std::function<void(bool)>& done);
+    // One of act()'s for the window used last, and says so when nothing could be done.
+    QString doOrSay(const QString& what);
+    // Turns off another GNOME extension, which the user asked for; `done` gets whether it did.
+    void turnOff(const QString& uuid, const std::function<void(bool)>& done);
     // The words about the next meeting in the top bar (NOT-081); empty for none. `done` gets false
     // when the extension is an older one.
     void setMeeting(const QString& words, const std::function<void(bool)>& done);
+    // The monitor's numbers in the top bar (SYS-103); empty for none. `done` gets whether the
+    // extension knows how, and whether the bar is in sight.
+    void setNumbers(const QString& words, const std::function<void(bool known, bool seen)>& done);
+    // The widgets on the desktop (ADR 0039): all of them with their settings, or an empty object
+    // for none. `done` gets a problem that GNOME had, empty when it went well.
+    void setWidgets(const QJsonObject& config, const std::function<void(const QString&)>& done);
+    // What widgets show, by their ids.
+    static void widgetData(const QJsonObject& contents);
+    // Brings the widgets above the windows: "edit" or "peek"; `done` gets false when it could not.
+    void showWidgets(const QString& what, const std::function<void(bool)>& done);
     // To GNOME's desktop `index`, from 0; it makes more of them where it has fewer.
     static void toDesktop(uint id, int index);
     // Puts a window at `target`; "restore" takes it back.
@@ -132,6 +155,8 @@ public:
     void replaceKeyword(const QString& text);
     // For when the extension is not there: what it is, and how to turn it on.
     [[nodiscard]] static QList<PaletteItem> help();
+    // Turns the extension on, when the user asks for it. A message.
+    static QString turnOn();
 
 signals:
     void windowsChanged();
@@ -163,8 +188,12 @@ signals:
     void screensChanged();
     // The user chose a layout for the screen with this connector.
     void layoutPicked(const QString& connector, const QString& layout);
+    // The same for one of GNOME's desktops, from 0.
+    void layoutPickedOn(const QString& connector, int desktop, const QString& layout);
     // A key of the keyboard mode was pressed.
     void modeKey(const QString& id);
+    // The user did something with a widget on the desktop.
+    void widgetEvent(const QJsonObject& event);
 
 private slots:
     void onWindowEvent(const QString& what, uint window, const QString& appId) {
@@ -174,7 +203,11 @@ private slots:
     void onLayoutPicked(const QString& connector, const QString& layout) {
         emit layoutPicked(connector, layout);
     }
+    void onLayoutPickedOn(const QString& connector, int desktop, const QString& layout) {
+        emit layoutPickedOn(connector, desktop, layout);
+    }
     void onModeKey(const QString& id) { emit modeKey(id); }
+    void onWidgetEvent(const QString& json);
     void onAppBlocked(const QString& id) { emit appBlocked(id); }
     void onFront(const QString& id, bool fullscreen) { emit front(id, fullscreen); }
     void onSnippetTyped(const QString& keyword) { emit keywordTyped(keyword); }
@@ -201,10 +234,12 @@ private: // NOLINT(readability-redundant-access-specifiers)
                      const std::function<void()>& failed);
     static void moveResize(uint id, const QRect& frame, const QRect& target);
     void restore(uint id, const QRect& frame);
+    void grabPairs(const QJsonArray& pairs, const QStringList& taken);
     // Calls a method that answers yes or no; no when it fails.
     void askYesNo(const QDBusMessage& call, const std::function<void(bool)>& done);
 
     QList<PaletteItem> m_windows;
+    int m_grabs = 0; // Counts grabKeys(): only the answer to the last one matters.
     // Where the next copy came from: ClipboardFrom comes just before each copy.
     QString m_app;
     QString m_appId;

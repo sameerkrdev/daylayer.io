@@ -94,7 +94,8 @@ private slots:
             .layouts = {{.id = u"mine"_s,
                          .name = u"Writing"_s,
                          .zones = {{0, 0, 0.7, 1}, {0.7, 0, 0.3, 1}}}},
-            .screenLayouts = {{u"Dell 1"_s, u"mine"_s}}};
+            .screenLayouts = {{u"Dell 1"_s, u"mine"_s}},
+            .deskLayouts = {{u"Dell 1"_s, QMap<int, QString>{{2, u"halves"_s}}}}};
         QCOMPARE(windowBook(toJson(book)), std::optional(book));
         QVERIFY(!windowBook("not json"));
         QVERIFY(!windowBook("[]"));
@@ -108,6 +109,41 @@ private slots:
                 .value_or(WindowBook());
         QCOMPARE(old.workspaces.value(0).windows.value(0).place, QRectF(0, 0, 1, 1));
         QVERIFY(old.layouts.isEmpty());
+    }
+
+    static void aLayoutPerDesktop() {
+        WindowBook book;
+        book.screenLayouts.insert(u"A"_s, u"halves"_s);
+        book.deskLayouts[u"A"_s].insert(1, u"mine"_s);
+        QCOMPARE(layoutFor(book, u"A"_s, 1, true), u"mine"_s);
+        QCOMPARE(layoutFor(book, u"A"_s, 0, true), u"halves"_s);
+        QCOMPARE(layoutFor(book, u"A"_s, 1, false), u"halves"_s);
+        QVERIFY(layoutFor(book, u"B"_s, 1, true).isEmpty());
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void layoutsAreGivenToOthers() {
+        const QList<daylayer::core::ZoneLayout> layouts{
+            {.id = u"mine"_s, .name = u"Writing"_s, .zones = {{0, 0, 0.7, 1}, {0.7, 0, 0.3, 1}}}};
+        const QByteArray json = layoutsToJson(layouts);
+        QVERIFY(!json.contains("mine"));
+        const auto read = layoutsFromJson(json);
+        QCOMPARE(read.size(), 1);
+        QCOMPARE(read.constFirst().name, u"Writing"_s);
+        QCOMPARE(read.constFirst().zones, layouts.constFirst().zones);
+        QVERIFY(read.constFirst().id.isEmpty());
+        QVERIFY(layoutsFromJson("no").isEmpty());
+        QVERIFY(layoutsFromJson(toJson(WindowBook())).isEmpty());
+    }
+
+    // Outside the screen, without a name, too small, and one that is fine with a long name.
+    static void foreignLayoutsAreChecked() {
+        const auto read = layoutsFromJson(
+            R"({"daylayerLayouts": 1, "layouts": [{"name": "A", "zones": [[0, 0, 2, 1]]},
+            {"zones": [[0, 0, 1, 1]]}, {"name": "B", "zones": [[0, 0, 0.001, 1]]}, 7,
+            {"name": "  C   c ", "zones": [[0, 0, 1, 1]]}]})");
+        QCOMPARE(read.size(), 1);
+        QCOMPARE(read.constFirst().name, u"C c"_s);
     }
 
     static void aWorkspacePerSetOfScreens() {

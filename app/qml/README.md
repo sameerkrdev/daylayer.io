@@ -11,9 +11,11 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 | `settings/` | Settings window, one file per page, and the cards only settings use | `SettingsWindow` (C++) |
 | `palette/` | The command palette, with the AI's answer (`PaletteAnswer`). The notes window shares its `PaletteActions` | `Palette` (C++) |
 | `ai/` | The AI chat window, and what it shares: `ChatView` and `ChatMessage` (the messages, also in the palette), `ModelPicker` (also in Settings), attachments (`AttachMenu`, `AttachmentCards`) `ToolCards` (what a tool wants to do, to allow or refuse) and `ToolMentions` (the names after "@") | `Ai` (C++), palette, settings |
-| `notes/` | The notes window | `Notes` (C++) |
+| `monitor/` | The resource monitor: its window, graph, pages and list of programs | `Monitor` (C++) |
+| `notes/` | The notes window: `NotesWindow` (keys, menus and what holds the parts), `NotesSidebar`, `NotesTabs`, `NoteEditor` (the text and what is drawn around it), `NotesFind`, `NotesStatus`, `NotesQuestion` | `Notes` (C++) |
 | `forms/` | The form for a snippet or a quick link | `EntryForm` (C++) |
 | `translate/` | The translation window | `TranslateWindow` (C++) |
+| `look/` | The customisation window with its pages, `LookPreview` (a drawing of a desktop), the rows for a setting of the desktop (`LookRow`, `LookSwitches`, `LookPicks`, `LookSlider`), and `DarkTimes` (also in Settings) | `Customiser` (C++), settings |
 | `windows/` | The layout editor, and `ZonePicture`, the small picture of a layout or workspace (also in Settings) | `Tiling` (C++), settings |
 | top level | Module-wide singletons: `Preferences` and `ThemeCatalog` (colour themes; `Tokens` takes its colours from the chosen one) | Every window |
 

@@ -168,6 +168,10 @@ PalettePage Launcher::addToNotePage(const QString& text) {
                                       [this] { return m_notes.today(); });
                     }
                     for (const Notes::Found& found : m_notes.search(query)) {
+                        if (!core::isMarkdown(found.note.file) &&
+                            core::noteEnding(found.note.file) != u"txt") {
+                            continue;
+                        }
                         PaletteItem note = row(found.note.title, u"icon:note"_s,
                                                [file = found.note.file] { return file; });
                         note.subtitle = found.excerpt;

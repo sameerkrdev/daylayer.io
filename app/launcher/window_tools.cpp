@@ -5,6 +5,7 @@
 #include "launch.h"
 #include "palette_model.h"
 #include "preferences.h"
+#include "shortcut_owner.h"
 #include "sources.h"
 
 #include <QDir>
@@ -158,7 +159,56 @@ const QList<Preset>& presets() {
                                       {"automatic", "Ctrl+Meta+T"},
                                       {"layout-picker", "Meta+Z"},
                                       {"edit-layout", "Meta+Shift+Z"},
-                                      {"workspaces", "Ctrl+Meta+O"}}},
+                                      {"workspaces", "Ctrl+Meta+O"},
+                                      {"place-best", "Meta+W, B"},
+                                      {"place-left", "Meta+W, ["},
+                                      {"place-right", "Meta+W, ]"},
+                                      {"focus-left", "Meta+W, Left"},
+                                      {"focus-right", "Meta+W, Right"},
+                                      {"focus-up", "Meta+W, Up"},
+                                      {"focus-down", "Meta+W, Down"},
+                                      {"swap-left", "Meta+W, Ctrl+Left"},
+                                      {"swap-right", "Meta+W, Ctrl+Right"},
+                                      {"swap-up", "Meta+W, Ctrl+Up"},
+                                      {"swap-down", "Meta+W, Ctrl+Down"},
+                                      {"join-left", "Meta+W, Shift+Left"},
+                                      {"join-right", "Meta+W, Shift+Right"},
+                                      {"join-up", "Meta+W, Shift+Up"},
+                                      {"join-down", "Meta+W, Shift+Down"},
+                                      {"layout-next", "Meta+W, L"},
+                                      {"layout-previous", "Meta+W, Shift+L"},
+                                      {"fullscreen", "Meta+W, F"},
+                                      {"minimize", "Meta+W, N"},
+                                      {"next-screen", "Meta+W, S"},
+                                      {"overview", "Meta+W, O"},
+                                      {"show-desktop", "Meta+W, D"},
+                                      {"zone-1", "Meta+W, 1"},
+                                      {"zone-2", "Meta+W, 2"},
+                                      {"zone-3", "Meta+W, 3"},
+                                      {"zone-4", "Meta+W, 4"},
+                                      {"zone-5", "Meta+W, 5"},
+                                      {"zone-6", "Meta+W, 6"},
+                                      {"zone-7", "Meta+W, 7"},
+                                      {"zone-8", "Meta+W, 8"},
+                                      {"zone-9", "Meta+W, 9"},
+                                      {"desktop-1", "Meta+W, Alt+1"},
+                                      {"desktop-2", "Meta+W, Alt+2"},
+                                      {"desktop-3", "Meta+W, Alt+3"},
+                                      {"desktop-4", "Meta+W, Alt+4"},
+                                      {"desktop-5", "Meta+W, Alt+5"},
+                                      {"desktop-6", "Meta+W, Alt+6"},
+                                      {"desktop-7", "Meta+W, Alt+7"},
+                                      {"desktop-8", "Meta+W, Alt+8"},
+                                      {"desktop-9", "Meta+W, Alt+9"},
+                                      {"follow-to-desktop-1", "Meta+W, Ctrl+1"},
+                                      {"follow-to-desktop-2", "Meta+W, Ctrl+2"},
+                                      {"follow-to-desktop-3", "Meta+W, Ctrl+3"},
+                                      {"follow-to-desktop-4", "Meta+W, Ctrl+4"},
+                                      {"follow-to-desktop-5", "Meta+W, Ctrl+5"},
+                                      {"follow-to-desktop-6", "Meta+W, Ctrl+6"},
+                                      {"follow-to-desktop-7", "Meta+W, Ctrl+7"},
+                                      {"follow-to-desktop-8", "Meta+W, Ctrl+8"},
+                                      {"follow-to-desktop-9", "Meta+W, Ctrl+9"}}},
                                     {"Rectangle and Magnet",
                                      {{"left", "Ctrl+Alt+Left"},
                                       {"right", "Ctrl+Alt+Right"},
@@ -1117,17 +1167,8 @@ QList<PaletteItem> WindowTools::presetRows() {
 }
 
 QString WindowTools::ownerOf(const QString& keys, const QString& id) const {
-    for (const core::PaletteStore::Shortcut& shortcut : m_host.store->shortcuts()) {
-        if (shortcut.keys == keys && shortcut.id != id) {
-            return shortcut.title;
-        }
-    }
-    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
-        if (preferences::shortcutKeys(shortcut) == keys) {
-            return shortcut.description;
-        }
-    }
-    return {};
+    const auto owner = shortcutOwner(*m_host.store, keys, id);
+    return owner ? owner->title : QString();
 }
 
 QHash<QString, QString> WindowTools::windowTitles() const {
@@ -1148,6 +1189,24 @@ bool WindowTools::hasDefaultKeys() const {
 
 QString WindowTools::setDefaultKeys(bool on) {
     return on ? setPreset(0) : removePreset(0);
+}
+
+QString WindowTools::resetKeys() {
+    const bool ours = hasDefaultKeys();
+    const QList<core::PaletteStore::Shortcut> all = m_host.store->shortcuts();
+    for (const core::PaletteStore::Shortcut& shortcut : all) {
+        // Not those of the user's own commands and workspaces, "window.own:..." and the like.
+        if (shortcut.id == u"page.workspaces" ||
+            (shortcut.id.startsWith(u"window.") && !shortcut.id.contains(u':'))) {
+            m_host.store->setShortcut({.id = shortcut.id, .title = {}, .keys = {}});
+        }
+    }
+    if (ours) {
+        return setPreset(0);
+    }
+    emit m_host.model->shortcutsChanged();
+    m_host.model->refresh();
+    return tr("Removed.");
 }
 
 QString WindowTools::setPreset(int preset) {

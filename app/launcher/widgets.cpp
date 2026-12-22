@@ -268,12 +268,18 @@ void Launcher::updateWidgets() {
     readPlayer();
 }
 
-// The player that plays, or else one that is paused. Asked without waiting: a player that hangs
-// must not hold up the palette.
 void Launcher::readPlayer() {
     if (!preferences::extensionOn(u"widgets"_s) || !preferences::widgets().contains(u"media")) {
         return;
     }
+    findPlayer([this](const QString& service, const QVariantMap& properties) {
+        m_player = {service, properties};
+        m_model.refreshWidgets();
+    });
+}
+
+// Asked without waiting: a player that hangs must not hold up the palette.
+void Launcher::findPlayer(const PlayerFound& found) {
     const auto call = [this](const QDBusMessage& message, const auto& done) {
         auto* watcher = new QDBusPendingCallWatcher(
             QDBusConnection::sessionBus().asyncCall(message, kTimeoutMs), this);
@@ -289,16 +295,12 @@ void Launcher::readPlayer() {
     const QDBusMessage names =
         QDBusMessage::createMethodCall(u"org.freedesktop.DBus"_s, u"/org/freedesktop/DBus"_s,
                                        u"org.freedesktop.DBus"_s, u"ListNames"_s);
-    call(names, [this, call](const QDBusMessage& reply) {
+    call(names, [found, call](const QDBusMessage& reply) {
         QStringList services = reply.arguments().value(0).toStringList();
         services.removeIf(
             [](const QString& name) { return !name.startsWith(u"org.mpris.MediaPlayer2."); });
-        const auto show = [this](const std::pair<QString, QVariantMap>& found) {
-            m_player = found;
-            m_model.refreshWidgets();
-        };
         if (services.isEmpty()) {
-            show({});
+            found({}, {});
             return;
         }
         auto search = std::make_shared<Search>();
@@ -308,7 +310,7 @@ void Launcher::readPlayer() {
                 QDBusMessage::createMethodCall(service, u"/org/mpris/MediaPlayer2"_s,
                                                u"org.freedesktop.DBus.Properties"_s, u"GetAll"_s);
             question << u"org.mpris.MediaPlayer2.Player"_s;
-            call(question, [search, service, show](const QDBusMessage& answer) {
+            call(question, [search, service, found](const QDBusMessage& answer) {
                 const auto player = qdbus_cast<QVariantMap>(answer.arguments().value(0));
                 const bool stopped =
                     player.value(u"PlaybackStatus"_s, u"Stopped"_s).toString() == u"Stopped";
@@ -316,7 +318,7 @@ void Launcher::readPlayer() {
                     search->found = {service, player};
                 }
                 if (--search->waiting == 0) {
-                    show(search->found);
+                    found(search->found.first, search->found.second);
                 }
             });
         }

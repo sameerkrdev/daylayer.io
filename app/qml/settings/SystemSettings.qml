@@ -11,24 +11,6 @@ Column {
 
     property string message: ""
 
-    // A time of day, such as 20:00. It is kept only while it is one.
-    component TimeField: TextArea {
-        id: field
-
-        property string time
-        readonly property bool valid: /^([01]?\d|2[0-3]):[0-5]\d$/.test(text)
-        signal changed(string time)
-
-        implicitWidth: 72
-        singleLine: true
-        text: time
-        border.color: valid ? Tokens.border : Tokens.error
-        onEdited: text => {
-            if (valid)
-                changed(text);
-        }
-    }
-
     spacing: Tokens.padMedium
 
     Card {
@@ -38,46 +20,8 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
-            SettingRow {
-                icon: "theme"
-                title: qsTr("Dark mode by the clock")
-                description: qsTr("Changes the desktop's style at these times, while Daylayer runs. What you choose yourself in between stays until the next change.")
-
-                Toggle {
-                    checked: Preferences.darkSchedule
-                    label: qsTr("Dark mode by the clock")
-                    onToggled: value => {
-                        Preferences.darkSchedule = value;
-                        DesktopExtras.changed();
-                    }
-                }
-            }
-            SettingRow {
-                visible: Preferences.darkSchedule
-                icon: "timer"
-                title: qsTr("Dark from and until")
-                description: qsTr("In 24 hours, such as 20:00 and 07:00.")
-
-                Row {
-                    spacing: Tokens.padSmall
-
-                    TimeField {
-                        label: qsTr("Dark from")
-                        time: Preferences.darkFrom
-                        onChanged: time => {
-                            Preferences.darkFrom = time;
-                            DesktopExtras.changed();
-                        }
-                    }
-                    TimeField {
-                        label: qsTr("Dark until")
-                        time: Preferences.darkUntil
-                        onChanged: time => {
-                            Preferences.darkUntil = time;
-                            DesktopExtras.changed();
-                        }
-                    }
-                }
+            DarkTimes {
+                width: parent.width
             }
             Divider {}
             SettingRow {

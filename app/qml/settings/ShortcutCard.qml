@@ -12,10 +12,12 @@ Column {
     required property SettingsBackend backend
     property string shortcut
     property string keys: backend.builtInKeys(shortcut) // While the companion holds them.
+    property string refused // Why the keys pressed last were not taken.
     readonly property bool taken: backend.takenShortcuts.includes(shortcut)
 
     width: parent ? parent.width : 0
     spacing: Tokens.padMedium
+    Component.onCompleted: backend.readGnomeKeys()
 
     SectionHeader {
         text: qsTr("Shortcut")
@@ -27,10 +29,14 @@ Column {
             icon: "keyboard"
             title: qsTr("Activation shortcut")
             description: {
+                if (field.message !== "")
+                    return field.message;
+                if (shortcutCard.refused !== "")
+                    return shortcutCard.refused;
                 if (shortcutCard.taken)
                     return qsTr("Something else already uses these keys. Click the box and press others.");
                 if (shortcutCard.backend.ownsShortcuts)
-                    return qsTr("Click the box and press new keys. Backspace for none.");
+                    return qsTr("Click the box and press new keys: one such as F5, some together, or two one after the other such as Super+W then T. Backspace for none.");
                 return shortcutCard.backend.canEditShortcuts ? qsTr("Shortcuts belong to the desktop. Change them in GNOME Settings, Apps, Daylayer. With the Daylayer extension on, you change them here.") : qsTr("Shortcuts belong to the desktop. Change them in its keyboard settings.");
             }
 
@@ -43,21 +49,26 @@ Column {
                     trigger: shortcutCard.backend.shortcuts[shortcutCard.shortcut] || ""
                 }
                 KeyField {
+                    id: field
+
                     visible: shortcutCard.backend.ownsShortcuts
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 150
+                    width: 190
                     combination: true
+                    pairs: true
+                    paletteModel: shortcutCard.backend.palette
                     label: shortcutCard.taken ? qsTr("Activation shortcut, used by something else") : qsTr("Activation shortcut")
                     key: shortcutCard.keys
                     border.color: shortcutCard.taken && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
-                    onKeysPressed: (key, modifiers) => {
-                        const keys = shortcutCard.backend.palette.keysText(key, modifiers);
-                        if (keys === "")
+                    onRecorded: keys => {
+                        shortcutCard.refused = shortcutCard.backend.keyClash(shortcutCard.shortcut, keys).text ?? "";
+                        if (shortcutCard.refused !== "")
                             return;
                         shortcutCard.keys = keys;
                         shortcutCard.backend.setBuiltInKeys(shortcutCard.shortcut, keys);
                     }
                     onCaptured: {
+                        shortcutCard.refused = "";
                         shortcutCard.keys = "";
                         shortcutCard.backend.setBuiltInKeys(shortcutCard.shortcut, "");
                     }

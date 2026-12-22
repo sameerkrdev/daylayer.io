@@ -59,22 +59,27 @@ On a window in **Switch windows**, Ctrl+K moves, tiles, minimises or closes that
 
 ## Layouts
 
-A layout is a set of places on the screen, without any apps. Turn on what you want in **Settings, Windows**; all of it is off at first.
+A layout is a set of places on the screen, without any apps. Turn on **Arrange windows by mouse** in **Settings, Windows**, or only the parts you want; all of it is off at first.
 
 | Do this | What happens |
 |---|---|
 | Drag a window to a side, a corner or the top | It takes half or a quarter of the screen, or all of it |
-| Hold **Ctrl** while dragging | The places of this screen's layout appear. Drop the window on one, or on the line between two for both. **Alt** as well adds places |
+| Hold **Ctrl** while dragging, or press the right mouse button too | The places of this screen's layout appear. Drop the window on one, or on the line between two for both. **Alt** as well adds places |
 | Drag a window near the top edge | Small layouts come down. Drop it on a place in one |
+| Drag it near another edge | A small strip shows the places that fit there |
+| Right-click a title bar | Best free place, leftmost, rightmost, and small layouts to click |
+| Click the layouts icon in GNOME's top bar | Choose a layout, make a new one, edit it, or tile all windows |
 | Press **Super+Z** | Choose a layout with a digit or the arrows, then a place |
 
-Afterwards **What goes here?** offers your other windows for the free places. **Esc** stops, and so does **Esc** during a drag. A window dragged out of its place gets its earlier size back.
+Afterwards the free places show your other windows as small live pictures, one place after the other. Click one to put it there. **Esc** or a click beside them stops, and so does **Esc** during a drag. A window dragged out of its place gets its earlier size back.
 
-In **Settings, Windows, Layouts**, start from one of six and make it your own. In the editor, click a place to split it and drag a line to move it. It works from the keyboard too: **Tab**, **S**, **Shift+S**, **M**, the arrows on a line, **Ctrl+Z**, **Ctrl+S**. Each screen can have its own layout.
+In **Settings, Windows, Layouts**, start from one of six and make it your own. In the editor, click a place to split it, **Ctrl+click** to split it the other way, right-click to take it away, and drag a line to move it. **Shift+click** chooses places to merge. It works from the keyboard too: **Tab**, **S**, **Shift+S**, **M**, the arrows on a line, **Ctrl+Z**, **Ctrl+S**. Each screen can have its own layout, and with **Another layout for each desktop** each desktop too. **Export** writes your layouts to a file in Downloads, and **Import…** adds those of a file.
 
-While Daylayer snaps windows to edges, GNOME's own edge snapping rests. It comes back when you turn Daylayer's off or quit Daylayer. If another extension, such as Tiling Assistant, also places windows, use one of the two.
+For example: turn on the switch, drag your browser slowly to the left edge, drop it on the two thirds in the strip, then click your editor in the free third.
 
-More, all off at first: neighbours that resize together, a border around the window in use, windows that go back when their screen returns, rules such as `Firefox: place 2, desktop 3`, and tiling all windows by themselves.
+While Daylayer snaps windows to edges, GNOME's own edge snapping rests. It comes back when you turn Daylayer's off or quit Daylayer. If another extension, such as Tiling Assistant, also places windows, use one of the two: Settings names it and has a button that turns it off. You can turn it on again in GNOME's Extensions.
+
+More, all off at first: neighbours that resize together, a border around the window in use in your own colour, **Super** with the arrows to go through your places (these are GNOME's keys), windows that go back when their screen returns, rules such as `Firefox: place 2, desktop 3`, and tiling all windows by themselves.
 
 ## Draw a place
 
@@ -104,6 +109,20 @@ They are set only when you turn on **Daylayer's shortcuts**, and you can change 
 | Super+Ctrl+T | Tile all windows, on or off |
 | Super+Z, Super+Shift+Z | Choose a layout, edit this screen's layout |
 | Super+Ctrl+O | Your workspaces |
+
+Press **Super+W**, let go, and a list shows what a second key does:
+
+| Then | |
+|---|---|
+| B, [ or ] | The best free place, the leftmost, the rightmost |
+| 1 to 9 | That place of the layout |
+| Arrows; with Ctrl; with Shift | Go to the window there; swap with it; join the place there |
+| L, Shift+L | Next or previous layout |
+| Alt+1 to 9; Ctrl+1 to 9 | Go to that desktop; take the window along |
+| F, N, S | Full screen, minimise, the next screen |
+| O, D | The overview, the empty desktop |
+
+**Back to the first ones** forgets the keys you gave to window commands yourself.
 
 ## Workspaces
 

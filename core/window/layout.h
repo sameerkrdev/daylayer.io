@@ -6,6 +6,7 @@
 #include <QByteArray>
 #include <QHash>
 #include <QList>
+#include <QMap>
 #include <QRect>
 #include <QRectF>
 #include <QString>
@@ -92,12 +93,23 @@ struct WindowBook {
     QList<Workspace> workspaces;
     QList<ZoneLayout> layouts;
     QHash<QString, QString> screenLayouts; // The id of a layout by monitorKeys() name.
+    // The same for GNOME's desktops of a screen, from 0 (WRK-104). They win over the screen's.
+    // shortcut: by number, so closing a desktop moves them; use an id if GNOME ever has one.
+    QHash<QString, QMap<int, QString>> deskLayouts;
 
     bool operator==(const WindowBook&) const = default;
 };
 [[nodiscard]] QByteArray toJson(const WindowBook& book);
 // Nothing when it is not such a file, so that a broken file is not written over.
 [[nodiscard]] std::optional<WindowBook> windowBook(const QByteArray& json);
+// The id of the layout for desktop `desktop` of a screen; empty when none was chosen.
+[[nodiscard]] QString layoutFor(const WindowBook& book, const QString& screen, int desktop,
+                                bool perDesktop);
+
+// Layouts as a file to give to others (WRK-106): names and places, nothing about this computer.
+[[nodiscard]] QByteArray layoutsToJson(const QList<ZoneLayout>& layouts);
+// What of such a file can be used, without ids; it may come from anyone.
+[[nodiscard]] QList<ZoneLayout> layoutsFromJson(const QByteArray& json);
 
 [[nodiscard]] QRectF partOf(const QRect& frame, const QRect& area);
 [[nodiscard]] QRect partIn(const QRectF& part, const QRect& area);

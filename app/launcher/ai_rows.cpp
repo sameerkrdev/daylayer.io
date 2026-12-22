@@ -197,6 +197,16 @@ bool Launcher::openOwnWindow(const QString& id, const QString& activationToken) 
         openPicker(id.sliced(5), activationToken); // From when it was a page of the palette.
         return true;
     }
+    if (id == u"look.open" && preferences::extensionOn(u"look"_s)) {
+        m_palette.hide();
+        m_look.open(activationToken);
+        return true;
+    }
+    if (id == u"page.monitor" && preferences::extensionOn(u"monitor"_s)) {
+        m_palette.hide();
+        m_monitor.open({}, activationToken);
+        return true;
+    }
     return openChat(id, activationToken);
 }
 

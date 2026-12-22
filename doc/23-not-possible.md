@@ -23,6 +23,9 @@ State: 2026-12-22. This is the short list of Raycast features that Daylayer cann
 | Share sheet | GNOME has no share sheet or share portal | Copy the file, or Open with |
 | Icon in the panel, on plain GNOME | GNOME has no place for such icons without another extension | Daylayer offers the icon where a place exists (CMD-140) |
 | Taking Super+. for the emoji window | GNOME gives it to IBus, and Daylayer does not change another program's keys | Free it in IBus's preferences first, or use other keys |
+| Gestures for back, forward, the next tab and closing a tab (not in Raycast; asked for with INP-100) | An app takes them only as keys, and the companion makes up no key presses (rule 2, [ADR 0038](adr/0038-touchpad-gestures.md)) | Many browsers go back and forward with two fingers themselves; a gesture can close the whole window |
+| The overview's dash at the left or right, another app grid (not in Raycast; asked for with WRK-114) | GNOME's overview would have to be replaced, and each GNOME release would break it ([ADR 0037](adr/0037-desktops-in-the-companion.md)) | The dash at the top or none; Ubuntu Dock can stand at a side |
+| A plain letter or arrow as a shortcut on its own (not in Raycast; asked for with INP-120) | It would be lost for typing in every app | It can be the second step, as in Super+W then T |
 
 What needs the companion works in part without it: typing into apps, windows, blocked apps, hiding an app by its own keys, and dictation styles per app. Daylayer then copies, or says what is missing.
 
@@ -46,7 +49,7 @@ Daylayer has no account and no cloud of its own (decided by the maintainer, [09-
 | iPhone app, its keyboard and widgets | None; Daylayer is for the desktop |
 | Apple Contacts, Shortcuts, Maps travel time, Universal Clipboard | None in Daylayer; KDE Connect shares a clipboard with a phone |
 | Finder's selection, package contents, bundle IDs | None |
-| Windows Run dialog, run as administrator, Auto HDR, renaming virtual desktops | `>` runs a command in the palette; GNOME manages workspaces |
+| Windows Run dialog, run as administrator, Auto HDR | `>` runs a command in the palette; GNOME manages workspaces |
 | Imports from macOS dictation apps | None |
 
 ## Our own rules say no
@@ -92,3 +95,5 @@ Nothing here is impossible. It is not built, or only in part.
 | Themes from other people | Daylayer has a gallery of its own; others are shared as files |
 | Pictures in link previews that a site keeps on another host | Only the site itself is asked (ADR 0032) |
 | The meetings of the day under the top bar's text | A click opens My schedule |
+| Widgets on the desktop without the GNOME extension | GNOME on Wayland gives a program no place below the other windows. The settings page has a button that turns the extension on |
+| How busy an Intel graphics card is | The kernel tells it only to administrators, and Daylayer does not ask for their password |

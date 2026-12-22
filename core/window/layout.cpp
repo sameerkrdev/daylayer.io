@@ -267,10 +267,19 @@ QByteArray toJson(const WindowBook& book) {
     for (auto it = book.screenLayouts.cbegin(); it != book.screenLayouts.cend(); ++it) {
         screens.insert(it.key(), it.value());
     }
+    QJsonObject desks;
+    for (auto it = book.deskLayouts.cbegin(); it != book.deskLayouts.cend(); ++it) {
+        QJsonObject one;
+        for (auto desk = it->cbegin(); desk != it->cend(); ++desk) {
+            one.insert(QString::number(desk.key()), desk.value());
+        }
+        desks.insert(it.key(), one);
+    }
     return QJsonDocument(QJsonObject{{u"commands"_s, commands},
                                      {u"layouts"_s, workspaces},
                                      {u"zoneLayouts"_s, layouts},
-                                     {u"screenLayouts"_s, screens}})
+                                     {u"screenLayouts"_s, screens},
+                                     {u"deskLayouts"_s, desks}})
         .toJson();
 }
 
@@ -310,7 +319,53 @@ std::optional<WindowBook> windowBook(const QByteArray& json) {
     for (auto it = screens.begin(); it != screens.end(); ++it) {
         book.screenLayouts.insert(it.key(), it.value().toString());
     }
+    const QJsonObject desks = document[u"deskLayouts"].toObject();
+    for (auto it = desks.begin(); it != desks.end(); ++it) {
+        const QJsonObject one = it.value().toObject();
+        for (auto desk = one.begin(); desk != one.end(); ++desk) {
+            book.deskLayouts[it.key()].insert(desk.key().toInt(), desk.value().toString());
+        }
+    }
     return book;
+}
+
+QString layoutFor(const WindowBook& book, const QString& screen, int desktop, bool perDesktop) {
+    const QString own = perDesktop ? book.deskLayouts.value(screen).value(desktop) : QString();
+    return own.isEmpty() ? book.screenLayouts.value(screen) : own;
+}
+
+QByteArray layoutsToJson(const QList<ZoneLayout>& layouts) {
+    QJsonArray list;
+    for (const ZoneLayout& layout : layouts) {
+        QJsonArray zones;
+        for (const QRectF& zone : layout.zones) {
+            zones.append(jsonOf(zone));
+        }
+        list.append(QJsonObject{{u"name"_s, layout.name}, {u"zones"_s, zones}});
+    }
+    return QJsonDocument(QJsonObject{{u"daylayerLayouts"_s, 1}, {u"layouts"_s, list}}).toJson();
+}
+
+QList<ZoneLayout> layoutsFromJson(const QByteArray& json) {
+    constexpr qsizetype kMostLayouts = 50;
+    constexpr qsizetype kLongestName = 60;
+    const QJsonDocument document = QJsonDocument::fromJson(json);
+    QList<ZoneLayout> result;
+    if (document[u"daylayerLayouts"].toInt() != 1) {
+        return result;
+    }
+    for (const QJsonValue value : document[u"layouts"].toArray()) {
+        ZoneLayout layout{.id = {},
+                          .name = value[u"name"].toString().simplified().left(kLongestName),
+                          .zones = {}};
+        for (const QJsonValue zone : value[u"zones"].toArray()) {
+            layout.zones.append(rectIn(zone));
+        }
+        if (usable(layout.zones) && !layout.name.isEmpty() && result.size() < kMostLayouts) {
+            result.append(layout);
+        }
+    }
+    return result;
 }
 
 QRectF partOf(const QRect& frame, const QRect& area) {

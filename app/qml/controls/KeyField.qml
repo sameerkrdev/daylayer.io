@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A box showing one key, or a combination. Click it and press a letter or digit (or the keys
-// together) to change it, Backspace for none. For a combination it shows the keys held so far as
-// caps (CMD-138).
+// A box showing one key, or a shortcut. Click it and press a letter or digit to change it, Backspace
+// for none. For a shortcut (INP-121) press a single key such as F5, keys together, or with `pairs`
+// two of those one after the other; it shows the keys held so far as caps (CMD-138).
 import QtQuick
 import Daylayer
 
@@ -10,11 +10,15 @@ Rectangle {
 
     property string key
     property string label // Accessible name.
-    // For a combination such as Ctrl+Alt+E: keysPressed() tells which keys, and the owner sets `key`.
+    // For a shortcut such as Ctrl+Alt+E: recorded() gives it, and the owner sets `key`.
     property bool combination: false
+    property bool pairs: false // Whether it may have a second step, as "Meta+W, T".
+    property var paletteModel: null // Writes keys as text; for a shortcut it is needed.
+    property string first // The first step, while the second is waited for.
+    property string message // Why a key was not taken, or what comes next; the owner shows it.
+    signal recorded(string keys)
     // Qt has no modifier for Hyper (Caps Lock, if the user made it that): Qt.GroupSwitchModifier
-    // stands for it here and in PaletteModel::keysText().
-    signal keysPressed(int key, int modifiers)
+    // stands for it here and in PaletteModel::stepText().
     property bool hyperHeld: false
     property var held: [] // The names of the modifiers held now.
     signal captured(string key)
@@ -34,8 +38,30 @@ Rectangle {
             held = down ? held.filter(other => other !== name).concat([name]) : held.filter(other => other !== name);
     }
 
+    function finish(keys: string): void {
+        focus = false;
+        recorded(keys);
+    }
+    // One step of a shortcut was pressed.
+    function take(step: string): void {
+        if (step === "")
+            return; // Only a modifier.
+        if (first !== "") {
+            finish(first + ", " + step);
+        } else if (!paletteModel.standsAlone(step)) {
+            message = pairs ? qsTr("%1 alone would be lost for typing everywhere. Press a combination first, such as Super+W, and then %1.").arg(step) : qsTr("%1 alone would be lost for typing everywhere. Press it with Ctrl, Alt or Super.").arg(step);
+        } else if (pairs) {
+            first = step;
+            message = qsTr("Press a second key now, or wait to keep this.");
+            later.restart();
+        } else {
+            finish(step);
+        }
+    }
+
     width: 92
     height: 30
+    clip: true
     radius: Tokens.radiusControl
     color: Tokens.canvas
     border.color: activeFocus ? Tokens.focus : Tokens.border
@@ -50,6 +76,14 @@ Rectangle {
     onActiveFocusChanged: {
         hyperHeld = false;
         held = [];
+        first = "";
+        message = "";
+        later.stop();
+        paletteModel?.setRecordingKeys(activeFocus);
+    }
+    Component.onDestruction: {
+        if (activeFocus)
+            paletteModel?.setRecordingKeys(false);
     }
     Keys.onReleased: event => {
         field.hold(event.key, false);
@@ -60,16 +94,16 @@ Rectangle {
         field.hold(event.key, true);
         if (event.key === Qt.Key_Hyper_L || event.key === Qt.Key_Hyper_R)
             hyperHeld = true;
-        if (combination && event.key !== Qt.Key_Escape && event.key !== Qt.Key_Tab && event.key !== Qt.Key_Backspace && event.key !== Qt.Key_Delete) {
+        // As a second step, Tab, Backspace and Delete are keys like all others.
+        const ends = event.key === Qt.Key_Escape || (first === "" && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || ((event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) && event.modifiers === Qt.NoModifier)));
+        if (combination && !ends) {
             event.accepted = true;
-            const before = key;
-            keysPressed(event.key, event.modifiers | (hyperHeld ? Qt.GroupSwitchModifier : 0));
-            if (key !== before)
-                focus = false;
+            if (!event.isAutoRepeat)
+                take(paletteModel.stepText(event.key, event.modifiers | (hyperHeld ? Qt.GroupSwitchModifier : 0)));
             return;
         }
         const pressed = event.modifiers === Qt.NoModifier && event.key < 128 ? String.fromCharCode(event.key) : "";
-        if (/^[A-Z0-9]$/.test(pressed))
+        if (!combination && /^[A-Z0-9]$/.test(pressed))
             captured(pressed);
         else if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete)
             captured("");
@@ -79,6 +113,12 @@ Rectangle {
         focus = false;
     }
 
+    Timer {
+        id: later
+
+        interval: 1500
+        onTriggered: field.finish(field.first)
+    }
     Text {
         id: shownKey
 
@@ -92,8 +132,8 @@ Rectangle {
         id: caps
 
         anchors.centerIn: parent
-        visible: field.combination && (field.activeFocus ? field.held.length > 0 : field.key !== "")
-        trigger: field.activeFocus ? field.held.join("+") : field.key
+        visible: field.combination && (field.activeFocus ? field.held.length > 0 || field.first !== "" : field.key !== "")
+        trigger: field.activeFocus ? [field.first, field.held.join("+")].filter(step => step !== "").join(", ") : field.key
         capHeight: 20
     }
     MouseArea {

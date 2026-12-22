@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What goes on in this computer: running programs, the network ports they listen on, and facts
 // about the machine.
+#include "core/system/proc.h"
 #include "launch.h"
 #include "sources.h"
 
@@ -53,11 +54,15 @@ QString nameOf(pid_t pid) {
                           : QFileInfo(path).fileName();
 }
 
+// When it started, in ticks after the computer did; 0 when it is gone.
+qint64 startOf(pid_t pid) {
+    const auto process = core::processStat(contentsOf(u"/proc/%1/stat"_s.arg(pid)));
+    return process ? process->started : 0;
+}
+
 QList<PaletteAction> stopActions(pid_t pid) {
-    const auto stop = [pid](int signal) {
-        return [pid, signal] {
-            return ::kill(pid, signal) == 0 ? QString() : tr("Could not stop it.");
-        };
+    const auto stop = [pid, started = startOf(pid)](int signal) {
+        return [pid, started, signal] { return stopProcess(pid, started, signal); };
     };
     return {{.title = tr("Quit"),
              .icon = u"close"_s,
@@ -117,6 +122,16 @@ QString size(qint64 bytes) {
 }
 
 } // namespace
+
+QString stopProcess(pid_t pid, qint64 started, int signal) {
+    // Numbers are given out again: only this very process, only the user's own, and not Daylayer.
+    // Not 1 or less, which would mean many processes.
+    if (pid <= 1 || pid == ::getpid() || started <= 0 || startOf(pid) != started ||
+        QFileInfo(u"/proc/%1"_s.arg(pid)).ownerId() != ::getuid()) {
+        return tr("Could not stop it: it has ended, or it is not yours.");
+    }
+    return ::kill(pid, signal) == 0 ? QString() : tr("Could not stop it.");
+}
 
 QList<PaletteItem> processes() {
     struct Process {

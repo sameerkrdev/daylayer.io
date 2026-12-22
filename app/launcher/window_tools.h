@@ -46,6 +46,8 @@ public:
     // Daylayer's own keys for all of this (WRK-005).
     [[nodiscard]] bool hasDefaultKeys() const;
     QString setDefaultKeys(bool on);
+    // Forgets the keys of all built-in window commands; Daylayer's own come back if they were on.
+    QString resetKeys();
 
 signals:
     void changed();

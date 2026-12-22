@@ -7,6 +7,7 @@
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "shortcut_owner.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -126,6 +127,20 @@ QVariantList SettingsWindow::commandsOf(const QString& feature) const {
     return list;
 }
 
+QVariantList SettingsWindow::commandActions() const {
+    QVariantList list;
+    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max());
+    for (const QVariant& command : all) {
+        const QVariantMap map = command.toMap();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        if (!id.startsWith(QStringLiteral("app:"))) {
+            list.append(QVariantMap{{QStringLiteral("value"), QString(QStringLiteral("run:") + id)},
+                                    {QStringLiteral("label"), map.value(QStringLiteral("title"))}});
+        }
+    }
+    return list;
+}
+
 QVariantList SettingsWindow::shortcutCommands(const QString& query, const QString& feature,
                                               const QString& show) const {
     const bool filtered = !feature.isEmpty() || show != u"all";
@@ -146,13 +161,7 @@ QVariantList SettingsWindow::shortcutCommands(const QString& query, const QStrin
 QVariantList SettingsWindow::suggestedKeys() const {
     constexpr int kOften = 5;
     constexpr qsizetype kMost = 5;
-    QStringList taken;
-    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
-        taken << preferences::shortcutKeys(shortcut);
-    }
-    for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
-        taken << shortcut.keys;
-    }
+    QStringList taken = usedKeys(m_store);
     const QStringList dismissed = preferences::suggestionsDismissed().split(u'\n');
     std::vector<std::pair<int, QVariantMap>> often;
     const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max(), true);
@@ -180,14 +189,67 @@ QVariantList SettingsWindow::suggestedKeys() const {
     return list;
 }
 
-QVariantMap SettingsWindow::builtInWith(const QString& keys) {
-    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
-        if (!keys.isEmpty() && preferences::shortcutKeys(shortcut) == keys) {
-            return {{QStringLiteral("id"), shortcut.id},
-                    {QStringLiteral("title"), shortcut.description}};
+QVariantMap SettingsWindow::keyClash(const QString& id, const QString& keys) const {
+    const auto answer = [](const QString& text, const ShortcutOwner& owner = {}) {
+        return QVariantMap{{QStringLiteral("text"), text},
+                           {QStringLiteral("owner"), owner.id},
+                           {QStringLiteral("builtIn"), owner.builtIn},
+                           // Only the same keys can change hands.
+                           {QStringLiteral("take"), owner.clash == core::KeyClash::Same}};
+    };
+    if (const auto owner = shortcutOwner(m_store, keys, id)) {
+        if (owner->clash == core::KeyClash::Same) {
+            return answer(tr("%1 belongs to “%2”.").arg(keys, owner->title), *owner);
         }
+        return answer(
+            owner->clash == core::KeyClash::StartsOther
+                ? tr("%1 is the first step of “%2”. Press other keys.").arg(keys, owner->title)
+                : tr("%1 already runs “%2”, so it cannot be a first step.")
+                      .arg(core::keySteps(keys).first, owner->title),
+            *owner);
     }
-    return {};
+    const QString accelerator =
+        core::comparable(core::gnomeAccelerator(core::keySteps(keys).first));
+    const QString gnome = keys.isEmpty() ? QString() : m_gnomeKeys.value(accelerator);
+    if (gnome.isEmpty()) {
+        return {};
+    }
+    return answer(tr("GNOME uses %1 for “%2”. Free it in GNOME's keyboard settings first, or press "
+                     "other keys.")
+                      .arg(core::keySteps(keys).first, gnome));
+}
+
+void SettingsWindow::readGnomeKeys() {
+    if (!canEditShortcuts()) {
+        return; // Not GNOME.
+    }
+    m_gnomeKeys.clear();
+    for (const QString& schema : {QStringLiteral("org.gnome.desktop.wm.keybindings"),
+                                  QStringLiteral("org.gnome.shell.keybindings"),
+                                  QStringLiteral("org.gnome.mutter.keybindings"),
+                                  QStringLiteral("org.gnome.mutter.wayland.keybindings"),
+                                  QStringLiteral("org.gnome.settings-daemon.plugins.media-keys")}) {
+        launch::run(
+            {.command = {QStringLiteral("gsettings"), QStringLiteral("list-recursively"), schema},
+             .input = {},
+             .directory = {}},
+            this, [this](const QString& text, bool ok) {
+                if (ok) {
+                    m_gnomeKeys.insert(core::gnomeKeys(text));
+                }
+            });
+    }
+}
+
+int SettingsWindow::shortcutWait() {
+    return preferences::shortcutWait();
+}
+
+void SettingsWindow::setShortcutWait(int milliseconds) {
+    if (milliseconds != shortcutWait()) {
+        QSettings().setValue(QStringLiteral("shortcutWait"), milliseconds);
+        emit builtInKeysChanged(); // The companion gets it with the keys.
+    }
 }
 
 QString SettingsWindow::document(const QString& name) {

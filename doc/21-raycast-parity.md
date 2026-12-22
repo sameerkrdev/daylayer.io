@@ -271,11 +271,11 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Floating notes window toggled by hotkey | One window | HAVE (NOT-050) | "Show or hide notes"; stays over others with the companion (`app/notes.cpp`) |
 | Create note / create daily note | Commands | HAVE (NOT-063, NOT-066) | "New note", "Today's note"; `note an idea` still adds a line to `Daylayer notes.md` |
 | Search notes by title and content | Command | HAVE (NOT-052, NOT-063) | In the palette and in the window (Ctrl+P) |
-| Markdown shortcuts, `/` menu, format bar, Ctrl+B etc. | Editing | HAVE (NOT-055 to NOT-057) | The signs stay visible |
+| Markdown shortcuts, `/` menu, format bar, Ctrl+B etc. | Editing | HAVE (NOT-055 to NOT-057) | The signs show in the line with the cursor (NOT-090); a setting shows them always |
 | Headings, code block, quote, lists, task lists, strikethrough, links | Formats | HAVE (NOT-055, NOT-056) | `core/notes/note_text.cpp` |
 | Toggle task with Ctrl+Enter | Checklists | HAVE (NOT-059) | |
 | Inline emoji with `:` in notes | Picker | HAVE (NOT-072) | After two letters |
-| Images in notes (add, paste, drag) | Up to 20 MiB | HAVE (NOT-065, NOT-070) | Chosen, pasted or dropped. A pasted picture is saved in `pictures` beside the notes. Shown under the text |
+| Images in notes (add, paste, drag) | Up to 20 MiB | HAVE (NOT-065, NOT-070) | Chosen, pasted or dropped. A pasted picture is saved in `pictures` beside the notes. Shown in the text when alone on a line, else under it (NOT-098) |
 | Reorder list items by drag / keys | List editing | HAVE (NOT-058, NOT-071) | By the grip left of an item, or Alt+Up and Alt+Down. Not tested by hand |
 | Many notes as a stack, browse, back/forward Ctrl+[ ] | Navigation | HAVE (NOT-052, NOT-067) | Ctrl+P, Ctrl+[ and Ctrl+] |
 | Pin notes, Ctrl+0..9 to open pinned | Pinning | HAVE (NOT-053) | Ctrl+1 to Ctrl+9; no Ctrl+0 |
@@ -496,8 +496,11 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Other windows: minimise or close | Layout option | HAVE (WRK-056) | |
 | Duplicate built-in command as custom | Action | HAVE (WRK-052) | |
 | Deeplinks for custom window commands | URL | HAVE (WRK-091) | `daylayer run window.set size=50%x100% place=right screen=2`. Not tested by hand |
-| Virtual desktop open/close/rename by number | Windows | N/A | GNOME manages workspaces itself; switch by number could be added through the companion |
+| Virtual desktop open/close/rename by number | Windows | PARTIAL (WRK-112, WRK-113, INP-125) | Go to desktop 1 to 9, or take the window there; names in Settings, Desktops; close and reorder in the overview by mouse. Not tested by hand |
 | Focus next/previous window of same app | Windows | HAVE (WRK-057) | |
+| Tiling by mouse, layouts in the top bar, small desktops, hot corners | Not in Raycast | HAVE (extra) | WRK-100 to WRK-118 with the companion. Not tested by hand |
+| Touchpad gestures of the user's choice | Not in Raycast | HAVE (extra) | INP-100 to INP-108 with the companion. Not tested by hand |
+| Shortcuts of two steps, such as Super+W then T | Not in Raycast | HAVE (extra) | INP-120 to INP-124 with the companion, for every command. Not tested by hand |
 
 ### 23. Navigation
 
@@ -559,6 +562,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 
 | Feature | Raycast | Daylayer | Evidence / notes |
 |---|---|---|---|
+| Widgets on the desktop itself | None | HAVE (NOT-120 to NOT-141) | Through the GNOME companion, off at first. Not tested by hand |
 | Widget row above results while search is empty | Up to 4 cards | HAVE | CMD-070; off at first; hidden in the compact palette until Down. Not tested by hand |
 | Weather, next event, schedule, now playing, focus, notes widgets | Built-ins | HAVE (CMD-071 to CMD-076, CMD-143, CMD-144) | Next event, today, now playing, focus, reminders, weather, a clock elsewhere, the last note |
 | Keyboard: Up into row, Left/Right, Enter, Ctrl+K, Space for media | Navigation | HAVE | CMD-070; no Ctrl+1 to Ctrl+9 for items in a card |
@@ -582,7 +586,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Camera mute | Windows | HAVE (SYS-031) | GNOME's privacy switch: apps using the camera portal are refused |
 | Show desktop | Display | HAVE (SYS-037) | Minimises all windows on the workspace |
 | Toggle light/dark | Appearance | HAVE | "Dark appearance" |
-| Auto dark mode on a schedule | Windows | HAVE (SYS-061) | By the clock, not by sunset |
+| Auto dark mode on a schedule | Windows | HAVE (SYS-061, SYS-113) | By the clock or with the sun |
 | Night light toggle | Windows | HAVE | "Turn on Night light", "Turn off Night light" |
 | Open trash, empty trash with warning | Files | HAVE | "Open the trash", "Empty the trash" (asks first) |
 | Eject all disks | macOS | HAVE (SYS-034) | "Eject drives": one or all |

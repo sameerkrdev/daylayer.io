@@ -625,4 +625,9 @@ QList<Answer> dateAnswers(const QString& query, const QDateTime& now) {
     return zoneAnswers(query, now);
 }
 
+QByteArray timeZoneOf(const QString& place) {
+    const std::optional<QTimeZone> zone = zoneOf(place.simplified());
+    return zone && zone->isValid() ? zone->id() : QByteArray();
+}
+
 } // namespace daylayer::core

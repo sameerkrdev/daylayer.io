@@ -13,19 +13,21 @@ Card {
     property var commands: []
     signal changed
 
-    // Keys pressed for `id` that belong to another command: {id, keys, owner, builtIn}, or null.
+    // Keys pressed for `id` that something else has: keyClash() with `id` and `keys`, or null.
     property var conflict: null
     readonly property int aliasWidth: 120
-    readonly property int keysWidth: 140
+    readonly property int keysWidth: 190
 
     function use(id, keys) {
         // One of Daylayer's own gives them up.
         if (conflict?.builtIn && keys !== "")
-            backend.setBuiltInKeys(conflict.builtIn, "");
+            backend.setBuiltInKeys(conflict.owner, "");
         conflict = null;
         backend.palette.setKeys(id, keys);
         changed();
     }
+
+    Component.onCompleted: backend.readGnomeKeys()
 
     Column {
         width: parent.width
@@ -104,23 +106,19 @@ Card {
                         anchors.verticalCenter: parent.verticalCenter
                         width: table.keysWidth
                         combination: true
+                        pairs: table.backend.ownsShortcuts // The portal knows only one step.
+                        paletteModel: table.backend.palette
                         label: row.taken ? qsTr("Keys for %1, used by something else").arg(row.modelData.title) : qsTr("Keys for %1").arg(row.modelData.title)
                         key: row.modelData.keys
                         border.color: row.taken && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
-                        onKeysPressed: (key, modifiers) => {
-                            const keys = table.backend.palette.keysText(key, modifiers);
-                            if (keys === "")
-                                return;
-                            focus = false;
-                            const owner = table.backend.palette.commands("").find(command => command.keys === keys && command.id !== row.modelData.id);
-                            const builtIn = table.backend.builtInWith(keys);
-                            if (owner || builtIn.id !== undefined)
-                                table.conflict = {
+                        onRecorded: keys => {
+                            table.conflict = null; // An earlier question is over.
+                            const clash = table.backend.keyClash(row.modelData.id, keys);
+                            if (clash.text)
+                                table.conflict = Object.assign({
                                     id: row.modelData.id,
-                                    keys,
-                                    owner: owner ? owner.title : builtIn.title,
-                                    builtIn: builtIn.id
-                                };
+                                    keys
+                                }, clash);
                             else
                                 table.use(row.modelData.id, keys);
                         }
@@ -139,19 +137,25 @@ Card {
                         }
                     }
                 }
+                Text {
+                    visible: text !== ""
+                    width: parent.width
+                    text: keyField.message !== "" ? keyField.message : (row.asking ? table.conflict.text : "")
+                    textFormat: Text.PlainText
+                    horizontalAlignment: Text.AlignRight
+                    wrapMode: Text.WordWrap
+                    color: keyField.message !== "" ? Tokens.muted : Tokens.error
+                    font.pointSize: Tokens.textHint
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: text
+                }
                 Row {
                     visible: row.asking
                     anchors.right: parent.right
                     spacing: Tokens.padSmall
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: row.asking ? qsTr("%1 belongs to “%2”.").arg(table.conflict.keys).arg(table.conflict.owner) : ""
-                        textFormat: Text.PlainText
-                        color: Tokens.error
-                        font.pointSize: Tokens.textHint
-                    }
                     TextButton {
+                        visible: row.asking && table.conflict.take
                         text: qsTr("Use it here")
                         primary: true
                         onClicked: table.use(table.conflict.id, table.conflict.keys)

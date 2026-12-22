@@ -1,6 +1,6 @@
 # SYS — System utilities, resource monitor and dock/favorites
 
-**Status:** SYS-080 was built on 2026-12-22: unit tests pass, not tested by hand. SYS-070 to SYS-072 were written on 2026-12-22 and are not tested by hand; the files of Lutris, Heroic and Bottles were not tried with the real programs. Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039 and SYS-050 to SYS-064. SYS-036 to SYS-039, SYS-053, SYS-055, SYS-057, SYS-058 and SYS-062 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
+**Status:** SYS-110 to SYS-127 were written on 2026-12-22 ([ADR 0040](../adr/0040-customising-the-desktop.md)); not tested by hand. They cover SYS-015, SYS-020 and SYS-026. SYS-117 to SYS-122 and parts of SYS-123 and SYS-125 need the companion. SYS-080 was built on 2026-12-22: unit tests pass, not tested by hand. SYS-070 to SYS-072 were written on 2026-12-22 and are not tested by hand; the files of Lutris, Heroic and Bottles were not tried with the real programs. Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039 and SYS-050 to SYS-064. SYS-036 to SYS-039, SYS-053, SYS-055, SYS-057, SYS-058 and SYS-062 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
 
 Convenient system information and small desktop actions.
 
@@ -65,7 +65,64 @@ Convenient system information and small desktop actions.
 | SYS-070 | P1 | Start focus time with a time and a goal, from the palette or `daylayer run focus.start` |
 | SYS-071 | P2 | My year as a picture, copied or saved |
 | SYS-072 | P2 | Games of Lutris, Heroic and Bottles |
+| SYS-090 | P1 | Resource monitor: a window of its own with an overview. Covers SYS-005 |
+| SYS-091 | P1 | Processor: all cores together and each one, their speed, load averages, temperature. SYS-091 to SYS-096 cover SYS-006 |
+| SYS-092 | P1 | Memory: in use, kept files, swap, and the time programs wait for it (`/proc/pressure`) |
+| SYS-093 | P1 | Graphics: what amdgpu and i915 write in `/sys`, and `nvidia-smi` where it is installed. A card that sleeps is not woken |
+| SYS-094 | P1 | Disks: free space, and reads and writes of each |
+| SYS-095 | P1 | Network: each connection with its rates and addresses |
+| SYS-096 | P1 | Battery with power and health, temperature sensors and fans |
+| SYS-097 | P1 | Processes: search, sort, as a list, by app or as a tree; own ones at first |
+| SYS-098 | P1 | A process: details, open its folder, End and Force to end after a question, own ones only (the code of SYS-010) |
+| SYS-099 | P1 | Graphs of the last 1, 5 and 60 minutes, in memory only. Covers SYS-007. Nothing is recorded while nobody looks, so there are gaps |
+| SYS-103 | P2 | Processor, memory, temperature and network in GNOME's top bar, each with its own switch, off at first; through the companion |
+| SYS-104 | P2 | A notification when a chosen limit is passed for a minute, off at first. For the computer, not for each app, so SYS-022 is only partly there |
+| SYS-105 | P2 | Another extension with such numbers is named, and turned off only by a button |
 | SYS-080 | P1 | Diagnostics page: versions, session, portals, companion and optional programs, copied without private data |
+| SYS-110 | P1 | Customise window with a live drawing of the desktop, Undo, and "Put everything back" |
+| SYS-111 | P1 | Looks: six of Daylayer's own; saving, deleting, exporting and importing (checked JSON) |
+| SYS-112 | P1 | Mode, accent colour and high contrast; Daylayer's own accent and mode go along |
+| SYS-113 | P1 | Dark mode from sunset to sunrise at a place the user types, or the city of the time zone; worked out here |
+| SYS-114 | P1 | Night Light: on, warmth, times |
+| SYS-115 | P1 | Wallpaper for light and dark, fit, slideshow of a folder, plain colours and gradients, accent suggested from the picture |
+| SYS-116 | P1 | Dock settings of Ubuntu Dock and Dash to Dock: side, shape, size, hiding, opacity, signs, click, screens, bin, drives, apps button |
+| SYS-117 | P1 | Dock: corners, room to the edge and blur (companion) |
+| SYS-118 | P2 | Dock icons that grow under the pointer (companion) |
+| SYS-119 | P1 | Top bar: opacity, blur, floating, height (companion) |
+| SYS-120 | P1 | Clock: place (companion), hours, weekday, date, seconds; battery in percent; hiding Activities (companion) |
+| SYS-121 | P2 | Top bar that hides by itself (companion) |
+| SYS-122 | P1 | Blur of the overview, app folders, quick settings, calendar and notifications; strength, tint, off on battery (companion) |
+| SYS-123 | P1 | Installed icon, pointer, GTK, shell (companion) and sound themes; pointer size |
+| SYS-124 | P1 | Fonts for interface, documents, fixed width and title bars; size, scaling, hinting, smoothing |
+| SYS-125 | P1 | Title bar buttons and their side, double click, focus, new windows in the middle, animations on, off or faster (companion) |
+| SYS-126 | P2 | Desktop icons (Desktop Icons NG and its GTK 4 version): size, corner, home, bin, drives |
+| SYS-127 | P2 | Event sounds, and links to GNOME's pages for mouse, sound and screens |
+
+## Customising the desktop
+
+What GNOME or a dock has a setting for is changed there with `gsettings`. The companion does the rest while Daylayer runs. See [ADR 0040](../adr/0040-customising-the-desktop.md).
+
+Left out, and why:
+
+| Not built | Why |
+|---|---|
+| Free order of the top bar's icons | They belong to other extensions, which put them back themselves |
+| Rounded corners of windows | Each window would need its own shader, which costs power all the time and does not fit windows that draw their own shadow |
+| Importing theme archives | Unpacking files from strangers needs its own checks. The window says where to put a theme |
+| Pictures of GTK and pointer themes | GTK themes need GTK to draw them, and pointer files have a format of their own. The names are listed |
+| Another picture on the lock screen | GNOME shows the wallpaper there and has no setting |
+| Settings for GNOME's own dash | It has none |
+
+Workspaces in the overview, hot corners and tiling are part of the Windows feature.
+
+## The monitor
+
+It was written on 2026-12-22 ([ADR 0039](../adr/0039-widgets-on-the-desktop.md)). It has not been compiled or tested by hand; the parsers have unit tests (`tests/unit/test_monitor.cpp`) that have not been run.
+
+- **Where it reads.** Only `/proc` and `/sys`, without root. `core/system/proc.cpp` takes the texts apart, `app/monitor/` reads the files.
+- **When it reads.** Every second with its window in front, every two seconds with it behind, every three seconds for the top bar, every ten seconds for a limit. With none of these there is no timer. A window that is not in sight reads nothing.
+- **What it does not know.** Fans and temperatures that the kernel has no driver for. The use of Intel graphics cards, which the kernel tells only to administrators. Hidden processes on systems with `hidepid`.
+- **Ending a process.** The process is checked by its number and its start time just before the signal, so a number that was given to another program meanwhile is never ended.
 
 ## What focus time does not do
 

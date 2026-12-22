@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What Daylayer's tiling needs inside GNOME Shell (ADR 0028): places shown while a window is
 // dragged, the layout picker, "What goes here?", neighbours that resize together, a border around
-// the window in use, the keyboard mode and the panel of a workspace that opens. Daylayer sends the
-// layouts and settings with SetTiling(); nothing happens before that, and all of it ends when
-// Daylayer leaves the bus.
+// the window in use, the keyboard mode and the panel of a workspace that opens; and, with
+// ADR 0037, the places in GNOME's window menu, the button in the top bar and Super with an arrow.
+// Daylayer sends the layouts and settings with SetTiling(); nothing happens before that, and all of
+// it ends when Daylayer leaves the bus.
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
@@ -15,12 +16,20 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
+import {
+    AT_SIDE, HALVES, QUARTERS, SAME, around, bottom, cardGrid, choosePlace, cornerRadius, inside,
+    keepsStrip, near, placeBeside, right, sideNear, stripRect, zoneRect,
+} from './geometry.js';
 import {Cells} from './grid.js';
+import {LayoutsButton} from './layoutsbutton.js';
+import {WindowMenuPlaces} from './windowmenu.js';
 
 const TICK_MS = 16;
 const EDGE = 16; // How near an edge the pointer must be.
 const CORNER = 20;
-const BAR_NEAR = 54; // How near the top the bar comes down.
+const STRIP_NEAR = 54; // How near a side its strip comes, if Daylayer does not say.
+const SCROLL_NEAR = 40; // How near its end a strip that is too long moves on.
+const SCROLL_STEP = 9; // A tick.
 const SHARED = 20; // Around the line between two places, where both are meant.
 const LOOSE = 10; // Pixels until a press on a title bar is a drag.
 const NUMBERS_MS = 400; // Ctrl held this long shows the numbers.
@@ -30,21 +39,24 @@ const BAR_MS = 180;
 const TRY_MS = 2000;
 const NAME_MS = 1500;
 const SETTLE_MS = 200; // For an app to take the last size of a resize.
-const SAME = 24; // Terminals round their size to whole letters.
 const PICTURE = {width: 120, height: 68, gap: 12, padding: 16, inRow: 4};
-const MOST_IN_BAR = 5;
 const RADIUS = 12;
-
-const HALVES = [[0, 0, 0.5, 1], [0.5, 0, 0.5, 1]];
-const QUARTERS = [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]];
 
 const SIDES = {W: 0x1000, E: 0x2000, S: 0x4000, N: 0x8000}; // Bits of Meta.GrabOp.
 const OPPOSITE = {W: 'E', E: 'W', N: 'S', S: 'N'};
 const KEYBOARD = 0x100; // A move or resize that was started from the window menu.
 
+// GNOME's own keys that move through places if the user wants that; mutter's names for them.
+const ARROWS = {
+    'toggle-tiled-left': 'left', 'toggle-tiled-right': 'right', 'maximize': 'up',
+    'unmaximize': 'down',
+};
+
 const DEFAULTS = {
-    edges: false, ctrl: false, bar: false, fill: false, neighbours: false, border: false,
-    events: false, gap: 0, gapAtEdges: true, leftAlone: [], layouts: [], screens: {},
+    edges: false, ctrl: false, bar: false, sides: false, fill: false, neighbours: false,
+    border: false, events: false, menu: false, button: false, arrows: false, automatic: false,
+    near: STRIP_NEAR, holdKey: 'ctrl', gap: 0, gapAtEdges: true, leftAlone: [], layouts: [],
+    screens: {}, perDesktop: false, desks: {}, borderWidth: 2, borderRadius: -1, borderColor: '',
     colors: {}, texts: {}, keys: [],
 };
 const COLORS = {
@@ -53,37 +65,8 @@ const COLORS = {
 };
 
 export const plain = ({x, y, width, height}) => ({x, y, width, height});
-const right = r => r.x + r.width;
-const bottom = r => r.y + r.height;
 const edgeOf = {W: r => r.x, E: right, N: r => r.y, S: bottom};
-const inside = (r, x, y, by = 0) =>
-    x >= r.x - by && x < right(r) + by && y >= r.y - by && y < bottom(r) + by;
-const near = (a, b, by = SAME) => Math.abs(a.x - b.x) <= by && Math.abs(a.y - b.y) <= by &&
-    Math.abs(right(a) - right(b)) <= by && Math.abs(bottom(a) - bottom(b)) <= by;
 const frameOf = window => plain(window.get_frame_rect());
-
-// The place of a zone, [x, y, width, height] as parts of `area`; as core::zoneFrame() does it.
-function zoneRect([x, y, width, height], area, gap, atEdges) {
-    const outer = atEdges ? gap : 0;
-    const inner = Math.floor(gap / 2);
-    const start = at => at < 1e-6 ? outer : inner;
-    const end = at => at > 1 - 1e-6 ? outer : gap - inner;
-    const left = area.x + Math.round(x * area.width) + start(x);
-    const top = area.y + Math.round(y * area.height) + start(y);
-    return {
-        x: left, y: top,
-        width: Math.max(1, area.x + Math.round((x + width) * area.width) - end(x + width) - left),
-        height: Math.max(1,
-            area.y + Math.round((y + height) * area.height) - end(y + height) - top),
-    };
-}
-
-function around(zones) {
-    const x = Math.min(...zones.map(z => z[0]));
-    const y = Math.min(...zones.map(z => z[1]));
-    return [x, y, Math.max(...zones.map(z => z[0] + z[2])) - x,
-        Math.max(...zones.map(z => z[1] + z[3])) - y];
-}
 
 function rgba(color, opacity) {
     const part = at => parseInt(color.slice(at, at + 2), 16);
@@ -116,9 +99,12 @@ export class Tiler {
         this._drag = null;
         this._resize = null;
         this._zones = null;
-        this._bar = null;
+        this._strip = null; // At a side of the screen while a window is dragged there.
         this._preview = null;
         this._modal = null;
+        this._button = null; // In GNOME's top bar.
+        this._menu = new WindowMenuPlaces(this);
+        this._arrows = false;
         this._border = null;
         this._panel = null;
         this._name = null;
@@ -173,6 +159,139 @@ export class Tiler {
         this._border?.destroy(); // Its colour may be another one.
         this._border = null;
         this._follow();
+        // Each by itself: one that a later GNOME breaks leaves the others alone.
+        this._part('window menu', () => this._menu.set(this._config.menu));
+        this._part('top bar button', () => this._setButton(this._config.button));
+        this._part('arrow keys', () => this._setArrows(this._config.arrows));
+    }
+
+    _part(name, run) {
+        try {
+            run();
+        } catch (error) {
+            console.warn(`Daylayer companion: ${name}: ${error.message}`);
+        }
+    }
+
+    _setButton(on) {
+        if (!on) {
+            this._button?.destroy();
+            this._button = null;
+        } else {
+            this._button ??= new LayoutsButton(this);
+            this._button.update();
+        }
+    }
+
+    // Super with an arrow key, which GNOME has for halves and maximizing.
+    _setArrows(on) {
+        if (on === this._arrows)
+            return;
+        this._arrows = on;
+        for (const [name, side] of Object.entries(ARROWS)) {
+            if (on) {
+                Main.wm.setCustomKeybindingHandler(name, Shell.ActionMode.NORMAL,
+                    () => this._arrow(side));
+            } else {
+                Meta.keybindings_set_custom_handler(name, null); // GNOME's own again.
+            }
+        }
+    }
+
+    _arrow(side) {
+        const window = global.display.focus_window;
+        const layout = window && this.layoutsFor(window.get_monitor())[0];
+        if (!layout || !this._usable(window))
+            return;
+        if (window.is_maximized()) {
+            if (side === 'down')
+                window.unmaximize();
+            if (side === 'up' || side === 'down')
+                return;
+        }
+        const monitor = window.get_monitor();
+        const places = layout.zones.map(zone => this._rectOf(zone, monitor));
+        const sideways = side === 'left' || side === 'right';
+        const first = sideways ? choosePlace(side, places, []) : -1;
+        const index = this._isPlaced(window)
+            ? placeBeside(places, frameOf(window), side) : first;
+        if (index >= 0)
+            this._place(window, layout.zones[index], monitor);
+        else if (side === 'up')
+            window.maximize();
+        else if (side === 'down')
+            this.restore(window);
+    }
+
+    // For the window menu, the button and gestures.
+
+    get texts() {
+        return this._config.texts;
+    }
+
+    get automatic() {
+        return this._config.automatic;
+    }
+
+    get colors() {
+        return this._colors;
+    }
+
+    usable(window) {
+        return this._usable(window);
+    }
+
+    // What Tiling::run() of Daylayer has under this id.
+    ask(id) {
+        this._tell('ModeKey', new GLib.Variant('(s)', [id]));
+    }
+
+    // Puts `window` into the 'best', 'left' or 'right' place of its screen's layout, and says
+    // whether it could.
+    toPlace(window, which) {
+        const monitor = window.get_monitor();
+        const layout = this.layoutsFor(monitor)[0];
+        if (!layout || !this._usable(window))
+            return false;
+        const others = this._here().filter(w => w !== window && w.get_monitor() === monitor);
+        const index = choosePlace(which, layout.zones.map(zone => this._rectOf(zone, monitor)),
+            others.map(frameOf));
+        if (index >= 0)
+            this._place(window, layout.zones[index], monitor);
+        return index >= 0;
+    }
+
+    // Into place `index` of `layout`, and then "What goes here?" as after a drop.
+    toLayout(window, layout, index) {
+        if (!this._usable(window))
+            return;
+        const monitor = window.get_monitor();
+        this._place(window, layout.zones[index], monitor);
+        this.useLayout(layout, monitor);
+        if (this._config.fill)
+            this._offerRest(layout.zones, [index], monitor, [window], false);
+    }
+
+    // For a gesture that goes on: shows where `window` would go, 'left', 'right', 'full' or '',
+    // and puts it there.
+    showSnap(window, target) {
+        const zones = {left: HALVES[0], right: HALVES[1], full: [0, 0, 1, 1]};
+        this._setPreview(zones[target] ? this._rectOf(zones[target], window.get_monitor()) : null,
+            window);
+    }
+
+    snap(window, target) {
+        this._setPreview(null);
+        if (!this._usable(window))
+            return;
+        if (target === 'full')
+            window.maximize();
+        else if (target)
+            this._place(window, HALVES[target === 'left' ? 0 : 1], window.get_monitor());
+        else if (window.is_maximized())
+            window.unmaximize();
+        else
+            this.restore(window);
     }
 
     // `what` and its JSON from Daylayer; false when there is nothing to show it for.
@@ -375,21 +494,32 @@ export class Tiler {
         return screens().find(s => s.x === place?.x && s.y === place?.y)?.connector ?? '';
     }
 
-    // The layouts with the one of this screen first.
-    _layoutsFor(monitor) {
-        const chosen = this._config.screens[this._connectorOf(monitor)];
+    // The layouts with the one of this screen first, or of this screen and desktop.
+    layoutsFor(monitor) {
+        const connector = this._connectorOf(monitor);
+        const desktop = global.workspace_manager.get_active_workspace_index();
+        const chosen = (this._config.perDesktop && this._config.desks[connector]?.[desktop]) ||
+            this._config.screens[connector];
         const first = this._config.layouts.find(layout => layout.id === chosen);
         return first
             ? [first, ...this._config.layouts.filter(layout => layout !== first)]
             : this._config.layouts;
     }
 
-    _useLayout(layout, monitor) {
-        const connector = this._connectorOf(monitor);
-        if (!layout.id || this._config.screens[connector] === layout.id)
+    useLayout(layout, monitor) {
+        const {perDesktop, desks, screens: known} = this._config;
+        if (!layout.id || this.layoutsFor(monitor)[0]?.id === layout.id)
             return;
-        this._config.screens[connector] = layout.id;
-        this._tell('LayoutPicked', new GLib.Variant('(ss)', [connector, layout.id]));
+        const connector = this._connectorOf(monitor);
+        if (!perDesktop) {
+            known[connector] = layout.id;
+            this._tell('LayoutPicked', new GLib.Variant('(ss)', [connector, layout.id]));
+            return;
+        }
+        const desktop = global.workspace_manager.get_active_workspace_index();
+        (desks[connector] ??= {})[desktop] = layout.id;
+        this._tell('LayoutPickedOn',
+            new GLib.Variant('(sis)', [connector, desktop, layout.id]));
     }
 
     _move(window, rect) {
@@ -455,18 +585,23 @@ export class Tiler {
             drag.monitor = monitor;
             drag.zones = [];
             this._hideZones();
-            this._hideBar();
+            this._hideStrip();
         }
-        if (this._config.ctrl && state & Clutter.ModifierType.CONTROL_MASK) {
-            this._hideBar();
+        const {CONTROL_MASK, MOD1_MASK, SUPER_MASK, BUTTON3_MASK} = Clutter.ModifierType;
+        const {ctrl, holdKey} = this._config;
+        const held = {alt: MOD1_MASK, super: SUPER_MASK}[holdKey] ?? CONTROL_MASK;
+        if (ctrl && state & (held | BUTTON3_MASK)) {
+            this._hideStrip();
             this._setPreview(null);
-            this._overZones(drag, x, y, Boolean(state & Clutter.ModifierType.MOD1_MASK));
+            // With Alt, or Ctrl when Alt shows them: all that the pointer comes over.
+            this._overZones(drag, x, y,
+                Boolean(state & (held === MOD1_MASK ? CONTROL_MASK : MOD1_MASK)));
             return;
         }
         drag.ctrlSince = 0;
         drag.zones = [];
         this._hideZones();
-        drag.target = this._overBar(drag, x, y) ?? this._overEdges(drag, x, y);
+        drag.target = this._overStrip(drag, x, y) ?? this._overEdges(drag, x, y);
         this._setPreview(drag.target && drag.target.zone
             ? this._rectOf(drag.target.zone, monitor)
             : drag.target && this._areaOf(monitor));
@@ -484,9 +619,9 @@ export class Tiler {
             Math.round(Math.max(frame.y, y - before.height)), before.width, before.height);
     }
 
-    // With Ctrl: the places of this screen's layout.
+    // With the key or the right button held: the places of this screen's layout.
     _overZones(drag, x, y, more) {
-        const layout = this._layoutsFor(drag.monitor)[0];
+        const layout = this.layoutsFor(drag.monitor)[0];
         if (!layout) {
             drag.target = null;
             return;
@@ -552,7 +687,7 @@ export class Tiler {
             }
             this._place(window, target.zone, monitor);
             if (target.layout)
-                this._useLayout(target.layout, monitor);
+                this.useLayout(target.layout, monitor);
             if (this._config.fill)
                 this._offerRest(target.zones, target.used, monitor, [window], false);
         });
@@ -564,7 +699,7 @@ export class Tiler {
         if (drag)
             this._stopTick();
         this._hideZones();
-        this._hideBar();
+        this._hideStrip();
         this._setPreview(null);
         return drag;
     }
@@ -632,7 +767,7 @@ export class Tiler {
         this._zones = null;
     }
 
-    _setPreview(rect) {
+    _setPreview(rect, window = this._drag?.window) {
         if (!rect) {
             if (this._preview)
                 this._fadeOut(this._preview);
@@ -642,7 +777,7 @@ export class Tiler {
         if (!this._preview) {
             this._preview = new St.Widget({...rect, reactive: false, style: this._zoneStyle(true)});
             this._preview._at = rect;
-            this._under(this._preview, this._drag?.window);
+            this._under(this._preview, window);
             this._fadeIn(this._preview);
         } else if (!near(this._preview._at, rect, 0)) {
             this._preview._at = rect;
@@ -653,9 +788,9 @@ export class Tiler {
     }
 
     // A small picture of a layout, and where its places are in it. `number` stands above it.
-    _picture(layout, {chosen = -1, numbers = false, framed = false} = {}) {
-        const width = px(PICTURE.width);
-        const height = px(PICTURE.height);
+    picture(layout, {chosen = -1, numbers = false, framed = false, size = 1} = {}) {
+        const width = Math.round(px(PICTURE.width) * size);
+        const height = Math.round(px(PICTURE.height) * size);
         const {accent, onAccent, selected, canvas, border, text: ink} = this._colors;
         const actor = new St.Widget({
             width, height,
@@ -681,77 +816,125 @@ export class Tiler {
         return {actor, cells, boxes};
     }
 
-    // The bar that comes down from the top while a window is dragged there.
+    // The strips that grow out of the sides while a window is dragged there: the layouts at the
+    // top, and what fits at the left, the right and the bottom (WRK-101).
 
-    _overBar(drag, x, y) {
-        if (!this._config.bar)
+    _overStrip(drag, x, y) {
+        const {bar, sides, near: by} = this._config;
+        const screen = Main.layoutManager.monitors[drag.monitor];
+        const side = sideNear(screen, this._areaOf(drag.monitor), x, y,
+            px(Math.max(EDGE, Math.min(300, Number(by) || STRIP_NEAR))));
+        if (this._strip && !(side === 'top' && this._strip.side === 'top') &&
+            !keepsStrip(this._strip.side, this._strip.rect, screen, x, y, px(PICTURE.padding)))
+            this._hideStrip();
+        if (!this._strip && side && (side === 'top' ? bar : sides))
+            this._openStrip(side, drag.monitor, x, y);
+        if (!this._strip)
             return null;
-        const area = this._areaOf(drag.monitor);
-        const layouts = this._layoutsFor(drag.monitor).slice(0, MOST_IN_BAR);
-        const step = px(PICTURE.width + PICTURE.gap);
-        const padding = px(PICTURE.padding);
-        const width = layouts.length * step - px(PICTURE.gap) + 2 * padding;
-        const height = px(PICTURE.height) + 2 * padding;
-        const place = {
-            x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height,
-        };
-        const reach = {...place, y: Main.layoutManager.monitors[drag.monitor].y};
-        reach.height = area.y - reach.y + (this._bar ? height + padding : px(BAR_NEAR));
-        if (layouts.length === 0 || width > area.width || !inside(reach, x, y)) {
-            this._hideBar();
-            return null;
-        }
-        if (!this._bar) {
-            const {surface, border} = this._colors;
-            const actor = new St.Widget({
-                ...place, reactive: false,
-                style: `background-color: ${surface}; border: 1px solid ${border};` +
-                    'border-radius: 0 0 18px 18px;',
-            });
-            const pictures = layouts.map((layout, index) => {
-                const picture = this._picture(layout);
-                picture.actor.set_position(padding + index * step, padding);
-                actor.add_child(picture.actor);
-                return {
-                    layout, ...picture,
-                    rects: picture.cells.map(cell => ({
-                        ...cell,
-                        x: place.x + padding + index * step + cell.x,
-                        y: place.y + padding + cell.y,
-                    })),
-                };
-            });
-            Main.uiGroup.add_child(actor);
-            actor.translation_y = -height;
-            actor.ease({
-                translation_y: 0, duration: BAR_MS, mode: Clutter.AnimationMode.EASE_OUT_QUAD,
-            });
-            this._bar = {actor, pictures, lit: null};
-        }
-        let target = null;
-        let lit = null;
-        for (const {layout, rects, boxes} of this._bar.pictures) {
-            const index = rects.findIndex(rect => inside(rect, x, y, px(2)));
-            if (index >= 0) {
-                target = {zone: layout.zones[index], zones: layout.zones, used: [index], layout};
-                lit = boxes[index];
-            }
-        }
-        if (lit !== this._bar.lit) {
-            const style = color => `background-color: ${color}; border-radius: 4px;`;
-            if (this._bar.lit)
-                this._bar.lit.style = style(this._colors.selected);
-            if (lit)
-                lit.style = style(this._colors.accent);
-            this._bar.lit = lit;
-        }
-        return target;
+        this._scrollStrip(x, y);
+        return this._inStrip(x, y);
     }
 
-    _hideBar() {
-        if (this._bar)
-            this._fadeOut(this._bar.actor);
-        this._bar = null;
+    _openStrip(side, monitor, x, y) {
+        const options = side === 'top'
+            ? this.layoutsFor(monitor).map(layout => ({
+                layout, zones: layout.zones, offers: layout.zones.map((_zone, index) => index),
+            }))
+            : AT_SIDE[side];
+        if (options.length === 0)
+            return;
+        const lies = side === 'top' || side === 'bottom';
+        const padding = px(PICTURE.padding);
+        const gap = px(PICTURE.gap);
+        const size = {width: px(PICTURE.width), height: px(PICTURE.height)};
+        const step = (lies ? size.width : size.height) + gap;
+        const length = options.length * step - gap + 2 * padding;
+        const depth = (lies ? size.height : size.width) + 2 * padding;
+        // The pointer comes to lie on one of them, not between two.
+        const by = options.length % 2 ? 0 : step / 2;
+        const rect = stripRect(side, this._areaOf(monitor), length, depth,
+            x + (lies ? by : 0), y + (lies ? 0 : by));
+        const {surface, border} = this._colors;
+        const corners = {
+            top: '0 0 18px 18px', bottom: '18px 18px 0 0', left: '0 18px 18px 0',
+            right: '18px 0 0 18px',
+        };
+        const actor = new St.Widget({
+            ...rect, reactive: false, clip_to_allocation: true,
+            style: `background-color: ${surface}; border: 1px solid ${border};` +
+                `border-radius: ${corners[side]};`,
+        });
+        const content = new St.Widget({reactive: false});
+        actor.add_child(content);
+        const cells = [];
+        options.forEach(({layout = null, zones, offers}, index) => {
+            const picture = this.picture({zones});
+            const at = {
+                x: padding + (lies ? index * step : 0), y: padding + (lies ? 0 : index * step),
+            };
+            picture.actor.set_position(at.x, at.y);
+            content.add_child(picture.actor);
+            picture.boxes.forEach((box, zone) => {
+                if (!offers.includes(zone)) {
+                    box.opacity = 90; // It belongs to another side.
+                    return;
+                }
+                const cell = picture.cells[zone];
+                cells.push({
+                    box, rect: {...cell, x: at.x + cell.x, y: at.y + cell.y},
+                    target: {zone: zones[zone], zones, used: [zone], layout},
+                });
+            });
+        });
+        Main.uiGroup.add_child(actor);
+        const from = {top: [0, -depth], bottom: [0, depth], left: [-depth, 0], right: [depth, 0]};
+        [actor.translation_x, actor.translation_y] = from[side];
+        actor.ease({
+            translation_x: 0, translation_y: 0, duration: BAR_MS,
+            mode: Clutter.AnimationMode.EASE_OUT_QUAD,
+        });
+        this._strip = {
+            side, rect, actor, content, cells, lies, offset: 0, lit: null,
+            most: Math.max(0, length - (lies ? rect.width : rect.height)),
+        };
+    }
+
+    // A strip with more than fits moves on while the pointer is near its end.
+    _scrollStrip(x, y) {
+        const {rect, content, lies, most} = this._strip;
+        if (most === 0 || !inside(rect, x, y))
+            return;
+        const at = lies ? x - rect.x : y - rect.y;
+        const length = lies ? rect.width : rect.height;
+        let by = 0;
+        if (at < px(SCROLL_NEAR))
+            by = -px(SCROLL_STEP);
+        else if (at > length - px(SCROLL_NEAR))
+            by = px(SCROLL_STEP);
+        this._strip.offset = Math.max(0, Math.min(most, this._strip.offset + by));
+        content.set_position(lies ? -this._strip.offset : 0, lies ? 0 : -this._strip.offset);
+    }
+
+    // The place in the strip under the pointer, which is lit.
+    _inStrip(x, y) {
+        const {rect, cells, lies, offset, lit} = this._strip;
+        const [left, top] = [x - rect.x + (lies ? offset : 0), y - rect.y + (lies ? 0 : offset)];
+        const found = cells.find(cell => inside(cell.rect, left, top, px(2))) ?? null;
+        if (found !== lit) {
+            const style = color => `background-color: ${color}; border-radius: 4px;`;
+            if (lit)
+                lit.box.style = style(this._colors.selected);
+            if (found)
+                found.box.style = style(this._colors.accent);
+            this._strip.lit = found;
+        }
+        return found?.target ?? null;
+    }
+
+    _hideStrip() {
+        if (this._strip)
+            this._fadeOut(this._strip.actor);
+        this._strip = null;
     }
 
     // Things that take the keyboard until they are done.
@@ -819,7 +1002,7 @@ export class Tiler {
         if (!this._usable(window) || this._config.layouts.length === 0)
             return false;
         const monitor = window.get_monitor();
-        const layouts = this._layoutsFor(monitor);
+        const layouts = this.layoutsFor(monitor);
         const inRow = PICTURE.inRow;
         let layout = 0;
         let zone = -1; // None yet: the keys choose the layout.
@@ -827,7 +1010,7 @@ export class Tiler {
         const place = (chosen, index) => {
             this._closeModal();
             this._place(window, chosen.zones[index], monitor);
-            this._useLayout(chosen, monitor);
+            this.useLayout(chosen, monitor);
             this._offerRest(chosen.zones, [index], monitor, [window], true);
         };
         const draw = () => {
@@ -842,7 +1025,7 @@ export class Tiler {
                 layouts.slice(start, start + inRow).forEach((one, offset) => {
                     const index = start + offset;
                     const on = index === layout;
-                    const picture = this._picture(one,
+                    const picture = this.picture(one,
                         {chosen: on ? zone : -1, numbers: on && zone >= 0, framed: on});
                     picture.boxes.forEach((box, cell) => {
                         box.reactive = true;
@@ -935,83 +1118,113 @@ export class Tiler {
         this._chooseWindow(choices, this._rectOf(zones[free], monitor), next);
     }
 
+    // Live pictures of the windows, in the place itself (WRK-103).
     _chooseWindow(choices, rect, done) {
-        const {text: ink, selected} = this._colors;
-        const tracker = Shell.WindowTracker.get_default();
-        const rows = [];
+        const {text: ink, selected, accent, surface} = this._colors;
+        const gap = px(12);
+        const padding = px(16);
+        const width = Math.max(1, rect.width - 2 * padding - px(8)); // Less the scroll bar.
+        const {inRow, card} = cardGrid(choices.length, width,
+            {least: px(180), most: px(320), gap});
+        const height = Math.round(card * 0.6);
+        const step = height + px(30) + gap;
+        const cards = [];
         let chosen = 0;
         let scroll = null;
         const mark = index => {
-            chosen = (index + rows.length) % rows.length;
-            rows.forEach((row, at) => {
-                row.style = 'padding: 0 10px; border-radius: 10px;' +
+            chosen = (index + cards.length) % cards.length;
+            cards.forEach((one, at) => {
+                one.style = 'padding: 4px; border-radius: 12px; border: 2px solid ' +
+                    `${at === chosen ? accent : 'transparent'};` +
                     `background-color: ${at === chosen ? selected : 'transparent'};`;
             });
-            const at = chosen * px(38);
+            const at = Math.floor(chosen / inRow) * step;
             const adjustment = scroll.vadjustment;
             if (at < adjustment.value)
                 adjustment.value = at;
-            else if (at + px(38) > adjustment.value + adjustment.page_size)
-                adjustment.value = at + px(38) - adjustment.page_size;
+            else if (at + step > adjustment.value + adjustment.page_size)
+                adjustment.value = at + step - adjustment.page_size;
         };
         const layer = this._openModal((symbol, shift) => {
+            const by = {
+                [Clutter.KEY_Right]: 1, [Clutter.KEY_Left]: -1, [Clutter.KEY_Down]: inRow,
+                [Clutter.KEY_Up]: -inRow, [Clutter.KEY_Tab]: shift ? -1 : 1,
+                [Clutter.KEY_ISO_Left_Tab]: -1,
+            }[symbol];
             if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter)
                 done(choices[chosen]);
-            else if (symbol === Clutter.KEY_Down || (symbol === Clutter.KEY_Tab && !shift))
-                mark(chosen + 1);
-            else if (symbol === Clutter.KEY_Up || symbol === Clutter.KEY_ISO_Left_Tab)
-                mark(chosen - 1);
+            else if (by && (Math.abs(by) === 1 || (chosen + by >= 0 && chosen + by < cards.length)))
+                mark(chosen + by);
         });
         if (!layer)
             return;
-        const width = Math.min(rect.width - px(24), px(360));
         const panel = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL, reactive: true, width,
-            style: `${this._panelStyle(12)} spacing: 8px;`,
+            ...rect, orientation: Clutter.Orientation.VERTICAL, reactive: true,
+            style: `background-color: ${rgba(surface, 0.94)}; border: 2px solid ${accent};` +
+                `border-radius: ${RADIUS}px; padding: 14px; spacing: 10px;`,
         });
         panel.connect('button-press-event', () => Clutter.EVENT_STOP);
         panel.add_child(text(this._config.texts.fill ?? '', {size: 11, color: ink, bold: true}));
-        const list = new St.BoxLayout({orientation: Clutter.Orientation.VERTICAL});
-        for (const window of choices) {
-            const app = tracker.get_window_app(window);
-            const row = new St.BoxLayout({
-                reactive: true, height: px(38), x_expand: true,
-                accessible_name: window.get_title() ?? '',
-            });
-            const icon = app?.create_icon_texture(20);
-            if (icon)
-                row.add_child(icon);
-            const title = text(window.get_title() || app?.get_name() || '', {color: ink});
-            title.style += 'margin-left: 10px;';
-            title.x_expand = true;
-            row.add_child(title);
-            const index = rows.length;
-            row.connect('button-release-event', () => {
+        const list = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL, style: `spacing: ${gap}px;`,
+        });
+        let row = null;
+        choices.forEach((window, index) => {
+            if (index % inRow === 0) {
+                row = new St.BoxLayout({style: `spacing: ${gap}px;`});
+                list.add_child(row);
+            }
+            const one = this._windowCard(window, card, height);
+            one.connect('button-release-event', () => {
                 done(window);
                 return Clutter.EVENT_STOP;
             });
-            row.connect('motion-event', () => {
+            one.connect('motion-event', () => {
                 if (chosen !== index)
                     mark(index);
                 return Clutter.EVENT_PROPAGATE;
             });
-            list.add_child(row);
-            rows.push(row);
-        }
-        const most = Math.max(px(38), rect.height - px(110));
+            row.add_child(one);
+            cards.push(one);
+        });
         scroll = new St.ScrollView({
-            child: list, height: Math.min(rows.length * px(38), most),
+            child: list, y_expand: true, x_expand: true,
             hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC,
         });
         panel.add_child(scroll);
-        // The place itself, so that it is clear which one is meant.
-        layer.add_child(new St.Widget({...rect, style: this._zoneStyle(true)}));
         layer.add_child(panel);
-        const [, , , height] = panel.get_preferred_size();
-        panel.set_position(Math.round(rect.x + (rect.width - width) / 2),
-            Math.round(rect.y + Math.max(0, (rect.height - height) / 2)));
         mark(0);
         this._fadeIn(layer);
+    }
+
+    // A window's own picture, which goes on moving, with its icon and title under it.
+    _windowCard(window, width, height) {
+        const title = window.get_title() ?? '';
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        const one = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL, reactive: true, accessible_name: title,
+            width, height: height + px(30),
+        });
+        const actor = window.get_compositor_private();
+        const [actorWidth, actorHeight] = actor.get_size();
+        const scale = Math.min(1, (width - px(12)) / Math.max(1, actorWidth),
+            (height - px(8)) / Math.max(1, actorHeight));
+        one.add_child(new St.Bin({
+            height: height - px(8), x_expand: true,
+            child: new Clutter.Clone({
+                source: actor, width: actorWidth * scale, height: actorHeight * scale,
+                x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER,
+            }),
+        }));
+        const words = new St.BoxLayout({style: 'spacing: 8px; padding: 2px 4px;'});
+        const icon = app?.create_icon_texture(18);
+        if (icon)
+            words.add_child(icon);
+        const name = text(title || app?.get_name() || '', {size: 9, color: this._colors.text});
+        name.x_expand = true;
+        words.add_child(name);
+        one.add_child(words);
+        return one;
     }
 
     // The free grid (WRK-090): a press on one cell and a drag to another put the window there, or
@@ -1400,15 +1613,18 @@ export class Tiler {
             this._border = null;
             return;
         }
+        const {borderWidth, borderRadius, borderColor} = this._config;
+        const width = Math.max(1, Math.min(12, Math.trunc(borderWidth) || 2));
+        const color = /^#[0-9a-f]{6}$/i.test(borderColor) ? borderColor : this._colors.accent;
+        const frame = frameOf(window);
+        const radius = Math.min(40, cornerRadius(borderRadius, frame, window.get_buffer_rect()));
         if (!this._border) {
-            this._border = new St.Widget({
-                reactive: false,
-                style: `border: 2px solid ${this._colors.accent}; border-radius: 14px;`,
-            });
+            this._border = new St.Widget({reactive: false});
             global.window_group.add_child(this._border);
         }
-        const frame = frameOf(window);
-        const by = px(2);
+        this._border.style = `border: ${width}px solid ${color};` +
+            `border-radius: ${radius > 0 ? radius + width : 0}px;`;
+        const by = px(width);
         this._border.set_position(frame.x - by, frame.y - by);
         this._border.set_size(frame.width + 2 * by, frame.height + 2 * by);
         const actor = window.get_compositor_private();

@@ -72,12 +72,15 @@ void Diagnostics::refresh() {
     add(session, tr("Screens"), screens.join(u", "_s));
 
     QStringList on;
-    for (const QString& id :
-         {u"apps"_s,    u"files"_s,     u"systemSettings"_s, u"systemCommands"_s, u"calculator"_s,
-          u"docker"_s,  u"terminal"_s,  u"developer"_s,      u"clipboard"_s,      u"windows"_s,
-          u"web"_s,     u"ai"_s,        u"everyday"_s,       u"calendar"_s,       u"widgets"_s,
-          u"notes"_s,   u"dictation"_s, u"reader"_s,         u"screenshot"_s,     u"recording"_s,
-          u"browser"_s, u"extensions"_s}) {
+    for (const QString& id : {u"apps"_s,           u"files"_s,      u"systemSettings"_s,
+                              u"systemCommands"_s, u"calculator"_s, u"docker"_s,
+                              u"terminal"_s,       u"developer"_s,  u"clipboard"_s,
+                              u"windows"_s,        u"web"_s,        u"ai"_s,
+                              u"everyday"_s,       u"calendar"_s,   u"widgets"_s,
+                              u"notes"_s,          u"dictation"_s,  u"reader"_s,
+                              u"screenshot"_s,     u"recording"_s,  u"browser"_s,
+                              u"extensions"_s,     u"desktops"_s,   u"gestures"_s,
+                              u"look"_s,           u"monitor"_s,    u"desktopWidgets"_s}) {
         if (preferences::extensionOn(id)) {
             on << id;
         }

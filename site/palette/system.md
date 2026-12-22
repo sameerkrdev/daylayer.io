@@ -31,9 +31,9 @@ An app is left alone while it plays or records sound, while it has a dialog open
 
 A switch in the settings, Shortcuts, turns Caps Lock into Hyper: an extra key for shortcuts such as Hyper+E, which no app uses. It changes GNOME's own keyboard option (`caps:hyper`). Turn it off, or run **Give Caps Lock its job back**, to put back what was there. Keys with Hyper need the GNOME extension.
 
-## Dark mode by the clock
+## Dark mode by itself
 
-In the System commands settings, choose when dark mode begins and ends. Daylayer must be running. If you change the style yourself in between, that stays until the next change.
+In the System commands settings, choose when dark mode begins and ends, or **With the sun**. For the sun, type a city such as `Berlin`, or a place such as `52.5, 13.4`. Daylayer works out sunrise and sunset itself and asks no location service. Daylayer must be running. If you change the style yourself in between, that stays until the next change.
 
 ## Fullscreen apps
 
