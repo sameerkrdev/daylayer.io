@@ -20,6 +20,7 @@
 #include "preferences.h"
 #include "recording_toolbar.h"
 #include "settings_window.h"
+#include "smooth_scroll.h"
 #include "studio.h"
 #include "tray_icon.h"
 #endif
@@ -501,11 +502,14 @@ int main(int argc, char* argv[]) {
     const std::span args(argv, static_cast<std::size_t>(argc));
 
     configureRendering();
+    daylayer::app::SmoothScroll::smoothWheel();
     // Before the application exists, so Qt registers the app ID with the portal before its
     // platform theme makes the first portal call.
     QGuiApplication::setDesktopFileName(QStringLiteral(DAYLAYER_APP_ID));
     const QGuiApplication app(argc, argv);
     useInterfaceFont();
+    daylayer::app::SmoothScroll smoothScroll;
+    QCoreApplication::instance()->installEventFilter(&smoothScroll);
     // Resident app: closing a capture overlay or the recording bar must not end the process.
     QGuiApplication::setQuitOnLastWindowClosed(false);
     // Settings go to ~/.config/daylayer/daylayer.conf.

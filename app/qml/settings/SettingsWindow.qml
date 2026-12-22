@@ -17,6 +17,12 @@ Window {
     property string message: ""
     property bool touring: false
     property string navQuery: "" // The sidebar's search.
+    // The pages before this one, {page, y}, the last one last.
+    property var visited: []
+    property string shownPage: page // The page that `visited` gets next.
+    property bool goingBack: false
+    // Where to go once the page is there: {y}, or a setting {title, words}.
+    property var goal: null
     readonly property var feature: ExtensionCatalog.find(page)
     // The pages that are not features. `words` are for the search.
     readonly property var pages: [
@@ -85,8 +91,111 @@ Window {
     // The recording toolbar, in another process, changes some of them.
     onActiveChanged: if (active)
         Preferences.reload()
-    onPageChanged: flick.contentY = 0
-    Component.onCompleted: touring = !Preferences.tourSeen
+    onPageChanged: {
+        if (!goingBack)
+            visited = [...visited,
+                {
+                    page: shownPage,
+                    y: flick.contentY
+                }
+            ].slice(-50);
+        shownPage = page;
+        clearMarks();
+        glide.stop();
+        flick.contentY = 0;
+    }
+    Component.onCompleted: {
+        shownPage = page; // No longer a binding.
+        visited = [];
+        touring = !Preferences.tourSeen;
+    }
+
+    function back(): void {
+        const last = visited[visited.length - 1];
+        if (!last)
+            return;
+        visited = visited.slice(0, -1);
+        goingBack = true;
+        page = last.page;
+        goingBack = false;
+        goal = {
+            y: last.y
+        };
+        arrived.restart();
+    }
+
+    // Where a page is, for the breadcrumb: {label, page}, itself last.
+    function trailOf(id: string): var {
+        const step = (label, page) => ({
+                    label: label,
+                    page: page
+                });
+        const home = step(qsTr("Home"), "home");
+        if (id === "home")
+            return [home];
+        const feature = ExtensionCatalog.find(id);
+        if (feature)
+            return [home, step(ExtensionCatalog.groups.find(group => group.ids.includes(id))?.name ?? "", ""), step(feature.name, id)].filter(one => one.label !== "");
+        const own = step(pages.find(one => one.page === id)?.label ?? "", id);
+        return id === "gallery" ? [home, step(qsTr("Themes"), "themes"), own] : [home, own];
+    }
+
+    // Every page and every setting on them, for the search.
+    function searchEntries(): var {
+        const place = page => trailOf(page).slice(1).map(step => step.label).join(" › ");
+        const all = pages.concat(ExtensionCatalog.all).map(entry => ({
+                    page: entry.page ?? entry.id,
+                    title: entry.label ?? entry.name,
+                    description: entry.words ?? entry.description,
+                    place: qsTr("Page")
+                }));
+        return all.concat(backend.settingsIndex().map(entry => Object.assign({
+                place: place(entry.page)
+            }, entry)));
+    }
+
+    function itemsIn(item: Item, wanted: var): var {
+        if (wanted(item))
+            return [item];
+        let result = [];
+        for (let i = 0; i < item.children.length; ++i)
+            result = result.concat(itemsIn(item.children[i], wanted));
+        return result;
+    }
+    function clearMarks(): void {
+        for (const row of itemsIn(pageColumn, item => item instanceof SettingRow))
+            row.marks = [];
+        spot.parent = null;
+    }
+    // Marks what was searched for and brings the setting into view.
+    function showGoal(): void {
+        if (goal.y !== undefined) {
+            flick.contentY = Math.max(0, Math.min(goal.y, flick.contentHeight - flick.height));
+            return;
+        }
+        clearMarks();
+        const has = text => goal.words.every(word => text.toLowerCase().includes(word));
+        const rows = itemsIn(pageColumn, item => item instanceof SettingRow);
+        const title = new RegExp("^" + goal.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/%\d/g, ".*") + "$");
+        for (const row of rows.filter(row => has(row.title + " " + row.description)))
+            row.marks = goal.words;
+        let target = rows.find(row => title.test(row.title));
+        if (target) {
+            target.marks = goal.words;
+        } else {
+            // Some pages draw their settings in a way of their own.
+            target = itemsIn(pageColumn, item => item instanceof Text).find(text => title.test(text.text));
+            spot.parent = target ?? null;
+        }
+        if (!target)
+            return;
+        // Some are under "More".
+        for (let item = target; item; item = item.parent)
+            if (item.more === false)
+                item.more = true;
+        glide.place = target;
+        glideLater.restart();
+    }
 
     // Whether a feature matches the sidebar's search: every word in its name, what it does or
     // its examples.
@@ -98,7 +207,7 @@ Window {
 
     Shortcut {
         sequence: "Escape"
-        enabled: Preferences.settingsEscapeCloses && !root.touring
+        enabled: Preferences.settingsEscapeCloses && !root.touring && !finder.visible
         onActivated: root.close()
     }
     Shortcut {
@@ -107,7 +216,60 @@ Window {
     }
     Shortcut {
         sequence: "Ctrl+F"
-        onActivated: navSearch.edit()
+        enabled: !root.touring
+        onActivated: finder.start()
+    }
+    Shortcut {
+        sequences: [StandardKey.Back]
+        enabled: !root.touring && !finder.visible
+        onActivated: root.back()
+    }
+    TapHandler {
+        acceptedButtons: Qt.BackButton
+        onTapped: root.back()
+    }
+
+    // The new page needs a moment until its parts are in place.
+    Timer {
+        id: arrived
+
+        interval: 60
+        onTriggered: root.showGoal()
+    }
+    Timer {
+        id: glideLater
+
+        interval: 60
+        onTriggered: glide.go()
+    }
+    NumberAnimation {
+        id: glide
+
+        property Item place
+
+        function go(): void {
+            const y = place.mapToItem(pageColumn, 0, 0).y + pageColumn.y - flick.height / 3;
+            to = Math.max(0, Math.min(y, flick.contentHeight - flick.height));
+            start();
+        }
+
+        target: flick
+        property: "contentY"
+        duration: 260
+        easing.type: Easing.OutCubic
+    }
+    // Behind the text of a setting that is no SettingRow.
+    Rectangle {
+        id: spot
+
+        // At first it belongs to the window, which it would fill.
+        visible: parent !== null && parent !== root.contentItem
+        anchors.fill: parent
+        anchors.margins: -3
+        z: -1
+        radius: 4
+        color: Tokens.selected
+        border.color: Tokens.focus
     }
 
     Connections {
@@ -161,14 +323,14 @@ Window {
                     font.weight: Font.Bold
                 }
             }
-            // Finds a feature, as the search in PowerToys and Raycast settings does. Enter
-            // opens the first match.
+            // Finds a page, as the search in PowerToys and Raycast settings does. Enter opens the
+            // first match. SettingsSearch finds a setting.
             TextArea {
                 id: navSearch
 
                 width: parent.width
                 singleLine: true
-                label: qsTr("Search settings")
+                label: qsTr("Find a page")
                 onEdited: text => root.navQuery = text.trim()
                 onAccepted: {
                     const first = root.pages.concat(ExtensionCatalog.all).find(e => root.matches(e, root.navQuery));
@@ -268,14 +430,28 @@ Window {
         }
     }
 
+    SettingsHeader {
+        id: header
+
+        x: nav.x + nav.width
+        width: parent.width - x
+        canGoBack: root.visited.length > 0
+        trail: root.trailOf(root.page)
+        onBack: root.back()
+        onOpened: page => root.page = page
+        onSearchWanted: finder.start()
+    }
+
     // Page content.
     Flickable {
         id: flick
 
-        x: nav.x + nav.width
+        x: header.x
+        y: header.height
         width: parent.width - x
-        height: parent.height
-        contentHeight: pageColumn.implicitHeight + 2 * Tokens.padLarge * 2
+        height: parent.height - y
+        contentHeight: pageColumn.implicitHeight + 3 * Tokens.padLarge
+        onMovementStarted: glide.stop()
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
@@ -283,7 +459,7 @@ Window {
             id: pageColumn
 
             x: Math.max(Tokens.padLarge, (flick.width - width) / 2)
-            y: Tokens.padLarge * 2
+            y: Tokens.padLarge
             width: Math.min(flick.width - 2 * Tokens.padLarge, 720)
             spacing: Tokens.padMedium
 
@@ -337,12 +513,28 @@ Window {
     Rectangle {
         visible: flick.visibleArea.heightRatio < 1
         x: parent.width - 6
-        y: flick.visibleArea.yPosition * flick.height
+        y: flick.y + flick.visibleArea.yPosition * flick.height
         width: 4
         height: flick.visibleArea.heightRatio * flick.height
         radius: 2
         color: Tokens.muted
         opacity: 0.6
+    }
+
+    SettingsSearch {
+        id: finder
+
+        anchors.fill: parent
+        onVisibleChanged: if (visible && entries.length === 0)
+            entries = root.searchEntries()
+        onChosen: (entry, words) => {
+            root.page = entry.page;
+            root.goal = {
+                title: entry.title,
+                words: words
+            };
+            arrived.restart();
+        }
     }
 
     WelcomeTour {

@@ -637,6 +637,15 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - The hidden bar no longer comes with the overview, and a bar with a look of its own keeps it there (`bar()` and `autohide()` in `look.js`).
 - `gestures.js` and `gesturelogic.js`: a swipe there and back no longer fails, an error ends only its own gesture, and one swipe goes one step (INP-100, INP-103).
 - The swipe through windows shows GNOME's own Alt+Tab switcher (`Chooser` in `gestures.js`, INP-103).
+- After the first use with a real touchpad: GNOME's own swipe down failed on the desktop and left its overview half begun; `gestures.js` now takes that swipe away from GNOME. A quick short swipe counts, and a pinch without an action is read as a swipe.
+- `autohide()` waits 150 ms at the edge, lets the bar have its top row of pixels, and is built anew only when the screens change.
 - `PickList.qml` lies over the window. `Launcher::belongsTo()` gives the Desktops and Gestures pages their commands, with ready-made keys in `ExtensionCatalog.qml` (INP-125).
 - `History::points()` joins readings up to 20 s apart (SYS-090). Twelve more dark themes in `ThemeCatalog.qml`.
 - **Tested:** unit tests, Node tests and, in a private headless GNOME 50, the bar, made-up swipe events, the list, the ready-made keys of the Gestures page and the monitor's graphs. **Not tested:** a real touchpad, more than one screen, the ready-made keys of the Desktops page, how the new themes look, and anything by hand.
+
+## Finding a setting, and smooth scrolling — 2026-12-22
+
+- `SettingsHeader.qml` has the back button, the breadcrumb and the search button; `SettingsWindow.qml` keeps the pages visited. `SettingsSearch.qml` finds a setting, and `SettingRow` marks the words (`MarkedText.qml`).
+- The list of settings is read from the pages' own QML files (`core/ui/settings_index.cpp`), so a new setting is found without adding it anywhere. A title made up in code, with no text of its own in the file, is not found.
+- `app/smooth_scroll.cpp` sends every window the events of a page that glides on, which Qt on Linux leaves out. The speed is worked out in `core/ui/momentum.cpp`.
+- **Tested:** `test_settings_ui` and, in a private headless GNOME 50, searching, marking, going back and a made-up two-finger swipe. **Not tested:** a real touchpad, a touch screen, and the mouse's back button.

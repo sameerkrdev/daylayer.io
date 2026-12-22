@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Settings: a back button (also Alt+Left and the mouse's back button), a breadcrumb, and **Search** (Ctrl+F), which finds single settings on every page, goes to the one you choose and marks the words you typed.
+- Pages and lists glide on after a two-finger swipe, and a mouse wheel moves them more softly. Tested with a simulated touchpad only.
 - Shortcuts for desktops and gestures: both pages in Settings list their commands with a field for keys, and **Add them** sets ready-made ones that are free. They work with the Windows feature off too. Needs the GNOME extension.
 - Twelve more dark themes in the Theme gallery: Midnight, Deep sea, Pine forest, Slate, Indigo ink, Espresso, Wine cellar, Desert night, Neon arcade, Storm, Aubergine and Sunset strip.
 - Icons in the top bar for single features, each with a small menu, where the desktop has a place for such icons: clipboard (click a copy to paste it), notes, monitor and calendar where these features are on, and, when you turn them on, screenshots, Customise, focus time, AI and widgets. The switch is on each feature's page.
@@ -168,6 +170,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Scrolling a page no longer changes a slider that comes under the pointer; click the slider first.
 - The clipboard history, emoji and snippets no longer have a bar to change between them: each has its own shortcut or command. The kinds of clips have icons and the full width, Tab goes to the next kind (or group of emoji), and pausing is beside the search.
 - Tab in the palette asks the AI instead of opening the actions, which stay on Ctrl+K. With AI off, Tab still opens them.
 - Settings laid out like macOS System Settings: Home, General, Shortcuts and Guide on the left, then one page per feature with everything about it. Clipboard, Files, Web and AI settings moved there from the Command palette page, which is gone; the palette's own settings are in General, and the drawing tool keys are on the Screenshot page. Home replaces the Dashboard and the Extensions page. Rendered offscreen; not tested by hand.
@@ -178,6 +181,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Gestures: swiping down with no overview open no longer leaves GNOME's overview half open. Quick short swipes count, and so do swipes that the touchpad takes for a pinch, unless a pinch has an action.
+- Customise: the hidden top bar comes only when the pointer rests at the top edge for a moment, not when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
 - AI answers: without a session bus, looking for a key no longer waits forever.
 - Customise: a top bar that hides by itself stays away in the overview too, and the bar keeps its colour, opacity and shape there.
 - Gestures: **Switch the window (Alt+Tab)** shows GNOME's own switcher, with the windows Alt+Tab has. Before, it was a plain row of icons without Daylayer's windows, and did nothing with fewer than two.

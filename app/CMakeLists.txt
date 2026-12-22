@@ -33,6 +33,7 @@ set(shared_qml
     qml/controls/KeyCombo.qml
     qml/controls/KeyField.qml
     qml/controls/Logo.qml
+    qml/controls/MarkedText.qml
     qml/controls/Panel.qml
     qml/controls/PassphraseField.qml
     qml/controls/PickList.qml
@@ -150,6 +151,8 @@ if(LINUX)
         qml/settings/RecordingPage.qml
         qml/settings/ScreenshotPage.qml
         qml/settings/ServerSignIn.qml
+        qml/settings/SettingsHeader.qml
+        qml/settings/SettingsSearch.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
         qml/settings/StoreEntry.qml
@@ -253,7 +256,7 @@ if(LINUX)
         note_view.cpp note_view.h notes_content.cpp notes_pages.cpp notes_tabs.cpp network_proxy.cpp network_proxy.h output_files.h preferences.h shortcut_owner.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
         customiser.cpp customiser.h
-        picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h studio.cpp studio.h
+        picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h smooth_scroll.cpp smooth_scroll.h studio.cpp studio.h
         translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h
         bar_icons.cpp bar_icons.h)
 endif()

@@ -2,6 +2,7 @@
 #include "settings_window.h"
 
 #include "core/palette/suggest_keys.h"
+#include "core/ui/settings_index.h"
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/web.h"
@@ -11,7 +12,9 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QHash>
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -255,6 +258,28 @@ void SettingsWindow::setShortcutWait(int milliseconds) {
 QString SettingsWindow::document(const QString& name) {
     QFile file(QStringLiteral(":/daylayer/about/") + name);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+QVariantList SettingsWindow::settingsIndex() {
+    QHash<QString, QString> sources;
+    QDirIterator files(QStringLiteral(":/qt/qml/Daylayer/qml"), {QStringLiteral("*.qml")},
+                       QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        QFile file(files.next());
+        if (file.open(QIODevice::ReadOnly)) {
+            sources.insert(files.fileInfo().completeBaseName(), QString::fromUtf8(file.readAll()));
+        }
+    }
+    QVariantList result;
+    for (const core::SettingPlace& found : core::settingsIndex(sources)) {
+        const auto translated = [context = found.file.toUtf8()](const QString& text) {
+            return QCoreApplication::translate(context.constData(), text.toUtf8().constData());
+        };
+        result.append(QVariantMap{{QStringLiteral("page"), found.page},
+                                  {QStringLiteral("title"), translated(found.title)},
+                                  {QStringLiteral("description"), translated(found.description)}});
+    }
+    return result;
 }
 
 void SettingsWindow::reportProblem() {

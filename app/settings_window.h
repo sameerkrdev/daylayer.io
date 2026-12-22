@@ -101,6 +101,8 @@ public:
     void setShortcutWait(int milliseconds);
     // "CHANGELOG.md" or a licence, as it came with this version; see app/CMakeLists.txt.
     [[nodiscard]] Q_INVOKABLE static QString document(const QString& name);
+    // Every setting that the pages' own files name, for the search: [{page, title, description}].
+    [[nodiscard]] Q_INVOKABLE static QVariantList settingsIndex();
     // Opens the project's issue page in the browser. Nothing is sent.
     Q_INVOKABLE void reportProblem();
 

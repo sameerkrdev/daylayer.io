@@ -40,6 +40,8 @@ target_link_libraries(test_theme PRIVATE Qt6::Qml) # Reads the built-in themes f
 target_compile_definitions(test_theme PRIVATE
     DAYLAYER_THEMES="${PROJECT_SOURCE_DIR}/app/qml/ThemeCatalog.qml"
     DAYLAYER_TOKENS="${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml")
+daylayer_add_test(test_settings_ui)
+target_compile_definitions(test_settings_ui PRIVATE DAYLAYER_QML="${PROJECT_SOURCE_DIR}/app/qml")
 daylayer_add_test(test_notes)
 daylayer_add_test(test_note_editing)
 daylayer_add_test(test_note_files)

@@ -172,6 +172,10 @@ add_library(daylayer_core STATIC
     text/text_tools.h
     theme/theme.cpp
     theme/theme.h
+    ui/momentum.cpp
+    ui/momentum.h
+    ui/settings_index.cpp
+    ui/settings_index.h
     vision/picture_text.cpp
     vision/picture_text.h
     web/site_rules.cpp
