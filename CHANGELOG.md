@@ -166,6 +166,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- The clipboard history, emoji and snippets no longer have a bar to change between them: each has its own shortcut or command. The kinds of clips have icons and the full width, Tab goes to the next kind (or group of emoji), and pausing is beside the search.
 - Tab in the palette asks the AI instead of opening the actions, which stay on Ctrl+K. With AI off, Tab still opens them.
 - Settings laid out like macOS System Settings: Home, General, Shortcuts and Guide on the left, then one page per feature with everything about it. Clipboard, Files, Web and AI settings moved there from the Command palette page, which is gone; the palette's own settings are in General, and the drawing tool keys are on the Screenshot page. Home replaces the Dashboard and the Extensions page. Rendered offscreen; not tested by hand.
 - The palette has a soft edge around it and a tinted foot, and rows with smaller corners. Its foot shows what Enter does and Actions with their keys as caps, as Raycast does; the chosen row has an accent mark; the actions list names the result, shows its main two keys as caps and parts the rest with a line; an empty result says what to try instead. Not tested by hand.

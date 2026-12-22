@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The emoji, clipboard and snippet picker (see picker.h), as Windows' Win+. and Win+V: three tabs,
+// The emoji, clipboard and snippet picker (see picker.h), as Windows' Win+. and Win+V, one at a time:
 // a search field that keeps the keyboard, then an emoji grid with its groups and skin tones, the
 // clipboard history as cards with a filter by kind, or the snippets. Arrows choose, Enter picks,
 // Shift+Enter gathers several to paste together, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows what else can be done
-// with the chosen emoji or clip, Tab changes the tab, Escape closes.
+// with the chosen emoji or clip, Tab goes to the next kind or group, Escape closes.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -47,7 +47,38 @@ Window {
     readonly property bool emojiTab: tab === "emoji"
     readonly property bool clipsTab: tab === "clipboard"
     readonly property bool snippetsTab: tab === "snippets"
-    readonly property var tabs: ["emoji", "clipboard", "snippets"]
+    readonly property var kinds: [
+        {
+            value: "",
+            label: qsTr("All"),
+            icon: "grid"
+        },
+        {
+            value: "text",
+            label: qsTr("Text"),
+            icon: "text"
+        },
+        {
+            value: "link",
+            label: qsTr("Links"),
+            icon: "link"
+        },
+        {
+            value: "picture",
+            label: qsTr("Pictures"),
+            icon: "image"
+        },
+        {
+            value: "colour",
+            label: qsTr("Colours"),
+            icon: "picker"
+        },
+        {
+            value: "files",
+            label: qsTr("Files"),
+            icon: "folder"
+        }
+    ]
     readonly property var tones: ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"]
     // Read again with each revision. The compiler drops a property that is read but not used.
     readonly property var emoji: backend.revision >= 0 ? backend.findEmoji(query, shownGroup, Preferences.emojiTone) : []
@@ -529,8 +560,11 @@ Window {
         case Qt.Key_Tab:
         case Qt.Key_Backtab:
             {
-                const step = event.key === Qt.Key_Tab ? 1 : root.tabs.length - 1;
-                root.tab = root.tabs[(root.tabs.indexOf(root.tab) + step) % root.tabs.length];
+                const next = (all, now) => all[(all.indexOf(now) + (event.key === Qt.Key_Tab ? 1 : all.length - 1)) % all.length];
+                if (root.clipsTab)
+                    root.clipKind = next(root.kinds.map(kind => kind.value), root.clipKind);
+                else if (root.emojiTab && groups.visible)
+                    root.group = next(root.groupButtons.map(button => button.value), root.shownGroup);
                 return true;
             }
         case Qt.Key_Up:
@@ -618,35 +652,12 @@ Window {
         border.color: Tokens.border
     }
 
-    Segmented {
-        id: tabBar
-
-        x: Tokens.padMedium
-        anchors.top: searchBox.bottom
-        options: [
-            {
-                value: "emoji",
-                label: qsTr("Emoji")
-            },
-            {
-                value: "clipboard",
-                label: qsTr("Clipboard")
-            },
-            {
-                value: "snippets",
-                label: qsTr("Snippets")
-            }
-        ]
-        current: root.tab
-        onChosen: value => root.tab = value
-    }
-
     // Skin tone: the current one, and the six to choose from when it is pressed.
     IconButton {
         id: toneButton
 
         visible: root.emojiTab
-        anchors.verticalCenter: tabBar.verticalCenter
+        anchors.verticalCenter: searchBox.verticalCenter
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padMedium
         text: root.tones[Preferences.emojiTone] ?? root.tones[0]
@@ -710,7 +721,7 @@ Window {
 
             anchors.fill: parent
             anchors.leftMargin: Tokens.padLarge + 4
-            anchors.rightMargin: Tokens.padLarge + 4
+            anchors.rightMargin: root.width - (toneButton.visible ? toneButton.x : pauseButton.visible ? pauseButton.x : root.width - Tokens.padLarge) + Tokens.padSmall
             color: Tokens.text
             selectionColor: Tokens.focus
             selectedTextColor: Tokens.surface
@@ -719,7 +730,7 @@ Window {
             clip: true
             Accessible.role: Accessible.EditableText
             Accessible.name: root.entering ? root.entering.label : root.askingFor ? qsTr("What goes into “%1”").arg(root.askingFor.name) + (root.askingFor.options.length > 0 ? " (" + root.askingFor.options.join(", ") + ")" : "") + (root.askingFor.fallback !== "" ? qsTr(", empty for “%1”").arg(root.askingFor.fallback) : "") : (root.emojiTab ? qsTr("Search emoji") : (root.clipsTab ? qsTr("Search the clipboard history") : qsTr("Search snippets")))
-            Accessible.description: qsTr("Arrows choose, Enter picks, Shift+Enter gathers several, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows more actions, Tab changes between emoji, clipboard and snippets, Escape closes.")
+            Accessible.description: qsTr("Arrows choose, Enter picks, Shift+Enter gathers several, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows more actions, Tab goes to the next kind of clip or group of emoji, Escape closes.")
             onTextChanged: {
                 if (root.entering)
                     return;
@@ -749,7 +760,7 @@ Window {
         id: groups
 
         visible: root.emojiTab && search.text === ""
-        anchors.top: tabBar.bottom
+        anchors.top: searchBox.bottom
         anchors.topMargin: Tokens.padSmall
         x: Tokens.padMedium
         spacing: 2
@@ -776,7 +787,7 @@ Window {
         id: grid
 
         visible: root.emojiTab
-        anchors.top: groups.visible ? groups.bottom : tabBar.bottom
+        anchors.top: groups.visible ? groups.bottom : searchBox.bottom
         anchors.topMargin: Tokens.padSmall
         anchors.bottom: footer.top
         x: Tokens.padSmall
@@ -826,66 +837,79 @@ Window {
         }
     }
 
-    // Clipboard: the kind shown and what to do with the whole history, then the clips.
-    Item {
-        id: clipTools
+    IconButton {
+        id: pauseButton
 
         visible: root.clipsTab && root.backend.historyOn
-        anchors.top: tabBar.bottom
-        anchors.topMargin: Tokens.padSmall
+        anchors.verticalCenter: searchBox.verticalCenter
+        anchors.right: parent.right
+        anchors.rightMargin: Tokens.padMedium
+        icon: root.backend.paused ? "play" : "pause"
+        checked: root.backend.paused
+        label: root.backend.paused ? qsTr("Paused: nothing new is kept. Go on with the history") : qsTr("Pause the history")
+        activeFocusOnTab: false
+        onActivated: root.backend.setPaused(!root.backend.paused)
+    }
+
+    // Clipboard: the kinds to show, then the clips.
+    Row {
+        id: clipTools
+
+        visible: pauseButton.visible
+        anchors.top: searchBox.bottom
         x: Tokens.padMedium
-        width: parent.width - 2 * Tokens.padMedium
-        height: Math.max(kinds.height, historyButtons.height)
+        spacing: 2
 
-        Segmented {
-            id: kinds
+        Repeater {
+            model: root.kinds
 
-            anchors.verticalCenter: parent.verticalCenter
-            options: [
-                {
-                    value: "",
-                    label: qsTr("All")
-                },
-                {
-                    value: "text",
-                    label: qsTr("Text")
-                },
-                {
-                    value: "link",
-                    label: qsTr("Links")
-                },
-                {
-                    value: "picture",
-                    label: qsTr("Pictures")
-                },
-                {
-                    value: "colour",
-                    label: qsTr("Colours")
-                },
-                {
-                    value: "files",
-                    label: qsTr("Files")
+            Rectangle {
+                id: kind
+
+                required property var modelData
+                readonly property bool checked: root.clipKind === modelData.value
+
+                width: kindRow.implicitWidth + 2 * Tokens.padSmall
+                height: 28
+                radius: height / 2
+                color: checked ? Tokens.fill : (kindMouse.containsMouse ? Tokens.elevated : "transparent")
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: modelData.label
+                Accessible.checked: checked
+                Accessible.onPressAction: root.clipKind = modelData.value
+
+                Row {
+                    id: kindRow
+
+                    anchors.centerIn: parent
+                    spacing: 5
+
+                    Icon {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14
+                        height: 14
+                        name: kind.modelData.icon
+                        color: kind.checked ? Tokens.focus : Tokens.muted
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: kind.modelData.label
+                        color: kind.checked ? Tokens.text : Tokens.muted
+                        font.pointSize: Tokens.textHint
+                        font.weight: Font.Medium // The same when chosen, so that nothing moves.
+                    }
                 }
-            ]
-            current: root.clipKind
-            onChosen: value => {
-                root.clipKind = value;
-                search.forceActiveFocus();
-            }
-        }
-        Row {
-            id: historyButtons
+                MouseArea {
+                    id: kindMouse
 
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.right: parent.right
-            spacing: 2
-
-            IconButton {
-                icon: root.backend.paused ? "play" : "pause"
-                checked: root.backend.paused
-                label: root.backend.paused ? qsTr("Paused: nothing new is kept. Go on with the history") : qsTr("Pause the history")
-                activeFocusOnTab: false
-                onActivated: root.backend.setPaused(!root.backend.paused)
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        root.clipKind = kind.modelData.value;
+                        search.forceActiveFocus();
+                    }
+                }
             }
         }
     }
@@ -1131,7 +1155,7 @@ Window {
         id: snippetList
 
         visible: root.snippetsTab && !root.asking
-        anchors.top: tabBar.bottom
+        anchors.top: searchBox.bottom
         anchors.topMargin: Tokens.padSmall
         anchors.bottom: footer.top
         x: Tokens.padMedium
@@ -1267,7 +1291,7 @@ Window {
         id: askedText
 
         visible: root.snippetsTab && root.asking !== null
-        anchors.top: tabBar.bottom
+        anchors.top: searchBox.bottom
         anchors.topMargin: Tokens.padMedium
         x: Tokens.padMedium
         width: parent.width - 2 * Tokens.padMedium
@@ -1460,7 +1484,7 @@ Window {
     // Edit a clip's text before pasting it.
     Rectangle {
         visible: root.clipsTab && root.editing !== ""
-        anchors.top: tabBar.bottom
+        anchors.top: searchBox.bottom
         anchors.topMargin: Tokens.padSmall
         anchors.bottom: footer.top
         x: 1
