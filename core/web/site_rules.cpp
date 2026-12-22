@@ -131,10 +131,12 @@ bool isPublicAddress(const std::array<quint8, 16>& address) {
             (first == 203 && second == 0 && third == 113);
         return !special;
     }
-    // 2000::/3 is what is given out; not Teredo and other special ones, 6to4 and examples.
-    return (a(0) & 0xE0) == 0x20 && !(a(0) == 0x20 && a(1) == 0x01 && a(2) < 0x02) &&
-           !(a(0) == 0x20 && a(1) == 0x01 && a(2) == 0x0D && a(3) == 0xB8) &&
-           !(a(0) == 0x20 && a(1) == 0x02) && !(a(0) == 0x3F && a(1) == 0xFF && a(2) < 0x10);
+    // 2000::/3 is what is given out.
+    const bool special = (a(0) == 0x20 && a(1) == 0x01 && a(2) < 0x02) || // Teredo and others.
+                         (a(0) == 0x20 && a(1) == 0x01 && a(2) == 0x0D && a(3) == 0xB8) ||
+                         (a(0) == 0x20 && a(1) == 0x02) || // 6to4.
+                         (a(0) == 0x3F && a(1) == 0xFF && a(2) < 0x10);
+    return (a(0) & 0xE0) == 0x20 && !special;
 }
 
 PageFacts pageFacts(const QByteArray& html, const QUrl& url) {

@@ -287,7 +287,7 @@ void Launcher::findPlayer(const PlayerFound& found) {
             watcher->deleteLater();
             done(watcher->reply());
         });
-    };
+    }; // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): `this` owns the watcher.
     struct Search {
         qsizetype waiting = 0;
         std::pair<QString, QVariantMap> found;
