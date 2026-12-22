@@ -1,17 +1,51 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ai/ai.h"
+#include "browser_history.h"
+#include "browser_link.h"
+#include "calendar.h"
+#include "clipboard_history.h"
+#include "clipboard_vault.h"
 #include "companion.h"
+#include "core/answers/answers.h"
 #include "core/palette/palette_store.h"
 #include "currency.h"
+#include "customiser.h"
+#include "desktop/desktop_widgets.h"
+#include "desktop_extras.h"
+#include "desktop_parts.h"
+#include "dictation/dictation.h"
+#include "dictation/dictation_history.h"
+#include "dictation/media_pause.h"
+#include "dictation/media_quiet.h"
+#include "entry_form.h"
+#include "extensions/extensions.h"
 #include "file_index.h"
+#include "focus_time.h"
+#include "front_watch.h"
+#include "local_tools.h"
 #include "lookup.h"
+#include "meeting_bar.h"
+#include "monitor/monitor.h"
+#include "notes.h"
 #include "palette_item.h"
+#include "picker.h"
 #include "program_search.h"
+#include "recording_toolbar.h"
 #include "reminders.h"
+#include "script_lines.h"
+#include "tiling.h"
+#include "tool_host.h"
+#include "translate_window.h"
+#include "vision/picture_reader.h"
+#include "vision/text_index.h"
+#include "window_tools.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
+#include <QHash>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -20,6 +54,7 @@
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -35,28 +70,122 @@ public:
     Launcher(Palette& palette, core::PaletteStore& store);
 
     [[nodiscard]] Companion& companion() { return m_companion; }
+    [[nodiscard]] Calendar& calendar() { return m_calendar; }
+    [[nodiscard]] FrontWatch& frontWatch() { return m_frontWatch; }
+    [[nodiscard]] ClipboardHistory& history() { return m_history; }
+    // Reads everything again, after a backup was put back.
+    void readAgain();
+    [[nodiscard]] Notes& notes() { return m_notes; }
 
     // The palette's own commands, such as the emoji picker, to list with Daylayer's. Their ids
     // start with "page." when they open a page.
     [[nodiscard]] QList<PaletteItem> commands();
+    // The feature (an ExtensionCatalog.qml id) a command belongs to; empty when there is none.
+    [[nodiscard]] static QString featureOf(const QString& id);
+    // Whether the settings show a command with `feature`. Desktops and gestures share some with
+    // the windows, to do by keys what they do by mouse and fingers (INP-125).
+    [[nodiscard]] static bool belongsTo(const QString& id, const QString& feature);
+    // Opens the picker on "emoji" or "clipboard" for the app that had the keyboard: at its text
+    // cursor, and typing into it, where the companion can (ADR 0015).
+    void openPicker(const QString& page, const QString& activationToken);
+    // Opens what has a window of its own: the picker's pages and the AI chat. False for other ids.
+    [[nodiscard]] bool openOwnWindow(const QString& id, const QString& activationToken);
+    // Opens the AI chat window for "ai.chat" or "ai.preset.<id>"; false for other ids, or while
+    // AI answers are off.
+    [[nodiscard]] bool openChat(const QString& id, const QString& activationToken);
+    [[nodiscard]] Ai& ai() { return m_ai; }
+    [[nodiscard]] Tiling& tiling() { return m_tiling; }
+    [[nodiscard]] Customiser& look() { return m_look; }
+    [[nodiscard]] DesktopParts& desktopParts() { return m_desktopParts; }
+    [[nodiscard]] BrowserLink& browser() { return m_browser; }
+    [[nodiscard]] Extensions& extensions() { return m_installed; }
+    [[nodiscard]] Monitor& monitor() { return m_monitor; }
+    [[nodiscard]] FocusTime& focus() { return m_focus; }
+    [[nodiscard]] DesktopWidgets& desktopWidgets() { return m_desktop; }
+    // For a key given to an app (CMD-136): hides it when it is in front, or brings its window
+    // there; `start` runs when it has none. False when this is not about an app that is to be
+    // hidden.
+    [[nodiscard]] bool toggleApp(const QString& id, const std::function<void()>& start);
+    // Starts to listen, or finishes and writes it down (ADR 0022). `use` gets the text in place of
+    // the app that has the keyboard, such as a field of Daylayer's own.
+    void dictate(const QString& activationToken, const Dictation::Use& use = {});
+    // To give it a Rewriter, an AI model that changes the text before it is used.
+    [[nodiscard]] Dictation& dictation() { return m_dictation; }
+    // A page with what was read in a picture; the palette is open.
+    void showReading(const QString& title, const Reading& reading);
 
-private:
+signals:
+    // Opens the settings of a feature.
+    void settingsWanted(const QString& feature);
+    // A picture of `area` of the desktop for the AI, or of one that the user draws when it is
+    // empty.
+    void pictureWanted(const QRect& area, const QString& title);
+
+private slots:
+    // Tells the companion which snippet keywords to look for (CLP-032).
+    void watchSnippets();
+    void connectClipboard();
+    void connectSnippets();
+    void changeProxy();
+
+private: // NOLINT(readability-redundant-access-specifiers)
     void useDesktopIcons();
+    // A preference that C++ changes: for QML, which writes it later, and for C++, which reads it
+    // now.
+    void setPreference(const QString& name, const QVariant& value);
     void addSources();
     void loadGroups();
     void loadLinks();
+    void loadScripts();
+    void readRecentFiles();
+    // "New script" and "Switch theme".
+    [[nodiscard]] QList<PaletteItem> desktopWidgetCommands();
+    [[nodiscard]] PaletteItem newScriptCommand();
+    [[nodiscard]] QList<PaletteItem> themeRows();
     void loadTogether();
+    void loadWindowCommands();
+    // The commands and cards of installed extensions (ADR 0033).
+    void loadExtensions();
+    void connectExtensions();
+    // What the tools below do when a setting changes.
+    void connectTools();
     [[nodiscard]] QList<PaletteItem> answers(const QString& query);
-    [[nodiscard]] QList<PaletteItem> files(const QString& query);
+    [[nodiscard]] PaletteItem answerItem(const core::Answer& answer, const QString& question);
+    [[nodiscard]] QList<PaletteItem> files(const QString& query, core::FileType type);
+    // Adds `path` to the ignore file and reads the names again.
+    [[nodiscard]] QString leaveOut(const QString& path);
+    [[nodiscard]] static QString fileTypeName(core::FileType type);
+    // "Search files", with a type that Ctrl+P changes.
+    [[nodiscard]] PalettePage fileSearchPage();
+    // What a folder being browsed holds, with actions to sort it and show hidden files.
+    [[nodiscard]] QList<PaletteItem> browseRows(const QString& typed);
+    // A command after ">", and the ones run before.
+    [[nodiscard]] QList<PaletteItem> terminalRows(const QString& typed);
+    // Types `text` into the app that was used last, where the companion can (ADR 0024).
+    [[nodiscard]] PaletteAction pasteAction(const QString& text);
     [[nodiscard]] PaletteItem linkSearch(const core::PaletteStore::Entry& link,
                                          const QString& query);
     [[nodiscard]] QList<PaletteItem> otherUses(const QString& query);
+    // One thing to do with any typed text: a script, the web, the AI, a quick link with fields.
+    struct Use {
+        QString key; // Of PaletteStore::fallbackOrder().
+        QString title;
+        QString icon;
+        bool script = false; // Only offered when the user chose it.
+        std::function<QList<PaletteItem>(const QString& query)> rows;
+    };
+    [[nodiscard]] QList<Use> usesInOrder();
+    [[nodiscard]] PalettePage usesPage();
+    // One of its rows, the one at `i` of all `keys`.
+    [[nodiscard]] PaletteItem useRow(const Use& use, const QStringList& keys, qsizetype i);
     // A site and what to look for there: "yt lofi".
     [[nodiscard]] QList<PaletteItem> siteSearch(const QString& typed);
-    [[nodiscard]] PaletteAction openWithAction(const QUrl& url);
+    [[nodiscard]] static PaletteAction openWithAction(const QUrl& url);
     // Adds "Open with..." to the files among them.
     [[nodiscard]] QList<PaletteItem> withApps(QList<PaletteItem> items);
     void keepCalculation(const QString& line);
+    // Past answers, pinned ones first; pins are saved, the rest is in memory only.
+    [[nodiscard]] QList<PaletteItem> calculationRows();
     [[nodiscard]] static QString textPageTitle();
     // What to do with the selected text, or the copied one if nothing is selected.
     [[nodiscard]] QList<PaletteItem> textRows(bool selected);
@@ -66,24 +195,79 @@ private:
     // Stops the screen from turning off; for no length, until letSleep().
     [[nodiscard]] QString keepAwake(std::chrono::minutes length);
     void letSleep();
-    [[nodiscard]] QList<PaletteItem> snippets();
-    [[nodiscard]] QList<PaletteItem> clips();
-    // Asks for a name and then a value, each on a page, and hands both to `save`.
-    void askForEntry(const QString& title, const QString& valuePrompt,
-                     const std::function<QString(const core::PaletteStore::Entry&)>& save);
+    // One page with one row that takes what is typed, and with nothing typed the `suggestions`
+    // (label, value), such as what is there now; Enter hands the text to `next`.
+    // `secret`: what is typed is shown as dots.
     void ask(const QString& title, const QString& prompt,
-             const std::function<QString(const QString&)>& next);
+             const std::function<QString(const QString&)>& next,
+             const QList<std::pair<QString, QString>>& suggestions = {}, bool secret = false);
+    // Snippets and quick links, in snippets.cpp. Without `old`, a new one with `value`.
+    [[nodiscard]] QList<PaletteItem> snippetCommands();
+    void editSnippet(const QString& old, const QString& value = {});
+    void editLink(const QString& old, const core::PaletteStore::Entry& start = {});
+    // Asks for the link's fields from the one numbered `at` on, then opens it (CMD-113).
+    void askFields(const core::PaletteStore::Entry& link, qsizetype at,
+                   const QHash<QString, QString>& values);
+    void changeLink(const QString& name,
+                    const std::function<void(core::PaletteStore::Entry&)>& change);
+    // Opens it in its own app or the default one; `words` fill its fields.
+    [[nodiscard]] static QString openLink(const core::PaletteStore::Entry& link,
+                                          const QString& words);
+    [[nodiscard]] static QString openAddress(const core::PaletteStore::Entry& link,
+                                             const QString& address);
+    void chooseLinkApp(const core::PaletteStore::Entry& link);
+    [[nodiscard]] QList<PaletteAction> linkActions(const core::PaletteStore::Entry& link);
+    [[nodiscard]] PaletteItem linkItem(const core::PaletteStore::Entry& link);
+    void importInto(bool snippets);
+    [[nodiscard]] QList<PaletteItem> libraryRows();
+    // Notes, in notes_page.cpp.
+    [[nodiscard]] QList<PaletteItem> noteCommands();
+    [[nodiscard]] QList<PaletteItem> noteRows(const QString& query);
+    [[nodiscard]] QList<PaletteItem> deletedNoteRows();
+    // The notes that `text` can go to; an empty `text` is what is selected or copied when one is
+    // chosen.
+    [[nodiscard]] PalettePage addToNotePage(const QString& text);
     // A command that opens `page`.
     [[nodiscard]] PaletteItem pageCommand(const QString& id, const QString& icon,
                                           const QStringList& keywords, const PalettePage& page);
     // Tools, in launcher_tools.cpp.
     [[nodiscard]] QList<PaletteItem> toolCommands();
+    // The translation window and the pairs of languages saved as commands.
+    [[nodiscard]] QList<PaletteItem> translateCommands();
+    [[nodiscard]] QList<PaletteItem> historyRows() const;
+    [[nodiscard]] static QList<PaletteItem> oldCaptureRows();
     [[nodiscard]] PaletteItem addSiteCommand();
     void showText(const QString& title, const QString& text, const QString& details = {});
-    void askAssistant(const QString& title, const QString& question);
-    [[nodiscard]] PaletteItem assistantItem(const QString& title, const QString& question);
+    // AI answers, in ai_rows.cpp.
+    void loadAi();
+    [[nodiscard]] QList<PaletteItem> askServerRows();
+    [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command);
     [[nodiscard]] QList<PaletteItem> askRows(const QString& query);
+    // The AI commands that work on a text.
     [[nodiscard]] QList<PaletteItem> askAboutRows(const QString& text);
+    // Asks for the command's arguments one by one, then shows what it would send and where.
+    void openAiCommand(const core::AiCommand& command, const QHash<QString, QString>& arguments);
+    // Asks the AI and shows its answer.
+    void startAiCommand(const core::AiCommand& command, const QString& text,
+                        const QHash<QString, QString>& arguments);
+    // Corrects the selected text at once (AI-085).
+    void quickFix();
+    // What the user can attach to a message, and pictures of the screen for it.
+    void setUpAttachments();
+    // What the user says, for the chat's message box (AI-166).
+    void dictateToChat(const QString& chat);
+    [[nodiscard]] QList<Ai::Offer> aiOffers(const QString& kind, const QString& query);
+    [[nodiscard]] QList<Ai::Offer> noteOffers(const QString& query);
+    [[nodiscard]] QList<Ai::Offer> clipOffers(const QString& query);
+    [[nodiscard]] QList<Ai::Offer> eventOffers(const QString& query);
+    void lookAtScreen(const QString& what);
+    // The palette with a question about something: "selection", "file", "area", "window" or
+    // "screen".
+    void askAbout(const QString& what);
+    [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command, const QString& title,
+                                           const QString& text,
+                                           const QHash<QString, QString>& arguments);
+    void typeAnswer(const QString& text);
     void pickFolder(const QString& title, const std::function<QString(const QString&)>& next);
     [[nodiscard]] QString transfer(const QStringList& paths, const QString& folder, bool move);
     void work(const QStringList& command, const QString& directory, const QString& done);
@@ -93,18 +277,74 @@ private:
     [[nodiscard]] QList<PaletteItem> fileTools(const QStringList& paths);
     [[nodiscard]] PalettePage fileToolsPage(const QStringList& paths);
     [[nodiscard]] QList<PaletteItem> collectionRows();
-    [[nodiscard]] QString startFocus(std::chrono::minutes length);
-    void endFocus();
-    [[nodiscard]] static QString setBanners(bool on);
-    [[nodiscard]] QList<PaletteItem> focusRows();
+    [[nodiscard]] static QList<PaletteItem> leftoverRows(const QString& itemId);
     [[nodiscard]] QList<PaletteItem> todoRows();
     [[nodiscard]] QList<PaletteItem> jotRows(const QString& query);
     [[nodiscard]] static QString notesPath();
-    [[nodiscard]] QList<PaletteItem> captureRows();
+    // Adds a line to the notes; gives what went wrong.
+    [[nodiscard]] static QString writeNote(const QString& text);
+    [[nodiscard]] static QStringList capturedPictures();
+    // Text in pictures and dictation, in launcher_local.cpp.
+    void setUpLocalTools();
+    void countLocal();
+    void indexPictures();
+    [[nodiscard]] static QList<PaletteItem> missingProgramRows(const QStringList& programs);
+    [[nodiscard]] QString readInPalette(const QString& path);
+    [[nodiscard]] PaletteAction readAction(const QString& path);
+    void showPill();
+    void stopListening();
+    void showDictated(const QString& text);
+    [[nodiscard]] QList<PaletteItem> dictationRows();
+    void rewriteDictation(const QString& text, const std::function<void(const QString&)>& done);
+    void findDictationStyle();
+    [[nodiscard]] QList<PaletteItem> dictationCommands();
+    [[nodiscard]] QList<PaletteItem> captureRows(const QString& query);
     [[nodiscard]] QList<PaletteItem> installRows(const QString& query);
     void addAppActions(QList<PaletteItem>& apps);
-    void keepClip(const QString& text);
-    void askForArgument(const QString& name, const QString& snippet);
+    // The browser extension (CMD-180), in browser_rows.cpp.
+    void connectBrowser();
+    [[nodiscard]] QList<PaletteItem> browserCommands();
+    void openTabsPage();
+    [[nodiscard]] PaletteItem tabItem(const BrowserLink::Tab& tab);
+    void switchToTab(const BrowserLink::Tab& tab);
+    void newLinkFrom(const BrowserLink::Tab& tab);
+    // A chat in the palette with a page: one read before, or that of `tab` or of the tab in front.
+    // With a `question` it is sent at once. A message for the user.
+    [[nodiscard]] QString askAboutPage(const std::optional<BrowserLink::Tab>& tab,
+                                       const QString& question);
+    void showPageChat(const core::BrowserPage& page, const QString& question);
+    // The dictation style for the website in the browser `appId`, if there is one.
+    void findWebsiteStyle(const QString& appId);
+    // The calendar, in schedule.cpp.
+    [[nodiscard]] QList<PaletteItem> calendarCommands();
+    [[nodiscard]] PaletteItem eventItem(const core::CalendarEvent& event);
+    // "in 12 min", "now".
+    [[nodiscard]] static QString startsText(const core::CalendarEvent& event);
+    // Meetings about to start, for the top of the empty palette.
+    [[nodiscard]] QList<PaletteItem> soonRows();
+    [[nodiscard]] QList<PaletteItem> scheduleRows();
+    [[nodiscard]] QList<PaletteItem> newEventRows(const QString& query);
+    [[nodiscard]] QString freeTimesText() const;
+    // The cards above the empty palette, in widgets.cpp.
+    [[nodiscard]] QList<PaletteItem> widgets();
+    [[nodiscard]] PaletteAction openPageAction(const QString& title, const QString& page);
+    [[nodiscard]] PaletteItem nextEventCard();
+    [[nodiscard]] PaletteItem scheduleCard();
+    [[nodiscard]] PaletteItem notesCard();
+    [[nodiscard]] PaletteItem mediaCard();
+    [[nodiscard]] PaletteItem focusCard();
+    [[nodiscard]] PaletteItem reminderCard();
+    [[nodiscard]] PaletteItem weatherCard();
+    [[nodiscard]] static PaletteItem clockCard();
+    void updateWidgets();
+    void readPlayer();
+    // The media player that plays, or else one that is paused: its name on the bus and its
+    // properties; both empty when there is none.
+    using PlayerFound = std::function<void(const QString& service, const QVariantMap& properties)>;
+    void findPlayer(const PlayerFound& found);
+    // Focus time's snooze and Auto Quit for one app (SYS-055, SYS-058).
+    [[nodiscard]] QList<PaletteAction> restingActions(const QString& desktopId,
+                                                      const QString& name);
     void rememberClip();
     void pickColor();
 
@@ -112,23 +352,74 @@ private:
     PaletteModel& m_model;
     core::PaletteStore& m_store;
     FileIndex m_fileIndex;
+    core::FileType m_fileType = core::FileType::All; // Of "Search files", until Daylayer ends.
     ProgramSearch m_content;
     ProgramSearch m_packages;
     Companion m_companion;
     Lookup m_lookup;
     Currency m_currency;
     Reminders m_reminders;
+    Calendar m_calendar;
+    MeetingBar m_meetingBar{m_calendar, m_companion};
+    std::pair<QString, QVariantMap> m_player; // The media player on the card: service, properties.
+    QTimer m_widgetTick;
     std::optional<uint> m_awake; // While the screen is kept on: what to give back.
     QTimer m_awakeEnd;
-    QTimer m_focusEnd;
-    int m_asked = 0; // Questions so far, to know the answer to the last one.
     QFileSystemWatcher m_watcher;
     QTimer m_reload;
     QElapsedTimer m_loaded;
     bool m_withBookmarks = false;
-    QString m_extensions; // Which extensions were on when the groups were loaded.
+    QList<PaletteItem> m_scripts; // Those that can take what was typed; see usesInOrder().
+    QString m_extensions;         // Which extensions were on when the groups were loaded.
+    Ai m_ai;
+    QString m_aiPage;            // The title of the page of the AI command opened last.
+    bool m_typingAnswer = false; // The companion types an AI's answer, which is also copied.
+    ClipboardHistory m_history;
+    ClipboardVault m_vault{&m_history};
+    Picker m_picker; // After the history and the companion, which it uses.
+    Notes m_notes;
+    ToolHost m_tools;
+    WindowTools m_windowTools;
+    Tiling m_tiling; // After the tools, whose layouts it uses.
+    DesktopParts m_desktopParts;
+    ScriptLines m_scriptLines;
+    QList<PaletteItem> m_recentFiles; // For the empty palette.
+    QDateTime m_recentRead;           // When the desktop's list of them had changed.
+    FocusTime m_focus;
+    FrontWatch m_frontWatch;
+    DarkSchedule m_darkSchedule;
+    EntryForm m_form;
+    TranslateWindow m_translate;
+    Customiser m_look;
+    BrowserHistory m_browserHistory;
+    BrowserLink m_browser;
+    QTimer m_browserLater;          // QML writes the settings a moment after a change.
+    QList<BrowserLink::Tab> m_tabs; // While their page is open.
+    bool m_tabsAsked = false;       // They are on their way.
+    QObject* m_preferences;         // The QML singleton.
+    std::optional<Companion::Expansion> m_watched; // What the companion looks for.
+    bool m_toldOld = false;                        // That the extension is too old for it.
+    bool m_canPaste = false;                       // Whether pasteAction() has an app to type into.
+    bool m_browseHidden = false; // Hidden files in a folder being browsed, until Daylayer ends.
+    QStringList m_commands;      // Run after ">", newest first.
+    LocalTools m_localTools{nullptr};
+    TextIndex m_textIndex;
+    QTimer m_indexTimer;
+    Dictation m_dictation;
+    DictationHistory m_dictations;
+    MediaPause m_mediaPause;
+    MediaQuiet m_mediaQuiet;
+    bool m_listens = false;        // From the first sound of a dictation to its last one.
+    QPointer<QObject> m_rewriting; // The question to the AI.
+    QString m_dictationStyle;      // For the app that had the keyboard.
+    RecordingToolbar m_pill;       // Dictation's.
+    QTimer m_pillEnd;
+    Extensions m_installed;
+    Monitor m_monitor;
+    DesktopWidgets m_desktop; // After everything that its widgets show.
+    int m_asked = 0;          // Questions to a local program so far, to know the last one's answer.
+    QString m_dictationToken; // Of the last press, to open the palette with.
     // In memory only.
-    QStringList m_clips;
     QStringList m_calculations;
     QStringList m_collection; // Paths.
 };

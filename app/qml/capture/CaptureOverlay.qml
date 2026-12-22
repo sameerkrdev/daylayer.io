@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Full-screen capture overlay for one screen: the frozen desktop, a selection with handles, a
 // mode bar at the top and, for screenshots, markup (MarkupCanvas) with its toolbar under the
-// selection. The overlay owns the pointer: it hands presses to the canvas unless they move,
+// selection. In "text" mode letting go of the area copies the text in it, and nothing is saved.
+// The overlay owns the pointer: it hands presses to the canvas unless they move,
 // resize or redraw the area.
 pragma ComponentBehavior: Bound
 
@@ -16,9 +17,10 @@ Window {
     required property string imageSource
     required property string pixelatedSource
     property string mode: "screenshot"
+    property bool forAi: false // In "text" mode: the area goes to the AI as a picture.
     // Screenshot and screen recording are separate extensions (ADR 0012): switching between
     // them is offered only when both are on.
-    readonly property bool switchesMode: Preferences.screenshotEnabled && Preferences.recordingEnabled
+    readonly property bool switchesMode: mode !== "text" && Preferences.screenshotEnabled && Preferences.recordingEnabled
 
     property rect selection: Qt.rect(0, 0, 0, 0)
     // "rect" or "free". A freeform outline is kept relative to the selection box, as
@@ -58,6 +60,7 @@ Window {
     // The area's bottom is pulled against the bottom of the screen. Held there, it scrolls.
     readonly property bool pullingDown: canScroll && (gesture === "select" ? areaShape === "rect" && markup.pointer.y > pressPoint.y : gesture === "resize" && edges.bottom === true) && markup.pointer.y >= height - 2
     property bool willScroll: false // Once the button is let go.
+    property bool reading: false // The text in the area is being read.
 
     readonly property int handleSize: 10
     readonly property int grabMargin: 10
@@ -180,8 +183,13 @@ Window {
     }
 
     function confirm() {
-        if (!root.ready || flash.visible)
+        if (!root.ready || flash.visible || root.reading)
             return;
+        if (root.mode === "text") {
+            root.reading = true;
+            root.controller.readText(root.screenIndex, root.selection);
+            return;
+        }
         markup.commitText();
         if (root.mode === "record" || root.controller.finishScreenshot(root.screenIndex, root.selection, markup.marks, root.isFree ? root.outlinePoints() : [], Preferences.screenshotFrame ? FrameStyle.style : ({}))) {
             if (root.controller.flashes() && root.hasSelection)
@@ -381,7 +389,7 @@ Window {
             if (root.source === "window")
                 return qsTr("Press Start, then choose a window in the desktop's dialog.\nFor a whole app, choose all of its windows.");
             if (root.source !== "none")
-                return qsTr("Drag to select an area. Esc cancels.");
+                return root.forAi ? qsTr("Drag over what you want to ask the AI about. Nothing is sent yet. Esc cancels.") : root.mode === "text" ? qsTr("Drag over the text or code to copy. Esc cancels.") : qsTr("Drag to select an area. Esc cancels.");
             if (Preferences.recordWebcam)
                 return webcam.visible ? "" : qsTr("Only the webcam will be recorded.");
             return root.ready ? qsTr("Only sound will be recorded.") : qsTr("Turn on the webcam, the microphone or the computer's sound.");
@@ -401,7 +409,7 @@ Window {
 
         onPressed: mouse => {
             const p = Qt.point(mouse.x, mouse.y);
-            if (!root.picksArea)
+            if (!root.picksArea || root.reading)
                 return;
             root.pressPoint = p;
             root.pressSelection = root.selection;
@@ -465,11 +473,14 @@ Window {
         }
         onReleased: {
             const scrolls = root.willScroll;
+            const selected = root.gesture === "select";
             if (root.gesture === "markup")
                 markup.release();
             root.gesture = "";
             if (scrolls)
                 root.startScrolling(true);
+            else if (selected && root.mode === "text")
+                root.confirm();
         }
         onDoubleClicked: mouse => {
             if (markup.doubleClick(Qt.point(mouse.x, mouse.y)))
@@ -625,7 +636,11 @@ Window {
                 visible: root.picksArea
                 icon: "fullscreen"
                 label: qsTr("Full screen")
-                onActivated: root.fullScreenArea()
+                onActivated: {
+                    root.fullScreenArea();
+                    if (root.mode === "text")
+                        root.confirm();
+                }
             }
             IconButton {
                 visible: root.mode === "record"
@@ -742,6 +757,19 @@ Window {
         }
     }
 
+    Panel {
+        visible: root.reading
+        x: Math.max(Tokens.padSmall, Math.min(root.width - width - Tokens.padSmall, root.selection.x + (root.selection.width - width) / 2))
+        y: Math.max(Tokens.padSmall, root.selection.y + (root.selection.height - height) / 2)
+
+        Text {
+            text: qsTr("Reading…")
+            color: Tokens.text
+            font.pointSize: Tokens.textBody
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+    }
     Panel {
         visible: root.pullingDown
         x: Math.max(Tokens.padSmall, Math.min(root.width - width - Tokens.padSmall, root.selection.x + (root.selection.width - width) / 2))

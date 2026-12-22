@@ -9,13 +9,14 @@ Rectangle {
     id: navItem
 
     property string icon
+    property color tint: "#8E8E93"
     property string label
     property bool dimmed: false
     property bool current: false
     signal selected
 
     width: parent ? parent.width : 0
-    height: 40
+    height: 32
     radius: Tokens.radiusControl
     color: current ? Tokens.selected : (navMouse.containsMouse ? Tokens.elevated : "transparent")
     border.color: activeFocus ? Tokens.focus : "transparent"
@@ -28,21 +29,21 @@ Rectangle {
     Keys.onSpacePressed: selected()
     Keys.onReturnPressed: selected()
 
-    Icon {
-        x: Tokens.padMedium
+    IconTile {
+        x: 6
         anchors.verticalCenter: parent.verticalCenter
-        name: navItem.icon
-        color: navItem.current ? Tokens.focus : Tokens.text
-        opacity: navItem.dimmed ? 0.5 : 1
+        icon: navItem.icon
+        tint: navItem.tint
+        opacity: navItem.dimmed ? 0.45 : 1
     }
     Text {
-        x: Tokens.padMedium + 30
+        x: 6 + 22 + Tokens.padSmall
         anchors.verticalCenter: parent.verticalCenter
         text: navItem.label
         color: Tokens.text
         opacity: navItem.dimmed ? 0.5 : 1
         font.pointSize: Tokens.textBody
-        font.weight: navItem.current ? Font.DemiBold : Font.Normal
+        font.weight: Font.Medium
     }
     MouseArea {
         id: navMouse

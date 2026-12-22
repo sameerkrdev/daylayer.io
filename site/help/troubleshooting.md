@@ -55,6 +55,14 @@ Daylayer reads your file names the first time. Later searches are fast. After a 
 
 </details>
 
+<details>
+
+<summary>"The history is not saved as it should be"</summary>
+
+The clipboard history is saved encrypted, and its key is in your desktop's keyring. Unlock the keyring, then press **Try again** in **Settings**, **Clipboard history**. If the key is gone, the old history cannot be read any more. **Start a new history** moves it to a folder beside the new one and deletes nothing.
+
+</details>
+
 ## Still stuck?
 
-[Open an issue](https://github.com/sameerkrdev/daylayer.io/issues/new/choose). Say which desktop and version you use. Do not post private screenshots or passwords.
+[Open an issue](https://github.com/sameerkrdev/daylayer.io/issues/new/choose). Paste the text of **Settings**, **Diagnostics**. Do not post private screenshots or passwords.

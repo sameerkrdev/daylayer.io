@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A bordered text box, one line or several (scrolls when the text is longer than the box). The
-// owner keeps the text: set `text`, and edited() reports what the user typed.
+// owner keeps the text: set `text`, and edited() reports what the user typed. In one line,
+// Enter reports accepted(). In a form, `tabMoves` makes Tab go to the next box.
 import QtQuick
 import Daylayer
 
@@ -10,8 +11,31 @@ Rectangle {
     property alias text: input.text
     property string label // Accessible name, also shown as a hint while the box is empty.
     property bool singleLine: false
+    property bool wraps: false // For prose; otherwise long lines scroll.
     property bool monospace: false // Read once, when the box is made.
+    property bool tabMoves: false
+    readonly property alias textDocument: input.textDocument
+    readonly property alias editing: input.activeFocus
     signal edited(string text)
+    signal accepted
+
+    // Gives it the keyboard, with everything selected.
+    function edit() {
+        input.forceActiveFocus();
+        input.selectAll();
+    }
+    // Puts `words` in place of the selection and goes on typing after them.
+    function insert(words: string): void {
+        input.remove(input.selectionStart, input.selectionEnd);
+        input.insert(input.cursorPosition, words);
+        input.forceActiveFocus();
+    }
+    function selectAll(): void {
+        input.selectAll();
+    }
+    function startEditing(): void {
+        input.forceActiveFocus();
+    }
 
     implicitWidth: 240
     implicitHeight: singleLine ? input.contentHeight + 2 * Tokens.padSmall : 180
@@ -32,7 +56,7 @@ Rectangle {
 
         anchors.fill: parent
         anchors.margins: Tokens.padSmall
-        contentWidth: input.contentWidth
+        contentWidth: area.wraps ? width : input.contentWidth
         contentHeight: input.contentHeight
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -52,20 +76,39 @@ Rectangle {
         TextEdit {
             id: input
 
-            width: Math.max(flick.width, contentWidth)
+            width: area.wraps ? flick.width : Math.max(flick.width, contentWidth)
             height: Math.max(flick.height, contentHeight)
             color: Tokens.text
             selectionColor: Tokens.focus
             selectedTextColor: Tokens.surface
             selectByMouse: true
             persistentSelection: true
-            wrapMode: TextEdit.NoWrap
+            wrapMode: area.wraps ? TextEdit.Wrap : TextEdit.NoWrap
+            activeFocusOnTab: area.tabMoves
+            Keys.onTabPressed: event => {
+                event.accepted = area.tabMoves;
+                if (area.tabMoves)
+                    nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason);
+            }
+            Keys.onBacktabPressed: event => {
+                event.accepted = area.tabMoves;
+                if (area.tabMoves)
+                    nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason);
+            }
             font.pointSize: Tokens.textBody
             tabStopDistance: 4 * space.advanceWidth
             Accessible.role: Accessible.EditableText
             Accessible.name: area.label
-            Keys.onReturnPressed: event => event.accepted = area.singleLine
-            Keys.onEnterPressed: event => event.accepted = area.singleLine
+            Keys.onReturnPressed: event => {
+                event.accepted = area.singleLine;
+                if (area.singleLine)
+                    area.accepted();
+            }
+            Keys.onEnterPressed: event => {
+                event.accepted = area.singleLine;
+                if (area.singleLine)
+                    area.accepted();
+            }
             onTextChanged: if (activeFocus)
                 area.edited(text)
             onCursorRectangleChanged: flick.follow(cursorRectangle)
@@ -75,6 +118,7 @@ Rectangle {
             Text {
                 visible: input.length === 0 && !input.activeFocus
                 text: area.label
+                textFormat: Text.PlainText
                 color: Tokens.muted
                 font: input.font
             }

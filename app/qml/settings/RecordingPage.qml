@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screen recording options: enable, shortcut, what is recorded, the video, output, the toolbar and
+// Screen recording settings: shortcut, what is recorded, the video, output, the toolbar and
 // disappearing drawings.
 pragma ComponentBehavior: Bound
 
@@ -25,14 +25,6 @@ Column {
             label: choice.title
             onToggled: value => Preferences[choice.setting] = value
         }
-    }
-
-    EnableCard {
-        module: SettingsModules.find("recording")
-    }
-    ShortcutCard {
-        backend: page.backend
-        shortcut: "capture-record"
     }
 
     SectionHeader {

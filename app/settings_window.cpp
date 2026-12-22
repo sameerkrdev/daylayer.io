@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_window.h"
 
+#include "core/palette/suggest_keys.h"
+#include "core/ui/settings_index.h"
+#include "launcher/launch.h"
+#include "launcher/launcher.h"
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "shortcut_owner.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDirIterator>
 #include <QFile>
+#include <QHash>
 #include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -17,7 +24,10 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
+#include <limits>
 #include <utility>
+#include <vector>
 
 namespace daylayer::app {
 
@@ -35,11 +45,19 @@ QString quotedExec(const QString& path) {
 } // namespace
 
 SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
-                               core::PaletteStore& store, QObject* parent)
+                               Calendar& calendar, core::PaletteStore& store, Backup& backup,
+                               QObject* parent)
     : QObject(parent), m_engine(engine), m_appId(std::move(appId)), m_palette(palette),
-      m_store(store) {
-    // QML must not take it for its own.
+      m_calendar(calendar), m_store(store), m_backup(backup) {
+    // QML must not take them for its own.
     QQmlEngine::setObjectOwnership(&m_palette, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&m_calendar, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&m_backup, QQmlEngine::CppOwnership);
+    connect(&m_backup, &Backup::restored, this, &SettingsWindow::sitesChanged);
+}
+
+void SettingsWindow::showFeature(const QString& feature) {
+    show({}, feature.isEmpty() ? QStringLiteral("shortcuts") : feature);
 }
 
 void SettingsWindow::show(const QString& activationToken, const QString& page) {
@@ -102,6 +120,176 @@ QString SettingsWindow::autostartPath() const {
            QStringLiteral("/autostart/") + m_appId + QStringLiteral(".desktop");
 }
 
+QVariantList SettingsWindow::commandsOf(const QString& feature) const {
+    QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max(), true);
+    list.removeIf([&feature](const QVariant& command) {
+        const QString id = command.toMap().value(QStringLiteral("id")).toString();
+        // Not each app and script ("app:..."); the shortcuts page has those.
+        return id.contains(u':') || !Launcher::belongsTo(id, feature);
+    });
+    return list;
+}
+
+QVariantList SettingsWindow::commandActions() const {
+    QVariantList list;
+    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max(), true);
+    for (const QVariant& command : all) {
+        const QVariantMap map = command.toMap();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        if (!id.startsWith(QStringLiteral("app:"))) {
+            list.append(QVariantMap{{QStringLiteral("value"), QString(QStringLiteral("run:") + id)},
+                                    {QStringLiteral("label"), map.value(QStringLiteral("title"))}});
+        }
+    }
+    return list;
+}
+
+QVariantList SettingsWindow::shortcutCommands(const QString& query, const QString& feature,
+                                              const QString& show) const {
+    const bool filtered = !feature.isEmpty() || show != u"all";
+    QVariantList list =
+        filtered ? m_palette.commands(query, std::numeric_limits<int>::max(), !feature.isEmpty())
+                 : m_palette.commands(query);
+    list.removeIf([&feature, &show](const QVariant& command) {
+        const QVariantMap map = command.toMap();
+        const bool hasKeys = !map.value(QStringLiteral("keys")).toString().isEmpty();
+        return (!feature.isEmpty() &&
+                !Launcher::belongsTo(map.value(QStringLiteral("id")).toString(), feature)) ||
+               (show == u"keys" && !hasKeys) || (show == u"none" && hasKeys);
+    });
+    constexpr qsizetype kMost = 100;
+    return filtered ? list.first(std::min(list.size(), kMost)) : list;
+}
+
+QVariantList SettingsWindow::suggestedKeys() const {
+    constexpr int kOften = 5;
+    constexpr qsizetype kMost = 5;
+    QStringList taken = usedKeys(m_store);
+    const QStringList dismissed = preferences::suggestionsDismissed().split(u'\n');
+    std::vector<std::pair<int, QVariantMap>> often;
+    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max(), true);
+    for (const QVariant& command : all) {
+        const QVariantMap map = command.toMap();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        const int count = m_store.useCount(id);
+        if (count >= kOften && map.value(QStringLiteral("keys")).toString().isEmpty() &&
+            map.value(QStringLiteral("enabled")).toBool() && !dismissed.contains(id)) {
+            often.emplace_back(count, map);
+        }
+    }
+    std::ranges::stable_sort(often, std::ranges::greater(), &std::pair<int, QVariantMap>::first);
+    QVariantList list;
+    for (const auto& [count, map] : often) {
+        const QString title = map.value(QStringLiteral("title")).toString();
+        const QString keys = core::suggestKeys(title, taken);
+        if (!keys.isEmpty() && list.size() < kMost) {
+            taken << keys;
+            list.append(QVariantMap{{QStringLiteral("id"), map.value(QStringLiteral("id"))},
+                                    {QStringLiteral("title"), title},
+                                    {QStringLiteral("keys"), keys}});
+        }
+    }
+    return list;
+}
+
+QVariantMap SettingsWindow::keyClash(const QString& id, const QString& keys) const {
+    const auto answer = [](const QString& text, const ShortcutOwner& owner = {}) {
+        return QVariantMap{{QStringLiteral("text"), text},
+                           {QStringLiteral("owner"), owner.id},
+                           {QStringLiteral("builtIn"), owner.builtIn},
+                           // Only the same keys can change hands.
+                           {QStringLiteral("take"), owner.clash == core::KeyClash::Same}};
+    };
+    if (const auto owner = shortcutOwner(m_store, keys, id)) {
+        if (owner->clash == core::KeyClash::Same) {
+            return answer(tr("%1 belongs to “%2”.").arg(keys, owner->title), *owner);
+        }
+        return answer(
+            owner->clash == core::KeyClash::StartsOther
+                ? tr("%1 is the first step of “%2”. Press other keys.").arg(keys, owner->title)
+                : tr("%1 already runs “%2”, so it cannot be a first step.")
+                      .arg(core::keySteps(keys).first, owner->title),
+            *owner);
+    }
+    const QString accelerator =
+        core::comparable(core::gnomeAccelerator(core::keySteps(keys).first));
+    const QString gnome = keys.isEmpty() ? QString() : m_gnomeKeys.value(accelerator);
+    if (gnome.isEmpty()) {
+        return {};
+    }
+    return answer(tr("GNOME uses %1 for “%2”. Free it in GNOME's keyboard settings first, or press "
+                     "other keys.")
+                      .arg(core::keySteps(keys).first, gnome));
+}
+
+void SettingsWindow::readGnomeKeys() {
+    if (!canEditShortcuts()) {
+        return; // Not GNOME.
+    }
+    m_gnomeKeys.clear();
+    for (const QString& schema : {QStringLiteral("org.gnome.desktop.wm.keybindings"),
+                                  QStringLiteral("org.gnome.shell.keybindings"),
+                                  QStringLiteral("org.gnome.mutter.keybindings"),
+                                  QStringLiteral("org.gnome.mutter.wayland.keybindings"),
+                                  QStringLiteral("org.gnome.settings-daemon.plugins.media-keys")}) {
+        launch::run(
+            {.command = {QStringLiteral("gsettings"), QStringLiteral("list-recursively"), schema},
+             .input = {},
+             .directory = {}},
+            this, [this](const QString& text, bool ok) {
+                if (ok) {
+                    m_gnomeKeys.insert(core::gnomeKeys(text));
+                }
+            });
+    }
+}
+
+int SettingsWindow::shortcutWait() {
+    return preferences::shortcutWait();
+}
+
+void SettingsWindow::setShortcutWait(int milliseconds) {
+    if (milliseconds != shortcutWait()) {
+        QSettings().setValue(QStringLiteral("shortcutWait"), milliseconds);
+        emit builtInKeysChanged(); // The companion gets it with the keys.
+    }
+}
+
+QString SettingsWindow::document(const QString& name) {
+    QFile file(QStringLiteral(":/daylayer/about/") + name);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+QVariantList SettingsWindow::settingsIndex() {
+    QHash<QString, QString> sources;
+    QDirIterator files(QStringLiteral(":/qt/qml/Daylayer/qml"), {QStringLiteral("*.qml")},
+                       QDir::Files, QDirIterator::Subdirectories);
+    while (files.hasNext()) {
+        QFile file(files.next());
+        if (file.open(QIODevice::ReadOnly)) {
+            sources.insert(files.fileInfo().completeBaseName(), QString::fromUtf8(file.readAll()));
+        }
+    }
+    QVariantList result;
+    for (const core::SettingPlace& found : core::settingsIndex(sources)) {
+        const auto translated = [context = found.file.toUtf8()](const QString& text) {
+            return QCoreApplication::translate(context.constData(), text.toUtf8().constData());
+        };
+        result.append(QVariantMap{{QStringLiteral("page"), found.page},
+                                  {QStringLiteral("title"), translated(found.title)},
+                                  {QStringLiteral("description"), translated(found.description)}});
+    }
+    return result;
+}
+
+void SettingsWindow::reportProblem() {
+    const QString problem = launch::open(
+        QUrl(QStringLiteral("https://github.com/sameerkrdev/daylayer.io/issues/new/choose")));
+    if (!problem.isEmpty()) {
+        emit failed(problem);
+    }
+}
+
 bool SettingsWindow::runAtLogin() const {
     return QFile::exists(autostartPath());
 }
@@ -145,6 +333,21 @@ void SettingsWindow::chooseFolder(const QString& key) {
     platform::chooseFile(
         this, tr("Choose a folder"), true,
         [this, key](const QUrl& url) { emit folderChosen(key, url.toLocalFile()); },
+        [this] {
+            if (m_window != nullptr) {
+                m_window->requestActivate();
+            }
+        });
+}
+
+void SettingsWindow::addFile(const QString& key, const QString& others) {
+    platform::chooseFile(
+        this, tr("Choose a file"), false,
+        [this, key, others](const QUrl& url) {
+            const QString start = others.trimmed();
+            emit folderChosen(key, start.isEmpty() ? url.toLocalFile()
+                                                   : start + u'\n' + url.toLocalFile());
+        },
         [this] {
             if (m_window != nullptr) {
                 m_window->requestActivate();

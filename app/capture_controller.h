@@ -5,6 +5,7 @@
 #include "platform/linux/screenshot_portal.h"
 #include "recording_toolbar.h"
 #include "scroll_capture.h"
+#include "vision/picture_reader.h"
 
 #include <QDBusUnixFileDescriptor>
 #include <QImage>
@@ -18,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QVariantMap>
+#include <QWindow>
 #include <QtQmlIntegration>
 
 #include <memory>
@@ -56,7 +58,9 @@ class CaptureController : public QObject {
     QML_UNCREATABLE("Created in C++")
 
 public:
-    enum class Mode : std::uint8_t { Screenshot, Record };
+    // Text copies what is written in the area; no picture is saved (AI-001).
+    // Ask gives the picture to the AI (AI-082) and nothing else; see lookFor().
+    enum class Mode : std::uint8_t { Screenshot, Record, Text, Ask };
 
     CaptureController(Palette& palette, Studio& studio, QString appId, QObject* parent = nullptr);
     ~CaptureController() override;
@@ -65,6 +69,11 @@ public:
     // Starts a capture from a shortcut or the palette. While recording, Record stops it, or, with
     // the toolbar hidden, pauses it to show the toolbar. Screenshot ends a scrolling one.
     void begin(Mode mode, const QString& activationToken);
+
+    // Takes a picture for the AI: with an empty `area` the user draws one, otherwise that part of
+    // the desktop. Daylayer's own windows are hidden meanwhile. pictureForAi() always follows. The
+    // picture is not saved or copied.
+    void lookFor(const QRect& area, const QString& title);
 
     [[nodiscard]] bool isRecording() const { return m_recorder != nullptr; }
 
@@ -76,6 +85,9 @@ public:
     Q_INVOKABLE bool finishScreenshot(int screen, const QRectF& selection,
                                       const QVariantList& marks, const QVariantList& outline,
                                       const QVariantMap& frame);
+    // Copies the text in the area and closes the overlay, which stays open while it is read:
+    // GNOME takes nothing for the clipboard from a program without the keyboard.
+    Q_INVOKABLE void readText(int screen, const QRectF& selection);
     // Like finishScreenshot(), but opens the result in the image editor to frame and export it.
     Q_INVOKABLE void openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
                                   const QVariantList& outline);
@@ -98,6 +110,10 @@ public:
 
 signals:
     void imageChosen(int screen, const QUrl& url);
+    // What readText() found, unless it is only text.
+    void pictureRead(const Reading& reading);
+    // Null when the user cancelled, or with a `problem`.
+    void pictureForAi(const QImage& picture, const QString& title, const QString& problem);
 
 private:
     void finishScrolling(const QImage& picture);
@@ -108,6 +124,8 @@ private:
     [[nodiscard]] QImage renderSelection(int screen, const QRectF& selection,
                                          const QVariantList& marks,
                                          const QVariantList& outline) const;
+    // Ends a picture for the AI and shows Daylayer's windows again.
+    void giveToAi(const QImage& picture, const QString& problem = {});
     void requestPermission();
     void captureAfterPaletteHides();
     void showOverlays(const QImage& desktop);
@@ -138,6 +156,10 @@ private:
     bool m_busy = false;
     bool m_granting = false;
     bool m_pointerPlaced = false;
+    QRect m_askArea; // Of the desktop; empty while the user draws it.
+    QString m_askTitle;
+    QList<QPointer<QWindow>> m_hidden; // Daylayer's windows, to show again.
+    int m_reading = 0;                 // Goes up when a reading starts or the overlay closes.
     platform::ScreenshotPortal m_screenshot;
     FrozenFrames* m_frames = nullptr; // Owned by the QML engine.
     QList<QPointer<QQuickWindow>> m_overlays;

@@ -19,7 +19,10 @@ Checks: >
   -modernize-use-trailing-return-type,
   -portability-avoid-pragma-once,
   -readability-identifier-length,
-  -readability-magic-numbers
+  -readability-magic-numbers,
+  -readability-redundant-member-init
+# Members with {} stay: GCC's -Wmissing-field-initializers wants them where designated initialisers
+# leave some out.
 # Qt parent-child ownership makes owning-memory noisy; RAII rules still apply elsewhere.
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/(app|core|modules|platform|workers|ui|tests)/'

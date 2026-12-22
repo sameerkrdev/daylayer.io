@@ -2,9 +2,12 @@
 #include "core/palette/desktop_entry.h"
 #include "core/palette/fuzzy.h"
 #include "core/palette/palette_store.h"
+#include "core/palette/script_file.h"
+#include "core/palette/suggest_keys.h"
 #include "core/palette/trigger.h"
 
 #include <QFile>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -30,6 +33,77 @@ private slots:
         QCOMPARE(score("fire xyz", "Firefox"), 0);
         QCOMPARE(score(" ", "Firefox"), 0);
         QCOMPARE(matchScore("frfx", "Firefox", Match::Strict), 0);
+        QCOMPARE(score("rfx", "Firefox"), 0);
+        QVERIFY(matchScore("rfx", "Firefox", Match::Loose) > 0);
+        QVERIFY(matchScore("frfx", "Firefox", Match::Loose) >
+                matchScore("rfx", "Firefox", Match::Loose));
+        QCOMPARE(matchScore("xyz", "Firefox", Match::Loose), 0);
+    }
+
+    void suggestsFreeKeys() {
+        QCOMPARE(suggestKeys("Clipboard history", {}), QString("Ctrl+Alt+C"));
+        QCOMPARE(suggestKeys("Clipboard history", {"Ctrl+Alt+C"}), QString("Ctrl+Alt+H"));
+        QCOMPARE(suggestKeys("Clip", {"Ctrl+Alt+C"}), QString("Ctrl+Alt+L"));
+        QCOMPARE(suggestKeys("T", {}), QString()); // GNOME's terminal.
+        QCOMPARE(suggestKeys("\u0964 12", {}), QString());
+    }
+
+    void readsScriptHeads() {
+        const QString head = "#!/bin/sh\n# @raycast.title  Deploy it \n// @daylayer.mode silent\n";
+        QCOMPARE(scriptField(head, "title"), QString("Deploy it"));
+        QCOMPARE(scriptField(head, "mode"), QString("silent"));
+        QCOMPARE(scriptField(head, "icon"), QString());
+        const ScriptArgument plain = scriptArgument(R"({"type": "text", "placeholder": "Name"})");
+        QCOMPARE(plain.prompt, QString("Name"));
+        QVERIFY(plain.choices.isEmpty());
+        const ScriptArgument list = scriptArgument(
+            R"({"type": "dropdown", "data": [{"title": "Test", "value": "t"}, {"value": "p"}, {}]})");
+        QCOMPARE(list.choices.size(), 2);
+        QCOMPARE(list.choices.at(0).second, QString("t"));
+        QCOMPARE(list.choices.at(1).first, QString("p"));
+    }
+
+    void resolvesScriptPaths() {
+        QCOMPARE(scriptPath("~/work", "/s", "/home/a"), QString("/home/a/work"));
+        QCOMPARE(scriptPath("~", "/s", "/home/a"), QString("/home/a"));
+        QCOMPARE(scriptPath("icons/a.png", "/s", "/home/a"), QString("/s/icons/a.png"));
+        QCOMPARE(scriptPath("..", "/s/t", "/home/a"), QString("/s"));
+        QCOMPARE(scriptPath("/srv", "/s", "/home/a"), QString("/srv"));
+        QCOMPARE(scriptPath("https://example.org/a.png", "/s", "/home/a"), QString());
+        QCOMPARE(scriptPath("", "/s", "/home/a"), QString());
+    }
+
+    void writesScriptsToStartFrom() {
+        QCOMPARE(scriptFileName("Say hello!", ScriptLanguage::Shell), QString("say-hello.sh"));
+        QCOMPARE(scriptFileName("../..", ScriptLanguage::Python), QString("script.py"));
+        const QString text =
+            QString::fromUtf8(scriptTemplate("Say\nrm -rf", ScriptLanguage::Shell));
+        QVERIFY(text.startsWith("#!/bin/sh\n"));
+        QCOMPARE(scriptField(text, "title"), QString("Say rm -rf"));
+        QCOMPARE(scriptField(text, "mode"), QString("fullOutput"));
+        QCOMPARE(scriptField(text, "argument1"), QString()); // Only an example yet.
+    }
+
+    void movesFavoritesAndRestores() {
+        const QTemporaryDir dir;
+        PaletteStore store(dir.filePath("palette.json"));
+        for (const char* id : {"a", "b", "c"}) {
+            store.setFavorite(id, true);
+        }
+        store.moveFavorite("c", "a");
+        QCOMPARE(store.favorites(), QStringList({"c", "a", "b"}));
+        store.moveFavorite("c", "missing");
+        QCOMPARE(store.favorites(), QStringList({"c", "a", "b"}));
+        store.setAlias("a", "x");
+        store.setFallback("script:a.sh", true);
+        const QJsonObject before = store.data();
+        store.setAlias("b", "y");
+        store.setFallback("script:a.sh", false);
+        store.restore(before);
+        QCOMPARE(store.data(), before);
+        QCOMPARE(store.alias("b"), QString());
+        QCOMPARE(PaletteStore(dir.filePath("palette.json")).fallbacks(),
+                 QStringList{"script:a.sh"});
     }
 
     void readsDesktopEntries() {
@@ -83,6 +157,9 @@ private slots:
             store.recordUse("b", now.addSecs(-60));
             store.recordUse("b", now);
             store.setFavorite("a", true);
+            store.setHidden("a", true);
+            store.setHidden("b", true);
+            store.setHidden("b", false);
             store.setAlias("a", "xx");
             store.setAlias("b", "XX"); // Taken over.
             store.addLink({.name = "gh", .value = "https://github.com/search?q={query}"});
@@ -100,6 +177,8 @@ private slots:
         QCOMPARE(store.useScore("c", now), 0);
         QCOMPARE(store.recent(), QStringList({"b", "a"}));
         QCOMPARE(store.favorites(), QStringList({"a"}));
+        QVERIFY(store.isHidden("a"));
+        QVERIFY(!store.isHidden("b"));
         QCOMPARE(store.alias("a"), QString());
         QCOMPARE(store.alias("b"), QString("XX"));
         QCOMPARE(store.links().size(), 1);
@@ -127,6 +206,96 @@ private slots:
         QCOMPARE(gnomeAccelerator("Meta+Shift+Space"), QString("<Super><Shift>space"));
         QCOMPARE(gnomeAccelerator("Ctrl++"), QString("<Control>plus"));
         QCOMPARE(gnomeAccelerator("F5"), QString("F5"));
+        QCOMPARE(gnomeAccelerator("Hyper+E"), QString("<Hyper>e"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void readsPairsOfKeys() {
+        QCOMPARE(keySteps("Ctrl+Alt+E").first, QString("Ctrl+Alt+E")); // As saved before pairs.
+        QVERIFY(keySteps("Ctrl+Alt+E").second.isEmpty());
+        QCOMPARE(keySteps("Meta+W, T").first, QString("Meta+W"));
+        QCOMPARE(keySteps("Meta+W, T").second, QString("T"));
+        QCOMPARE(keySteps("Meta+W, Ctrl+Left").second, QString("Ctrl+Left"));
+        QCOMPARE(keySteps("Ctrl+,").first, QString("Ctrl+,"));
+        QVERIFY(keySteps("Ctrl+,").second.isEmpty());
+        QCOMPARE(keySteps("Ctrl+,, ,").first, QString("Ctrl+,"));
+        QCOMPARE(keySteps("Ctrl+,, ,").second, QString(","));
+        QCOMPARE(gnomeAccelerator(keySteps("Meta+W, Shift+Left").second), QString("<Shift>Left"));
+        QCOMPARE(gnomeAccelerator("Media Next"), QString("XF86AudioNext"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void knowsKeysThatAreForTyping() {
+        for (const char* key :
+             {"T", "1", "Space", "Return", "Tab", "Esc", "Left", "Shift+T", "?"}) {
+            QVERIFY2(!standsAlone(key), key);
+        }
+        for (const char* key : {"F5", "Shift+F5", "Print", "Media Play", "Ctrl+T", "Hyper+E"}) {
+            QVERIFY2(standsAlone(key), key);
+        }
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void findsClashingKeys() {
+        QCOMPARE(keyClash("Meta+W", "Meta+W"), KeyClash::Same);
+        QCOMPARE(keyClash("Meta+W", "Meta+W, T"), KeyClash::StartsOther);
+        QCOMPARE(keyClash("Meta+W, T", "Meta+W"), KeyClash::OtherStarts);
+        QCOMPARE(keyClash("Meta+W, T", "Meta+W, L"), KeyClash::None);
+        QCOMPARE(keyClash("Meta+W, T", "T"), KeyClash::None);
+        QCOMPARE(keyClash("", ""), KeyClash::None);
+        const auto gnome = gnomeKeys("org.gnome.desktop.wm.keybindings move-to-workspace-left "
+                                     "['<Super><Shift>Page_Up', '<Primary>Left']\n"
+                                     "org.gnome.desktop.wm.keybindings raise @as []\n"
+                                     "org.gnome.mutter.keybindings x ['']\n");
+        QCOMPARE(gnome.size(), 2);
+        QCOMPARE(gnome.value(comparable("<Shift><Super>Page_Up")),
+                 QString("move to workspace left"));
+        QCOMPARE(gnome.value(comparable(gnomeAccelerator("Ctrl+Left"))),
+                 QString("move to workspace left"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void learnsWhatWordsMean() {
+        const QTemporaryDir dir;
+        const QString path = dir.filePath("palette.json");
+        PaletteStore store(path);
+        QVERIFY(!store.hasLearned());
+        store.learn("Cal", "app:calendar");
+        store.learn("cal", "app:calendar");
+        store.learn("cal", "app:calculator");
+        QVERIFY(store.learnedScore("cal", "app:calendar") >
+                store.learnedScore("cal", "app:calculator"));
+        QCOMPARE(store.learnedScore("other", "app:calendar"), 0);
+        for (int i = 0; i < 50; ++i) {
+            store.learn("cal", "app:calendar");
+        }
+        QVERIFY(store.learnedScore("cal", "app:calendar") <= 60); // Never over an exact name.
+        store.setFallbackOrder({"web", "files"});
+        store.setFallbackOff("web", true);
+        store.setAlias("app:calendar", " my   week ");
+        const PaletteStore again(path);
+        QVERIFY(again.learnedScore("cal", "app:calculator") > 0);
+        QCOMPARE(again.fallbackOrder(), (QStringList{"web", "files"}));
+        QCOMPARE(again.fallbacksOff(), QStringList{"web"});
+        QCOMPARE(again.alias("app:calendar"), QString("my week"));
+        QVERIFY(!QJsonDocument(store.data()).toJson().contains("learned"));
+        store.forgetLearned();
+        QVERIFY(!PaletteStore(path).hasLearned());
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void readsScriptModes() {
+        QCOMPARE(scriptMode("inline"), ScriptMode::Inline);
+        QCOMPARE(scriptMode("compact"), ScriptMode::Compact);
+        QCOMPARE(scriptMode("silent"), ScriptMode::Silent);
+        QCOMPARE(scriptMode("anything"), ScriptMode::Full);
+        QCOMPARE(refreshSeconds("5m"), 300);
+        QCOMPARE(refreshSeconds("1s"), 10);
+        QCOMPARE(refreshSeconds("99999d"), 30 * 86'400);
+        QCOMPARE(refreshSeconds("5 minutes"), 0);
+        const ScriptArgument argument = scriptArgument(
+            R"({"type": "password", "placeholder": "Key", "optional": true, "percentEncoded": true})");
+        QVERIFY(argument.secret && argument.optional && argument.encoded);
     }
 
     void startsOverOnADamagedFile() {

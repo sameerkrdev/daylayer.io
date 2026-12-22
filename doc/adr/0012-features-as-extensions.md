@@ -48,6 +48,7 @@ The maintainer named settings, the file manager and the clock as system tools, a
 | Web | Web search, quick links, bookmarks, currency, weather, word meanings | No |
 | AI | AI answers | No |
 | Everyday tools | Emoji, snippets, timers, reminders, keep awake, focus time, to-do list, notes, QR codes, passwords | No |
+| Notes | Notes in a window of their own (NOT-050 to NOT-067), added 2026-12-22 | No |
 
 ## Consequences
 

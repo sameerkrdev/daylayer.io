@@ -21,9 +21,8 @@ icon: upload
 extensions/branch-name/
 ├── daylayer.json     the manifest
 ├── README.md         what it does and how to set it up
-├── CHANGELOG.md      what changed in each version
-├── icon.png          512 × 512
-├── screenshots/      up to six
+├── LICENSE           an open licence
+├── pictures/         up to six PNG files
 └── src/              your code
 ```
 
@@ -43,7 +42,7 @@ Fork the extensions repository, add your folder and open a pull request. One ext
 
 ## Pass the checks
 
-Machines check the manifest, the license, the pictures and the size, and build it.
+Machines check the manifest, the licence, the pictures and the size. Run `daylayer extension check` first.
 
 {% endstep %}
 
@@ -59,7 +58,7 @@ A maintainer [reads the code](review.md) and may ask for changes.
 
 ## It is in the store
 
-After the merge it is built, signed and listed automatically.
+After the merge it is packed, signed and listed automatically.
 
 {% endstep %}
 

@@ -4,9 +4,11 @@
 #include <QHash>
 #include <QRegularExpression>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <numeric>
 #include <utility>
 
 namespace daylayer::core {
@@ -41,6 +43,64 @@ const QHash<QString, Function>& functions() {
         {u"round"_s, [](double x) { return std::round(x); }},
         {u"floor"_s, [](double x) { return std::floor(x); }},
         {u"ceil"_s, [](double x) { return std::ceil(x); }},
+        {u"cot"_s, [](double x) { return 1 / std::tan(x); }},
+        {u"sec"_s, [](double x) { return 1 / std::cos(x); }},
+        {u"csc"_s, [](double x) { return 1 / std::sin(x); }},
+        {u"sinh"_s, [](double x) { return std::sinh(x); }},
+        {u"cosh"_s, [](double x) { return std::cosh(x); }},
+        {u"tanh"_s, [](double x) { return std::tanh(x); }},
+        {u"asinh"_s, [](double x) { return std::asinh(x); }},
+        {u"acosh"_s, [](double x) { return std::acosh(x); }},
+        {u"atanh"_s, [](double x) { return std::atanh(x); }},
+    };
+    return table;
+}
+
+// Functions of a list: "max(3, 8, 2)".
+using ListFunction = double (*)(const QList<double>&);
+
+double gcdOf(double a, double b) {
+    a = std::abs(a);
+    b = std::abs(b);
+    while (b > 0) {
+        a = std::fmod(a, b);
+        std::swap(a, b);
+    }
+    return a;
+}
+
+const QHash<QString, ListFunction>& listFunctions() {
+    static const QHash<QString, ListFunction> table{
+        {u"min"_s, [](const QList<double>& v) { return *std::ranges::min_element(v); }},
+        {u"max"_s, [](const QList<double>& v) { return *std::ranges::max_element(v); }},
+        {u"sum"_s,
+         [](const QList<double>& v) { return std::accumulate(v.cbegin(), v.cend(), 0.0); }},
+        {u"avg"_s,
+         [](const QList<double>& v) {
+             return std::accumulate(v.cbegin(), v.cend(), 0.0) / static_cast<double>(v.size());
+         }},
+        {u"gcd"_s,
+         [](const QList<double>& v) {
+             double result = 0;
+             for (const double x : v) {
+                 if (x != std::floor(x)) {
+                     return kNoValue;
+                 }
+                 result = gcdOf(result, x);
+             }
+             return result;
+         }},
+        {u"lcm"_s,
+         [](const QList<double>& v) {
+             double result = 1;
+             for (const double x : v) {
+                 if (x != std::floor(x) || x == 0) {
+                     return kNoValue;
+                 }
+                 result = std::abs(result * x) / gcdOf(result, x);
+             }
+             return result;
+         }},
     };
     return table;
 }
@@ -183,6 +243,10 @@ private:
             m_pos += word.size();
             return *it;
         }
+        if (const auto list = listFunctions().constFind(word); list != listFunctions().cend()) {
+            m_pos += word.size();
+            return listValue(*list);
+        }
         const auto it = functions().constFind(word);
         if (it == functions().cend()) {
             m_failed = true;
@@ -197,11 +261,30 @@ private:
         return (*it)(unary().number);
     }
 
+    // "(3, 8, 2)" after a list function's name; inside, a comma parts the numbers.
+    double listValue(ListFunction function) {
+        if (!accept(u'(')) {
+            m_failed = true;
+            return 0;
+        }
+        ++m_inList;
+        QList<double> values{sum()};
+        while (!m_failed && accept(u',')) {
+            values.append(sum());
+        }
+        --m_inList;
+        m_failed = m_failed || !accept(u')');
+        return m_failed ? 0 : function(values);
+    }
+
     double number() {
         static const QRegularExpression pattern(
             u"0x[0-9a-f]+|0b[01]+|[0-9][0-9,]*(?:\\.[0-9]+)?(?:e[+-]?[0-9]+)?|\\.[0-9]+"_s);
-        const auto match = pattern.match(m_text, m_pos, QRegularExpression::NormalMatch,
-                                         QRegularExpression::AnchorAtOffsetMatchOption);
+        static const QRegularExpression inList(
+            u"0x[0-9a-f]+|0b[01]+|[0-9]+(?:\\.[0-9]+)?(?:e[+-]?[0-9]+)?|\\.[0-9]+"_s);
+        const auto match = (m_inList > 0 ? inList : pattern)
+                               .match(m_text, m_pos, QRegularExpression::NormalMatch,
+                                      QRegularExpression::AnchorAtOffsetMatchOption);
         bool ok = match.hasMatch();
         QString digits = match.captured();
         m_pos += digits.size();
@@ -260,6 +343,7 @@ private:
     QString m_text;
     qsizetype m_pos = 0;
     int m_depth = 0;
+    int m_inList = 0; // Inside a list function's parentheses.
     bool m_failed = false;
 };
 // NOLINTEND(misc-no-recursion)
@@ -270,7 +354,11 @@ std::optional<double> calculate(const QString& expression) {
     if (expression.size() > kMaxLength) {
         return std::nullopt;
     }
+    static const QRegularExpression roots(u"\\b(square|cube)\\s+root\\s+of\\b"_s);
+    static const QRegularExpression average(u"\\b(?:average|mean)\\b"_s);
     QString text = expression.toLower();
+    text.replace(roots, u"\\1root"_s).replace(u"squareroot"_s, u"sqrt"_s);
+    text.replace(u"cuberoot"_s, u"cbrt"_s).replace(average, u"avg"_s);
     text.replace(u'×', u'*').replace(u'÷', u'/').replace(u'−', u'-').replace(u"**"_s, u"^"_s);
     return Parser(text).run();
 }

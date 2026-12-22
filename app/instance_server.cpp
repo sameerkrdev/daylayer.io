@@ -16,8 +16,13 @@ namespace {
 
 constexpr int kClientTimeoutMs = 2000;
 
-// Empty if the runtime directory is missing or cannot be made private.
-QString runtimeDir() {
+QString socketPath(const QString& dir) {
+    return dir + QStringLiteral("/daylayer.sock");
+}
+
+} // namespace
+
+QString InstanceServer::runtimeDir() {
     const QString base = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (base.isEmpty()) {
         return {};
@@ -30,19 +35,13 @@ QString runtimeDir() {
     return dir;
 }
 
-QString socketPath(const QString& dir) {
-    return dir + QStringLiteral("/daylayer.sock");
-}
-
 // shortcut: Linux only (SO_PEERCRED); add getpeereid/LOCAL_PEERCRED for macOS in M7.
-bool peerIsCurrentUser(const QLocalSocket& socket) {
+bool InstanceServer::peerIsCurrentUser(const QLocalSocket& socket) {
     ucred cred{};
     socklen_t len = sizeof(cred);
     const auto fd = static_cast<int>(socket.socketDescriptor());
     return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0 && cred.uid == getuid();
 }
-
-} // namespace
 
 InstanceServer::InstanceServer(QObject* parent) : QObject(parent) {
     connect(&m_server, &QLocalServer::newConnection, this, &InstanceServer::handleConnection);
@@ -89,7 +88,8 @@ void InstanceServer::handleConnection() {
                     emit openRequested(request->activationToken);
                     break;
                 case core::Action::Run:
-                    emit runRequested(request->command, request->activationToken);
+                    emit runRequested(request->command, request->arguments,
+                                      request->activationToken);
                     break;
                 case core::Action::Toggle:
                     emit toggleRequested(request->activationToken);

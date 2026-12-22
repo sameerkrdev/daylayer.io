@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The palette's own pages and commands.
+#include "core/palette/quick_link.h"
 #include "core/palette/snippet.h"
 #include "launch.h"
 #include "launcher.h"
@@ -12,6 +13,7 @@
 #include "text_page.h"
 #include "web.h"
 
+#include <QBuffer>
 #include <QClipboard>
 #include <QColor>
 #include <QDBusArgument>
@@ -22,8 +24,15 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QHash>
+#include <QImage>
+#include <QImageReader>
+#include <QJSValue>
 #include <QMimeData>
+#include <QQmlEngine>
+#include <QRegularExpression>
+#include <QUrl>
 
+#include <algorithm>
 #include <chrono>
 
 namespace daylayer::app {
@@ -35,8 +44,6 @@ namespace {
 using sources::item;
 using After = PaletteAction::After;
 
-const QString kArgument = u"{argument}"_s;
-constexpr qsizetype kMaxClips = 50;
 constexpr qsizetype kMaxClipSize = 100'000;
 
 const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
@@ -44,41 +51,83 @@ const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
 // The extension (ADR 0012) of a palette command; empty for commands that are always there.
 QString extensionOf(const QString& id) {
     static const QHash<QString, QString> table{
+        {u"palette.translate"_s, u"web"_s},
+        {u"page.browser-history"_s, u"web"_s},
+        {u"page.browser-tabs"_s, u"browser"_s},
+        {u"page.link-from-tab"_s, u"browser"_s},
+        {u"page.browser-ask"_s, u"browser"_s},
+        {u"page.browser-summary"_s, u"browser"_s},
+        {u"page.old-captures"_s, u"screenshot"_s},
         {u"page.files"_s, u"files"_s},
         {u"page.inside-files"_s, u"files"_s},
         {u"page.recent-files"_s, u"files"_s},
         {u"page.collection"_s, u"files"_s},
+        {u"palette.files-read-again"_s, u"files"_s},
+        {u"palette.newest-screenshot"_s, u"screenshot"_s},
         {u"page.computer"_s, u"systemCommands"_s},
         {u"page.media"_s, u"systemCommands"_s},
         {u"page.sound"_s, u"systemCommands"_s},
         {u"page.wifi"_s, u"systemCommands"_s},
         {u"page.bluetooth"_s, u"systemCommands"_s},
+        {u"page.drives"_s, u"systemCommands"_s},
+        {u"page.set-volume"_s, u"systemCommands"_s},
         {u"page.calculations"_s, u"calculator"_s},
+        {u"page.schedule"_s, u"calendar"_s},
+        {u"page.new-event"_s, u"calendar"_s},
+        {u"palette.free-times"_s, u"calendar"_s},
         {u"page.docker"_s, u"docker"_s},
         {u"page.install"_s, u"terminal"_s},
         {u"palette.scripts"_s, u"terminal"_s},
+        {u"page.new-script"_s, u"terminal"_s},
         {u"page.text"_s, u"developer"_s},
         {u"page.copied"_s, u"developer"_s},
         {u"page.projects"_s, u"developer"_s},
         {u"page.processes"_s, u"developer"_s},
+        {u"page.monitor"_s, u"monitor"_s},
         {u"page.ports"_s, u"developer"_s},
         {u"page.services"_s, u"developer"_s},
         {u"palette.pick-color"_s, u"developer"_s},
         {u"page.clipboard"_s, u"clipboard"_s},
         {u"page.windows"_s, u"windows"_s},
+        {u"page.new-window-command"_s, u"windows"_s},
+        {u"page.save-layout"_s, u"windows"_s},
+        {u"page.new-layout"_s, u"windows"_s},
+        {u"page.window-keys"_s, u"windows"_s},
+        {u"page.workspaces"_s, u"windows"_s},
+        {u"page.app-volume"_s, u"systemCommands"_s},
+        {u"page.games"_s, u"systemCommands"_s},
+        {u"page.year"_s, u"systemCommands"_s},
+        {u"page.focus-snooze"_s, u"everyday"_s},
         {u"page.new-link"_s, u"web"_s},
+        {u"page.links"_s, u"web"_s},
+        {u"page.export-links"_s, u"web"_s},
+        {u"page.import-links"_s, u"web"_s},
         {u"page.new-site"_s, u"web"_s},
         {u"page.ask"_s, u"ai"_s},
         {u"page.emoji"_s, u"everyday"_s},
         {u"page.snippets"_s, u"everyday"_s},
         {u"page.new-snippet"_s, u"everyday"_s},
+        {u"page.export-snippets"_s, u"everyday"_s},
+        {u"page.import-snippets"_s, u"everyday"_s},
         {u"page.reminders"_s, u"everyday"_s},
         {u"page.awake"_s, u"everyday"_s},
         {u"page.focus"_s, u"everyday"_s},
         {u"page.todo"_s, u"everyday"_s},
         {u"palette.notes"_s, u"everyday"_s},
+        {u"notes.toggle"_s, u"notes"_s},
+        {u"notes.new"_s, u"notes"_s},
+        {u"notes.today"_s, u"notes"_s},
+        {u"page.search-notes"_s, u"notes"_s},
+        {u"page.deleted-notes"_s, u"notes"_s},
+        {u"page.add-to-note"_s, u"notes"_s},
+        {u"palette.dictate"_s, u"dictation"_s},
+        {u"palette.dictate-note"_s, u"dictation"_s},
+        {u"palette.dictate-cancel"_s, u"dictation"_s},
+        {u"palette.dictate-ai"_s, u"dictation"_s},
+        {u"palette.dictate-word"_s, u"dictation"_s},
+        {u"page.dictations"_s, u"dictation"_s},
     };
-    return table.value(id);
+    return id.startsWith(u"palette.translate-") ? u"web"_s : table.value(id);
 }
 
 QDBusMessage screenSaverCall(const QString& method) {
@@ -88,150 +137,39 @@ QDBusMessage screenSaverCall(const QString& method) {
 
 } // namespace
 
-// A snippet with {argument}: asks what to put there, then copies it.
-void Launcher::askForArgument(const QString& name, const QString& snippet) {
-    ask(name, tr("Type what goes into the snippet, then press Enter"),
-        [snippet](const QString& argument) {
-            launch::copy(core::expandSnippet(snippet, QGuiApplication::clipboard()->text(),
-                                             QDateTime::currentDateTime())
-                             .replace(kArgument, argument));
-            return tr("Copied.");
-        });
-}
-
-QList<PaletteItem> Launcher::snippets() {
-    QList<PaletteItem> result;
-    for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
-        PaletteItem entry = item(
-            {}, snippet.name, u"icon:text"_s,
-            {{.title = tr("Copy"),
-              .icon = u"clipboard"_s,
-              .run =
-                  [this, name = snippet.name, value = snippet.value] {
-                      if (value.contains(kArgument)) {
-                          askForArgument(name, value);
-                          return QString();
-                      }
-                      launch::copy(core::expandSnippet(value, QGuiApplication::clipboard()->text(),
-                                                       QDateTime::currentDateTime()));
-                      return QString();
-                  },
-              .after = snippet.value.contains(kArgument) ? After::Stay : After::Hide},
-             {.title = tr("Delete the snippet"),
-              .icon = u"trash"_s,
-              .run =
-                  [this, name = snippet.name] {
-                      m_store.removeSnippet(name);
-                      m_model.refresh();
-                      return QString();
-                  },
-              .after = After::Confirm}});
-        entry.subtitle = snippet.value.simplified();
-        entry.keywords = {entry.subtitle};
-        entry.text = snippet.value;
-        result.append(entry);
-    }
-    if (result.isEmpty()) {
-        result.append(
-            item({}, tr("No snippets yet. Add one with “New snippet”."), u"icon:info"_s, {}));
-    }
-    return result;
-}
-
-QList<PaletteItem> Launcher::clips() {
-    if (!preferences::paletteClipboard()) {
-        return {item({}, tr("Clipboard history is off. Turn it on in Settings, Command palette."),
-                     u"icon:info"_s,
-                     {{.title = tr("Open Settings"), .icon = u"sliders"_s, .run = [this] {
-                           m_model.runById(u"app.settings"_s);
-                           return QString();
-                       }}})};
-    }
-    QList<PaletteItem> result;
-    for (const QString& clip : std::as_const(m_clips)) {
-        constexpr qsizetype kShown = 120;
-        PaletteItem entry = item({}, clip.simplified().left(kShown), u"icon:clipboard"_s,
-                                 {sources::copyAction(tr("Copy"), clip),
-                                  {.title = tr("Remove"),
-                                   .icon = u"close"_s,
-                                   .run =
-                                       [this, clip] {
-                                           m_clips.removeAll(clip);
-                                           m_model.refresh();
-                                           return QString();
-                                       },
-                                   .after = After::Stay},
-                                  {.title = tr("Clear the whole history"),
-                                   .icon = u"trash"_s,
-                                   .run =
-                                       [this] {
-                                           m_clips.clear();
-                                           m_model.refresh();
-                                           return QString();
-                                       },
-                                   .after = After::Stay}});
-        entry.kind = tr("%1 characters").arg(clip.size());
-        entry.text = clip;
-        result.append(entry);
-    }
-    return result;
+void Launcher::openPicker(const QString& page, const QString& activationToken) {
+    m_palette.hide();
+    m_typingAnswer = false;
+    m_picker.show(page, activationToken);
 }
 
 // On GNOME Wayland the clipboard can be read only while a Daylayer window has the keyboard, so
 // this catches what is on it whenever the palette opens. The companion extension, where there is
-// one, reports every copy (see keepClip).
+// one, reports every copy.
 void Launcher::rememberClip() {
-    if (!preferences::paletteClipboard()) {
-        m_clips.clear();
-        return;
-    }
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
     // Password managers mark what they copy.
-    if (data == nullptr || !data->hasText() || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
+    if (data == nullptr || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
         return;
     }
-    keepClip(data->text());
-}
-
-void Launcher::keepClip(const QString& text) {
-    if (!preferences::paletteClipboard() || text.trimmed().isEmpty() ||
-        text.size() > kMaxClipSize) {
-        return;
-    }
-    m_clips.removeAll(text);
-    m_clips.prepend(text);
-    m_clips = m_clips.first(std::min(m_clips.size(), kMaxClips));
-}
-
-void Launcher::askForEntry(const QString& title, const QString& valuePrompt,
-                           const std::function<QString(const core::PaletteStore::Entry&)>& save) {
-    ask(title, tr("Type a name, then press Enter"),
-        [this, title, valuePrompt, save](const QString& name) {
-            ask(title, valuePrompt, [name, save](const QString& value) {
-                return save({.name = name, .value = value});
-            });
-            return QString();
-        });
-}
-
-// One page with one row, which takes what is typed.
-void Launcher::ask(const QString& title, const QString& prompt,
-                   const std::function<QString(const QString&)>& next) {
-    const auto items = [this, prompt, next](const QString& query) {
-        if (query.isEmpty()) {
-            return QList<PaletteItem>{item({}, prompt, u"icon:info"_s, {})};
+    const QList<QUrl> urls = data->urls();
+    if (!urls.isEmpty() && std::ranges::all_of(urls, &QUrl::isLocalFile)) {
+        QStringList paths;
+        for (const QUrl& url : urls) {
+            paths.append(url.toLocalFile());
         }
-        return QList<PaletteItem>{item({}, query, u"icon:check"_s,
-                                       {{.title = tr("Next"),
-                                         .icon = u"check"_s,
-                                         .run =
-                                             [this, next, query] {
-                                                 m_model.popPage();
-                                                 return next(query);
-                                             },
-                                         .after = After::Stay}})};
-    };
-    m_model.pushPage({.title = title, .placeholder = prompt, .items = items, .filtered = false});
+        m_history.addFiles(paths);
+    } else if (data->hasText()) {
+        m_history.addText(data->text(), {}, data->html(),
+                          QString::fromUtf8(data->data(u"text/rtf"_s)));
+    } else if (data->hasImage()) {
+        QByteArray png;
+        QBuffer buffer(&png);
+        buffer.open(QIODevice::WriteOnly);
+        qvariant_cast<QImage>(data->imageData()).save(&buffer, "PNG");
+        m_history.addImage(png);
+    }
+    m_picker.refresh();
 }
 
 QString Launcher::textPageTitle() {
@@ -269,15 +207,28 @@ QList<PaletteItem> Launcher::textRows(bool selected) {
     first.kind = copied ? tr("Copied") : tr("Selected");
     first.text = text;
     const auto present = [this](const QVariantMap& preview) { emit m_model.presented(preview); };
-    const auto save = [this](const QString& value) {
-        ask(tr("New snippet"), tr("Type a name, then press Enter"),
-            [this, value](const QString& name) {
-                m_store.addSnippet({.name = name, .value = value});
-                return tr("Saved. Find it under Snippets.");
-            });
-    };
-    return QList<PaletteItem>{first} + withApps(textItems(text, present, save)) +
-           askAboutRows(text);
+    const auto save = [this](const QString& value) { editSnippet({}, value); };
+    QList<PaletteItem> result{first};
+    if (preferences::extensionOn(u"notes"_s)) {
+        result << item({}, tr("Add to a note"), u"icon:note"_s,
+                       {{.title = tr("Choose the note"),
+                         .icon = u"note"_s,
+                         .run =
+                             [this, text] {
+                                 m_model.pushPage(addToNotePage(text));
+                                 return QString();
+                             },
+                         .after = After::Stay}});
+    }
+    if (preferences::extensionOn(u"web"_s)) {
+        result << item({}, tr("Translate it..."), u"icon:text"_s,
+                       {{.title = tr("Open"), .icon = u"play"_s, .run = [this, text] {
+                             m_palette.hide();
+                             m_translate.open(text);
+                             return QString();
+                         }}});
+    }
+    return result + withApps(textItems(text, present, save)) + askAboutRows(text);
 }
 
 QString Launcher::keepAwake(std::chrono::minutes length) {
@@ -421,11 +372,15 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Use the copied text"),
                            .placeholder = tr("What to do with it"),
                            .items = [this](const QString&) { return textRows(false); }});
-    result << pageCommand(u"files"_s, u"folder"_s, {u"find documents folders"_s},
-                          {.title = tr("Search files"),
-                           .placeholder = tr("Type part of a file's or folder's name"),
-                           .items = [this](const QString& query) { return files(query); },
-                           .filtered = false});
+    result << pageCommand(u"files"_s, u"folder"_s, {u"find documents folders"_s}, fileSearchPage());
+    result << command(
+        u"palette.files-read-again"_s, tr("Read the file names again"), u"folder"_s,
+        {u"reindex refresh rebuild file search index"_s},
+        [this] {
+            m_fileIndex.readAgain();
+            return tr("Reading the file names again.");
+        },
+        After::Stay);
     if (m_content.isAvailable()) {
         result << pageCommand(u"inside-files"_s, u"search"_s,
                               {u"content full text grep documents"_s},
@@ -443,19 +398,20 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Projects"),
                            .placeholder = tr("Search Git projects"),
                            .items = [](const QString&) { return sources::projects(); }});
-    result << pageCommand(u"emoji"_s, u"emoji"_s, {u"smiley symbols characters"_s},
-                          {.title = tr("Emoji and symbols"),
-                           .placeholder = tr("Search emoji and symbols"),
-                           .items = [](const QString&) { return sources::emoji(); },
-                           .grid = true});
-    result << pageCommand(u"clipboard"_s, u"clipboard"_s, {u"paste copied"_s},
-                          {.title = tr("Clipboard history"),
-                           .placeholder = tr("Search what was copied"),
-                           .items = [this](const QString&) { return clips(); }});
-    result << pageCommand(u"snippets"_s, u"text"_s, {u"text templates canned"_s},
-                          {.title = tr("Snippets"),
-                           .placeholder = tr("Search snippets"),
-                           .items = [this](const QString&) { return snippets(); }});
+    // The picker's tabs, in a window of their own. The ids are kept from when they were pages.
+    for (const auto& [id, title, icon, keywords] :
+         {std::tuple{u"emoji"_s, tr("Emoji and symbols"), u"emoji"_s,
+                     u"smiley symbols characters"_s},
+          std::tuple{u"clipboard"_s, tr("Clipboard history"), u"clipboard"_s, u"paste copied"_s},
+          std::tuple{u"snippets"_s, tr("Snippets"), u"text"_s, u"text templates canned"_s}}) {
+        PaletteItem opener = item(u"page."_s + id, title, u"icon:"_s + icon,
+                                  {{.title = tr("Open"), .icon = u"play"_s, .run = [this, id] {
+                                        openPicker(id, {});
+                                        return QString();
+                                    }}});
+        opener.keywords = {keywords};
+        result << opener;
+    }
     result << pageCommand(u"processes"_s, u"grid"_s, {u"kill quit task manager running stop"_s},
                           {.title = tr("Running programs"),
                            .placeholder = tr("Search running programs"),
@@ -482,52 +438,23 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("What can I type?"),
                            .placeholder = tr("Search examples"),
                            .items = [this](const QString&) { return helpRows(); }});
-    result << pageCommand(
-        u"calculations"_s, u"calculator"_s, {u"math history calculator"_s},
-        {.title = tr("Calculator history"),
-         .placeholder = tr("Search past answers"),
-         .items = [this](const QString&) {
-             QList<PaletteItem> past;
-             for (const QString& line : std::as_const(m_calculations)) {
-                 past.append(item(
-                     {}, line, u"icon:calculator"_s,
-                     {sources::copyAction(tr("Copy"), line.section(u" = "_s, -1).remove(u','))}));
-             }
-             return past;
-         }});
+    result << pageCommand(u"calculations"_s, u"calculator"_s, {u"math history calculator"_s},
+                          {.title = tr("Calculator history"),
+                           .placeholder = tr("Search past answers"),
+                           .items = [this](const QString&) { return calculationRows(); }});
+    result += snippetCommands();
+    result += noteCommands();
     result << command(
-        u"page.new-snippet"_s, tr("New snippet"), u"plus"_s, {u"add text template"_s},
+        u"page.monitor"_s, tr("Resource monitor"), u"monitor"_s,
+        {u"system activity task manager processor cpu memory ram temperature network"_s},
         [this] {
-            askForEntry(tr("New snippet"), tr("Type or paste its text, then press Enter"),
-                        [this](const core::PaletteStore::Entry& entry) {
-                            m_store.addSnippet(entry);
-                            return tr("Saved. Find it under Snippets.");
-                        });
+            m_palette.hide();
+            m_monitor.show();
             return QString();
         },
-        After::Stay);
-    result << command(
-        u"page.new-link"_s, tr("New quick link"), u"plus"_s, {u"add bookmark url web"_s},
-        [this] {
-            askForEntry(
-                tr("New quick link"),
-                tr("Paste its address, then press Enter. {query} stands for what you type."),
-                [this](const core::PaletteStore::Entry& entry) {
-                    const QUrl url =
-                        web::address(QString(entry.value).replace(u"{query}"_s, u"x"_s));
-                    if (!url.isValid() || url.isEmpty()) {
-                        return tr("That is not a web address.");
-                    }
-                    const bool complete = entry.value.contains(u"://");
-                    m_store.addLink(
-                        {.name = entry.name,
-                         .value = (complete ? QString() : u"https://"_s) + entry.value});
-                    loadLinks();
-                    return tr("Saved. Type its name to use it.");
-                });
-            return QString();
-        },
-        After::Stay);
+        After::Hide);
+    result += desktopWidgetCommands();
+    result += translateCommands();
     result << command(
         u"palette.scripts"_s, tr("Open the scripts folder"), u"folder"_s,
         {u"script commands custom"_s},
@@ -548,7 +475,28 @@ QList<PaletteItem> Launcher::commands() {
             return QString();
         },
         After::Hide);
+    result << newScriptCommand();
+    result << pageCommand(u"uses"_s, u"search"_s,
+                          {u"fallback commands order web search ai what you typed no results"_s},
+                          usesPage());
+    if (m_store.hasLearned()) {
+        result << command(
+            u"palette.forget-learned"_s, tr("Forget what I type to find things"), u"trash"_s,
+            {u"clear learned ranking search history reset"_s},
+            [this] {
+                m_store.forgetLearned();
+                return tr("Forgotten. The search learns anew from now on.");
+            },
+            After::Stay);
+    }
+    result << pageCommand(u"theme"_s, u"theme"_s,
+                          {u"themes colours colors dark light appearance switch"_s},
+                          {.title = tr("Switch theme"),
+                           .placeholder = tr("Search themes"),
+                           .items = [this](const QString&) { return themeRows(); }});
     result += toolCommands();
+    result += browserCommands();
+    result += calendarCommands();
     result.removeIf([](const PaletteItem& entry) {
         if (entry.id == u"page.captures") { // Belongs to both.
             return !preferences::screenshotEnabled() && !preferences::recordingEnabled();
@@ -557,6 +505,167 @@ QList<PaletteItem> Launcher::commands() {
         return !extension.isEmpty() && !preferences::extensionOn(extension);
     });
     return result;
+}
+
+// The widgets on the desktop; everything here can also be done with the mouse on them.
+QList<PaletteItem> Launcher::desktopWidgetCommands() {
+    if (!preferences::extensionOn(u"desktopWidgets"_s)) {
+        return {};
+    }
+    const auto command = [](const QString& id, const QString& title, const QString& icon,
+                            const QString& keywords, const std::function<QString()>& run) {
+        PaletteItem result = item(id, title, u"icon:"_s + icon,
+                                  {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
+        result.keywords = {keywords};
+        result.kind = tr("Command");
+        return result;
+    };
+    const bool hidden = m_desktop.isHidden();
+    const bool locked = m_desktop.isLocked();
+    return {command(u"desk.edit"_s, tr("Edit widgets"), u"grid"_s, u"desktop add gallery move"_s,
+                    [this] { return m_desktop.show(u"edit"_s); }),
+            command(u"desk.peek"_s, tr("Show widgets above the windows"), u"layers"_s,
+                    u"desktop peek front"_s, [this] { return m_desktop.show(u"peek"_s); }),
+            command(u"desk.note"_s, tr("New sticky note on the desktop"), u"note"_s,
+                    u"add memo post widget"_s,
+                    [this] {
+                        const QString problem = m_desktop.add(u"note"_s);
+                        return problem.isEmpty() ? m_desktop.show(u"note"_s) : problem;
+                    }),
+            command(u"desk.hide"_s, hidden ? tr("Show the widgets again") : tr("Hide all widgets"),
+                    u"layers"_s, u"desktop show hide"_s,
+                    [this, hidden] {
+                        m_desktop.setHidden(!hidden);
+                        return QString();
+                    }),
+            command(u"desk.lock"_s, locked ? tr("Unlock the widgets") : tr("Lock the widgets"),
+                    u"layers"_s, u"desktop move fixed"_s, [this, locked] {
+                        m_desktop.setLocked(!locked);
+                        return QString();
+                    })};
+}
+
+PaletteItem Launcher::newScriptCommand() {
+    PaletteItem command = item(
+        u"page.new-script"_s, tr("New script"), u"icon:pen"_s,
+        {{.title = tr("Open"),
+          .icon = u"play"_s,
+          .run =
+              [this] {
+                  ask(tr("New script"), tr("Type a name, then press Enter"),
+                      [this](const QString& title) {
+                          const auto choice = [title](const QString& name,
+                                                      core::ScriptLanguage language) {
+                              return item({}, name, u"icon:text"_s,
+                                          {{.title = tr("Create and open"),
+                                            .icon = u"check"_s,
+                                            .run = [title, language] {
+                                                return sources::newScript(title, language);
+                                            }}});
+                          };
+                          m_model.pushPage(
+                              {.title = tr("New script"),
+                               .placeholder = tr("Which language"),
+                               .items =
+                                   [rows =
+                                        QList<PaletteItem>{
+                                            choice(tr("Shell"), core::ScriptLanguage::Shell),
+                                            choice(tr("Python"), core::ScriptLanguage::Python)}](
+                                       const QString&) { return rows; }});
+                          m_reload.start(); // Watches a new folder from now on.
+                          return QString();
+                      });
+                  return QString();
+              },
+          .after = After::Stay}});
+    command.keywords = {u"create script command template bash python"_s};
+    command.kind = tr("Command");
+    return command;
+}
+
+// Enter uses a theme and stays, to look at the next one.
+QList<PaletteItem> Launcher::themeRows() {
+    const auto single = [this](const char* name) {
+        return m_palette.engine().singletonInstance<QObject*>("Daylayer", name);
+    };
+    QObject* preferences = single("Preferences");
+    const QObject* catalog = single("ThemeCatalog");
+    if (preferences == nullptr || catalog == nullptr) {
+        return {};
+    }
+    QVariant themes = catalog->property("all");
+    if (themes.canConvert<QJSValue>()) {
+        themes = themes.value<QJSValue>().toVariant();
+    }
+    QList<PaletteItem> rows;
+    const auto add = [&rows, preferences](const QString& title, const QString& name, bool dark) {
+        const char* key = dark ? "themeDark" : "themeLight";
+        const bool used = preferences->property(key).toString() == name;
+        PaletteItem row = item({}, title, used ? u"icon:check"_s : u"icon:theme"_s,
+                               {{.title = tr("Use"),
+                                 .icon = u"check"_s,
+                                 .run =
+                                     [preferences, key, name, dark] {
+                                         preferences->setProperty(key, name);
+                                         return dark ? tr("Used while the desktop is dark.")
+                                                     : tr("Used while the desktop is light.");
+                                     },
+                                 .after = After::Stay}});
+        row.kind = dark ? tr("Dark") : tr("Light");
+        rows.append(row);
+    };
+    add(tr("Daylayer light"), {}, false);
+    add(tr("Daylayer dark"), {}, true);
+    const QVariantList all = themes.toList();
+    for (const QVariant& entry : all) {
+        const QVariantMap theme = entry.toMap();
+        const QString name = theme.value(u"name"_s).toString();
+        add(name, name, theme.value(u"dark"_s).toBool());
+    }
+    return rows;
+}
+
+QString Launcher::featureOf(const QString& id) {
+    if (id == u"capture.record") {
+        return u"recording"_s;
+    }
+    if (id == u"capture.read-text") {
+        return u"reader"_s;
+    }
+    static const QList<std::pair<QString, QString>> kPrefixes{
+        {u"system."_s, u"systemCommands"_s},
+        {u"window."_s, u"windows"_s},
+        {u"look."_s, u"look"_s},
+        {u"focus."_s, u"everyday"_s},
+        {u"capture."_s, u"screenshot"_s},
+        {u"page.captures"_s, u"screenshot"_s},
+        {u"page.ai."_s, u"ai"_s},
+        {u"ai."_s, u"ai"_s},
+        {u"app:"_s, u"apps"_s},
+        {u"script:"_s, u"terminal"_s},
+        {u"ssh:"_s, u"terminal"_s},
+        {u"link:"_s, u"web"_s},
+        {u"ext:"_s, u"extensions"_s},
+        {u"desk."_s, u"desktopWidgets"_s},
+        {u"app.store"_s, u"extensions"_s},
+    };
+    for (const auto& [prefix, feature] : kPrefixes) {
+        if (id.startsWith(prefix)) {
+            return feature;
+        }
+    }
+    return extensionOf(id);
+}
+
+bool Launcher::belongsTo(const QString& id, const QString& feature) {
+    static const QRegularExpression desktops(
+        u"^window\\.(workspace-(next|previous)|(next|previous)-workspace|overview|"
+        "((follow-)?to-)?desktop-[1-9])$"_s);
+    static const QRegularExpression gestures(
+        u"^window\\.(workspace-(next|previous)|overview|apps|last-window|show-desktop|maximize|"
+        "fullscreen|minimize|close|notifications|quick-settings)$"_s);
+    return featureOf(id) == feature || (feature == u"desktops" && desktops.match(id).hasMatch()) ||
+           (feature == u"gestures" && gestures.match(id).hasMatch());
 }
 
 void Launcher::pickColor() {

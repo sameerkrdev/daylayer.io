@@ -78,7 +78,13 @@ Item {
                 setAt(mouse.x);
             }
             onPositionChanged: mouse => setAt(mouse.x)
-            onWheel: wheel => slider.set(slider.value + (wheel.angleDelta.y > 0 ? 1 : -1) * slider.stepSize)
+            // Only once it was clicked: a page that is scrolled must not change what comes under
+            // the pointer.
+            onWheel: wheel => {
+                wheel.accepted = slider.activeFocus && wheel.phase !== Qt.ScrollMomentum;
+                if (wheel.accepted)
+                    slider.set(slider.value + (wheel.angleDelta.y > 0 ? 1 : -1) * slider.stepSize);
+            }
         }
     }
     Text {

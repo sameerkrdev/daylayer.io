@@ -1,46 +1,46 @@
 ---
-description: The plan for building and sharing tools with every Daylayer user.
+description: Tools that other people made, and the ones you make yourself.
 icon: store
 ---
 
-# How the store will work
+# Extensions and the store
 
 {% hint style="warning" %}
 
-**Planned.** Nothing on the store pages works yet, and details will change. What works today is [scripts](../build/README.md). Have an opinion? [Open an issue](https://github.com/sameerkrdev/daylayer.io/issues).
+**The store is not open yet.** You can write an extension and load it from a folder. All of this is new and was not tested by hand.
 
 {% endhint %}
 
-Daylayer will not have every tool that you need. So anyone should be able to build one and publish it, and everyone should be able to install it from the palette.
+An extension adds commands to the palette. It is a small program in any language; Daylayer draws its lists, texts and forms, so all of them look and work alike.
 
-## The idea
+## Turn it on
 
-1. **You build** a small program in any language.
-2. **You open a pull request** that adds it to one public repository.
-3. **Machines check it**, then a person reads the code.
-4. **It is merged and built** from exactly the code that was read.
-5. **Everyone can install it** with the palette command "Extension store".
+1. Open **Extension store** in the palette.
+2. Turn on the switch at the top. It is off at first.
+3. If the page says that `bwrap` is missing, install it. Extensions run in its [sandbox](security.md).
 
-Raycast and Vicinae publish this way too. It needs no company and no server: the code, the checks and the downloads are on GitHub.
+## Use one
 
-## What we promise
+Search for the extension's command, such as `Reading list`, and press **Enter**.
 
-| | |
+| Key | What it does |
 |---|---|
-| **Open source only** | You can read every extension before you install it |
-| **Permissions first** | You see what it may use before you install it |
-| **No background traffic** | Daylayer reads the store's list when you open the store |
-| **You decide on updates** | An update that wants more permissions says so |
-| **Free** | Publishing and installing cost nothing |
+| **Enter** | The first action of the row |
+| **Ctrl+K** | All actions |
+| **Tab**, **Ctrl+Enter** | In a form: the next field, send |
+| **↑**, **↓** | Goes through a list, or scrolls a text |
+| **Esc** | Back |
 
-## Steps
+Some extensions have a card for the empty palette. Choose it under **Settings, Cards**.
 
-| Step | What you get |
-|---|---|
-| 1 | A gallery of reviewed scripts |
-| 2 | Extensions with their own pages |
-| 3 | The store inside the palette |
-| 4 | Real limits on what an extension can touch |
-| 5 | Perhaps: running Raycast extensions |
+## The store
 
-There are no dates yet. The full proposal is in [ADR 0010](https://github.com/sameerkrdev/daylayer.io/blob/main/doc/adr/0010-community-extension-store.md).
+When the store opens, its page will list extensions with their author, licence, pictures and what they may do. Install, update and uninstall there. Daylayer reads the list only when you open the page, and never updates by itself. An update that wants more says so.
+
+## How one gets into the store
+
+1. **You build** it and open a pull request in one public repository.
+2. **Machines check it**, then a person reads the code.
+3. **It is packed** from exactly the code that was read, and signed.
+
+The reasons are in [ADR 0010](https://github.com/sameerkrdev/daylayer.io/blob/main/doc/adr/0010-community-extension-store.md).

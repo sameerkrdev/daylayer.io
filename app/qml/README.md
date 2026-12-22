@@ -6,11 +6,18 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 |---|---|---|
 | `controls/` | Small building blocks with no feature logic: buttons, switches, cards, rows, icons, toolbars' surface | Every window |
 | `markup/` | The markup editor: `MarkupCanvas` (marks, selection, text editing), `MarkupToolbar` (tools, undo, clear), `StyleBar` and `MarkupTools` (the list of tools and their keys, also used by Settings) | Screenshot overlay, recording toolbar, image editor |
-| `capture/` | Screenshot overlay and recording toolbar windows, and the recording options (`RecordingSources`, `VideoOptions`, `WebcamOptions`, `SoundOptions`) that Settings also shows | `CaptureController`, settings |
+| `capture/` | Screenshot overlay and recording toolbar windows, and the recording options (`RecordingSources`, `VideoOptions`, `WebcamOptions`, `SoundOptions`) that Settings also shows, and `DictationPill` | `CaptureController`, settings |
 | `studio/` | The image editor (pictures and code screenshots), and the frame parts shared with the screenshot overlay: `FrameStyle` (presets and the current style) and `FrameSettings` (its controls) | `Studio` (C++), screenshot overlay |
 | `settings/` | Settings window, one file per page, and the cards only settings use | `SettingsWindow` (C++) |
-| `palette/` | The command palette | `Palette` (C++) |
-| top level | Module-wide singletons such as `Preferences` | Every window |
+| `palette/` | The command palette, with the AI's answer (`PaletteAnswer`). The notes window shares its `PaletteActions` | `Palette` (C++) |
+| `ai/` | The AI chat window, and what it shares: `ChatView` and `ChatMessage` (the messages, also in the palette), `ModelPicker` (also in Settings), attachments (`AttachMenu`, `AttachmentCards`) `ToolCards` (what a tool wants to do, to allow or refuse) and `ToolMentions` (the names after "@") | `Ai` (C++), palette, settings |
+| `monitor/` | The resource monitor: its window, graph, pages and list of programs | `Monitor` (C++) |
+| `notes/` | The notes window: `NotesWindow` (keys, menus and what holds the parts), `NotesSidebar`, `NotesTabs`, `NoteEditor` (the text and what is drawn around it), `NotesFind`, `NotesStatus`, `NotesQuestion` | `Notes` (C++) |
+| `forms/` | The form for a snippet or a quick link | `EntryForm` (C++) |
+| `translate/` | The translation window | `TranslateWindow` (C++) |
+| `look/` | The customisation window with its pages, `LookPreview` (a drawing of a desktop), the rows for a setting of the desktop (`LookRow`, `LookSwitches`, `LookPicks`, `LookSlider`), and `DarkTimes` (also in Settings) | `Customiser` (C++), settings |
+| `windows/` | The layout editor, and `ZonePicture`, the small picture of a layout or workspace (also in Settings) | `Tiling` (C++), settings |
+| top level | Module-wide singletons: `Preferences` and `ThemeCatalog` (colour themes; `Tokens` takes its colours from the chosen one) | Every window |
 
 ## Rules
 
@@ -19,6 +26,6 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 - **Parts talk through properties and signals.** A shared part gets what it needs as properties and reports back with signals. It does not reach into its parent with ids or `parent.` chains. Data that C++ owns comes in as a `required property`.
 - **A header comment per file.** Each file starts with the SPDX line and says what the part is for, and any rule a caller must follow.
 - **Register every file.** A new file is added to `shared_qml` or `capture_qml` in [app/CMakeLists.txt](../CMakeLists.txt); a singleton also gets `QT_QML_SINGLETON_TYPE`.
-- **Add a settings page** by adding an entry to `settings/SettingsModules.qml`, a page file next to it, and a `Component` for it in `settings/SettingsWindow.qml`.
+- **Settings for a feature** go on that feature's page, nowhere else: a file such as `settings/ClipboardSettings.qml`, a `Component` for it in `settings/SettingsWindow.qml`, and its id in the `settingsPage` map there. The feature itself is an entry in `settings/ExtensionCatalog.qml`, which also gives the sidebar, Home and the guide.
 
 The coding rules in [doc/14-engineering-standards.md](../../doc/14-engineering-standards.md) apply as well: tokens instead of hard-coded styles, accessible names and keyboard access on every control, logic in C++.

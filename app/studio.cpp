@@ -7,6 +7,7 @@
 #include "output_files.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "saved_pictures.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -332,6 +333,22 @@ bool Studio::copy(const QVariantMap& style, const QVariantList& marks) {
     return true;
 }
 
+void Studio::readText() {
+    emit failed(tr("Reading the picture..."));
+    readPicture(m_picture, this, [this, serial = m_serial](const Reading& reading) {
+        if (serial != m_serial || m_window == nullptr) {
+            return; // Another picture is open, or none.
+        }
+        if (reading.onlyText()) {
+            QGuiApplication::clipboard()->setText(reading.text);
+            emit failed(tr("Copied the text."));
+            return;
+        }
+        emit failed({});
+        emit pictureRead(reading);
+    });
+}
+
 QString Studio::save(const QVariantMap& style, const QVariantList& marks, const QString& format) {
     QImage image = finished(style, marks);
     if (image.isNull() || !formats().contains(format)) {
@@ -354,6 +371,7 @@ QString Studio::save(const QVariantMap& style, const QVariantList& marks, const 
         emit failed(tr("Could not save %1: %2").arg(path, writer.errorString()));
         return {};
     }
+    saved_pictures::remember(path);
     return path;
 }
 

@@ -10,6 +10,7 @@
 #include "palette.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "saved_pictures.h"
 #include "studio.h"
 
 #include <QClipboard>
@@ -176,6 +177,11 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
             [this](const QString& reason) {
                 m_busy = false;
                 m_granting = false;
+                if (m_mode == Mode::Ask) {
+                    m_palette.hide(); // It may have asked for the permission.
+                    giveToAi({}, reason);
+                    return;
+                }
                 m_palette.show({});
                 m_palette.setStatus(reason);
             });
@@ -198,6 +204,12 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
         return;
     }
     if (m_busy) {
+        return;
+    }
+    if (mode == Mode::Text && missingReaders().size() == 2) {
+        Reading reading;
+        reading.missing = missingReaders();
+        emit pictureRead(reading);
         return;
     }
     m_busy = true;
@@ -223,6 +235,26 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
     });
 }
 
+void CaptureController::lookFor(const QRect& area, const QString& title) {
+    if (m_busy || m_scroll.isActive() || isRecording() || m_cast != nullptr ||
+        m_countdownTimer.isActive()) {
+        emit pictureForAi({}, title, tr("Finish the screenshot or the recording first."));
+        return;
+    }
+    m_askArea = area;
+    m_askTitle = title;
+    begin(Mode::Ask, {});
+}
+
+void CaptureController::giveToAi(const QImage& picture, const QString& problem) {
+    for (const QPointer<QWindow>& window : std::exchange(m_hidden, {})) {
+        if (window != nullptr) {
+            window->show();
+        }
+    }
+    emit pictureForAi(picture, m_askTitle, problem);
+}
+
 void CaptureController::requestPermission() {
     m_granting = true;
     m_screenshot.capture();
@@ -230,6 +262,15 @@ void CaptureController::requestPermission() {
 
 void CaptureController::captureAfterPaletteHides() {
     m_palette.hide();
+    if (m_mode == Mode::Ask) {
+        const QList<QWindow*> windows = QGuiApplication::topLevelWindows();
+        for (QWindow* window : windows) {
+            if (window->isVisible()) {
+                m_hidden.append(window);
+                window->hide();
+            }
+        }
+    }
     QTimer::singleShot(kPaletteHideDelayMs, this, [this] {
         Companion::skipFlash();
         m_screenshot.capture();
@@ -239,6 +280,15 @@ void CaptureController::captureAfterPaletteHides() {
 void CaptureController::showOverlays(const QImage& desktop) {
     const QList<QScreen*> screens = QGuiApplication::screens();
     const QRect desktopRect = QGuiApplication::primaryScreen()->virtualGeometry();
+    if (m_mode == Mode::Ask && !m_askArea.isEmpty()) {
+        const core::PixelRect part = core::toFramePixels(
+            pixelRectOf(m_askArea.translated(-desktopRect.topLeft())), desktopRect.width(),
+            desktopRect.height(), desktop.width(), desktop.height(), false);
+        m_busy = false;
+        giveToAi(part.isEmpty() ? QImage() : desktop.copy(part.x, part.y, part.width, part.height),
+                 part.isEmpty() ? tr("The window is not on the screen.") : QString());
+        return;
+    }
     std::vector<QImage> images;
     for (const QScreen* screen : screens) {
         const QRect area = screen->geometry().translated(-desktopRect.topLeft());
@@ -254,14 +304,18 @@ void CaptureController::showOverlays(const QImage& desktop) {
         // Lets the first overlay take keyboard focus after a global shortcut.
         qputenv("XDG_ACTIVATION_TOKEN", m_activationToken.toLatin1());
     }
+    QString modeName = QStringLiteral("screenshot");
+    if (m_mode != Mode::Screenshot) {
+        modeName = m_mode == Mode::Record ? QStringLiteral("record") : QStringLiteral("text");
+    }
     const QString serial = QString::number(QDateTime::currentMSecsSinceEpoch());
     QQmlComponent component(&m_palette.engine(), "Daylayer", "CaptureOverlay");
     for (qsizetype i = 0; i < screens.size(); ++i) {
         const QVariantMap properties{
             {QStringLiteral("controller"), QVariant::fromValue(this)},
             {QStringLiteral("screenIndex"), i},
-            {QStringLiteral("mode"),
-             m_mode == Mode::Record ? QStringLiteral("record") : QStringLiteral("screenshot")},
+            {QStringLiteral("mode"), modeName},
+            {QStringLiteral("forAi"), m_mode == Mode::Ask},
             {QStringLiteral("imageSource"),
              QStringLiteral("image://daylayer-capture/frame/%1/%2").arg(i).arg(serial)},
             {QStringLiteral("pixelatedSource"),
@@ -281,6 +335,9 @@ void CaptureController::showOverlays(const QImage& desktop) {
     }
     if (m_overlays.isEmpty()) {
         m_busy = false;
+        if (m_mode == Mode::Ask) {
+            giveToAi({}, tr("The screen could not be shown."));
+        }
     }
 }
 
@@ -292,6 +349,7 @@ void CaptureController::closeOverlays() {
         }
     }
     m_overlays.clear();
+    ++m_reading;
     m_frames->set({});
     m_busy = false;
 }
@@ -301,7 +359,11 @@ bool CaptureController::flashes() {
 }
 
 void CaptureController::cancel() {
+    const bool asking = m_mode == Mode::Ask && m_busy;
     closeOverlays();
+    if (asking) {
+        giveToAi({});
+    }
 }
 
 QImage CaptureController::renderSelection(int screen, const QRectF& selection,
@@ -329,7 +391,7 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
         painter.scale(scaleX, scaleY);
         paintMarks(painter, marks, m_frames->pixelated(screen), scaleX, scaleY);
         QQuickWindow* overlay = m_overlays.value(screen);
-        if (preferences::screenshotToolbar() && overlay != nullptr) {
+        if (m_mode != Mode::Text && preferences::screenshotToolbar() && overlay != nullptr) {
             paintToolbars(painter, *overlay);
         }
     }
@@ -353,6 +415,35 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
         result = masked;
     }
     return result;
+}
+
+void CaptureController::readText(int screen, const QRectF& selection) {
+    const QImage area = renderSelection(screen, selection, {}, {});
+    if (m_mode == Mode::Ask) {
+        closeOverlays();
+        giveToAi(area);
+        return;
+    }
+    if (area.isNull()) {
+        closeOverlays();
+        return;
+    }
+    readPicture(area, this, [this, run = ++m_reading](const Reading& reading) {
+        if (run != m_reading) {
+            return; // Cancelled meanwhile.
+        }
+        if (!reading.onlyText()) {
+            closeOverlays();
+            emit pictureRead(reading);
+            return;
+        }
+        QGuiApplication::clipboard()->setText(reading.text);
+        closeOverlays();
+        const int words = core::wordCount(reading.text);
+        launch::notify(tr("Text copied"), words == 1
+                                              ? tr("1 word is on the clipboard.")
+                                              : tr("%1 words are on the clipboard.").arg(words));
+    });
 }
 
 void CaptureController::openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
@@ -389,6 +480,9 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
         outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
                    QStringLiteral("Screenshots"), QStringLiteral(".png"));
     const bool saved = result.save(path, "PNG");
+    if (saved) {
+        saved_pictures::remember(path);
+    }
     if (!saved) {
         closeOverlays();
         m_palette.show({});
@@ -410,11 +504,14 @@ void CaptureController::finishScrolling(const QImage& picture) {
                        QStringLiteral("Screenshots"), QStringLiteral(".png"));
         // Writing a tall PNG takes seconds.
         QThreadPool::globalInstance()->start([picture, path] {
-            if (!picture.save(path, "PNG")) {
-                QMetaObject::invokeMethod(qApp, [path] {
+            const bool saved = picture.save(path, "PNG");
+            QMetaObject::invokeMethod(qApp, [path, saved] {
+                if (saved) {
+                    saved_pictures::remember(path);
+                } else {
                     launch::notify(tr("Could not save the scrolling screenshot"), path, false);
-                });
-            }
+                }
+            });
         });
     }
     // GNOME takes nothing for the clipboard from a program without the keyboard, so the editor,

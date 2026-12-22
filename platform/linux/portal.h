@@ -53,6 +53,12 @@ void chooseFile(QObject* context, const QString& title, bool directory,
                 const std::function<void(const QUrl&)>& done,
                 const std::function<void()>& closed = {});
 
+// Asks where to save a file (FileChooser.SaveFile), which the desktop also asks before a file there
+// is replaced. `name` is offered, in the folder of `folder` when it is not empty.
+void chooseSaveFile(QObject* context, const QString& title, const QString& name,
+                    const QString& folder, const std::function<void(const QUrl&)>& done,
+                    const std::function<void()>& closed = {});
+
 // Whether the user wants animations. True when the desktop does not say.
 [[nodiscard]] bool animationsEnabled();
 

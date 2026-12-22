@@ -1,0 +1,24 @@
+{
+  "id": "my-extension",
+  "name": "My extension",
+  "description": "Says hello to someone. Change this to what yours does.",
+  "version": "1.0.0",
+  "protocol": 1,
+  "author": "Your name",
+  "license": "MIT",
+  "run": ["python3", "main.py"],
+  "commands": [
+    {
+      "id": "hello",
+      "title": "Say hello",
+      "description": "A greeting to copy",
+      "icon": "emoji",
+      "keywords": ["greeting"],
+      "arguments": [{ "name": "who", "title": "Who", "required": false }]
+    }
+  ],
+  "preferences": [
+    { "name": "greeting", "title": "The word to greet with", "value": "Hello" }
+  ],
+  "permissions": { "clipboard": true }
+}

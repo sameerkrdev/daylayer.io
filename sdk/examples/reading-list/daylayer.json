@@ -1,0 +1,22 @@
+{
+  "id": "reading-list",
+  "name": "Reading list",
+  "description": "Keeps links to read later, in a file on this computer.",
+  "version": "1.0.0",
+  "protocol": 1,
+  "author": "The Daylayer contributors",
+  "license": "MIT",
+  "run": ["python3", "main.py"],
+  "commands": [
+    {
+      "id": "show",
+      "title": "Reading list",
+      "description": "What you want to read, newest first",
+      "icon": "note",
+      "keywords": ["read", "later", "links"],
+      "card": true
+    },
+    { "id": "add", "title": "Add to the reading list", "icon": "plus" }
+  ],
+  "permissions": { "links": ["*"], "clipboard": true }
+}

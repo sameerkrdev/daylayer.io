@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A bordered button with text and an optional icon, for forms such as the settings window.
+// A button with text and an optional icon, for forms such as the settings window. A `primary`
+// one, the main action of its place, is filled with the accent.
 import QtQuick
 import Daylayer
 
@@ -9,14 +10,15 @@ Rectangle {
     property string text
     property string icon
     property string label: text // Accessible name.
+    property bool primary: false
     signal clicked
 
     width: buttonRow.implicitWidth + 2 * Tokens.padMedium
-    height: 34
+    height: 30
     radius: Tokens.radiusControl
-    opacity: enabled ? 1 : 0.45
-    color: buttonMouse.containsMouse ? Tokens.elevated : Tokens.surface
-    border.color: activeFocus ? Tokens.focus : Tokens.border
+    opacity: enabled ? (buttonMouse.pressed ? 0.8 : 1) : 0.45
+    color: primary ? Tokens.accentFill : (buttonMouse.containsMouse ? Tokens.elevated : Tokens.surface)
+    border.color: activeFocus ? Tokens.focus : (primary ? "transparent" : Tokens.border)
     border.width: activeFocus ? Tokens.focusWidth : 1
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
@@ -36,13 +38,16 @@ Rectangle {
             width: 16
             height: 16
             name: button.icon
+            color: button.primary ? Tokens.onAccent : Tokens.text
         }
         Text {
             visible: button.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: button.text
-            color: Tokens.text
+            textFormat: Text.PlainText
+            color: button.primary ? Tokens.onAccent : Tokens.text
             font.pointSize: Tokens.textHint
+            font.weight: Font.Medium
         }
     }
     MouseArea {

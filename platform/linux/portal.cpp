@@ -5,6 +5,7 @@
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
+#include <QFile>
 #include <QUuid>
 
 namespace daylayer::platform {
@@ -102,14 +103,13 @@ QString objectPathOf(const QVariant& value) {
                : value.toString();
 }
 
-void chooseFile(QObject* context, const QString& title, bool directory,
-                const std::function<void(const QUrl&)>& done, const std::function<void()>& closed) {
-    QVariantMap options;
-    if (directory) {
-        options.insert(QStringLiteral("directory"), true);
-    }
+namespace {
+
+void askForFile(QObject* context, const QString& method, const QString& title,
+                const QVariantMap& options, const std::function<void(const QUrl&)>& done,
+                const std::function<void()>& closed) {
     auto* request = PortalRequest::call(QStringLiteral("org.freedesktop.portal.FileChooser"),
-                                        QStringLiteral("OpenFile"), {QString(), title, options});
+                                        method, {QString(), title, options});
     QObject::connect(request, &PortalRequest::finished, context,
                      [done, closed](uint code, const QVariantMap& results) {
                          const QStringList uris =
@@ -121,6 +121,28 @@ void chooseFile(QObject* context, const QString& title, bool directory,
                              closed();
                          }
                      });
+}
+
+} // namespace
+
+void chooseFile(QObject* context, const QString& title, bool directory,
+                const std::function<void(const QUrl&)>& done, const std::function<void()>& closed) {
+    QVariantMap options;
+    if (directory) {
+        options.insert(QStringLiteral("directory"), true);
+    }
+    askForFile(context, QStringLiteral("OpenFile"), title, options, done, closed);
+}
+
+void chooseSaveFile(QObject* context, const QString& title, const QString& name,
+                    const QString& folder, const std::function<void(const QUrl&)>& done,
+                    const std::function<void()>& closed) {
+    QVariantMap options{{QStringLiteral("current_name"), name}};
+    if (!folder.isEmpty()) {
+        // Bytes with a zero at the end, as the portal wants paths.
+        options.insert(QStringLiteral("current_folder"), QFile::encodeName(folder) + '\0');
+    }
+    askForFile(context, QStringLiteral("SaveFile"), title, options, done, closed);
 }
 
 } // namespace daylayer::platform

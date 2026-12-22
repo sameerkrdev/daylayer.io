@@ -31,6 +31,7 @@ namespace {
 
 constexpr int kExitTimeoutMs = 1000;
 constexpr int kFocusDelayMs = 500;
+constexpr int kFocusBarMargin = 12;
 constexpr int kWorkspaceMs = 50; // Between looks at which workspace shows.
 constexpr std::size_t kReadSize = 4096;
 
@@ -206,12 +207,14 @@ void RecordingToolbar::start() {
             const QByteArray command = process->readLine().trimmed();
             if (command == "stop") {
                 emit stopRequested();
+            } else if (command == "cancel") {
+                emit cancelRequested();
             } else if (command == "pause" || command == "resume") {
                 emit pauseRequested(command == "pause");
             } else if (command == "hidden" || command == "shown") {
                 m_hidden = command == "hidden";
             } else if (command.startsWith("mute ") || command.startsWith("webcam ") ||
-                       command.startsWith("hide ")) {
+                       command.startsWith("hide ") || command.startsWith("focus ")) {
                 emit recorderCommand(command);
             }
         }
@@ -347,8 +350,12 @@ void RecordingBackend::showWindow() {
         QRectF(m_state.area.x() * size.width(), m_state.area.y() * size.height(),
                m_state.area.width() * size.width(), m_state.area.height() * size.height());
 
-    const bool scrolls = m_state.options.value(QStringLiteral("source")).toString() == u"scroll";
-    QQmlComponent component(&m_engine, "Daylayer", scrolls ? "ScrollingBar" : "RecordingBar");
+    const QString source = m_state.options.value(QStringLiteral("source")).toString();
+    const bool focus = source == u"focus";
+    const bool dictates = source == u"dictate";
+    const char* const bar = source == u"scroll" ? "ScrollingBar" : "RecordingBar";
+    const char* const own = focus ? "FocusBar" : "DictationPill";
+    QQmlComponent component(&m_engine, "Daylayer", focus || dictates ? own : bar);
     m_window.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
         {{QStringLiteral("backend"), QVariant::fromValue(this)}})));
     if (m_window == nullptr) {
@@ -356,8 +363,16 @@ void RecordingBackend::showWindow() {
         QCoreApplication::exit(1);
         return;
     }
-    // A transparent window over the screen's work area, with the toolbar inside it.
     m_window->setScreen(screen);
+    if (focus) {
+        // At the top in the middle; the user drags it elsewhere. Without X11 the desktop places it.
+        const QRect area = screen->availableGeometry();
+        m_window->setPosition(area.center().x() - (m_window->width() / 2),
+                              area.top() + kFocusBarMargin);
+        showWithoutFocus();
+        return;
+    }
+    // A transparent window over the screen's work area, with the toolbar inside it.
     if (!placed()) {
         // GNOME ignores where a Wayland window asks to be. Maximized, not full screen: GNOME 50
         // paints black behind full-screen windows, which hides the desktop.
@@ -372,9 +387,16 @@ void RecordingBackend::showWindow() {
     // Fixed, so that GNOME does not maximize it: a maximized window is not kept on top.
     m_window->setMinimumSize(area.size());
     m_window->setMaximumSize(area.size());
-    // Appearing must not take the keyboard from the user's app; a later click on it may.
+    showWithoutFocus();
+}
+
+// Appearing must not take the keyboard from the user's app; a later click on it may.
+void RecordingBackend::showWithoutFocus() {
     m_window->setFlag(Qt::WindowDoesNotAcceptFocus);
     m_window->show();
+    if (m_state.options.value(QStringLiteral("source")).toString() == u"dictate") {
+        return; // The keyboard stays with the app that gets the text, also after a click.
+    }
     QTimer::singleShot(kFocusDelayMs, m_window.get(),
                        [this] { m_window->setFlag(Qt::WindowDoesNotAcceptFocus, false); });
 }

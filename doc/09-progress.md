@@ -14,7 +14,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Qt/C++/QML stack | User decided ([ADR 0001](adr/0001-stack.md)); M0 prototype measured; renderer set by [ADR 0006](adr/0006-software-rendering.md): latency target met, idle memory close (about 55 MiB RSS vs <50) |
 | Process model: one resident app + helpers | User decided ([ADR 0003](adr/0003-process-model.md)) |
 | Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); built with clipboard and windows ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)), tested in a headless GNOME 50 |
-| Community extension store | User wants it, like Raycast's; proposed in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); not started |
+| Community extension store | User wants it, like Raycast's; accepted in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); the app's side is built and tested here, the public list is not set up yet |
 | Public documentation site | Written in `site/` for GitBook; not published yet |
 | Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
@@ -294,7 +294,7 @@ Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vic
 |---|---|
 | Start apps, and their extra actions | Yes |
 | Fuzzy ranking, most used first, favourites, recent, aliases | Yes |
-| Files and folders, with open, show, copy path, trash | Yes, by name in the home folder; and inside files where the desktop keeps an index (GNOME) |
+| Files and folders, with open, show, copy path, trash | Yes, by name, hidden ones too, in the home folder and on mounted drives, or on the whole computer, with system and build files left out at first; and inside files where the desktop keeps an index (GNOME) |
 | Browse a path (`~/`, `/`) | Yes |
 | Calculator and its history | Yes |
 | Units, number bases, dates, time zones, colours | Yes |
@@ -310,11 +310,11 @@ Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vic
 | Pick a colour from the screen | Yes; not tested |
 | Action panel, nested pages, everything by keyboard | Yes |
 | A shortcut per command | Yes, set in the palette or in Settings; outside the palette GNOME asks first, which is not tested |
-| Clipboard history | Yes with the GNOME companion (text, in memory, tested headless); without it, only what is on the clipboard while a Daylayer window is focused |
+| Clipboard history | Yes with the GNOME companion (text tested headless; pictures not tested), with pin, pause, limits and opt-in saving (unit tested); without it, only what is on the clipboard while a Daylayer window is focused |
 | Switch, move and tile windows | Yes with the GNOME companion; tested headless |
 | Currency | Yes, European Central Bank rates, downloaded only on request |
 | Weather, word meanings | Yes, only on request; flights and stocks: no |
-| AI answers | Yes, with the user's own Claude command line (one real answer checked) or Ollama (not tested); no chat history |
+| AI answers | Yes: streamed in the palette with follow-ups, a chat window with history, the user's own AI commands and presets, from Ollama, OpenAI-compatible servers and services or Claude Code ([ADR 0017](adr/0017-ai-providers.md)). Unit tested with stand-in servers, rendered offscreen; not tested by hand, nor with a real Ollama or a real key |
 | Extension store | No: after the core is stable ([ADR 0005](adr/0005-extension-model.md)) |
 | File preview | Yes: images, text, folders, and the file manager's thumbnails |
 | Act on selected text (Alfred Universal Actions, PowerToys Advanced Paste) | Yes, by opening the palette and pressing Ctrl+T: search, translate on the web, 34 text changes; the result is copied, not pasted (Wayland). Selected text on Wayland is not tested |
@@ -327,7 +327,7 @@ Compared with Raycast, Alfred, LaunchBar, PowerToys, DevToys, Flow Launcher, Vic
 | Computer facts (memory, disk, battery, IP address) | Yes |
 | Git projects, recent files | Yes |
 | QR code, large type, passwords, UUIDs, dice | Yes; QR codes were read back with OpenCV |
-| Calendar | No (CMD-029) |
+| Calendar | Yes; not tested by hand or with an online account |
 | Script commands with arguments, as Raycast's | Yes |
 | File tools: rename, move, convert, compress, extract, join PDFs, checksum; act on several | Yes; video and PDF tools not tested |
 | Wi-Fi networks, Bluetooth and sound devices | Yes; listing checked, switching not tested |
@@ -440,3 +440,212 @@ INP-001, INP-002, INP-005. With the GNOME companion on, Daylayer sends every glo
 **Not tested:** any of it on a real GNOME session: grabbing, a key press with its activation token, taken keys, turning the extension on and off while Daylayer runs.
 
 Also on 2026-12-20: pictures on a recording last for that recording only, and a chosen picture has a trash button and takes Delete. Not tested by hand.
+
+## Extensions page as a store — 2026-12-20
+
+The Extensions page lists the 15 built-in extensions as cards with a search, On/Off filters and two orders (best match, name). A card opens a detail page: what it is, pictures from the user guide where one fits (four of 15), what to type, what it needs, whether and when it goes online, what is not tested, and its settings with their first values. Screenshot and Screen recording show their own settings page there. The texts are in `app/qml/settings/ExtensionCatalog.qml` and follow `site/`. Short videos work as GIF or WebP (Qt's AnimatedImage, no new dependency); none exist yet.
+
+Not there yet, as they need the store of [ADR 0010](adr/0010-community-extension-store.md): community extensions, updates, downloads and ratings. How ratings could work without a server is open.
+
+Checked by rendering the list and three detail pages offscreen with `qmltestrunner`. **Not tested:** by hand in the settings window.
+
+## Clipboard, emoji and file search — 2026-12-20
+
+- Clipboard history (CLP-002 to CLP-007, CLP-013 to CLP-015): text and pictures, pin, remove, clear (pinned clips stay), pause until Daylayer ends, at most N clips and N days (100 and 30 at first). Pictures are PNG files named by their SHA-256. While the history is not kept they are in `/run/user/<id>/daylayer-clipboard`, removed when Daylayer starts. "Keep it after a restart" (off at first, as [security](10-security-governance.md) asks) saves texts and pictures in `~/.local/share/daylayer/clipboard`, folder 0700, files 0600. Turning it off removes that folder, and turning the history off removes everything. The companion sends `image/png` when nothing on the clipboard is plain text (20 MB at most) through the new `ClipboardImage` signal. Ctrl+Alt+V opens the history. `tests/unit/test_clipboard_history.cpp` covers it. **Not tested:** pictures through the companion, any of it by hand.
+- Emoji: Ctrl+Alt+E opens the emoji page over any app; Enter copies. Typing it into the app is not possible without synthetic input (rule 2 of AGENTS.md). **Not tested** by hand.
+- File search: hidden files and folders, mounted drives under `/media`, `/mnt` and `/run/media`, or the whole computer (`/proc`, `/sys`, `/dev` and `/run` left out). A built-in list, on at first and in `app/launcher/file_index.cpp`, leaves out files and folders people rarely look for: packages, build output and caches of programming tools, version control, programs' data (Chromium caches, Flatpak, Steam, Wine), the trash, Windows and macOS system folders, and files such as `*.pyc` and `Thumbs.db`. The user leaves out more by name, path or name ending (`*.log`). Left-out entries are neither listed nor entered. Hidden names come after the others. `tests/unit/test_file_index.cpp` covers it. **Not tested** by hand, nor how long the whole computer takes.
+- Emoji and clipboard pickers at the text cursor ([ADR 0015](adr/0015-typing-through-the-input-method.md), user decided 2026-12-20): when Ctrl+Alt+E or Ctrl+Alt+V is pressed, the companion notes the window with the keyboard and its text cursor (from `Main.inputMethod` `cursor-location-changed`), places Daylayer's next window there (else at the pointer), and **Type it in**, first on emoji and text clips, commits the text with `Main.inputMethod.commit()` once that window has the keyboard back (1.5 s at most). Otherwise Enter copies, as before. **Not tested:** any of it on a real desktop; which apps take input method text (X11 and Chromium/Electron without Wayland input methods are expected not to).
+- Shortcut dialog at every login (fixed 2026-12-20): Daylayer starts about a second before GNOME starts its extensions, and GNOME stops and starts them again around the lock screen. Both times Daylayer bound its keys through the portal meanwhile, so GNOME asked again, and the extension, started again, refused Daylayer's first call ("Only Daylayer may call this") until its name watcher caught up. Now Daylayer waits while the extension is turned on in GNOME (`gsettings get org.gnome.shell enabled-extensions`), and leaves the keys to the portal only if it has never come 15 s after start. The extension asks the bus who owns `io.daylayer.Daylayer` when its watcher has not said yet. **Not tested** on a real login or unlock.
+- Picker window (2026-12-20): emoji and clipboard left the palette for a window of their own (`app/picker.cpp`, `app/qml/picker/PickerWindow.qml`), as Windows' Win+. and Win+V, because the palette's list was awkward for both. Tabs, a search field that keeps the keyboard, emoji by Unicode group (found by each group's first emoji in `data/emoji/emoji.tsv`, plus the symbols), clips as cards with pin and remove. The ids `page.emoji` and `page.clipboard` stay and open the window. Rendered offscreen with sample data. **Not tested:** by hand.
+- Session save and restore (planned 2026-12-21): [ADR 0016](adr/0016-session-save-and-restore.md), proposed, and WRK-028 to WRK-037. Apps and windows first, then helpers for browsers, terminals and editors, then named sessions, which the workspace and tiling managers reuse. Nothing built.
+- Palette gaps against Raycast (2026-12-22, from [launcher research](18-launcher-research.md)): snippets as a picker tab typed through the input method; emoji skin tones (a `tone` column in `data/emoji/emoji.tsv`, marked where Unicode's emoji-test 17.0 lists all five tones by the standard rule); clipboard filter by kind (`colourOf`, `isLink`, unit tested); quick links with named blanks (`core/palette/quick_link.h`, unit tested); calculator phrases for combined times, CSS sizes, relative dates, days between dates and month lengths (unit tested), which also fixed date minus date. Rendered offscreen with sample data. **Not tested:** by hand.
+- Snippets and quick links against Raycast (2026-12-22, [parity](21-raycast-parity.md)): dynamic placeholders in `core/palette/snippet.cpp` (CLP-028), shared by quick links (CMD-030); snippet keyword, pin, tags, edit, duplicate, copy, delete confirmation and Ctrl+1 to Ctrl+8 (CLP-049 to CLP-052); JSON export and import in Raycast's format and import from Espanso and Alfred in `core/palette/snippet_files.cpp` (CLP-026, CLP-053, CMD-032); the Quick links page, per-link app and selected-text autofill in `app/launcher/snippets.cpp` (CMD-031, CMD-033, CMD-034). Editing asks one field at a time in the palette until a form replaces it. `{cursor}` is only taken out: GNOME's input method cannot move the caret. Auto-expansion (CLP-032) not built; it needs an input-method engine and an ADR. Placeholders and parsers are covered in `tests/unit/test_text.cpp`. **Not tested:** by hand.
+- Calculator and translate gaps against Raycast (2026-12-22, [Raycast parity](21-raycast-parity.md) sections 17 and 20, CMD-035 to CMD-045): colours in nine formats both ways, colour maths and WCAG contrast (`core/answers/colors.cpp`); money phrases (`core/answers/money.cpp`); list functions, more trigonometry, fractions and bases 2 to 36; week numbers, workdays, `now`, time differences, timespans, transfer time, hours between times; rem setting and ppi; answer actions (copy as shown, question and answer, search bar, swap); pinned calculator history (pins in `daylayer.conf`); inline translation through MyMemory and crypto through Coinbase, both only on Enter. Phrases unit tested in `tests/unit/test_answers.cpp`. **Not tested:** by hand, and the MyMemory and Coinbase replies were not fetched by Daylayer. **Not built:** pasting an answer into the active app, syntax highlighting, a locale decimal comma, language detection.
+- UX revamp (user decided 2026-12-22): macOS-like look, one settings page per feature, and onboarding with a welcome tour, palette hints, a feature guide and help on each feature page. Done: tokens and controls (`ui/tokens/Tokens.qml`, Toggle, Segmented, TextButton, IconButton, NavItem), contrast checked; settings laid out like macOS System Settings with one page per feature (`HomePage`, `FeaturePage`, `GuidePage`, `FilesSettings`, `ClipboardSettings`, `WebSettings`, `AiSettings`; `PalettePage`, `DashboardPage`, `EnableCard` and `SettingsModules` removed); the welcome tour (`WelcomeTour.qml`); Try it buttons that open the palette with an example typed in (`SettingsBackend::tryInPalette`); palette tips; a soft edge and tinted foot on the palette. Rendered offscreen in light and dark. **Not tested:** by hand, including Try it and the palette's soft edge on GNOME. **Left:** the emoji and clipboard picker's soft edge needs a companion extension change, so it waits for the next batch of extension changes.
+- Raycast parity (user decided 2026-12-22, backlog in [21-raycast-parity.md](21-raycast-parity.md)): the palette shell (footer pills, preview facts, actions filter, confirm card, compact mode, new keys) and the commands table in settings are built and tested offscreen, not by hand.
+- `scripts/check-code.sh` ran one clang-tidy per core and used up the memory, so systemd-oomd killed the terminal (2026-12-22). It now uses half the cores, 1.5 GB of free memory per job, and one run at a time across worktrees.
+- Calendar and cards (2026-12-22, [Raycast parity](21-raycast-parity.md) sections 19 and 28, CMD-029, CMD-060 to CMD-067, CMD-070 to CMD-076): `app/launcher/calendar.cpp` reads GNOME's calendars through Evolution's data server and the user's `.ics` files; `core/calendar/planning.cpp` reads "Lunch with Sam tomorrow 13:00", writes the event and finds free times; `app/launcher/widgets.cpp` makes the cards. Unit tested: repeats, attendees, calendar sources, new events, free times. Checked on a separate bus with its own Evolution data server, a stand-in media player and a stand-in notification service: reading, adding one event after the confirmation, the reminder, the keys of the card row; rendered offscreen in light and dark. **Not tested:** by hand, with an online account, with GNOME Calendar (`--date`, `.ics` import), the Join button of a real notification, a real media player. The weather card was asked once for a real town and showed its weather.
+- File search and screenshots against Raycast (2026-12-22, from [Raycast parity](21-raycast-parity.md)): "Search files" has a type filter that Ctrl+P and Ctrl+Shift+P go through (FIL-066), and `.pdf` or `ext:pdf` keeps one ending; only endings Daylayer knows count, so `.config` stays a name. The preview carries `metadata`, rows of name, where, kind, size or item count, dimensions, created and modified (FIL-067, `core::fileMetadata`). Ignore files in `.gitignore` syntax (FIL-068): `~/.config/daylayer/ignore`, where `~/` is the home folder, and `.daylayerignore` or `.ignore` in any folder, read while the names are read; `.gitignore` is not read. "Leave out of the search" appends the path to the global file and reads the names again (FIL-069). Settings: "Also search" folders (FIL-070), "Hidden files" (FIL-071), "Sort folders by" name or date changed (FIL-073). "Read the file names again" (FIL-072), "Save as a quick link" on files (FIL-075), and `PaletteModel::pathStep` for Tab and Shift+Tab while a path is typed (FIL-074), which the palette window still has to call. "Screenshots and recordings" became a grid with thumbnails (the file manager's, or the picture itself up to 4 MB), `date:` and `name:` filters and "Copy the picture" first (CAP-052); "Copy the newest screenshot" is a palette command (part of CAP-046). Logic in `core/files/file_search.cpp`; `tests/unit/test_file_search.cpp` and `tests/unit/test_file_index.cpp` cover types, endings, ignore files, the leave-out line, folder up, capture filters and metadata rows. **Not tested:** any of it by hand; PDF page counts and OCR search are not built (OCR needs a new dependency).
+
+## Windows, system commands, apps and focus — 2026-12-22
+
+Raycast gaps from [21-raycast-parity.md](21-raycast-parity.md) closed in the palette:
+
+- Windows: WRK-009 and WRK-038 to WRK-045. Daylayer works out each place in `core/window/tiling.cpp` (`tests/unit/test_tiling.cpp`); the companion gained `Frame` and `MoveResize` and only moves the window. Until GNOME loads the new companion, the older places still work through `Do` and the new ones ask to log out and in.
+- System: SYS-030 to SYS-039. Volume through `wpctl`, camera and hidden files through `gsettings`, airplane mode through `org.gnome.SettingsDaemon.Rfkill`, drives through `gio mount --eject`; show the desktop, dismiss notifications and quit all apps through the companion.
+- Apps: CMD-046 to CMD-049. Quit, force quit, hide and restart through the companion's `App` method; leftover folders matched by exact name (`core/palette/leftovers.cpp`, `tests/unit/test_leftovers.cpp`) and moved to the trash after confirming.
+- Focus: SYS-036. Blocked apps from the Focus settings; the companion's `BlockApps` quits them while the session lasts.
+- Not built: sleep displays (only Mutter's private display API offers it, rule 2), website blocking (needs a browser extension), a grid overlay. Per-app volume, restart of the app in front and key presets came later the same day (below).
+
+**Not tested** by hand or live: the companion changes take effect only after logging out and in. Settings for these features are in `app/qml/settings/WindowsSettings.qml` and `FocusSettings.qml`, not yet shown in the settings window.
+
+## Window layouts, focus sessions and desktop extras — 2026-12-22
+
+- Windows: WRK-050 to WRK-059. Texts of places, layouts, their file and the matching of windows are in `core/window/layout.cpp` (`tests/unit/test_layout.cpp`), the palette's part in `app/launcher/window_tools.cpp`. Saved in `~/.local/share/daylayer/windows.json`, readable only by the user.
+- Focus: SYS-050 to SYS-057 and NOT-030. The session's clock, typed lengths and categories are in `core/focus/focus.cpp` (`tests/unit/test_focus.cpp`), the rest in `app/launcher/focus_time.cpp`; the bar is `app/qml/capture/FocusBar.qml` in the recording toolbar's process.
+- System: SYS-058 to SYS-064. Logic in `core/desktop/` (`tests/unit/test_desktop.cpp`); `app/launcher/front_watch.cpp` quits unused apps and rests the keys, `app/launcher/desktop_extras.cpp` has the volume, games, year, Hyper key and dark schedule.
+- The companion gained `Screens`, `WatchFront`, the signals `Front` and `AppBlocked`, and more facts in `ListWindows` ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)). Until GNOME loads the new companion, what needs it says so.
+- Not built: website blocking (see `doc/modules/sys.md`), turning the screen off, a grid to pick a place with the mouse, moving halves on to the next screen, a quick press of Hyper, session restore (ADR 0016).
+
+**Not tested by hand.** Unit tested: the logic named above. Rendered offscreen: the focus bar and the new settings, light and dark. Run with test apps in a private headless GNOME 50 session with two screens (2026-12-22): a layout that starts two apps and places them, an own command, a blocked app being quit, notifications off in focus time and on in a pause, the bar's process starting and ending, an unused app being quit, the keys resting in a fullscreen window, Caps Lock as Hyper on and off (the GNOME option, not the key itself), dark mode at its time. Not run at all: saving the windows on screen, minimising or closing the other windows, snoozing, starting apps again, key presets, volume of apps, the Games page, and Hyper in a real shortcut.
+
+## Settings, backup, themes and scripts — 2026-12-22
+
+Raycast gaps from [21-raycast-parity.md](21-raycast-parity.md), sections 2 to 7, 25, 30 and 31:
+
+- Backup (CMD-080 to CMD-083): the format, its checks and the list of changes are in `core/backup/backup.cpp`; `app/backup.cpp` collects and restores. Scripts go in by name only, so a backup can never bring a program with it. A restore writes the present state to `~/.local/share/daylayer/backups` first and stops if that fails. The passphrase uses the `gpg` program (`app/encryption.cpp`), as Qt has no authenticated encryption and no new dependency was wanted; it goes in through standard input.
+- Themes (CMD-084 to CMD-086): `core/theme/theme.cpp`, `app/theme_files.cpp` and `app/qml/ThemeCatalog.qml`. Seven built-in themes of our own; a unit test checks their contrast and that the default colours stay as they were.
+- Settings (CMD-087 to CMD-094) and palette (CMD-095 to CMD-099, CMD-103, CMD-104). No key was taken from an existing use: the user's own keys come before the new ones, and Vim style moves the actions to Ctrl+Shift+K only when chosen.
+- Scripts (CMD-100 to CMD-102): `core/palette/script_file.cpp`.
+- Not built: tray icon (GNOME has no host for it), proxy and certificate settings, password arguments of scripts (they would show in the list of processes), compact and inline script modes, a theme gallery, live sync, input source switching, physical keys, and resetting to the start after some seconds.
+
+**Checked** on 2026-12-22: unit tests (backup format, themes, encryption with the real `gpg`, suggested keys, scripts); the pages and the palette rendered offscreen in light and dark with a stand-in backend, with their keys pressed by a test; and, in a throw-away home folder, one run of the real classes that saved, locked, changed, restored and undid a backup, ran the schedule three times, reordered favourites and ran a script with a working folder. Small clang-tidy clean-ups in nine C++ files came after that run and wait for the build of the merged code.
+
+**Not tested** by hand or on a live desktop: the file choosers, opening the issue page, the keys in the installed app, and a backup folder that another program syncs.
+
+## Notes — 2026-12-22
+
+NOT-050 to NOT-067, the Notes extension, off at first. The window is `app/qml/notes/NotesWindow.qml` with `app/notes.cpp` behind it; files and conflicts are in `core/notes/note_store.cpp`, the Markdown rules in `core/notes/note_text.cpp` (both in `tests/unit/test_notes.cpp`). Why the notes are in Documents, and the limits, are in [the module](modules/not.md#notes-window). The companion gained `notes-above`.
+
+- Pasting and dropping pictures, dragging list items, an emoji menu on `:` and a list of deleted notes came later on the same day (NOT-070 to NOT-073). Not built: a setting for Escape, sync.
+
+**Not tested:** by hand, on a real desktop or with a screen reader. The companion change was not run in GNOME; it takes effect after logging out and in.
+
+### The new window — 2026-12-22
+
+NOT-090 to NOT-111, with NOT-003 to NOT-005, NOT-007, NOT-009, NOT-019, NOT-020, NOT-022, NOT-024, NOT-028, NOT-034 and NOT-035.
+
+- The rules are in `core/notes/` (text files, tabs, pages and links, types, find, tables, JSON, code, blocks), with `tests/unit/test_note_files.cpp`, `test_note_editing.cpp` and `test_notes.cpp`. `app/notes.cpp` has the window and saving, `notes_tabs.cpp` tabs and drafts, `notes_pages.cpp` pages and types, `notes_content.cpp` copies and pictures, and `app/note_view.cpp` the text. The window is in `app/qml/notes/`.
+- Left out: printing, an entry in "Open with", columns side by side, database views, comments, recurring tasks and sync.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. The window was run offscreen: line ends, encodings, a page changed by another program, a folder that cannot be written, and unsaved text after a restart. **Not tested:** by hand.
+
+## Raycast gaps outside AI — 2026-12-22
+
+The open rows of [21-raycast-parity.md](21-raycast-parity.md), sections 1, 8 to 11, 14 to 18, 20, 21, 26, 27 and 33, are built or say why not:
+
+- Snippets as you type (CLP-032): the companion looks for keywords in the text that apps report to GNOME's input method ([ADR 0023](adr/0023-snippet-expansion.md), proposed; an IBus engine was rejected). Tested in a headless GNOME Shell 50.1 with GTK 4 boxes: put in at once and after a space, password and PIN boxes left alone, fast typing kept as typed. **Not tested:** other toolkits, keywords with accents, a real desktop.
+- Forms, clipboard formats and gathering clips (CLP-060 to CLP-067), quick links, translation window, decimal comma, pasting answers ([ADR 0024](adr/0024-typing-answers-and-translations.md), proposed), browser history, app folders, restart of the app in front, command list, weather by the hour, emoji size and languages (CMD-110 to CMD-127), file search and captures (FIL-080 to FIL-085).
+- The logic is unit tested in `tests/unit/test_answers.cpp`, `test_text.cpp` and `test_clipboard_history.cpp`; the new windows are rendered offscreen in light and dark. **Not tested** by hand. What needs the companion works only after a logout; until then the app copies, or says so.
+- Left open, with reasons in the table: encryption of the saved clipboard history (no library for it is linked), open browser tabs (needs a browser extension), offline translation, the extension store and SDK.
+
+## Text from pictures and dictation — 2026-12-22
+
+Two new extensions, both off at first ([ADR 0022](adr/0022-local-reading-and-dictation.md), [AI module](modules/ai.md)):
+
+- Tools for the AI (AI-110 to AI-137, 2026-12-22): built-in tools, MCP servers, `daylayer mcp`, skills, projects, automations and web search, under ADR 0026 and 0027. Unit tested against stand-ins, and the chat window was run with a stand-in model that tries to act without leave: tools off, one tool off, refused, stopped, turned off meanwhile, with a file attached, with memory, and files outside the chosen folders. Not tested by hand. No real model, MCP server or search service was tried.
+- Text from pictures (AI-001 to AI-005, AI-016): Tesseract and zbarimg, if installed. From the screen, screenshots, the clipboard history, picture files and the image editor; an index on request for `text:`.
+- Dictation (AI-007, AI-026; AI-017 for speech models): `pw-record` and Whisper, if installed; a pill with level and time, tidy-up rules, own words, history on request. Typed through the companion as it is, else shown in the palette.
+
+Unit tested with small scripts in place of the four programs (`tests/unit/test_local_tools.cpp`, `test_picture_reader.cpp`, `test_dictation.cpp`); the model download with a local file. The pill and both settings pages were rendered offscreen, light and dark.
+
+**Not tested:** Tesseract, zbarimg, `whisper-cli` and `whisper` themselves (none was installed), how well they read or hear, a real microphone, a real model download, typing into an app, the overlay, and anything by hand. Package names for Fedora and Arch are not checked.
+
+## Layouts, workspaces and tiling — 2026-12-22
+
+- [ADR 0028](adr/0028-tiling-in-the-companion.md), WRK-070 to WRK-087 and the older ones named in [the module](modules/wrk.md). Places, templates, lines, monitor names, rules, automatic tiles and windows that come back are in `core/window/zones.cpp`; the file is that of the workspaces (`core/window/layout.cpp`). `app/launcher/tiling.cpp` tells the companion what to do and follows the windows. The companion's part is `extensions/gnome-shell/companion@daylayer.io/tiling.js`.
+- Windows: `app/qml/settings/WindowsSettings.qml`, `WorkspaceCard.qml` and the layout editor, `app/qml/windows/LayoutEditor.qml`.
+- The last session (ADR 0016, step 1, only apps and places): saved while windows change, offered at the next login. It does not ask the session manager to be told before logout.
+- **Run** in a private headless GNOME Shell 50.1 with two screens, test apps, and a virtual mouse and keyboard: dragging to an edge, with Ctrl, onto the bar and to the top; Escape; the earlier size on dragging away; the picker; "What goes here?"; three neighbours resizing; the border; the keyboard mode; the start panel; "Try it"; moving to a desktop; restore; and GNOME's edge tiling put back when turned off, when Daylayer leaves and after a crash.
+- **Rendered** offscreen with stand-in data, light and dark: the Windows page and the editor, with a line dragged.
+- **Not tested by hand.** Not run at all: real monitors plugged in and out, a login with a saved session, automatic tiling and app rules together with the app.
+
+## Raycast's smaller gaps — 2026-12-22
+
+CMD-130 to CMD-148, NOT-070 to NOT-073, SYS-070 to SYS-072 and AI-150 to AI-156. What is still missing, and why, is in [23-not-possible.md](23-not-possible.md).
+
+- Palette: learned words, recent files, arguments beside the search text, back to the start, order of the fallbacks, headings in the actions, app keys that hide the app, script modes, values for `daylayer run`.
+- Settings: temperature unit, own currency, proxy, an icon in the panel over D-Bus (`app/tray_icon.cpp`, StatusNotifierItem; no new library).
+- Notes, calendar, cards, themes, games and the year's picture, as their modules list them.
+- Dictation: rewriting through the AI answers feature, off at first. The model gets the dictated text, the user's words, instructions and the style of the app, but not the app's name. When it fails or takes longer than 45 seconds, the text is used as it was said.
+
+Unit tests cover the logic in `core/`. **Not tested:** anything by hand; the panel icon on a real desktop; a real proxy; guests with a real calendar server (the event names no organizer, which some servers may refuse); Lutris, Heroic and Bottles; dictation with a real model; the companion's part of app keys and styles.
+
+## AI chat, attachments and memory — 2026-12-22
+
+AI-080 to AI-097 ([AI module](modules/ai.md#attachments-the-screen-long-chats-and-memory-ai-080-to-ai-097), [ADR 0025](adr/0025-attachments-screen-and-memory.md)): attachments, questions about the screen, Quick Fix with the changed words, find, branch, archive, deleted chats, a waiting follow-up, summaries of long chats, effort and creativity, a list of models, Ollama's server on demand, a model per place, memory from chats, icons and tags. The companion gained `chat-above` and `chat-below`.
+
+**Not tested:** anything by hand, and any real model. It was built on 2026-12-22, its unit tests pass, and the chat window was run with a stand-in server.
+
+## Browser extension — 2026-12-22
+
+CMD-180 to CMD-186 and AI-220 to AI-223 ([ADR 0035](adr/0035-browser-extension.md)): `extensions/browser`, the link in `app/launcher/browser_link.cpp`, its messages and folders in `core/browser`, the palette's rows in `app/launcher/browser_rows.cpp`, and the settings page "Browser".
+
+The extension's logic passes its tests with Node (`node --test tests/browser/*.test.js`). `tests/unit/test_browser.cpp` is written for the messages, the framing and the browsers' folders.
+
+Run on 2026-12-22 in a headless Microsoft Edge 159 with a profile of its own: connecting, open tabs, the block page during focus time (tabs that were open stay), closing a tab, a page without permission, and turning the feature off.
+
+**Not tested:** by hand; Firefox; reading a page after allowing it; the look of its two pages; Flatpak and Snap browsers; whether Firefox shows the block page for a blocked address or its own; raising the browser's window after going to a tab.
+
+### The rest of the chat (AI-160 to AI-180, 2026-12-22)
+
+Written under [ADR 0029](adr/0029-documents-and-project-notes.md): which chat opens, archiving, stopping an answer to say more, PDF and office files, dictation into the box, projects in the palette and by dragging, notes about a project, the `/` menu, preset and command fields, ready-made presets, and the palette's keys and settings. It builds and its unit tests pass; **not tested by hand**; unit tests are written (`test_ai_chats`).
+
+## MCP sign-in, more AI tools and dictation — 2026-12-22
+
+AI-190 to AI-203 ([AI module](modules/ai.md), [ADR 0030](adr/0030-mcp-sign-in-and-more-tools.md), proposed): signing in to MCP servers in the browser, instructions per server, tools per chat, a question tool, tools for apps, focus time, dictations, the selection and the screen, cron times, examples and existing chats for automations, "Ask" rows for servers, a version check for Claude Code; for dictation a list of microphones, sounds and turning other sound down.
+
+Unit tests were written with it (`test_ai_sign_in.cpp`, `test_quiet.cpp` and additions to four others). They pass. **Not tested:** by hand; no real MCP server, issuer, model, microphone or player was tried.
+
+## Palette, clipboard and window gaps — 2026-12-22
+
+CMD-150 to CMD-158, CLP-070 to CLP-074, NOT-080 to NOT-082, CAP-060 to CAP-062, WRK-090, WRK-091 and SYS-080, with [ADR 0031](adr/0031-encrypted-clipboard-history.md) and [ADR 0032](adr/0032-fetching-from-websites.md).
+
+It builds and the unit tests pass (new: `test_sealed.cpp`, `test_site_rules.cpp`). The clipboard vault was run with GNOME Keyring in a private session, and the free grid and `window.set` in a private headless GNOME 50. Also checked: the syntax of the companion's files with Node, the cells of the free grid with a small script, the known answer for AES-256-GCM against Python's `cryptography`, and the contrast of the new themes with a script.
+
+**Not tested:** anything by hand; KWallet; a real website or proxy; Argos Translate; files from TextExpander and aText (their layout comes from the documentation and from memory); the meeting in the top bar. The patent claim named in ADR 0028 has not been verified.
+
+## Resource monitor and widgets — 2026-12-22
+
+SYS-090 to SYS-099 and SYS-103 to SYS-105 ([the monitor](modules/sys.md#the-monitor)), and NOT-120 to NOT-141 ([widgets on the desktop](modules/not.md#widgets-on-the-desktop)), under the proposed [ADR 0039](adr/0039-widgets-on-the-desktop.md). Both are off at first.
+
+- Written: the monitor's window, its numbers in the top bar and its limits; twenty kinds of widgets, edit mode, and a settings page for each of the two.
+- Run: `node --test tests/companion/*.test.js` for places, dates and the Markdown of sticky notes, and a syntax check of the companion's files with Node.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. **Not tested:** the other kinds of widgets, the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
+
+## Extension kit and store — 2026-12-22
+
+AUT-030 to AUT-041 with CMD-026, CMD-027, AUT-018, AUT-019 and AUT-022 to AUT-024 ([the module](modules/aut.md#extensions-of-others)), under the ADRs [0033](adr/0033-extension-protocol.md) and [0034](adr/0034-extension-sandbox.md). Off at first.
+
+- Written: the protocol and manifest, the host, the sandbox, the store page, `daylayer extension`, `sdk/` and `store/`.
+- The store is not open. Its address and public key are placeholders in `app/extensions/extension_store.cpp`, and nothing is downloaded while the key is empty. The maintainer has to create the repository, the key and the address.
+- Run on 2026-12-22: `reading-list` in the real palette offscreen, and a program that tries to leave the sandbox (18 ways, with and without network).
+- **Not tested:** anything by hand. Unit tests pass; they are in `tests/unit/test_extensions.cpp`, `test_extension_process.cpp`, `sdk/test_sdk.py` and `store/scripts/test_store.py`.
+
+## Customising the desktop — 2026-12-22
+
+SYS-110 to SYS-127 ([the module](modules/sys.md#customising-the-desktop)), with [ADR 0040](adr/0040-customising-the-desktop.md). Off at first.
+
+- Written: the table of settings, look files, the sun and the search for themes in `core/look/`; `app/customiser.*`; the window in `app/qml/look/`; `look.js` and `lookMath.js` in the companion.
+- Run: `node --test tests/companion/*.test.js` passes (8 tests, only the sums in `lookMath.js`).
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the window opened, and `look.js` changed the top bar, the blur and the overview and put them back. The names it uses were read in the sources of GNOME Shell 50.1 and Ubuntu Dock.
+- **Not tested:** anything by hand; Dash to Dock from extensions.gnome.org; more than one screen; fractional scaling; how much power blur takes.
+
+## Windows, desktops, gestures and keys — 2026-12-22
+
+WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](adr/0037-desktops-in-the-companion.md) and [ADR 0038](adr/0038-touchpad-gestures.md), and an addition to [ADR 0014](adr/0014-shortcuts-through-the-companion.md). All of it is off at first.
+
+- Companion: `tiling.js` (sides, live pictures, border), and new `desktops.js`, `overviewparts.js`, `gestures.js`, `actions.js`, `layoutsbutton.js`, `windowmenu.js` and `pairs.js`. What needs no shell is in `geometry.js`, `gesturelogic.js` and `pairlogic.js`.
+- App: `app/launcher/desktop_parts.cpp` sends the settings; `app/launcher/tiling.cpp` has layouts per desktop, import and export. Pages: `DesktopsSettings.qml`, `GesturesSettings.qml` and more on the Windows page.
+- Shortcuts of two steps: `core/palette/trigger.cpp` reads and compares them, `app/shortcut_owner.h` finds clashes, `KeyField.qml` records them.
+- Run: the Node tests of the modules without the shell (`node --test tests/companion/*.test.js`), and the syntax of the companion's files.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50: choices at all four sides, the edge, Ctrl, the free place, the title bar's menu, the top bar's icon, small desktops at the left, and shortcuts of two steps. **Not tested:** gestures on a touchpad, hot corners, the layout editor, more than one screen, and anything by hand.
+- Not built: the dash at a side, back and forward, tabs. Why is in [23-not-possible.md](23-not-possible.md).
+
+## Fixes to the bar, gestures, lists and graphs — 2026-12-22
+
+- `look.js`: the bar that hides by itself slides without fading, waits 0.75 s after its last use, and turns round where it is.
+- The hidden bar no longer comes with the overview, and a bar with a look of its own keeps it there (`bar()` and `autohide()` in `look.js`).
+- `gestures.js` and `gesturelogic.js`: a swipe there and back no longer fails, an error ends only its own gesture, and one swipe goes one step (INP-100, INP-103).
+- The swipe through windows shows GNOME's own Alt+Tab switcher (`Chooser` in `gestures.js`, INP-103).
+- After the first use with a real touchpad: GNOME's own swipe down failed on the desktop and left its overview half begun; `gestures.js` now takes that swipe away from GNOME. A quick short swipe counts, and a pinch without an action is read as a swipe.
+- `autohide()` waits 150 ms at the edge, lets the bar have its top row of pixels, and is built anew only when the screens change.
+- `PickList.qml` lies over the window. `Launcher::belongsTo()` gives the Desktops and Gestures pages their commands, with ready-made keys in `ExtensionCatalog.qml` (INP-125).
+- `History::points()` joins readings up to 20 s apart (SYS-090). Twelve more dark themes in `ThemeCatalog.qml`.
+- **Tested:** unit tests, Node tests and, in a private headless GNOME 50, the bar, made-up swipe events, the list, the ready-made keys of the Gestures page and the monitor's graphs. **Not tested:** a real touchpad, more than one screen, the ready-made keys of the Desktops page, how the new themes look, and anything by hand.
+
+## Finding a setting, and smooth scrolling — 2026-12-22
+
+- `SettingsHeader.qml` has the back button, the breadcrumb and the search button; `SettingsWindow.qml` keeps the pages visited. `SettingsSearch.qml` finds a setting, and `SettingRow` marks the words (`MarkedText.qml`).
+- The list of settings is read from the pages' own QML files (`core/ui/settings_index.cpp`), so a new setting is found without adding it anywhere. A title made up in code, with no text of its own in the file, is not found.
+- `app/smooth_scroll.cpp` sends every window the events of a page that glides on, which Qt on Linux leaves out. The speed is worked out in `core/ui/momentum.cpp`.
+- **Tested:** `test_settings_ui` and, in a private headless GNOME 50, searching, marking, going back and a made-up two-finger swipe. **Not tested:** a real touchpad, a touch screen, and the mouse's back button.

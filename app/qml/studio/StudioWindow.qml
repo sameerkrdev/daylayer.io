@@ -92,6 +92,13 @@ Window {
                 label: qsTr("Open another image")
                 onActivated: root.backend.openFile()
             }
+            IconButton {
+                visible: Preferences.readerEnabled && !root.backend.codeMode
+                icon: "text"
+                text: qsTr("Copy text")
+                label: qsTr("Copy the text and codes in the picture")
+                onActivated: root.backend.readText()
+            }
         }
         Divider {
             anchors.bottom: parent.bottom

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A key combination and a short name (alias) for every command of the palette.
+// A key combination, a short name (alias) and a switch for every command of the palette.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,12 +11,11 @@ Column {
     required property SettingsBackend backend
     property var commands: []
 
-    function refresh() {
-        commands = backend.palette.commands(filter.text);
-    }
+    property string feature // An ExtensionCatalog id; empty for all.
+    property string show: "all" // Or keys, or none.
 
-    component CommandRow: Item {
-        property string keys
+    function refresh() {
+        commands = backend.shortcutCommands(filter.text, feature, show);
     }
 
     spacing: Tokens.padMedium
@@ -24,10 +23,47 @@ Column {
 
     Text {
         width: parent.width
-        text: page.backend.ownsShortcuts ? qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work everywhere. A red box means something else already uses those keys.") : qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
+        text: page.backend.ownsShortcuts ? qsTr("Give any command, app or script its own keys, or a short name to type in the palette. Keys work everywhere: one such as F5, some together, or two one after the other. A red box means something else already uses those keys.") : qsTr("Give any command, app or script a key combination, or a short name to type in the palette. Keys work while the palette is open; GNOME asks once before they also work everywhere.")
         color: Tokens.muted
         wrapMode: Text.WordWrap
         font.pointSize: Tokens.textBody
+    }
+    Card {
+        visible: DesktopExtras.hasHyper
+        width: parent.width
+
+        SettingRow {
+            icon: "keyboard"
+            title: qsTr("Caps Lock as the Hyper key")
+            description: page.backend.ownsShortcuts ? qsTr("Hold Caps Lock with another key for shortcuts that no app uses, such as Hyper+E. It changes GNOME's own keyboard setting; turning it off puts back what was there.") : qsTr("Changes GNOME's own keyboard setting; turning it off puts back what was there. Keys with Hyper work everywhere only with the GNOME extension.")
+
+            Toggle {
+                checked: DesktopExtras.hyper
+                label: qsTr("Caps Lock as the Hyper key")
+                onToggled: value => DesktopExtras.hyper = value
+            }
+        }
+    }
+    Card {
+        visible: page.backend.ownsShortcuts
+        width: parent.width
+
+        SettingRow {
+            icon: "timer"
+            title: qsTr("Wait for the second keys")
+            description: qsTr("A shortcut can be two steps, such as Super+W and then T. This is how long Daylayer waits for the second one, with a list of them on the screen.")
+
+            Stepper {
+                bordered: true
+                value: page.backend.shortcutWait
+                from: 500
+                to: 5000
+                stepSize: 250
+                suffix: " ms"
+                label: qsTr("Wait for the second keys")
+                onMoved: value => page.backend.shortcutWait = value
+            }
+        }
     }
     TextArea {
         id: filter
@@ -37,97 +73,79 @@ Column {
         label: qsTr("Search commands, apps and scripts")
         onEdited: page.refresh()
     }
-    Card {
+    Item {
         width: parent.width
+        height: Math.max(shown.height, features.height)
 
-        Column {
-            width: parent.width
-            spacing: Tokens.padSmall
+        Segmented {
+            id: shown
 
-            Item {
-                width: parent.width
-                height: 20
-
-                Text {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 150 + Tokens.padMedium
-                    width: 130
-                    text: qsTr("Short name")
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
+            options: [
+                {
+                    value: "all",
+                    label: qsTr("All")
+                },
+                {
+                    value: "keys",
+                    label: qsTr("With keys")
+                },
+                {
+                    value: "none",
+                    label: qsTr("Without")
                 }
-                Text {
-                    anchors.right: parent.right
-                    width: 150
-                    text: qsTr("Keys")
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                }
+            ]
+            current: page.show
+            onChosen: value => {
+                page.show = value;
+                page.refresh();
             }
-            Repeater {
-                id: rows
+        }
+        TextButton {
+            id: features
 
-                model: page.commands
+            anchors.right: parent.right
+            text: page.feature === "" ? qsTr("Every feature") : ExtensionCatalog.find(page.feature).name
+            label: qsTr("Show the commands of: %1").arg(text)
+            onClicked: choosing.visible = !choosing.visible
+        }
+    }
+    Flow {
+        id: choosing
 
-                CommandRow {
-                    id: row
+        visible: false
+        width: parent.width
+        spacing: Tokens.padSmall
 
-                    required property var modelData
-                    keys: modelData.keys
+        Repeater {
+            model: [
+                {
+                    id: "",
+                    name: qsTr("Every feature")
+                }
+            ].concat(ExtensionCatalog.all)
 
-                    width: parent.width
-                    height: 36
+            TextButton {
+                required property var modelData
 
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 320
-                        text: row.modelData.title
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: Tokens.text
-                        font.pointSize: Tokens.textBody
-                    }
-                    TextArea {
-                        anchors.right: keyField.left
-                        anchors.rightMargin: Tokens.padMedium
-                        anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 130
-                        singleLine: true
-                        label: qsTr("None")
-                        text: row.modelData.alias
-                        onEdited: text => page.backend.palette.setAlias(row.modelData.id, text)
-                    }
-                    KeyField {
-                        id: keyField
-
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 150
-                        combination: true
-                        label: page.backend.takenShortcuts.includes(row.modelData.id) ? qsTr("Keys for %1, used by something else").arg(row.modelData.title) : qsTr("Keys for %1").arg(row.modelData.title)
-                        key: row.keys
-                        // Something else already has them.
-                        border.color: page.backend.takenShortcuts.includes(row.modelData.id) && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
-                        onKeysPressed: (key, modifiers) => {
-                            const keys = page.backend.palette.keysText(key, modifiers);
-                            if (keys === "")
-                                return;
-                            // Two commands cannot have the same keys.
-                            for (let i = 0; i < rows.count; ++i) {
-                                const other = rows.itemAt(i) as CommandRow;
-                                if (other.keys === keys)
-                                    other.keys = "";
-                            }
-                            row.keys = keys;
-                            page.backend.palette.setKeys(row.modelData.id, keys);
-                        }
-                        onCaptured: {
-                            row.keys = "";
-                            page.backend.palette.setKeys(row.modelData.id, "");
-                        }
-                    }
+                text: modelData.name
+                primary: page.feature === modelData.id
+                onClicked: {
+                    page.feature = modelData.id;
+                    choosing.visible = false;
+                    page.refresh();
                 }
             }
         }
+    }
+    SuggestedKeys {
+        width: parent.width
+        backend: page.backend
+        onChanged: page.refresh()
+    }
+    CommandTable {
+        width: parent.width
+        backend: page.backend
+        commands: page.commands
+        onChanged: page.refresh()
     }
 }

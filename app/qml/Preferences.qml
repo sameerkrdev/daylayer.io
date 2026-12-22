@@ -12,8 +12,37 @@ Settings {
     // Appearance.
     property string theme: "system" // system, light or dark
     property string accentColor: "orange" // A name in Tokens.accents.
+    // Themes (ThemeCatalog) by name for the light and the dark look; empty for Daylayer's own.
+    property string themeLight: ""
+    property string themeDark: ""
+    property string themes: "[]" // The user's own, as JSON: [{name, dark, colors}].
+    property real interfaceSize: 1 // 1, 1.15 or 1.3.
 
-    // Palette extensions (ADR 0012, ExtensionsPage.qml): only the system ones start on.
+    // Behaviour of the windows.
+    property bool settingsEscapeCloses: false
+    property bool confirmDeleting: true
+    property string suggestionsDismissed: "" // Suggested keys not wanted, command ids, one per line.
+
+    // The resource monitor: its numbers in GNOME's top bar, and the limits it warns about, in
+    // percent and degrees; 0 for none.
+    property bool monitorBarProcessor: false
+    property bool monitorBarMemory: false
+    property bool monitorBarTemperature: false
+    property bool monitorBarNetwork: false
+    property int monitorLimitProcessor: 0
+    property int monitorLimitMemory: 0
+    property int monitorLimitTemperature: 0
+
+    // The widgets on the desktop.
+    property bool desktopWidgetsHidden: false
+    property bool desktopWidgetsLocked: false
+
+    // Backups on a schedule (settings/BackupPage.qml).
+    property string backupEvery: "off" // off, daily or weekly
+    property string backupFolder: ""
+    property int backupKeep: 5
+
+    // Palette extensions (ADR 0012, settings/HomePage.qml): only the system ones start on.
     // preferences::extensionOn() in C++ has the same defaults.
     property bool appsEnabled: true
     property bool filesEnabled: true
@@ -25,26 +54,241 @@ Settings {
     property bool developerEnabled: false
     property bool clipboardEnabled: false
     property bool windowsEnabled: false
+    property bool lookEnabled: false
     property bool webEnabled: false
     property bool aiEnabled: false
     property bool everydayEnabled: false
+    property bool browserEnabled: false
+    property bool calendarEnabled: false
+    property bool widgetsEnabled: false
+    property bool notesEnabled: false
+    property bool monitorEnabled: false
+    property bool desktopWidgetsEnabled: false
+    property bool readerEnabled: false
+    property bool dictationEnabled: false
+    property bool desktopsEnabled: false
+    property bool gesturesEnabled: false
+    property bool extensionsEnabled: false // Those of others: the store and own folders.
+
+    // Onboarding.
+    property bool tourSeen: false // The welcome tour was finished or skipped.
+    property bool paletteTips: true // A tip at the foot of the empty palette.
+    property int paletteTip: 0 // How many tips were shown; each shows once.
 
     // Command palette.
-    property int paletteRows: 8
+    property int paletteRows: 9
+    property int paletteGridColumns: 4 // 3 to 6, of pages with pictures; fewer are larger.
     property bool paletteClearQuery: true
+    property bool paletteCompact: false // Only the search bar until something is typed.
+    property bool paletteCompactFavorites: true // Favourites as icons in the compact bar.
+    property string paletteMatching: "normal" // exact, normal or loose
+    property string paletteListKeys: "emacs" // Ctrl+N and Ctrl+P; vim: Ctrl+J and Ctrl+K; or none
+    property string palettePageKeys: "arrows" // Alt+Up and Alt+Down; or brackets: Ctrl+[ and Ctrl+]
+    property string paletteEscape: "steps" // Clears, goes back, then closes; or close: at once
+    property string appsAlsoIn: "" // More folders with .desktop files and AppImages, one per line.
+    property string scriptsAlsoIn: "" // More folders with scripts, one per line.
     property bool paletteFiles: true // File names in the results.
+    property bool paletteRecentFiles: false // The files opened last, while nothing is typed. Others may see them.
+    property bool appKeysHide: true // A key given to an app hides it when it is in front.
+    // Seconds that the palette stays where it was after it closes; 0 starts anew each time.
+    property int paletteKeepSeconds: 0
+    // Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
+    // Leave out build output, caches, program data and system folders (see file_index.cpp).
+    property bool filesLeaveOutUsual: true
+    // More files and folders left out, one per line: a name, a path that may start with ~/, or
+    // a name ending after "*".
+    property string filesAlsoLeftOut: ""
+    property bool filesWholeComputer: false // Not only the home folder and mounted drives.
+    property string filesAlsoSearch: "" // More folders to search, one per line.
+    property bool filesDrives: true // Mounted drives too.
+    property bool filesHidden: true // Hidden files and folders are found too.
+    property string filesSort: "name" // A folder being browsed: name, modified or created.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
     property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.
+    property bool clipboardKeep: false // Save the history, to be there after a restart.
+    property int clipboardMost: 100 // Clips kept, pinned ones aside.
+    property int clipboardDays: 30 // Days a clip is kept, or 0 for as long as there is room.
+    // Apps whose copies the history leaves out, one per line, by name or desktop id.
+    property string clipboardIgnoredApps: ""
+    property string clipboardPrimary: "paste" // What Enter does with a clip: paste or copy.
+    property bool clipboardToTop: false // A clip that is used goes to the top.
+    // Snippets: expand them as their keyword is typed in any app (ADR 0023): off, now, or space
+    // (once a space or punctuation follows); also inside words; and the apps left alone, one per
+    // line, by name or desktop id.
+    property string snippetExpand: "off"
+    property bool snippetInWords: false
+    property string snippetIgnoredApps: ""
+    property string snippetPrimary: "paste" // What Enter does with a snippet: paste or copy.
+    property int emojiColumns: 8 // 6 to 12; fewer are larger.
+    property int emojiTone: 0 // The skin tone put on emoji, 1 to 5; 0 for none (yellow).
+    property bool paletteHistory: false // The browsers' history can be searched.
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
-    property string paletteAssistant: "auto" // auto, off, claude or ollama
+    property string paletteAssistant: "auto" // auto, off, or a model such as claude or ollama/llama3.2
+    property string aiQuickModel: "" // For questions in the palette; empty for paletteAssistant.
+    property string aiChatModel: "" // For new chats in the window.
+    property string aiCommandModel: "" // For AI commands without a model of their own.
+    property string aiSendKey: "enter" // enter, or control for Ctrl+Enter.
+    property real aiZoom: 1 // The size of the text in chats.
+    property bool aiOnTop: false // The chat window stays over the others.
+    property bool aiHistory: true // AI chats are saved on this computer.
+    property int aiNewChatAfter: 5 // Minutes; 0 always starts a new chat, -1 never does.
+    property int aiArchiveAfter: 0 // Days until an unused chat goes to the archive; 0 for never.
+    property bool aiWrapCode: true // Long lines of code in answers wrap.
+    property string aiEnter: "copy" // What Enter does with an answer in the palette: copy, type or chat.
+    property string aiTab: "quick" // Where Tab in the palette asks: quick, or chat for the window.
+    property bool aiTabHint: true // "Ask AI" with its key beside the search.
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
+    property int calculatorRemPixels: 16 // CSS pixels to the rem, for "2 rem in px".
+    property string calculatorDecimal: "auto" // auto (the computer's language), point or comma
+    property string temperatureUnit: "auto" // auto (the computer's language), c or f
+    property string ownCurrency: "" // A code such as EUR, for "20 usd"; empty for the computer's.
+    property string networkProxy: "system" // system, none, or http://host:port or socks5://host:port
+    property bool trayIcon: false // Where the desktop shows such icons.
+    // The features with an icon of their own there, where they are on.
+    property string barIcons: "clipboard notes monitor calendar"
+    property string translateWith: "mymemory" // Or "offline".
+    property bool translateLive: false // Sends the text while it is typed.
+    property bool webIcons: false // Fetches the icons of websites.
+    property bool webPreviews: false // And the title and picture of links.
+    property string translateFrom: "en" // ISO 639-1 codes, for "hello in german".
+    property string translateTo: "de"
+
+    // Calendar (settings/CalendarSettings.qml).
+    property string calendarsOff: "" // GNOME calendars left out, one id per line.
+    property string calendarFiles: "" // .ics files read as well, one per line.
+    property int calendarBefore: 10 // Minutes before a meeting is on top; 0 for never.
+    property int calendarRemind: 0 // Minutes before it a notification comes; 0 for none.
+    property bool calendarInBar: false // The next meeting in GNOME's top bar.
+    property bool calendarInBarTitle: true
+    property bool calendarWholeDays: true
+    property bool calendarOnlyCalls: false // On top, on the card and in notifications.
+
+    // The palette's cards (settings/WidgetsSettings.qml): next, media, focus, reminders, weather
+    // and clock, in their order.
+    property string widgets: "next media focus"
+    property string widgetWeatherPlace: ""
+    property string widgetClockPlace: ""
+
+    // Text from pictures (settings/ReaderSettings.qml).
+    property string readerLanguages: "" // Tesseract's codes, "eng+deu"; empty for the system's.
+    property bool readerIndex: false // Find screenshots and copied pictures by their text.
+
+    // Dictation (settings/DictationSettings.qml).
+    property string dictationModel: "base" // An id of SpeechModels.
+    property string dictationLanguage: "auto" // A code of LocalTools.speechLanguages.
+    property string dictationMicrophone: "" // The only one, from before there was a list.
+    property string dictationMicrophones: "" // Device names in order, one per line.
+    property string dictationVocabulary: "" // Names and words, one per line.
+    property bool dictationTidy: true // Leave out "um", put spaces and capitals right.
+    property string dictationOutput: "type" // type or copy
+    property bool dictationHistory: false
+    property string dictationRewrite: "none" // none, light or strong, by an AI model.
+    property string dictationRewriteModel: "" // Empty for the default of AI answers.
+    property string dictationInstructions: ""
+    property string dictationStyles: "" // "Slack: short and friendly", one app a line.
+    property bool dictationPauseMedia: false
+    property bool dictationLowerMedia: false // Unless it pauses.
+    property bool dictationSounds: false
+
+    // Windows (settings/WindowsSettings.qml).
+    property int windowsGap: 0 // Pixels around and between tiled windows.
+    property bool windowsCycleHalves: true // A half run again becomes 2/3, then 1/3.
+    property bool windowsGapEdges: true // The gap is also at the screen's edges.
+    // Dragging windows (launcher/tiling.h); off until the user turns it on.
+    property bool windowsSnapEdges: false
+    property bool windowsSnapCtrl: false // Ctrl shows the places of the screen's layout.
+    property bool windowsSnapBar: true // Layouts at the top; only with one of the two above.
+    property bool windowsSnapSides: true // Places at the other sides; likewise.
+    property int windowsNear: 54 // Pixels from a side where they come.
+    property string windowsHoldKey: "ctrl" // Or "alt" or "super".
+    property bool windowsTitleMenu: false // Places in the menu of a title bar.
+    property bool windowsTopBar: false // An icon in GNOME's top bar.
+    property bool windowsArrows: false // Super+arrows go through the places.
+    property bool windowsPerDesktop: false // A layout for each desktop.
+    property bool windowsFill: true // "What goes here?"; only with one of the two above.
+    property bool windowsNeighbours: false
+    property bool windowsBorder: false
+    property int windowsBorderWidth: 2
+    property int windowsBorderRadius: -1 // As the window's own.
+    property string windowsBorderColor: "" // The theme's accent.
+    property bool windowsAutomatic: false
+    property bool windowsReturn: false // Windows go back when their screen does.
+    property bool windowsSession: false // Offers the last session after login.
+    property bool windowsKeepBoth: false // Another tiling extension stays on; do not ask again.
+    property string windowsLeftAlone: "" // Apps, one per line.
+    property string windowsRules: "" // "Firefox: place 2, desktop 3", one per line.
+
+    // Desktops (settings/DesktopsSettings.qml, launcher/desktop_parts.h).
+    property bool desktopsVertical: false // One above the other.
+    property bool desktopsScrollBar: true // Scrolling on GNOME's top bar goes to the next one.
+    property string desktopsScrollEdge: "" // Or "left" or "right".
+    property bool desktopsSign: true // The name, when it changes.
+    property string desktopsStrip: "gnome" // "hidden", "left", "right", "top" or "bottom".
+    property int desktopsStripSize: 12 // Percent of the screen.
+    property bool desktopsStripNames: true
+    property string desktopsDash: "gnome" // "top" or "hidden".
+    property string desktopsCorners: "{}" // {"top-left": action, …, "bottom": action}.
+
+    // Gestures (settings/GesturesSettings.qml).
+    property string gestureActions: "{}" // {"3-left": action, …}; what is not there is GNOME's.
+    property int gestureSpeed: 100 // Percent.
+
+    // Notes (settings/NotesSettings.qml, notes/NotesWindow.qml).
+    property string notesFolder: "" // Empty: Documents/Daylayer Notes.
+    property bool notesCompact: false // The small window over the others.
+    property int notesWidth: 420 // The small window's size, as it was last.
+    property int notesHeight: 560
+    property int notesFullWidth: 1000
+    property int notesFullHeight: 680
+    property bool notesSidebar: true
+    property int notesSidebarWidth: 240
+    property bool notesSigns: false // Markdown's signs always show.
+    property bool notesWrap: true // Long lines in text and code files.
+    property int notesTabWidth: 4
+    property bool notesSinkDone: false // Ticked tasks go below the open ones.
+    property int notesZoom: 100 // The text's size, in %.
+
+    // Focus time (settings/FocusSettings.qml). Lists of apps have one per line: a name, a .desktop
+    // file, or "@" and a category.
+    property string focusMode: "block" // block (the first list) or allow (only the second).
+    property string focusBlockedApps: ""
+    property string focusAllowedApps: ""
+    property string focusOwnCategories: "" // "Work: Firefox, Files" on each line.
+    property int focusBreakMinutes: 5
+    property int focusSnoozeMinutes: 3 // How long a blocked app may run when snoozed; 0 for never.
+    property bool focusRestoreApps: false // Start the apps again that it quit.
+    property bool focusBar: true
+
+    // The browser extension (settings/BrowserSettings.qml).
+    property bool browserTabs: true // Open tabs in the palette.
+    property bool browserPages: true // Pages for the AI, when the user asks.
+    property bool browserDictation: false // A dictation style by website.
+    property string browserSiteMode: "off" // In focus time: off, block (the list) or allow (only it).
+    property string browserSites: "" // One per line.
+
+    // Apps asked to close when unused (settings/AppsSettings.qml): a name per line, and "= 10"
+    // for minutes of its own.
+    property string autoQuitApps: ""
+    property int autoQuitMinutes: 3
+
+    // System (settings/SystemSettings.qml).
+    property bool darkSchedule: false
+    property string darkFrom: "20:00"
+    property string darkUntil: "07:00"
+    property bool darkBySun: false // From sunset to sunrise, at darkPlace.
+    property string darkPlace: ""
+    property bool lookFollow: true // Daylayer's accent and mode follow the desktop's.
+    property bool gameMode: false // Daylayer's keys rest while an app fills the screen.
+    property bool yearCounts: false // Count uses for "My year", on this computer only.
 
     // Screenshot.
     property bool screenshotEnabled: false // An extension.
     property bool screenshotCopy: true
     property bool screenshotSave: true
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
+    property string capturesAlsoIn: "" // More folders for the captures page, one per line.
     property string screenshotTool: "pen"
+    property int screenshotTidyDays: 0 // Older ones go to the trash; 0 for never.
     property bool screenshotCursor: false // The mouse pointer is in screenshots.
     property bool screenshotToolbar: false // So are the overlay's toolbars, where they are over the area.
     // Drawing tool keys that differ from the ones in MarkupTools, as "tool=key" separated by
@@ -178,5 +422,6 @@ Settings {
         drawingFadeSeconds = Number(value("drawingFadeSeconds", 3));
         drawingFadingTools = String(value("drawingFadingTools", ""));
         toolKeys = String(value("toolKeys", ""));
+        autoQuitApps = String(value("autoQuitApps", "")); // The palette changes it too.
     }
 }

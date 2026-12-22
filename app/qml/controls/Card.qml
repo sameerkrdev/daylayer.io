@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A bordered group of settings. With `clickable` the whole card acts as a button.
+// A group of settings, set off by its colour alone. With `clickable` the whole card acts as a button.
 import QtQuick
 import Daylayer
 
@@ -13,7 +13,6 @@ Rectangle {
     height: inner.childrenRect.height + 2 * Tokens.padLarge
     radius: Tokens.radiusCard
     color: clickable && cardMouse.containsMouse ? Tokens.elevated : Tokens.surface
-    border.color: Tokens.border
     Accessible.role: clickable ? Accessible.Button : Accessible.Grouping
     Accessible.onPressAction: if (clickable)
         clicked()

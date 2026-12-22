@@ -24,8 +24,8 @@ struct Browser {
 [[nodiscard]] QString open(const QUrl& url);
 [[nodiscard]] QString search(const QString& text);
 
-// `link` with {query} filled in.
-[[nodiscard]] QUrl filledIn(QString link, const QString& query);
+// `link` with {query}, or its named fields, filled in (see core::fillLink).
+[[nodiscard]] QUrl filledIn(const QString& link, const QString& query);
 // `text` as a web address, or an empty URL.
 [[nodiscard]] QUrl address(const QString& text);
 

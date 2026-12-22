@@ -32,6 +32,12 @@ public:
     // Types `query` into the open palette.
     void search(const QString& query);
 
+    // For PaletteAnswer.qml.
+    void setAi(QObject* ai);
+    // Shows the AI's answer in this chat as it arrives. `output` is an AiCommand's: what Enter
+    // does with it, and whether it is copied by itself.
+    void showAnswer(const QString& chat, const QString& output);
+
     // Shows a message under the results while the palette is visible.
     void setStatus(const QString& status);
 
@@ -41,6 +47,7 @@ public:
 
 signals:
     void aboutToShow();
+    void hidden();
     // Time from show() to the first frame presented after it.
     void shown(std::chrono::nanoseconds latency);
 

@@ -27,6 +27,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck scripts/*.sh .githooks/*
       - run: scripts/test-lint-commit-msg.sh
+      - run: node --test tests/browser/*.test.js
+      - run: node --test tests/companion/*.test.js
+      - run: python3 -I sdk/test_sdk.py
+      - run: python3 store/scripts/test_store.py
 
 
   code:
@@ -45,7 +49,7 @@ jobs:
             qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick \
             qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qtcore clang-format clang-tidy \
             pkg-config libpipewire-0.3-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
-            libkf6syntaxhighlighting-dev
+            libkf6syntaxhighlighting-dev libssl-dev bubblewrap
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: scripts/check-code.sh

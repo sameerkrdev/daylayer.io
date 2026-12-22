@@ -16,7 +16,7 @@ Anyone can review. Your notes help even if you cannot approve.
 ## Read
 
 - [ ] The code does what the description says, and nothing else.
-- [ ] Every website and program in the code is in the manifest.
+- [ ] Every website and program in the code is in the manifest. Daylayer cannot enforce these two.
 - [ ] Text from the user, the web or a file is never put together into a shell command.
 - [ ] Secrets are not printed, and not sent anywhere unexpected.
 - [ ] Nothing is hidden, shortened on purpose or downloaded later.

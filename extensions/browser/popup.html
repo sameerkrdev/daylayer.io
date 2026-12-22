@@ -1,0 +1,28 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <title>Daylayer</title>
+        <link rel="stylesheet" href="style.css" />
+        <script type="module" src="popup.js"></script>
+    </head>
+    <body class="popup">
+        <header>
+            <img src="icons/32.png" width="32" height="32" alt="" />
+            <div>
+                <h1>Daylayer</h1>
+                <p id="link" class="muted" role="status">Looking for Daylayer...</p>
+            </div>
+        </header>
+        <section class="card">
+            <button id="ask" class="primary" type="button" disabled>Ask the AI about this page</button>
+            <p id="note" class="muted"></p>
+            <p id="problem" class="error" role="alert" hidden></p>
+        </section>
+        <section class="card">
+            <button id="allow" type="button">Let Daylayer's palette ask too</button>
+            <p id="allowed" class="muted">Then you can ask from the palette without this button. The browser asks you for access to all websites; Daylayer reads a page only when you ask about it.</p>
+        </section>
+    </body>
+</html>

@@ -94,7 +94,11 @@ Row {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.NoButton
-            onWheel: wheel => stepper.nudge(wheel.angleDelta.y > 0 ? 1 : -1)
+            onWheel: wheel => {
+                wheel.accepted = wheel.phase !== Qt.ScrollMomentum;
+                if (wheel.accepted)
+                    stepper.nudge(wheel.angleDelta.y > 0 ? 1 : -1);
+            }
         }
     }
     Step {

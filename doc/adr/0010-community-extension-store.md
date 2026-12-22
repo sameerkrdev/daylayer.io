@@ -1,6 +1,6 @@
 # 0010 — Community extension store
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-11
 - **Deciders:** @sameerkrdev
 
@@ -20,10 +20,10 @@ Option A. With B, the code that users download need not be the code that was rev
 
 ### Publishing
 
-1. The author adds a folder `extensions/<id>/` to the public extensions repository and opens a pull request. It holds `daylayer.json`, the source, `README.md`, `CHANGELOG.md`, an icon and up to six screenshots.
-2. CI checks the manifest, the license, the size, the ID and that the pull request touches one extension only. It builds the extension. A pull request from a fork gets no secrets.
+1. The author adds a folder `extensions/<id>/` to the public extensions repository and opens a pull request. It holds `daylayer.json`, `LICENSE`, the source, `README.md` and up to six pictures.
+2. CI checks the manifest, the license, the size, the ID and that the pull request touches one extension only. It runs nothing of the extension, and a pull request from a fork gets no secrets.
 3. A maintainer reviews the code against the [rules](#rules). A change to an existing extension also needs the approval of one of its owners, listed in its manifest.
-4. After the merge, CI packs the folder, computes its SHA-256 and adds it to a signed index. Both are published as release files.
+4. After the merge, CI packs every folder, computes the SHA-256 and signs the index. The files are served from one address.
 
 ### Installing
 
@@ -43,16 +43,26 @@ Option A. With B, the code that users download need not be the code that was rev
 
 ### Permissions
 
-The manifest lists hosts, folders, programs, the clipboard and notifications. At first they are **shown and reviewed, not enforced**, and the store page says "Runs with your rights". Enforcing them with a sandbox (bubblewrap is a candidate) needs a prototype and its own ADR. Raycast does not sandbox its extensions beyond process isolation either.
+The manifest lists hosts, links, folders, programs, the clipboard and notifications. They are shown before the installation. [ADR 0034](0034-extension-sandbox.md) says which of them a sandbox enforces and which only the review covers.
+
+### Settled on 2026-12-22
+
+- **Format.** A package is a plain tar that is not compressed, so a small file cannot unpack to a huge one. Only files and folders are allowed: no links, no absolute or hidden paths, no `..`; at most 10 MB and 1,000 files.
+- **Signature.** Ed25519 over the exact bytes of the index, checked with OpenSSL's libcrypto before anything in it is read. The public key is a constant in `app/extensions/extension_store.cpp`. It is empty now, and with an empty key nothing is downloaded.
+- **Old lists.** The index has a serial number. A list with a lower one than the last is refused, so nobody can hide that an extension was withdrawn.
+- **The manifest is in the index.** The user reads the permissions before anything is downloaded, and the manifest in the package must be the same.
+- **Installing** swaps the whole folder. A half-done installation is put right at the next start.
+- **No compiled code** at first: CI packs what was reviewed and builds nothing.
+- **The repository** is prepared in [`store/`](../../store/README.md), with its checks, workflow and review checklist. It is not published, and no key exists.
 
 ### Order
 
 | Step | What | Needs |
 |---|---|---|
 | 1 | Script gallery: reviewed single-file scripts that the palette runs today | The public repository and its CI |
-| 2 | The extension protocol and manifest of ADR 0005, with one example extension | A protocol specification and tests |
-| 3 | The store page in the palette | Steps 1 and 2, a signing key |
-| 4 | Sandbox | A prototype |
+| 2 | The extension protocol and manifest of ADR 0005, with examples | Written ([ADR 0033](0033-extension-protocol.md)), not tested by hand |
+| 3 | The store page in the settings | Written; needs the public repository, an address and a signing key |
+| 4 | Sandbox | Written ([ADR 0034](0034-extension-sandbox.md)), not tested by hand |
 | 5 | Adapter for Raycast extensions | Its own ADR; Vicinae shows that it can work on Linux |
 
 ## Consequences

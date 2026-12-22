@@ -40,8 +40,7 @@ icon: list-check
 
 ## Pictures
 
-* An icon that can be read on light and dark backgrounds
-* Three to six screenshots, all in the same theme, without private data
+* Up to six screenshots, all in the same theme, without private data
 
 ## One job
 

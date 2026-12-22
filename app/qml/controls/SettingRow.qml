@@ -10,6 +10,7 @@ Item {
     property string icon
     property string title
     property string description
+    property var marks: [] // Words to mark, as what a search found.
 
     width: parent ? parent.width : 0
     height: Math.max(texts.implicitHeight, trailing.childrenRect.height, 24)
@@ -26,18 +27,20 @@ Item {
         width: row.width - x - trailing.childrenRect.width - Tokens.padLarge
         spacing: 2
 
-        Text {
+        MarkedText {
             width: parent.width
-            text: row.title
+            plain: row.title
+            marks: row.marks
             color: Tokens.text
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textBody
             font.weight: Font.Medium
         }
-        Text {
+        MarkedText {
             visible: row.description !== ""
             width: parent.width
-            text: row.description
+            plain: row.description
+            marks: row.marks
             color: Tokens.muted
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textHint

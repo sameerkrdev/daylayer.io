@@ -4,6 +4,7 @@
 #include "core/answers/answers.h"
 #include "core/text/text_tools.h"
 #include "launch.h"
+#include "preferences.h"
 #include "preview.h"
 #include "sources.h"
 #include "web.h"
@@ -11,6 +12,7 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <algorithm>
 #include <utility>
 
 namespace daylayer::app {
@@ -54,7 +56,8 @@ QList<PaletteItem> meaningOf(const QString& text) {
     if (path.startsWith(u'/') && info.exists()) {
         result << sources::file(path, info.isDir());
     }
-    const QList<core::Answer> answers = core::answersTo(text, QDateTime::currentDateTime());
+    const QList<core::Answer> answers =
+        core::answersTo(text, QDateTime::currentDateTime(), answerSettings());
     for (const core::Answer& answer : answers) {
         PaletteItem row = item({}, answer.text, u"icon:calculator"_s,
                                {sources::copyAction(sources::tr("Copy the answer"), answer.copy)});
@@ -79,6 +82,11 @@ PaletteItem presentItem(const QString& title, const QString& icon, const QVarian
 
 } // namespace
 
+core::AnswerSettings answerSettings() {
+    return {.remPixels = static_cast<double>(std::max(1, preferences::calculatorRemPixels())),
+            .decimalComma = preferences::calculatorComma()};
+}
+
 QList<PaletteItem> textItems(const QString& text,
                              const std::function<void(const QVariantMap&)>& present,
                              const std::function<void(const QString&)>& saveSnippet) {
@@ -86,7 +94,7 @@ QList<PaletteItem> textItems(const QString& text,
     QList<PaletteItem> result = meaningOf(trimmed);
     if (trimmed.size() <= kMaxSearch) {
         result << web::searchItems(trimmed.simplified());
-        result << siteItem(u"tr"_s, sources::tr("Translate it"), u"text"_s, trimmed);
+        result << siteItem(u"tr"_s, sources::tr("Translate it in the browser"), u"text"_s, trimmed);
         if (!trimmed.contains(u' ') && !trimmed.contains(u'\n')) {
             result << siteItem(u"def"_s, sources::tr("Look up its meaning"), u"info"_s, trimmed);
         }

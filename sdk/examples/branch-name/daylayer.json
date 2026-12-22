@@ -1,0 +1,33 @@
+{
+  "id": "branch-name",
+  "name": "Branch name",
+  "description": "Turns the title of a task into names for a Git branch. Works offline.",
+  "version": "1.0.0",
+  "protocol": 1,
+  "author": "The Daylayer contributors",
+  "license": "MIT",
+  "run": ["node", "main.js"],
+  "commands": [
+    {
+      "id": "make",
+      "title": "Make a branch name",
+      "description": "Type a title, copy a name",
+      "icon": "code",
+      "keywords": ["git", "branch", "slug"]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "prefix",
+      "title": "Start of the name",
+      "type": "choice",
+      "value": "feat",
+      "choices": [
+        { "title": "feat/", "value": "feat" },
+        { "title": "fix/", "value": "fix" },
+        { "title": "Nothing", "value": "none" }
+      ]
+    }
+  ],
+  "permissions": { "clipboard": true }
+}

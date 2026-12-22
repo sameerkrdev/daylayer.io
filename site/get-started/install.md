@@ -26,7 +26,7 @@ sudo apt install git cmake ninja-build g++ pkg-config \
   qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools \
   qml6-module-qtquick qml6-module-qtquick-window \
   qml6-module-qtqml-workerscript qml6-module-qtcore \
-  libkf6syntaxhighlighting-dev libpipewire-0.3-dev \
+  libkf6syntaxhighlighting-dev libssl-dev libpipewire-0.3-dev \
   libavcodec-dev libavformat-dev libavutil-dev libswscale-dev
 ```
 

@@ -1,30 +1,191 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Core links Qt Core only, never Qt GUI or QML (ADR 0003).
+# Core links Qt Core and libcrypto (ADR 0031) only, never Qt GUI or QML (ADR 0003).
 add_library(daylayer_core STATIC
+    ai/ai_library.cpp
+    ai/ai_library.h
+    ai/answer_blocks.cpp
+    ai/answer_blocks.h
+    ai/attachment.cpp
+    ai/attachment.h
+    ai/chat_context.cpp
+    ai/chat_context.h
+    ai/chat_habits.cpp
+    ai/chat_habits.h
+    ai/chat_store.cpp
+    ai/chat_store.h
+    ai/memory.cpp
+    ai/memory.h
+    ai/model_info.cpp
+    ai/model_info.h
+    ai/office_text.cpp
+    ai/office_text.h
+    ai/private_file.h
+    ai/provider.cpp
+    ai/provider.h
+    ai/tools/cron.cpp
+    ai/tools/cron.h
+    ai/tools/manual.cpp
+    ai/tools/manual.h
+    ai/tools/mcp.cpp
+    ai/tools/mcp.h
+    ai/tools/oauth.cpp
+    ai/tools/oauth.h
+    ai/tools/schedule.cpp
+    ai/tools/schedule.h
+    ai/tools/skill.cpp
+    ai/tools/skill.h
+    ai/tools/tool.cpp
+    ai/tools/tool.h
+    ai/tools/tool_call.cpp
+    ai/tools/tool_call.h
+    ai/tools/tool_files.cpp
+    ai/tools/tool_files.h
+    ai/tools/tool_settings.cpp
+    ai/tools/tool_settings.h
+    ai/tools/web_search.cpp
+    ai/tools/web_search.h
+    ai/word_diff.cpp
+    ai/word_diff.h
     answers/answers.cpp
     answers/answers.h
     answers/calculator.cpp
     answers/calculator.h
+    answers/colors.cpp
     answers/dates.cpp
     answers/generators.cpp
+    answers/money.cpp
+    answers/offline_translation.cpp
+    answers/offline_translation.h
+    answers/translate.cpp
     answers/units.cpp
+    backup/backup.cpp
+    backup/backup.h
+    browser/browser_message.cpp
+    browser/browser_message.h
+    browser/browser_setup.cpp
+    browser/browser_setup.h
+    calendar/calendar_source.cpp
+    calendar/calendar_source.h
+    calendar/ical.cpp
+    calendar/ical.h
+    calendar/planning.cpp
+    calendar/planning.h
+    crypto/sealed.cpp
+    crypto/sealed.h
+    desktop/desktop_settings.cpp
+    desktop/desktop_settings.h
+    desktop/games.cpp
+    desktop/games.h
+    desktop/idle_apps.cpp
+    desktop/idle_apps.h
+    desktop/proxy.cpp
+    desktop/proxy.h
+    desktop/streams.cpp
+    desktop/streams.h
+    desktop/widget_store.cpp
+    desktop/widget_store.h
+    desktop/year_store.cpp
+    desktop/year_store.h
+    dictation/dictation.cpp
+    dictation/dictation.h
+    dictation/quiet.cpp
+    dictation/quiet.h
+    extensions/field_reader.cpp
+    extensions/field_reader.h
+    extensions/manifest.cpp
+    extensions/manifest.h
+    extensions/package.cpp
+    extensions/package.h
+    extensions/protocol.cpp
+    extensions/protocol.h
+    extensions/store_index.cpp
+    extensions/store_index.h
+    files/file_search.cpp
+    files/file_search.h
+    focus/focus.cpp
+    focus/focus.h
     ipc/request.cpp
     ipc/request.h
+    look/look_file.cpp
+    look/look_file.h
+    look/look_settings.cpp
+    look/look_settings.h
+    look/sun.cpp
+    look/sun.h
+    look/theme_scan.cpp
+    look/theme_scan.h
+    notes/note_code.cpp
+    notes/note_code.h
+    notes/note_find.cpp
+    notes/note_find.h
+    notes/note_json.cpp
+    notes/note_json.h
+    notes/note_kind.cpp
+    notes/note_kind.h
+    notes/note_pages.cpp
+    notes/note_pages.h
+    notes/note_store.cpp
+    notes/note_store.h
+    notes/note_table.cpp
+    notes/note_table.h
+    notes/note_tabs.cpp
+    notes/note_tabs.h
+    notes/note_text.cpp
+    notes/note_text.h
+    notes/text_file.cpp
+    notes/text_file.h
     palette/desktop_entry.cpp
     palette/desktop_entry.h
     palette/fuzzy.cpp
     palette/fuzzy.h
+    palette/leftovers.cpp
+    palette/leftovers.h
     palette/palette_store.cpp
     palette/palette_store.h
     palette/reminder.cpp
     palette/reminder.h
+    palette/script_file.cpp
+    palette/script_file.h
+    palette/snippet.cpp
     palette/snippet.h
+    palette/snippet_files.cpp
+    palette/snippet_files.h
+    palette/snippet_imports.cpp
+    palette/snippet_imports.h
+    palette/snippet_library.cpp
+    palette/snippet_library.h
+    palette/suggest_keys.cpp
+    palette/suggest_keys.h
     palette/trigger.cpp
     palette/trigger.h
+    programs/install_hint.cpp
+    programs/install_hint.h
+    system/diagnostics.cpp
+    system/diagnostics.h
+    system/proc.cpp
+    system/proc.h
+    system/saved_pictures.cpp
+    system/saved_pictures.h
     text/qr_code.cpp
     text/qr_code.h
     text/text_tools.cpp
     text/text_tools.h
+    theme/theme.cpp
+    theme/theme.h
+    ui/momentum.cpp
+    ui/momentum.h
+    ui/settings_index.cpp
+    ui/settings_index.h
+    vision/picture_text.cpp
+    vision/picture_text.h
+    web/site_rules.cpp
+    web/site_rules.h
+    window/layout.cpp
+    window/layout.h
+    window/tiling.cpp
+    window/tiling.h
+    window/zones.cpp
+    window/zones.h
 )
 target_include_directories(daylayer_core PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(daylayer_core PUBLIC Qt6::Core PRIVATE daylayer_warnings)
+target_link_libraries(daylayer_core PUBLIC Qt6::Core PRIVATE daylayer_warnings OpenSSL::Crypto)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "preview.h"
 
+#include "core/files/file_search.h"
 #include "core/text/qr_code.h"
 #include "sources.h"
 
@@ -28,19 +29,9 @@ using sources::tr;
 constexpr qint64 kMaxText = 16'384;
 constexpr qsizetype kMaxListed = 40;
 
-// The picture that the file manager made of a file (a PDF page, a video frame), if there is one.
-QString thumbnailOf(const QString& path) {
-    const QByteArray url = QUrl::fromLocalFile(path).toEncoded();
-    const QString name =
-        QString::fromLatin1(QCryptographicHash::hash(url, QCryptographicHash::Md5).toHex());
-    const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
-    for (const QString& size : {u"xx-large"_s, u"x-large"_s, u"large"_s, u"normal"_s}) {
-        const QString file = cache + u"/thumbnails/"_s + size + u'/' + name + u".png"_s;
-        if (QFile::exists(file)) {
-            return QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded);
-        }
-    }
-    return {};
+QString thumbnailUrl(const QString& path) {
+    const QString file = thumbnailFile(path);
+    return file.isEmpty() ? QString() : QUrl::fromLocalFile(file).toString(QUrl::FullyEncoded);
 }
 
 QString folderListing(const QString& path) {
@@ -64,19 +55,30 @@ QVariantMap ofFile(const QString& path) {
     QStringList details;
     QString image;
     QString text;
+    core::FileFacts facts;
+    facts.name = info.fileName();
+    facts.where = core::homeShortened(info.path(), QDir::homePath());
+    facts.created = info.birthTime();
+    facts.modified = info.lastModified();
     if (info.isDir()) {
         text = folderListing(path);
+        facts.kind = tr("Folder");
+        facts.items = static_cast<int>(
+            QDir(path).entryList(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden).size());
     } else {
         const QMimeType type = QMimeDatabase().mimeTypeForFile(info);
         details << type.comment() << QLocale().formattedDataSize(info.size());
+        facts.kind = type.comment();
+        facts.size = info.size();
         if (QImageReader::supportedMimeTypes().contains(type.name().toLatin1())) {
             image = QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded);
             const QSize size = QImageReader(path).size();
             if (size.isValid()) {
                 details << u"%1 × %2"_s.arg(size.width()).arg(size.height());
+                facts.dimensions = size;
             }
         } else {
-            image = thumbnailOf(path);
+            image = thumbnailUrl(path);
         }
         if (image.isEmpty()) {
             text = startOf(path);
@@ -86,17 +88,34 @@ QVariantMap ofFile(const QString& path) {
     return {{u"title"_s, info.fileName()},
             {u"image"_s, image},
             {u"text"_s, text},
-            {u"details"_s, details.join(u" · "_s)}};
+            {u"details"_s, details.join(u" · "_s)},
+            {u"metadata"_s, core::fileMetadata(facts)}};
 }
 
 } // namespace
+
+QString thumbnailFile(const QString& path) {
+    const QByteArray url = QUrl::fromLocalFile(path).toEncoded();
+    const QString name =
+        QString::fromLatin1(QCryptographicHash::hash(url, QCryptographicHash::Md5).toHex());
+    const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+    for (const QString& size : {u"xx-large"_s, u"x-large"_s, u"large"_s, u"normal"_s}) {
+        const QString file = cache + u"/thumbnails/"_s + size + u'/' + name + u".png"_s;
+        if (QFile::exists(file)) {
+            return file;
+        }
+    }
+    return {};
+}
 
 QVariantMap of(const PaletteItem& item) {
     if (!item.file.isEmpty()) {
         return ofFile(item.file);
     }
     if (!item.text.isEmpty()) {
-        return {{u"title"_s, item.title}, {u"text"_s, item.text.left(kMaxText)}};
+        return {{u"title"_s, item.title},
+                {u"text"_s, item.text.left(kMaxText)},
+                {u"link"_s, item.link}};
     }
     return {{u"title"_s, item.title}, {u"text"_s, item.subtitle}};
 }

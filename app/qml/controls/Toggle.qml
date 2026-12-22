@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// An on/off switch with an On/Off label. Space toggles it when focused.
+// An on/off switch, as macOS draws it: an accent track when on, a grey one when off, and a wide
+// white knob. Its state is told to screen readers, not written next to it. Space toggles it when
+// focused.
 import QtQuick
 import Daylayer
 
-Row {
+Rectangle {
     id: toggle
 
     property bool checked: false
@@ -15,8 +17,15 @@ Row {
             toggle.toggled(!toggle.checked);
     }
 
-    spacing: Tokens.padSmall
+    implicitWidth: 36
+    implicitHeight: 18
+    width: implicitWidth
+    height: implicitHeight
+    radius: height / 2
+    color: checked ? Tokens.accentFill : (Tokens.dark ? "#4A4A4A" : "#CFCFD2")
     opacity: enabled ? 1 : 0.45
+    border.color: activeFocus ? Tokens.focus : "transparent"
+    border.width: activeFocus ? Tokens.focusWidth : 0
     activeFocusOnTab: true
     Accessible.role: Accessible.CheckBox
     Accessible.name: label
@@ -26,38 +35,42 @@ Row {
     Accessible.onPressAction: flip()
     Keys.onSpacePressed: flip()
 
-    Text {
-        anchors.verticalCenter: parent.verticalCenter
-        text: toggle.checked ? qsTr("On") : qsTr("Off")
-        color: Tokens.text
-        font.pointSize: Tokens.textHint
+    Behavior on color {
+        ColorAnimation {
+            duration: 210
+        }
+    }
+
+    // A soft edge under the knob, then the knob.
+    Rectangle {
+        x: knob.x
+        y: knob.y + 1
+        width: knob.width
+        height: knob.height
+        radius: knob.radius
+        color: Tokens.shadow
     }
     Rectangle {
-        width: 44
-        height: 26
-        radius: 13
-        color: toggle.checked ? Tokens.focus : "transparent"
-        border.color: toggle.activeFocus && toggle.checked ? Tokens.text : (toggle.activeFocus || toggle.checked ? Tokens.focus : Tokens.muted)
-        border.width: toggle.activeFocus ? Tokens.focusWidth : 1
+        id: knob
 
-        Rectangle {
-            x: toggle.checked ? parent.width - width - 3 : 5
-            anchors.verticalCenter: parent.verticalCenter
-            width: toggle.checked ? 20 : 16
-            height: width
-            radius: width / 2
-            color: toggle.checked ? Tokens.surface : Tokens.muted
+        x: toggle.checked ? toggle.width - width - 2 : 2
+        anchors.verticalCenter: parent.verticalCenter
+        width: toggle.height + 2
+        height: toggle.height - 4
+        radius: height / 2
+        color: Tokens.onAccent
 
-            Behavior on x {
-                NumberAnimation {
-                    duration: 120
-                }
+        Behavior on x {
+            NumberAnimation {
+                duration: 210
+                easing.type: Easing.OutCubic
             }
         }
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: toggle.flip()
-        }
+    }
+    MouseArea {
+        anchors.fill: parent
+        anchors.margins: -Tokens.padSmall // Easier to hit than it is big.
+        cursorShape: Qt.PointingHandCursor
+        onClicked: toggle.flip()
     }
 }

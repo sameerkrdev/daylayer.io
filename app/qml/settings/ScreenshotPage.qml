@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Screenshot options: enable, shortcut, copy and save, what is in the picture, and the starting
-// markup tool.
+// Screenshot settings: shortcut, copy and save, what is in the picture, the starting markup tool
+// and the drawing tool keys, which recordings and the image editor use too.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,14 +12,6 @@ Column {
     required property SettingsBackend backend
 
     spacing: Tokens.padMedium
-
-    EnableCard {
-        module: SettingsModules.find("screenshot")
-    }
-    ShortcutCard {
-        backend: page.backend
-        shortcut: "capture-screenshot"
-    }
 
     SectionHeader {
         text: qsTr("After capture")
@@ -62,6 +54,48 @@ Column {
                 key: "screenshotFolder"
                 path: Preferences.screenshotFolder
                 fallback: qsTr("Pictures/Screenshots (default)")
+            }
+            SettingRow {
+                visible: Preferences.screenshotSave
+                icon: "trash"
+                title: qsTr("Move old screenshots to the trash")
+                description: Preferences.screenshotTidyDays > 0 ? qsTr("Only screenshots Daylayer saves from now on, and only while the file is as it was saved. Keep one for good with Ctrl+K, Keep it, in Screenshots and recordings.") : qsTr("Off. When it is on, Daylayer writes down which screenshots it saved, on this computer only, and tidies no other file.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("Never")
+                        },
+                        {
+                            value: "7",
+                            label: qsTr("7 days")
+                        },
+                        {
+                            value: "30",
+                            label: qsTr("30 days")
+                        },
+                        {
+                            value: "90",
+                            label: qsTr("90 days")
+                        }
+                    ]
+                    current: String(Preferences.screenshotTidyDays)
+                    onChosen: value => Preferences.screenshotTidyDays = Number(value)
+                }
+            }
+            SettingRow {
+                icon: "folder"
+                title: qsTr("Also list pictures and videos from")
+                description: qsTr("For Screenshots and recordings in the palette. More folders, one per line, such as ~/Pictures/Phone.")
+            }
+            TextArea {
+                width: parent.width
+                implicitHeight: 60
+                monospace: true
+                label: qsTr("Also list pictures and videos from")
+                text: Preferences.capturesAlsoIn
+                onEdited: text => Preferences.capturesAlsoIn = text
             }
         }
     }
@@ -138,6 +172,74 @@ Column {
                 ]
                 current: Preferences.screenshotTool
                 onChosen: value => Preferences.screenshotTool = value
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Drawing tool keys")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "keyboard"
+                title: qsTr("Choose a tool with one key")
+                description: qsTr("Works while you draw on a screenshot, in the image editor or on a recording, and never while you type. Click a box and press a letter or number, or Backspace for none. A key another tool has moves to this one.")
+
+                TextButton {
+                    enabled: Preferences.toolKeys !== ""
+                    text: qsTr("Reset all")
+                    onClicked: Preferences.toolKeys = ""
+                }
+            }
+            Grid {
+                id: toolKeys
+
+                x: 34
+                width: parent.width - x
+                columns: 2
+                columnSpacing: 2 * Tokens.padLarge
+                rowSpacing: Tokens.padSmall
+
+                Repeater {
+                    model: MarkupTools.all
+
+                    Item {
+                        id: toolKey
+
+                        required property var modelData
+                        readonly property string name: modelData.label.split(":")[0]
+
+                        width: (toolKeys.width - toolKeys.columnSpacing) / 2
+                        height: 28
+
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: toolKey.modelData.icon
+                            color: Tokens.text
+                        }
+                        Text {
+                            x: 28
+                            width: parent.width - x - 100
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: toolKey.name
+                            elide: Text.ElideRight
+                            color: Tokens.text
+                            font.pointSize: Tokens.textHint
+                        }
+                        KeyField {
+                            anchors.right: parent.right
+                            key: MarkupTools.keyOf(toolKey.modelData)
+                            label: qsTr("Key for %1").arg(toolKey.name)
+                            onCaptured: key => MarkupTools.setKey(toolKey.modelData.tool, key)
+                        }
+                    }
+                }
             }
         }
     }

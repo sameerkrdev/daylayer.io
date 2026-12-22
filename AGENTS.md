@@ -26,13 +26,21 @@ Decisions marked "user decided" in `doc/09-progress.md` are fixed. Everything ma
 ## Hard rules
 
 1. **Never claim something works unless it was run and verified.** Do not mark a feature implemented, tested or supported in docs, commit messages or replies without evidence. Write "not tested" instead.
-2. **No platform workarounds that weaken security.** Nothing may require a GNOME Shell extension (only the optional companion in `extensions/gnome-shell/`, per ADR 0004). No root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. The one exception is scrolling during a scrolling screenshot, through the RemoteDesktop portal and within the limits of [ADR 0013](doc/adr/0013-scrolling-through-the-portal.md). If the OS does not allow it, report the capability as unavailable and use the documented fallback.
+2. **No platform workarounds that weaken security.** Nothing may require a GNOME Shell extension (only the optional companion in `extensions/gnome-shell/`, per ADR 0004). No root daemons, `/dev/input` reading, private compositor APIs, hidden keyboard hooks or synthetic input. The exceptions are scrolling during a scrolling screenshot, through the RemoteDesktop portal and within the limits of [ADR 0013](doc/adr/0013-scrolling-through-the-portal.md), and typing a picked emoji or clip through GNOME's input method in the companion, within the limits of [ADR 0015](doc/adr/0015-typing-through-the-input-method.md); the same way types an AI answer the user has seen and accepted with Enter ([ADR 0017](doc/adr/0017-ai-providers.md)), and an answer, translation or snippet the user chose ([ADR 0024](doc/adr/0024-typing-answers-and-translations.md)), and dictated text, within the limits of [ADR 0022](doc/adr/0022-local-reading-and-dictation.md). The companion may also look for the user's own snippet keywords in the text an app reports to the input method, while the user has that on, within the limits of [ADR 0023](doc/adr/0023-snippet-expansion.md). For what the user just picked in the clipboard history, the emoji picker or the snippets, the companion may press Ctrl+V once where the input method does not reach, within the limits of [ADR 0041](doc/adr/0041-pressing-paste.md). The companion may call unexported methods of GNOME Shell's user interface, within the limits of [ADR 0037](doc/adr/0037-desktops-in-the-companion.md) and [ADR 0038](doc/adr/0038-touchpad-gestures.md). If the OS does not allow it, report the capability as unavailable and use the documented fallback.
 3. **No shell interpolation.** Run external programs with an argv array. Never build a command string from user input, file names, URLs or model output.
 4. **Never log or commit sensitive data**: clipboard content, captures, tokens, `.env` files, personal paths.
 5. **No network calls** in features the user did not explicitly invoke. No telemetry.
 6. **Licenses:** do not paste code from incompatible or unknown-license sources. New source files start with `SPDX-License-Identifier: GPL-3.0-or-later`.
 7. **Dependencies:** do not add one without asking. If approved, record its license in `doc/07-tech-libraries.md`.
 8. **Keep IDs stable.** Never renumber feature IDs (`CMD-001`) or ADRs.
+
+## Features come first
+
+The goal is the behaviour the maintainer decided on, as users know it from Raycast, PowerToys, Windows and macOS. A rule above is not a reason to ship less.
+
+- When rule 2, 3, 7 or 8 stands in the way of that behaviour, do what the feature needs. Take the cleanest way the platform offers (a portal, the companion extension, an input method, a new dependency), write an ADR that names the rule and the exception (as [ADR 0013](doc/adr/0013-scrolling-through-the-portal.md) and [ADR 0015](doc/adr/0015-typing-through-the-input-method.md) do), update the rule, and build it. Tell the maintainer in the reply which rule changed and why.
+- Rules 1, 4, 5 and 6 do not bend: honest test claims, no user data in logs or commits, no network calls the user did not start, no code with an incompatible license. They protect users and the project, and no feature needs them broken.
+- Where the OS truly allows no way, say so, and build the closest behaviour it allows.
 
 ## Working flow
 

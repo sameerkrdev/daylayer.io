@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "vision/picture_reader.h"
+
 #include <QImage>
 #include <QMutex>
 #include <QObject>
@@ -103,13 +105,18 @@ public:
     Q_INVOKABLE QString save(const QVariantMap& style, const QVariantList& marks,
                              const QString& format);
 
+    // Copies the text in the picture, without the markup; failed() then says so.
+    Q_INVOKABLE void readText();
+
 signals:
     void pictureChanged();
+    // What readText() found, unless it is only text.
+    void pictureRead(const Reading& reading);
     // The window was opened with a new picture or for new code: start a new markup.
     void opened();
     void imageChosen(const QUrl& url);
     void backgroundChosen(const QString& path);
-    // A problem to show in the window, such as a file that is not a picture.
+    // A message to show in the window, such as that a file is not a picture.
     void failed(const QString& message);
 
 private:

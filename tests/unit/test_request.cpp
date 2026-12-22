@@ -7,6 +7,7 @@ using daylayer::core::Action;
 using daylayer::core::formatRequest;
 using daylayer::core::isValidCommand;
 using daylayer::core::kMaxRequestLine;
+using daylayer::core::parseArguments;
 using daylayer::core::parseRequest;
 using daylayer::core::Request;
 
@@ -50,6 +51,34 @@ private slots:
         QVERIFY(!isValidCommand("two words"));
         QVERIFY(!isValidCommand("line\nbreak"));
         QVERIFY(!isValidCommand(QString::fromUtf8("日本")));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void carriesArguments() {
+        const QMap<QString, QString> arguments =
+            parseArguments({"time=50", QString::fromUtf8("goal=a=b & c?\nd é")})
+                .value_or(QMap<QString, QString>());
+        QCOMPARE(arguments.size(), 2);
+        const Request sent{.action = Action::Run,
+                           .activationToken = "tok-1",
+                           .command = "focus.start",
+                           .arguments = arguments};
+        const QByteArray line = formatRequest(sent);
+        QCOMPARE(line.count('\n'), 1);
+        const Request received = parseRequest(line).value_or(Request{});
+        QCOMPARE(received.command, sent.command);
+        QCOMPARE(received.arguments, arguments);
+        QCOMPARE(received.activationToken, sent.activationToken);
+        QVERIFY(parseArguments({}).has_value());
+        for (const QStringList& wrong :
+             {QStringList{"time"}, QStringList{"=5"}, QStringList{"a=1", "a=2"},
+              QStringList{QString("a=") + QChar(27)}, QStringList{"a=" + QString(1001, 'x')}}) {
+            QVERIFY(!parseArguments(wrong).has_value());
+        }
+        for (const char* bad : {"run a ?\n", "run a ?x\n", "run a ?x=1&x=2\n", "run a ?x=%1B\n",
+                                "toggle ?x=1 b\n", "run a ?x=1 b c\n"}) {
+            QVERIFY(!parseRequest(bad).has_value());
+        }
     }
 
     void rejectsMalformed_data() {

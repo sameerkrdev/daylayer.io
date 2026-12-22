@@ -16,6 +16,9 @@ if(LINUX)
     # Code screenshots (CAP-027); MIT, see doc/07-tech-libraries.md.
     find_package(KF6SyntaxHighlighting REQUIRED)
 endif()
+# Encrypts the clipboard history (ADR 0031) and checks the store list (ADR 0010); Apache-2.0, see
+# doc/07-tech-libraries.md.
+find_package(OpenSSL 3.0 REQUIRED COMPONENTS Crypto)
 include(GNUInstallDirs)
 
 # Reverse-DNS of daylayer.io; the domain must be owned before the first public release.

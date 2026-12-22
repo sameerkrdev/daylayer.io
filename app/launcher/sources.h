@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/palette/desktop_entry.h"
+#include "core/palette/script_file.h"
 #include "palette_item.h"
 
 #include <QCoreApplication>
@@ -9,6 +10,9 @@
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
+
+#include <sys/types.h>
 
 #include <functional>
 
@@ -55,29 +59,53 @@ struct Apps {
 
 // Lock, sleep, sound, appearance and so on, where the desktop has them.
 [[nodiscard]] QList<PaletteItem> systemCommands();
+// Mounted removable drives, to eject (SYS-034).
+[[nodiscard]] QList<PaletteItem> drives();
+// Sets the speaker's volume, 0 to 100 (SYS-030).
+[[nodiscard]] QString setVolume(int percent);
 // Hosts named in ~/.ssh/config.
 [[nodiscard]] QList<PaletteItem> sshHosts();
-// What a script needs from the palette: to ask for an argument, and to show text.
+// A script whose first line of output is shown beside its name (CMD-147).
+struct InlineScript {
+    QString path;
+    QString directory;
+    int every = 0; // Seconds until it runs again; 0 for only when it is chosen.
+};
+// What a script needs from the palette: to ask for an argument, and to show text or one line.
 struct ScriptHost {
     using Next = std::function<QString(const QString&)>;
-    std::function<void(const QString& title, const QString& prompt, const Next& next)> ask;
+    using Choices = QList<std::pair<QString, QString>>; // Label and value.
+    std::function<void(const QString& title, const QString& prompt, const Next& next,
+                       const Choices& choices, bool secret)>
+        ask;
     std::function<void(const QString& title, const QString& text)> show;
+    std::function<void(const QString& text)> tell;
+    // What an inline script printed last, and to run it now.
+    std::function<QString(const InlineScript& script)> line;
+    std::function<void(const InlineScript& script)> runInline;
     QObject* context = nullptr;
 };
-// Executable files in scriptFolder(), with Raycast's script-command comments.
+// Executable files in scriptFolders(), with Raycast's script-command comments.
 [[nodiscard]] QList<PaletteItem> scripts(const ScriptHost& host);
 [[nodiscard]] QString scriptFolder();
+// That one and those the user added.
+[[nodiscard]] QStringList scriptFolders();
+// Writes a script to start from and opens it. A message, empty on success.
+[[nodiscard]] QString newScript(const QString& title, core::ScriptLanguage language);
 // Bookmarks of Chromium-based browsers.
 [[nodiscard]] QList<PaletteItem> bookmarks();
 [[nodiscard]] PaletteItem file(const QString& path, bool folder);
-// The contents of a folder, for a path being typed: "~/Doc" lists ~/Documents.
-[[nodiscard]] QList<PaletteItem> filesAt(const QString& typed);
+// The contents of a folder, for a path being typed: "~/Doc" lists ~/Documents. Hidden files are
+// there when `hidden`, or when a dot is typed.
+[[nodiscard]] QList<PaletteItem> filesAt(const QString& typed, bool hidden);
 // A command typed after ">".
 [[nodiscard]] QList<PaletteItem> terminalCommand(const QString& typed);
 
-[[nodiscard]] QList<PaletteItem> emoji();
 // The user's own running programs.
 [[nodiscard]] QList<PaletteItem> processes();
+// Sends a signal such as SIGTERM to one of the user's own processes, if it is still the one that
+// started at `started` (core::ProcessStat).
+[[nodiscard]] QString stopProcess(pid_t pid, qint64 started, int signal);
 // Network ports that programs of this computer listen on.
 [[nodiscard]] QList<PaletteItem> ports();
 // The computer's name, memory, disk, battery, addresses and so on.
@@ -90,11 +118,14 @@ struct ScriptHost {
 [[nodiscard]] QList<PaletteItem> containers();
 // The user's own systemd services.
 [[nodiscard]] QList<PaletteItem> services();
+// A media player: its name on the bus and its properties (MPRIS).
+[[nodiscard]] PaletteItem player(const QString& service, const QVariantMap& properties);
 // Media players and what they play.
 [[nodiscard]] QList<PaletteItem> players();
 // Folders with a Git repository, not deep in the home folder.
 [[nodiscard]] QList<PaletteItem> projects();
 // Files that apps opened lately, from the desktop's own list.
 [[nodiscard]] QList<PaletteItem> recentFiles();
+[[nodiscard]] QString recentFilesList(); // The desktop's list, a file.
 
 } // namespace daylayer::app::sources

@@ -34,3 +34,4 @@ CMakeLists.txt.user*
 
 # Local research notes (sources for doc/17-capture-research.md)
 /research_notes/
+__pycache__/

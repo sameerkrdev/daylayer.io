@@ -10,7 +10,7 @@ Feature inventory derived from the user requirements and ten screenshots, expand
 | REC | [Screen recording and quick video editor](modules/rec.md) | Record demos and edit them in the same workflow, not a full professional NLE. |
 | MED | [Image, video, audio and PDF toolkit](modules/med.md) | Small focused tools with common drag/drop batch queue and export. |
 | DWN | [Media downloader](modules/dwn.md) | Local download of content users have permission to save, with immediate editing handoff. |
-| WRK | [Window and workspace manager](modules/wrk.md) | Save app groups and layouts; automate window positioning only when supported. |
+| WRK | [Window and workspace manager](modules/wrk.md) | Save app groups and layouts; automate window positioning only when supported; save the session and bring it back after login. |
 | INP | [Keyboard, mouse, gestures and shortcuts](modules/inp.md) | Consistent action binding and interaction across modules. |
 | SYS | [System utilities, resource monitor and dock/favorites](modules/sys.md) | Convenient system information and small desktop actions. |
 | FIL | [File utilities and smart organizer](modules/fil.md) | Smart Files: content-aware naming, search, organization, cleanup and reversible operations. |
@@ -80,11 +80,13 @@ References: VideoSucks, yt-dlp, download/convert workflows.
 
 ### WRK — Window and workspace manager
 
-References: FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi.
+References: FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, macOS "Reopen windows when logging back in".
 
 **P1:** App group presets; launch multiple apps; visual layout designer; custom tiling zones; drag-to-snap conditional; keyboard-based movement/resize; halves/thirds/quadrants; per-monitor profiles; switch workspaces; move windows between monitors/workspaces; always-on-top conditional; focused-window highlight conditional; window rules; window search/switch; manual restore instructions; partial success reporting.
 
 **P2:** Automatic application placement; saved layout restore; dynamic tiling and reflow; app-specific rules; fullscreen-to-new-workspace; monitor reconnect profiles; window cycling; cropped window preview; radial layout selection; conditional window pinning; focus layout.
+
+**Session restore ([ADR 0016](adr/0016-session-save-and-restore.md)):** P1 session save before logout and every few minutes (opt-in); restore apps and windows into place; restore at login by notification, automatically, by command or a file; private storage and exclusions; browser, terminal and code editor helpers; named sessions. P2 document and Files helpers.
 
 ### INP — Keyboard, mouse, gestures and shortcuts
 
