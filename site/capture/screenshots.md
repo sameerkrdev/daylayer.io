@@ -54,6 +54,10 @@ To see pictures and videos from other folders there too, add them in **Settings*
 
 **Clean up old screenshots** moves the ones older than 7, 30, 90 or 365 days to the trash, after asking. It leaves the folders you added alone.
 
+**Move old screenshots to the trash** in **Settings**, **Screenshot** does it by itself after 7, 30 or 90 days. It is off at first. It takes only screenshots that Daylayer saved after you turned it on and that nobody changed since. **Keep it** in **Ctrl+K** keeps one for good.
+
+Pictures in a row: **Ctrl** and **+** or **-**, from three to six.
+
 Searching the text inside screenshots is not there yet. The list and the filters are not tested by hand yet.
 
 ## Good to know

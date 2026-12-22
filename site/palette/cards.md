@@ -17,6 +17,7 @@ Up to four small cards can sit above the results while you have typed nothing. T
 | Reminders | The next timer or reminder | Opens the list | Everyday tools |
 | Weather | Now and today, for one place | Shows the next days | Web |
 | Clock | The time in another city | Copies the time | Calculator and clock |
+| A card of an [extension](../store/README.md) | What the extension says, asked again after five minutes | Opens its command | Extension store |
 
 ## Keys
 
@@ -25,4 +26,4 @@ Up to four small cards can sit above the results while you have typed nothing. T
 
 In the compact palette the cards stay hidden until you press Down.
 
-The weather card sends the place you name to open-meteo.com when the palette opens, at most every half hour. The other cards stay on your computer.
+The weather card sends the place you name to open-meteo.com when the palette opens, at most every half hour. The cards of extensions do what the extension does. The other cards stay on your computer.

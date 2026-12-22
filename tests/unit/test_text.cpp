@@ -4,6 +4,8 @@
 #include "core/palette/reminder.h"
 #include "core/palette/snippet.h"
 #include "core/palette/snippet_files.h"
+#include "core/palette/snippet_imports.h"
+#include "core/palette/snippet_library.h"
 #include "core/text/qr_code.h"
 #include "core/text/text_tools.h"
 
@@ -18,14 +20,17 @@ using daylayer::core::linksFromJson;
 using daylayer::core::linksToJson;
 using daylayer::core::PaletteStore;
 using daylayer::core::parseReminder;
+using daylayer::core::placeholderMarks;
 using daylayer::core::qrCode;
 using daylayer::core::SnippetArgument;
 using daylayer::core::snippetArguments;
 using daylayer::core::SnippetContext;
+using daylayer::core::snippetLibrary;
 using daylayer::core::snippetsFromFile;
 using daylayer::core::snippetsToJson;
 using daylayer::core::TextTool;
 using daylayer::core::textTools;
+using daylayer::core::withoutTextExpanderCodes;
 
 using namespace Qt::StringLiterals;
 
@@ -298,6 +303,59 @@ private slots:
         QCOMPARE(espanso.at(2).keyword, u":a"_s);
         QCOMPARE(espanso.at(2).value, u"one two"_s);
         QVERIFY(snippetsFromFile("not: [snippets").isEmpty());
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.
+    static void importsTextExpander() {
+        const auto file = snippetsFromFile(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+            "<plist version=\"1.0\"><dict><key>groupInfo</key><dict><key>groupName</key>"
+            "<string>Mine</string></dict><key>snippetsTE2</key><array>"
+            "<dict><key>abbreviation</key><string>;sig</string><key>label</key><string>Sign</"
+            "string>"
+            "<key>plainText</key><string>Best,%|&#10;Ann</string><key>snippetType</key>"
+            "<integer>1</integer></dict>"
+            "<dict><key>abbreviation</key><string>;all</string><key>label</key><string/>"
+            "<key>plainText</key><string>On %Y-%m-%d: %snippet:;sig% %clipboard</string></dict>"
+            "<dict><key>abbreviation</key><string>;run</string><key>plainText</key>"
+            "<string>rm x</string><key>snippetType</key><integer>3</integer></dict>"
+            "</array></dict></plist>");
+        QCOMPARE(file.size(), 2);
+        QCOMPARE(file.at(0).name, u"Sign"_s);
+        QCOMPARE(file.at(0).value, u"Best,{cursor}\nAnn"_s);
+        QCOMPARE(file.at(1).name, u";all"_s);
+        QCOMPARE(file.at(1).value,
+                 u"On {date format=\"yyyy-MM-dd\"}: {snippet name=\"Sign\"} {clipboard}"_s);
+        QVERIFY(snippetsFromFile("<?xml version=\"1.0\"?><plist><dict><key>snippetsTE2</key>")
+                    .isEmpty());
+        QCOMPARE(
+            withoutTextExpanderCodes(u"%fillpopup:name=To:default=Ann:Bo% 50%% off, 5% more"_s),
+            u"{argument name=\"To\" default=\"Ann\" options=\"Ann|Bo\"} 50% off, 5% more"_s);
+
+        const auto table = snippetsFromFile("snippet,abbreviation,label\r\n"
+                                            "\"Hi, \"\"you\"\"\nthere\",;hi,Greeting\r\n"
+                                            "Bye,;bye,\r\n");
+        QCOMPARE(table.size(), 2);
+        QCOMPARE(table.at(0).value, u"Hi, \"you\"\nthere"_s);
+        QCOMPARE(table.at(0).name, u"Greeting"_s);
+        QCOMPARE(table.at(1).name, u";bye"_s);
+        QCOMPARE(snippetsFromFile("addr;1 Road, Town\nbrb;Be right back\n").size(), 2);
+        QVERIFY(snippetsFromFile("just a text\nof two lines, not a table\n").isEmpty());
+    }
+
+    static void hasReadySnippets() {
+        QStringList names;
+        QStringList keywords;
+        for (const PaletteStore::Entry& ready : snippetLibrary()) {
+            names << ready.name;
+            keywords << ready.keyword;
+            for (const auto& mark : placeholderMarks(ready.value)) {
+                QVERIFY2(mark.valid, qPrintable(ready.name));
+            }
+        }
+        QVERIFY(!names.isEmpty());
+        QCOMPARE(names.removeDuplicates(), 0);
+        QCOMPARE(keywords.removeDuplicates(), 0);
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.

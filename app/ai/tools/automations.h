@@ -5,6 +5,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
@@ -21,14 +22,18 @@ class Automations : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(AutomationsBackend)
     QML_UNCREATABLE("Created in C++")
-    // [{id, name, prompt, model, where, on, tools, kind, once, hours, at, days, next}], `next`
-    // being when it runs, to show.
+    // [{id, name, prompt, model, where, on, tools, kind, once, hours, at, days, cron, chat, next}],
+    // `next` being when it runs, to show.
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
 
 public:
-    // Says where a model's text goes.
-    using Where = std::function<QString(const QString& model)>;
-    Automations(AiTools& tools, Where where, QObject* parent = nullptr);
+    struct Host {
+        // Says where its text goes.
+        std::function<QString(const core::Automation&)> where;
+        // Whether the chat that it goes on in has something else to do; then it waits (AI-197).
+        std::function<bool(const core::Automation&)> busy;
+    };
+    Automations(AiTools& tools, Host host, QObject* parent = nullptr);
 
     [[nodiscard]] QVariantList entries() const;
     // As in `entries`; an empty id makes one. A problem, or nothing.
@@ -36,6 +41,10 @@ public:
     Q_INVOKABLE void remove(const QString& id);
     Q_INVOKABLE void setOn(const QString& id, bool on);
     Q_INVOKABLE void runNow(const QString& id);
+    // The next three times of a cron expression in words; none when it is not one, or never comes.
+    Q_INVOKABLE [[nodiscard]] static QStringList nextTimes(const QString& cron);
+    // Where the text goes with this model, or in this chat.
+    Q_INVOKABLE [[nodiscard]] QString whereFor(const QString& model, const QString& chat) const;
 
 signals:
     void changed();
@@ -49,7 +58,8 @@ private:
     void watch();
 
     AiTools& m_tools;
-    Where m_where;
+    Host m_host;
+    QStringList m_wanted; // By "run now", and not begun yet.
     QTimer m_tick;
 };
 

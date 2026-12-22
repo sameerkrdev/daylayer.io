@@ -33,7 +33,9 @@ In the Snippets tab:
 | The pen, the double square | Opens its form, or makes a copy |
 | The bin, twice | Deletes it |
 
-Search for **Export snippets** to save them all to a file in Downloads, and **Import snippets** to read one. Import takes Daylayer's and Raycast's JSON, an Espanso match file or folder (such as `~/.config/espanso/match`), and Alfred's snippet files: unzip the `.alfredsnippets` file and give the folder. A snippet whose name you already have is skipped. Espanso's variables and forms are not imported.
+Search for **Export snippets** to save them all to a file in Downloads, and **Import snippets** to read one. Import takes Daylayer's and Raycast's JSON, an Espanso match file or folder (such as `~/.config/espanso/match`), Alfred's snippet files (unzip the `.alfredsnippets` file and give the folder), and a `.textexpander` or CSV file from TextExpander or aText. A snippet whose name you already have is skipped. Espanso's variables and forms are not imported, nor TextExpander's scripts. Import has not been tried with real TextExpander and aText files yet.
+
+**Snippet library** has ready snippets for mail, notes and development. **Enter** adds one to yours, for example a meeting note with today's date. **Ctrl+K** lets you change it first.
 
 ### Placeholders
 
@@ -105,7 +107,7 @@ With the [GNOME extension](../get-started/gnome-extension.md) on, the window ope
 * **Paste one after another** in **Ctrl+K** types the chosen clip, and the next time you open the history the clip you copied after it is already chosen, so **Ctrl+Alt+V**, **Enter** goes through them in the order you copied them.
 * **Move a used clip to the top** in the settings lists a clip first once you use it.
 * **Leave out copies from these apps** takes app names or ids, one per line, such as `KeePassXC`. It needs the GNOME extension, which says where a copy came from.
-* At first it keeps 100 clips for 30 days and forgets them when Daylayer ends. Turn on **Keep it after a restart** to save it.
+* At first it keeps 100 clips for 30 days and forgets them when Daylayer ends. Turn on **Keep it after a restart** to save it. It is saved encrypted, and the key is in your desktop's keyring. If the keyring is locked or has no key, new copies stay in memory and **Settings**, **Clipboard history** says why. If the key is lost, nobody can read the old history; **Start a new history** puts it aside.
 * Turning the history off forgets everything in it.
 * Passwords that a password manager copies are left out.
 * To have everything you copy, turn on the [GNOME extension](../get-started/gnome-extension.md).

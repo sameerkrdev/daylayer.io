@@ -13,7 +13,11 @@ Window {
     required property TranslateBackend backend
     property string from
     property string to
+    property bool now: false // Translates as soon as it opens.
     property bool pairSaved: false
+    readonly property bool offline: Preferences.translateWith === "offline"
+    // While typing, after a pause: as it is on this computer, or with the user's consent.
+    readonly property bool live: offline || Preferences.translateLive
     property string asked // The text that `backend.result` is a translation of.
     readonly property bool done: backend.result !== "" && !backend.busy && asked === source.text
     // The last translation; it stays, greyed, while its text is changed, until a language is.
@@ -59,6 +63,8 @@ Window {
         source.text = backend.text;
         source.startEditing();
         source.selectAll();
+        if (now)
+            translate();
     }
 
     Connections {
@@ -70,6 +76,14 @@ Window {
                 source.selectAll();
             }
         }
+    }
+    Timer {
+        id: pause
+
+        interval: root.offline ? 900 : 1500
+        // A long text would use up MyMemory's day: that one waits for Ctrl+Enter.
+        onTriggered: if (root.live && source.text.trim().length > 1 && source.text !== root.asked && (root.offline || source.text.length <= 500))
+            root.translate()
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
@@ -153,6 +167,7 @@ Window {
         wraps: true
         tabMoves: true
         label: qsTr("Text to translate")
+        onEdited: pause.restart()
     }
     Rectangle {
         id: target
@@ -201,7 +216,7 @@ Window {
             visible: translation.text === ""
             anchors.fill: parent
             anchors.margins: Tokens.padSmall
-            text: qsTr("Press Ctrl+Enter to translate. The text then goes to MyMemory (mymemory.translated.net), and never while you type.")
+            text: root.offline ? qsTr("Type, or press Ctrl+Enter. Argos Translate translates on this computer; the text goes nowhere.") : (root.live ? qsTr("What you type goes to MyMemory (mymemory.translated.net) whenever you pause. Settings, Web turns that off.") : qsTr("Press Ctrl+Enter to translate. The text then goes to MyMemory (mymemory.translated.net), and never while you type."))
             color: Tokens.muted
             font.pointSize: Tokens.textBody
             wrapMode: Text.Wrap
@@ -256,6 +271,11 @@ Window {
             anchors.right: parent.right
             spacing: Tokens.padSmall
 
+            TextButton {
+                visible: root.backend.install !== "" && root.asked === source.text
+                text: qsTr("Copy the command")
+                onClicked: root.backend.copy(root.backend.install)
+            }
             TextButton {
                 visible: root.done && root.backend.canType
                 text: qsTr("Copy")

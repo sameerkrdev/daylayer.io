@@ -51,6 +51,15 @@ class TestNotes : public QObject {
     Q_OBJECT
 
 private slots:
+    static void findsSlides() {
+        const QString text = u"# One\n---\n# Two\n```\n---\n```\n- - -\nThree"_s;
+        QCOMPARE(noteSlide(text, 2), u"# One"_s);
+        QCOMPARE(noteSlide(text, 12), u"# Two\n```\n---\n```"_s);
+        QCOMPARE(noteSlide(text, text.size()), u"Three"_s);
+        QCOMPARE(noteSlide(u"No lines"_s, 0), u"No lines"_s);
+        QCOMPARE(noteSlide({}, 0), QString());
+    }
+
     static void formats_data() {
         QTest::addColumn<QString>("before");
         QTest::addColumn<QString>("what");

@@ -57,6 +57,18 @@ Window {
             words: qsTr("help examples")
         },
         {
+            page: "gallery",
+            icon: "accent",
+            label: qsTr("Theme gallery"),
+            words: qsTr("colours colors light dark ready themes")
+        },
+        {
+            page: "diagnostics",
+            icon: "info",
+            label: qsTr("Diagnostics"),
+            words: qsTr("version portal session bug report programs installed")
+        },
+        {
             page: "about",
             icon: "star",
             label: qsTr("About"),
@@ -312,6 +324,8 @@ Window {
                             shortcuts: shortcutsPage,
                             backup: backupPage,
                             about: aboutPage,
+                            gallery: themeGallery,
+                            diagnostics: diagnosticsPage,
                             guide: guidePage
                         })[root.page] ?? homePage)
             }
@@ -374,6 +388,7 @@ Window {
                     systemCommands: systemSettings,
                     clipboard: clipboardSettings,
                     web: webSettings,
+                    browser: browserSettings,
                     ai: aiSettings,
                     calculator: calculatorSettings,
                     windows: windowsSettings,
@@ -384,7 +399,8 @@ Window {
                     reader: readerSettings,
                     dictation: dictationSettings,
                     screenshot: screenshotPage,
-                    recording: recordingPage
+                    recording: recordingPage,
+                    extensions: storePage
                 })[entry.id] ?? null
         }
     }
@@ -399,6 +415,19 @@ Window {
         id: themesPage
 
         ThemesPage {
+            backend: root.backend
+            onGalleryWanted: root.page = "gallery"
+        }
+    }
+    Component {
+        id: themeGallery
+
+        ThemeGallery {}
+    }
+    Component {
+        id: diagnosticsPage
+
+        DiagnosticsPage {
             backend: root.backend
         }
     }
@@ -474,7 +503,9 @@ Window {
     Component {
         id: widgetsSettings
 
-        WidgetsSettings {}
+        WidgetsSettings {
+            extensions: root.backend.extensions
+        }
     }
     Component {
         id: readerSettings
@@ -486,6 +517,14 @@ Window {
 
         DictationSettings {
             ai: root.backend.ai
+        }
+    }
+    Component {
+        id: storePage
+
+        StorePage {
+            store: root.backend.store
+            extensions: root.backend.extensions
         }
     }
     Component {
@@ -505,6 +544,13 @@ Window {
 
         WebSettings {
             backend: root.backend
+        }
+    }
+    Component {
+        id: browserSettings
+
+        BrowserSettings {
+            backend: root.backend.browser
         }
     }
     Component {

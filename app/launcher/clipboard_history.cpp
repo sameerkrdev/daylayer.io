@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "clipboard_history.h"
 
+#include "core/crypto/sealed.h"
 #include "preferences.h"
 
 #include <QColor>
@@ -14,12 +15,14 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QMessageAuthenticationCode>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
+#include <optional>
 
 namespace daylayer::app {
 
@@ -32,11 +35,75 @@ constexpr qsizetype kMaxRich = 500'000; // Of HTML or RTF; a larger one is left 
 constexpr qsizetype kMaxImage = qsizetype{20} * 1024 * 1024; // Bytes of PNG.
 constexpr auto kPrivate = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
 
-QString folderFor(bool keep) {
-    return keep ? QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
-                      u"/daylayer/clipboard"_s
-                : QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) +
-                      u"/daylayer-clipboard"_s;
+QString pictureFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) +
+           u"/daylayer-clipboard"_s;
+}
+QString vaultFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+           u"/daylayer/clipboard"_s;
+}
+QString vaultFile() {
+    return vaultFolder() + u"/history.sealed"_s;
+}
+QString plainFile() { // Before ADR 0031.
+    return vaultFolder() + u"/history.json"_s;
+}
+
+constexpr QByteArrayView kListKind("clipboard history");
+
+QByteArray pictureKind(const QString& name) {
+    return "clipboard picture " + name.toLatin1();
+}
+
+std::optional<QByteArray> readFile(const QString& path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return std::nullopt;
+    }
+    return file.readAll();
+}
+
+bool writeFile(const QString& path, const QByteArray& bytes) {
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.setPermissions(kPrivate) &&
+           file.write(bytes) == bytes.size() && file.commit();
+}
+
+QJsonObject toJson(const Clip& clip) {
+    QJsonObject entry{{u"copied"_s, clip.copied.toString(Qt::ISODate)}, {u"pinned"_s, clip.pinned}};
+    const auto add = [&entry](const QString& name, const QString& value) {
+        if (!value.isEmpty()) {
+            entry.insert(name, value);
+        }
+    };
+    if (clip.files) {
+        entry.insert(u"files"_s, true);
+    }
+    add(u"title"_s, clip.title);
+    add(u"source"_s, clip.source);
+    add(u"html"_s, clip.html);
+    add(u"rtf"_s, clip.rtf);
+    if (clip.image.isEmpty()) {
+        entry.insert(u"text"_s, clip.text);
+    } else {
+        entry.insert(u"image"_s, QFileInfo(clip.image).fileName());
+    }
+    return entry;
+}
+
+Clip clipFrom(const QJsonObject& entry, const QString& folder) {
+    // A name, not a path.
+    const QString image = QFileInfo(entry.value(u"image"_s).toString()).fileName();
+    return {.text = entry.value(u"text"_s).toString(),
+            .image = image.isEmpty() ? QString() : folder + u'/' + image,
+            .copied = QDateTime::fromString(entry.value(u"copied"_s).toString(), Qt::ISODate),
+            .pinned = entry.value(u"pinned"_s).toBool(),
+            .files = entry.value(u"files"_s).toBool(),
+            .title = entry.value(u"title"_s).toString(),
+            .source = entry.value(u"source"_s).toString(),
+            .html = entry.value(u"html"_s).toString(),
+            .rtf = entry.value(u"rtf"_s).toString()};
 }
 
 bool makePrivate(const QString& folder) {
@@ -47,7 +114,7 @@ bool makePrivate(const QString& folder) {
 
 ClipboardHistory::ClipboardHistory() {
     // A history that lasted until Daylayer ended leaves nothing behind.
-    QDir(folderFor(false)).removeRecursively();
+    QDir(pictureFolder()).removeRecursively();
     update();
 }
 
@@ -86,11 +153,9 @@ void ClipboardHistory::addImage(const QByteArray& png, const QString& source) {
         QString::fromLatin1(QCryptographicHash::hash(png, QCryptographicHash::Sha256).toHex()) +
         u".png"_s;
     if (!QFileInfo::exists(path)) {
-        QSaveFile file(path);
-        if (!file.open(QIODevice::WriteOnly) || file.write(png) != png.size() || !file.commit()) {
+        if (!writeFile(path, png)) {
             return;
         }
-        QFile::setPermissions(path, kPrivate);
     }
     add({.text = {}, .image = path, .copied = {}, .source = source});
 }
@@ -311,44 +376,186 @@ QList<Clip> ClipboardHistory::clips() const {
 
 void ClipboardHistory::update() {
     if (!preferences::paletteClipboard()) {
+        // The user wants all of it forgotten, which needs no key.
         m_clips.clear();
-        QDir(folderFor(true)).removeRecursively();
-        QDir(folderFor(false)).removeRecursively();
+        m_unread = {};
+        QDir(vaultFolder()).removeRecursively();
+        QDir(pictureFolder()).removeRecursively();
         m_folder.clear();
+        m_keep = false;
+        m_open = false;
         return;
     }
-    const bool keep = preferences::clipboardKeep();
-    const QString folder = folderFor(keep);
-    bool changed = false;
-    if (folder != m_folder) {
-        if (!makePrivate(folder)) {
+    if (m_folder.isEmpty()) {
+        if (!makePrivate(pictureFolder())) {
             return;
         }
-        for (Clip& clip : m_clips) {
-            if (!clip.image.isEmpty()) {
-                const QString moved = folder + u'/' + QFileInfo(clip.image).fileName();
-                QFile::rename(clip.image, moved);
-                clip.image = moved;
-            }
-        }
-        const bool first = m_folder.isEmpty();
-        if (!first) {
-            QDir(m_folder).removeRecursively(); // The old place, with its list of texts.
-        }
-        m_folder = folder;
-        m_keep = keep;
-        if (first && keep) {
-            load();
-        }
-        changed = true;
+        m_folder = pictureFolder();
     }
-    if (prune() || changed) {
+    const bool keep = preferences::clipboardKeep();
+    if (m_keep && !keep) { // Turned off just now: what was kept goes, the clips stay.
+        QDir(vaultFolder()).removeRecursively();
+        m_unread = {};
+        m_open = false;
+    }
+    m_keep = keep;
+    if (prune()) {
         save();
     }
 }
 
-void ClipboardHistory::forget(const Clip& clip) {
+bool ClipboardHistory::hasVault() {
+    return QFileInfo::exists(vaultFile());
+}
+
+QString ClipboardHistory::putVaultAside() {
+    const QString name = vaultFolder() + u"-unreadable-"_s +
+                         QDateTime::currentDateTime().toString(u"yyyy-MM-dd-HH-mm-ss"_s);
+    return QDir().rename(vaultFolder(), name) ? name : QString();
+}
+
+QString ClipboardHistory::sealedName(const QString& picture) const {
+    const QByteArray name = QFileInfo(picture).fileName().toUtf8();
+    return QString::fromLatin1(QMessageAuthenticationCode::hash("picture name " + name, m_key,
+                                                                QCryptographicHash::Sha256)
+                                   .toHex()) +
+           u".sealed"_s;
+}
+
+bool ClipboardHistory::sealPicture(const QString& picture) const {
+    const QString name = sealedName(picture);
+    const QString path = vaultFolder() + u'/' + name;
+    if (QFileInfo::exists(path)) {
+        return true;
+    }
+    const auto plain = readFile(picture);
+    const QByteArray sealed = plain ? core::seal(m_key, pictureKind(name), *plain) : QByteArray();
+    return !sealed.isEmpty() && writeFile(path, sealed);
+}
+
+bool ClipboardHistory::unsealPicture(const QString& picture) const {
+    const QString name = sealedName(picture);
+    const auto sealed = readFile(vaultFolder() + u'/' + name);
+    const auto plain = sealed ? core::unseal(m_key, pictureKind(name), *sealed) : std::nullopt;
+    return plain && writeFile(picture, *plain);
+}
+
+void ClipboardHistory::takeKept(const Clip& clip) {
+    const auto same = std::ranges::find(m_clips, clip.key(), &Clip::key);
+    if (same == m_clips.end()) {
+        m_clips.append(clip);
+        return;
+    }
+    same->pinned = same->pinned || clip.pinned;
+    if (same->title.isEmpty()) {
+        same->title = clip.title;
+    }
+}
+
+// The history from before it was encrypted. False when something of it could not be read.
+bool ClipboardHistory::loadPlain() {
+    const auto bytes = readFile(plainFile());
+    const QJsonDocument document = QJsonDocument::fromJson(bytes.value_or(QByteArray()));
+    if (!document.isArray()) {
+        return false;
+    }
+    const QJsonArray saved = document.array();
+    // NOLINTNEXTLINE(readability-use-anyofallof): it also takes each clip.
+    for (const QJsonValueConstRef value : saved) {
+        const Clip clip = clipFrom(value.toObject(), m_folder);
+        const QString before = vaultFolder() + u'/' + QFileInfo(clip.image).fileName();
+        if (clip.image.isEmpty() ? clip.text.isEmpty() : !QFileInfo::exists(before)) {
+            continue;
+        }
+        if (!clip.image.isEmpty()) {
+            const auto picture = readFile(before);
+            if (!picture || !writeFile(clip.image, *picture)) {
+                return false;
+            }
+        }
+        takeKept(clip);
+    }
+    return true;
+}
+
+// Removes the history from before it was encrypted, once all of it can be read back from the disk.
+bool ClipboardHistory::dropPlain() const {
+    const auto sealed = readFile(vaultFile());
+    const bool safe = sealed && core::unseal(m_key, kListKind, *sealed).has_value() &&
+                      std::ranges::all_of(m_clips, [this](const Clip& clip) {
+                          if (clip.image.isEmpty()) {
+                              return true;
+                          }
+                          const QString name = sealedName(clip.image);
+                          const auto sealedPicture = readFile(vaultFolder() + u'/' + name);
+                          const auto picture =
+                              sealedPicture ? core::unseal(m_key, pictureKind(name), *sealedPicture)
+                                            : std::nullopt;
+                          return picture && picture == readFile(clip.image);
+                      });
+    if (!safe) {
+        return false;
+    }
+    QDir folder(vaultFolder());
+    bool gone = true;
+    for (const QString& picture : folder.entryList({u"*.png"_s}, QDir::Files)) {
+        gone = folder.remove(picture) && gone;
+    }
+    return gone && QFile::remove(plainFile()); // Last, as it says that there are some.
+}
+
+ClipboardHistory::Opened ClipboardHistory::openVault(const QByteArray& key) {
+    if (!needsKey() || m_folder.isEmpty()) {
+        return Opened::Yes;
+    }
+    if (!makePrivate(vaultFolder())) {
+        return Opened::Failed;
+    }
+    QJsonArray kept;
+    if (hasVault()) {
+        const auto sealed = readFile(vaultFile());
+        const auto plain = sealed ? core::unseal(key, kListKind, *sealed) : std::nullopt;
+        const QJsonDocument document = QJsonDocument::fromJson(plain.value_or(QByteArray()));
+        if (!document.isArray()) {
+            return Opened::Unreadable;
+        }
+        kept = document.array();
+    }
+    m_key = key;
+    m_unread = {};
+    // shortcut: all pictures are in /run/user while Daylayer runs, as they are for a history that
+    // is not kept; read each when it is shown, once that takes too much memory.
+    for (const QJsonValueConstRef value : std::as_const(kept)) {
+        const Clip clip = clipFrom(value.toObject(), m_folder);
+        if (clip.key().isEmpty() ||
+            (!clip.image.isEmpty() &&
+             !QFileInfo::exists(vaultFolder() + u'/' + sealedName(clip.image)))) {
+            continue;
+        }
+        if (!clip.image.isEmpty() && !QFileInfo::exists(clip.image) && !unsealPicture(clip.image)) {
+            m_unread.append(value); // Perhaps there is no room now.
+        } else {
+            takeKept(clip);
+        }
+    }
+    const bool hadPlain = QFileInfo::exists(plainFile());
+    bool moved = !hadPlain || loadPlain();
+    std::ranges::stable_sort(m_clips, std::ranges::greater(), &Clip::copied);
+    m_open = true;
+    prune();
+    save();
+    if (!m_saved) {
+        return Opened::Failed;
+    }
+    moved = moved && (!hadPlain || dropPlain());
+    return moved ? Opened::Yes : Opened::PlainLeft;
+}
+
+void ClipboardHistory::forget(const Clip& clip) const {
     if (!clip.image.isEmpty()) {
+        if (m_open) {
+            QFile::remove(vaultFolder() + u'/' + sealedName(clip.image));
+        }
         QFile::remove(clip.image);
     }
 }
@@ -371,71 +578,21 @@ bool ClipboardHistory::prune() {
     return changed;
 }
 
-void ClipboardHistory::load() {
-    QFile file(m_folder + u"/history.json"_s);
-    if (!file.open(QIODevice::ReadOnly)) {
+void ClipboardHistory::save() {
+    if (!m_keep || !m_open) {
         return;
     }
-    const QJsonArray saved = QJsonDocument::fromJson(file.readAll()).array();
-    for (const auto& value : saved) {
-        const QJsonObject entry = value.toObject();
-        Clip clip{.text = entry.value(u"text"_s).toString(),
-                  .image = {},
-                  .copied = QDateTime::fromString(entry.value(u"copied"_s).toString(), Qt::ISODate),
-                  .pinned = entry.value(u"pinned"_s).toBool(),
-                  .files = entry.value(u"files"_s).toBool(),
-                  .title = entry.value(u"title"_s).toString(),
-                  .source = entry.value(u"source"_s).toString(),
-                  .html = entry.value(u"html"_s).toString(),
-                  .rtf = entry.value(u"rtf"_s).toString()};
-        if (const QString image = entry.value(u"image"_s).toString(); !image.isEmpty()) {
-            clip.image = m_folder + u'/' + QFileInfo(image).fileName(); // A name, not a path.
-            if (!QFileInfo::exists(clip.image)) {
-                continue;
-            }
-        } else if (clip.text.isEmpty()) {
-            continue;
+    QJsonArray list = m_unread;
+    m_saved = true;
+    for (const Clip& clip : std::as_const(m_clips)) {
+        if (!clip.image.isEmpty() && !sealPicture(clip.image)) {
+            m_saved = false;
         }
-        m_clips.append(clip);
+        list.append(toJson(clip));
     }
-}
-
-void ClipboardHistory::save() const {
-    if (!m_keep || m_folder.isEmpty()) {
-        return;
-    }
-    QJsonArray saved;
-    for (const Clip& clip : m_clips) {
-        QJsonObject entry{{u"copied"_s, clip.copied.toString(Qt::ISODate)},
-                          {u"pinned"_s, clip.pinned}};
-        if (clip.files) {
-            entry.insert(u"files"_s, true);
-        }
-        if (!clip.title.isEmpty()) {
-            entry.insert(u"title"_s, clip.title);
-        }
-        if (!clip.source.isEmpty()) {
-            entry.insert(u"source"_s, clip.source);
-        }
-        if (!clip.html.isEmpty()) {
-            entry.insert(u"html"_s, clip.html);
-        }
-        if (!clip.rtf.isEmpty()) {
-            entry.insert(u"rtf"_s, clip.rtf);
-        }
-        if (clip.image.isEmpty()) {
-            entry.insert(u"text"_s, clip.text);
-        } else {
-            entry.insert(u"image"_s, QFileInfo(clip.image).fileName());
-        }
-        saved.append(entry);
-    }
-    const QString path = m_folder + u"/history.json"_s;
-    QSaveFile file(path);
-    if (file.open(QIODevice::WriteOnly) &&
-        file.write(QJsonDocument(saved).toJson(QJsonDocument::Compact)) >= 0 && file.commit()) {
-        QFile::setPermissions(path, kPrivate);
-    }
+    const QByteArray sealed =
+        core::seal(m_key, kListKind, QJsonDocument(list).toJson(QJsonDocument::Compact));
+    m_saved = !sealed.isEmpty() && writeFile(vaultFile(), sealed) && m_saved;
 }
 
 } // namespace daylayer::app

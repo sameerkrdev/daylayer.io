@@ -11,6 +11,7 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <array>
 #include <utility>
 
 namespace daylayer::core {
@@ -36,6 +37,15 @@ QString iconOf(const QJsonObject& entry) {
 
 QString tagsOf(const QJsonObject& entry) {
     return entry.value(u"tags"_s).toString().simplified().left(kMaxName);
+}
+
+// One of the levels of AiOptions, or nothing.
+QString levelOf(const QJsonObject& entry, const QString& key) {
+    constexpr std::array kLevels{"none"_L1, "low"_L1, "medium"_L1, "high"_L1};
+    const QString level = entry.value(key).toString();
+    return std::ranges::any_of(kLevels, [&level](QLatin1StringView one) { return level == one; })
+               ? level
+               : QString();
 }
 
 template <typename T> QString put(QList<T>& list, T entry) {
@@ -67,7 +77,9 @@ QJsonArray toJson(const QList<AiCommand>& commands, bool own) {
                           {u"prompt"_s, command.prompt},
                           {u"output"_s, command.output},
                           {u"icon"_s, command.icon},
-                          {u"tags"_s, command.tags}};
+                          {u"tags"_s, command.tags},
+                          {u"effort"_s, command.effort},
+                          {u"creativity"_s, command.creativity}};
         if (own) {
             entry.insert(u"id"_s, command.id);
             entry.insert(u"model"_s, command.model);
@@ -87,6 +99,7 @@ QJsonArray toJson(const QList<AiPreset>& presets, bool own) {
         if (own) {
             entry.insert(u"id"_s, preset.id);
             entry.insert(u"model"_s, preset.model);
+            entry.insert(u"locked"_s, preset.locked);
         }
         list.append(entry);
     }
@@ -185,7 +198,9 @@ qsizetype AiLibrary::import(const QByteArray& data) {
                                       .model = {},
                                       .output = outputOf(entry),
                                       .icon = iconOf(entry),
-                                      .tags = tagsOf(entry)});
+                                      .tags = tagsOf(entry),
+                                      .effort = levelOf(entry, u"effort"_s),
+                                      .creativity = levelOf(entry, u"creativity"_s)});
             ++added;
         } else if (!instructions.isEmpty()) {
             put(m_presets, AiPreset{.id = {},
@@ -235,7 +250,9 @@ void AiLibrary::load() {
                            .model = entry.value(u"model"_s).toString(),
                            .output = outputOf(entry),
                            .icon = iconOf(entry),
-                           .tags = tagsOf(entry)});
+                           .tags = tagsOf(entry),
+                           .effort = levelOf(entry, u"effort"_s),
+                           .creativity = levelOf(entry, u"creativity"_s)});
     }
     const QJsonArray presets = root.value(u"presets"_s).toArray();
     for (const QJsonValue value : presets) {
@@ -245,7 +262,8 @@ void AiLibrary::load() {
                           .instructions = entry.value(u"instructions"_s).toString(),
                           .model = entry.value(u"model"_s).toString(),
                           .icon = iconOf(entry),
-                          .tags = tagsOf(entry)});
+                          .tags = tagsOf(entry),
+                          .locked = entry.value(u"locked"_s).toBool()});
     }
     m_profile = root.value(u"profile"_s).toString();
     m_remembered = root.value(u"remembered"_s).toVariant().toStringList();

@@ -17,6 +17,14 @@ Column {
             turbo: qsTr("The best here; needs a fast computer")
         })
 
+    // In the order in which they are looked for.
+    readonly property var microphones: (Preferences.dictationMicrophones || Preferences.dictationMicrophone).split("\n").filter(name => name !== "")
+
+    function setMicrophones(names: var): void {
+        Preferences.dictationMicrophones = names.join("\n");
+        Preferences.dictationMicrophone = "";
+    }
+
     spacing: Tokens.padMedium
     Component.onCompleted: RecordingDevices.refresh()
 
@@ -131,30 +139,97 @@ Column {
 
             SettingRow {
                 icon: "microphone"
-                title: qsTr("Microphone")
+                title: qsTr("Microphones")
+                description: page.microphones.length === 0 ? qsTr("The desktop's own. Add yours to choose, such as a headset first and the built-in one after it.") : qsTr("The first one that is connected is used, and the desktop's own when none is.")
 
-                Segmented {
-                    wrapWidth: 360
+                PickList {
+                    visible: options.length > 1
+                    title: qsTr("Add a microphone")
                     options: [
                         {
                             value: "",
-                            label: qsTr("System default")
+                            label: qsTr("Add")
                         }
-                    ].concat(RecordingDevices.microphones)
-                    current: Preferences.dictationMicrophone
-                    onChosen: value => Preferences.dictationMicrophone = value
+                    ].concat(RecordingDevices.microphones.filter(device => !page.microphones.includes(device.value)))
+                    current: ""
+                    onChosen: value => {
+                        if (value !== "")
+                            page.setMicrophones(page.microphones.concat([value]));
+                    }
+                }
+            }
+            Repeater {
+                model: page.microphones
+
+                SettingRow {
+                    id: microphone
+
+                    required property string modelData
+                    required property int index
+                    readonly property var device: RecordingDevices.microphones.find(device => device.value === modelData)
+
+                    title: qsTr("%1. %2").arg(index + 1).arg(device?.label ?? modelData)
+                    description: device ? "" : qsTr("Not connected")
+
+                    Row {
+                        spacing: 2
+
+                        IconButton {
+                            visible: microphone.index > 0
+                            text: "↑"
+                            label: qsTr("Look for %1 earlier").arg(microphone.title)
+                            onActivated: {
+                                const names = Array.from(page.microphones);
+                                names.splice(microphone.index - 1, 0, names.splice(microphone.index, 1)[0]);
+                                page.setMicrophones(names);
+                            }
+                        }
+                        IconButton {
+                            icon: "trash"
+                            label: qsTr("Take %1 off the list").arg(microphone.title)
+                            onActivated: page.setMicrophones(page.microphones.filter(name => name !== microphone.modelData))
+                        }
+                    }
                 }
             }
             Divider {}
             SettingRow {
                 icon: "pause"
-                title: qsTr("Pause music and videos")
-                description: qsTr("While it listens; they go on afterwards.")
+                title: qsTr("Music and videos")
+                description: qsTr("While it listens. Lower turns them down to a fifth, and back up afterwards; it needs pw-dump and wpctl, which come with PipeWire and WirePlumber.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "",
+                            label: qsTr("Go on")
+                        },
+                        {
+                            value: "lower",
+                            label: qsTr("Lower")
+                        },
+                        {
+                            value: "pause",
+                            label: qsTr("Pause")
+                        }
+                    ]
+                    current: Preferences.dictationPauseMedia ? "pause" : (Preferences.dictationLowerMedia ? "lower" : "")
+                    onChosen: value => {
+                        Preferences.dictationPauseMedia = value === "pause";
+                        Preferences.dictationLowerMedia = value === "lower";
+                    }
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "sound"
+                title: qsTr("Sounds")
+                description: qsTr("A soft one when it begins to listen, and one when it stops.")
 
                 Toggle {
-                    checked: Preferences.dictationPauseMedia
-                    label: qsTr("Pause music and videos")
-                    onToggled: value => Preferences.dictationPauseMedia = value
+                    checked: Preferences.dictationSounds
+                    label: qsTr("Sounds")
+                    onToggled: value => Preferences.dictationSounds = value
                 }
             }
             Divider {}

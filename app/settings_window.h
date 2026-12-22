@@ -4,6 +4,9 @@
 #include "ai/ai.h"
 #include "backup.h"
 #include "core/palette/palette_store.h"
+#include "extensions/extension_store.h"
+#include "extensions/extensions.h"
+#include "launcher/browser_link.h"
 #include "launcher/calendar.h"
 #include "launcher/tiling.h"
 #include "palette_model.h"
@@ -40,7 +43,10 @@ class SettingsWindow : public QObject {
     Q_PROPERTY(daylayer::app::Calendar* calendar READ calendar CONSTANT)
     Q_PROPERTY(daylayer::app::Ai* ai READ ai CONSTANT)
     Q_PROPERTY(daylayer::app::Tiling* tiling READ tiling CONSTANT)
+    Q_PROPERTY(daylayer::app::BrowserLink* browser READ browser CONSTANT)
     Q_PROPERTY(daylayer::app::Backup* backup READ backup CONSTANT)
+    Q_PROPERTY(daylayer::app::Extensions* extensions READ extensions CONSTANT)
+    Q_PROPERTY(daylayer::app::ExtensionStore* store READ store CONSTANT)
     // The user's own sites to search: [{key, link}].
     Q_PROPERTY(QVariantList sites READ sites NOTIFY sitesChanged)
 
@@ -106,7 +112,15 @@ public:
     [[nodiscard]] Ai* ai() const { return m_ai; }
     void setTiling(Tiling* tiling) { m_tiling = tiling; }
     [[nodiscard]] Tiling* tiling() const { return m_tiling; }
+    void setBrowser(BrowserLink* browser) { m_browser = browser; }
+    [[nodiscard]] BrowserLink* browser() const { return m_browser; }
     [[nodiscard]] Backup* backup() const { return &m_backup; }
+    void setExtensions(Extensions* extensions, ExtensionStore* store) {
+        m_extensions = extensions;
+        m_extensionStore = store;
+    }
+    [[nodiscard]] Extensions* extensions() const { return m_extensions; }
+    [[nodiscard]] ExtensionStore* store() const { return m_extensionStore; }
     [[nodiscard]] QVariantList sites() const;
     // `kind`: "parameter", "path" or "within" (see web::QueryKind). Returns a problem, or nothing.
     Q_INVOKABLE QString addSite(const QString& key, const QString& address, const QString& kind,
@@ -132,6 +146,9 @@ private:
     Calendar& m_calendar;
     Ai* m_ai = nullptr;
     Tiling* m_tiling = nullptr;
+    BrowserLink* m_browser = nullptr;
+    Extensions* m_extensions = nullptr;
+    ExtensionStore* m_extensionStore = nullptr;
     core::PaletteStore& m_store;
     Backup& m_backup;
     QPointer<QQuickWindow> m_window;

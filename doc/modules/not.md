@@ -1,6 +1,6 @@
 # NOT — Notepad, notebooks, tasks and widgets
 
-**Status:** Started. NOT-070 to NOT-073 were written on 2026-12-22 and are not tested by hand. The Notes extension (off at first, 2026-12-22) has NOT-050 to NOT-067: many Markdown notes in one window. Its text and file logic is unit tested and the window was rendered offscreen; not tested by hand, and staying over other windows needs the updated GNOME companion, which was not run. Also palette commands: "note" adds to one Markdown file, "todo" keeps a list, and reminders (NOT-025). The rest is not started. **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky, [Raycast Notes](https://www.raycast.com/core-features/notes). See [competitors](../03-competitors.md) for source links.
+**Status:** NOT-080 to NOT-082 were built on 2026-12-22: unit tests pass, not tested by hand. Started. NOT-070 to NOT-073 were written on 2026-12-22 and are not tested by hand. The Notes extension (off at first, 2026-12-22) has NOT-050 to NOT-067: many Markdown notes in one window. Its text and file logic is unit tested and the window was rendered offscreen; not tested by hand, and staying over other windows needs the updated GNOME companion, which was not run. Also palette commands: "note" adds to one Markdown file, "todo" keeps a list, and reminders (NOT-025). The rest is not started. **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky, [Raycast Notes](https://www.raycast.com/core-features/notes). See [competitors](../03-competitors.md) for source links.
 
 Fast plain-text editor and lightweight structured local productivity system.
 
@@ -72,6 +72,9 @@ Fast plain-text editor and lightweight structured local productivity system.
 | NOT-071 | P2 | moving a list item with what is under it by dragging |
 | NOT-072 | P2 | ":" and two letters for an emoji |
 | NOT-073 | P1 | recently deleted notes, from the desktop's trash, put back |
+| NOT-080 | P2 | the part of a note between lines of `---` copied as a picture |
+| NOT-081 | P2 | the next meeting in GNOME's top bar, through the companion; off at first |
+| NOT-082 | P2 | its title there can be hidden |
 
 ## Notes window
 

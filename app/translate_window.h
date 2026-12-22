@@ -4,6 +4,7 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
+#include <QProcess>
 #include <QStringList>
 #include <QVariantList>
 #include <QtQmlIntegration>
@@ -18,7 +19,9 @@ namespace daylayer::app {
 class Companion;
 
 // The translation window (CMD-114): a text and its translation side by side. A text goes to
-// MyMemory (mymemory.translated.net) only when the user presses Translate, never while typing.
+// MyMemory (mymemory.translated.net) when the user presses Translate, and while typing only if they
+// turned that on (CMD-158); or to Argos Translate on this computer, if they chose that, and then
+// never to a website (CMD-157).
 // The window is built when opened and goes when closed; nothing is kept.
 class TranslateWindow : public QObject {
     Q_OBJECT
@@ -35,6 +38,8 @@ class TranslateWindow : public QObject {
     Q_PROPERTY(QString guessed READ guessed NOTIFY changed)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    // The commands that make the pair just asked for work offline, when it does not yet.
+    Q_PROPERTY(QString install READ install NOTIFY changed)
     // Whether use() types into the app the user came from; otherwise it copies.
     Q_PROPERTY(bool canType READ canType NOTIFY changed)
 
@@ -42,7 +47,9 @@ public:
     TranslateWindow(QQmlEngine& engine, Companion& companion, QObject* parent = nullptr);
 
     // Languages are ISO 639-1 codes; an empty `from` is guessed and an empty `to` the default.
-    void open(const QString& text, const QString& from = {}, const QString& to = {});
+    // `now` translates right away: the user has asked for it.
+    void open(const QString& text, const QString& from = {}, const QString& to = {},
+              bool now = false);
 
     // Fixed pairs the user saved as commands, "en>fr" (CMD-115).
     [[nodiscard]] static QStringList pairs();
@@ -55,7 +62,8 @@ public:
     [[nodiscard]] QString result() const { return m_result; }
     [[nodiscard]] QString guessed() const { return m_guessed; }
     [[nodiscard]] QString problem() const { return m_problem; }
-    [[nodiscard]] bool busy() const { return m_reply != nullptr; }
+    [[nodiscard]] bool busy() const { return m_reply != nullptr || m_program != nullptr; }
+    [[nodiscard]] QString install() const { return m_install; }
     [[nodiscard]] bool canType() const { return m_canType; }
 
     Q_INVOKABLE void translate(const QString& text, const QString& from, const QString& to);
@@ -75,6 +83,7 @@ signals:
 
 private:
     void next();
+    void translateHere(const QString& text);
     void stop();
 
     QQmlEngine& m_engine;
@@ -82,6 +91,8 @@ private:
     QPointer<QQuickWindow> m_window;
     std::unique_ptr<QNetworkAccessManager> m_network;
     QPointer<QNetworkReply> m_reply;
+    QPointer<QProcess> m_program; // Argos Translate.
+    QString m_install;
     QString m_text;
     QString m_from;
     QString m_to;

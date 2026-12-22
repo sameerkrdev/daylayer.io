@@ -56,6 +56,35 @@ Column {
                 fallback: qsTr("Pictures/Screenshots (default)")
             }
             SettingRow {
+                visible: Preferences.screenshotSave
+                icon: "trash"
+                title: qsTr("Move old screenshots to the trash")
+                description: Preferences.screenshotTidyDays > 0 ? qsTr("Only screenshots Daylayer saves from now on, and only while the file is as it was saved. Keep one for good with Ctrl+K, Keep it, in Screenshots and recordings.") : qsTr("Off. When it is on, Daylayer writes down which screenshots it saved, on this computer only, and tidies no other file.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("Never")
+                        },
+                        {
+                            value: "7",
+                            label: qsTr("7 days")
+                        },
+                        {
+                            value: "30",
+                            label: qsTr("30 days")
+                        },
+                        {
+                            value: "90",
+                            label: qsTr("90 days")
+                        }
+                    ]
+                    current: String(Preferences.screenshotTidyDays)
+                    onChosen: value => Preferences.screenshotTidyDays = Number(value)
+                }
+            }
+            SettingRow {
                 icon: "folder"
                 title: qsTr("Also list pictures and videos from")
                 description: qsTr("For Screenshots and recordings in the palette. More folders, one per line, such as ~/Pictures/Phone.")

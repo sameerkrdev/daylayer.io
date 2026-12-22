@@ -14,7 +14,7 @@ Snapshot 2026-12-11. Documentation and open-source project files created; reposi
 | Qt/C++/QML stack | User decided ([ADR 0001](adr/0001-stack.md)); M0 prototype measured; renderer set by [ADR 0006](adr/0006-software-rendering.md): latency target met, idle memory close (about 55 MiB RSS vs <50) |
 | Process model: one resident app + helpers | User decided ([ADR 0003](adr/0003-process-model.md)) |
 | Optional GNOME companion extension | User decided ([ADR 0004](adr/0004-gnome-companion-extension.md)); built with clipboard and windows ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)), tested in a headless GNOME 50 |
-| Community extension store | User wants it, like Raycast's; proposed in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); not started |
+| Community extension store | User wants it, like Raycast's; accepted in [ADR 0010](adr/0010-community-extension-store.md), research in [18-launcher-research](18-launcher-research.md); the app's side is built and tested here, the public list is not set up yet |
 | Public documentation site | Written in `site/` for GitBook; not published yet |
 | Screenshot manager: every Clevershot feature | User decided 2026-12-11; planned in [20-clevershot-research](20-clevershot-research.md), new IDs CAP-045 to CAP-051, MED-034, MED-035 and FIL-062 to FIL-065; none of the new IDs started |
 | Extension model: own protocol, Raycast adapter possible later | User decided ([ADR 0005](adr/0005-extension-model.md)); after core is stable |
@@ -557,3 +557,40 @@ Unit tests cover the logic in `core/`. **Not tested:** anything by hand; the pan
 AI-080 to AI-097 ([AI module](modules/ai.md#attachments-the-screen-long-chats-and-memory-ai-080-to-ai-097), [ADR 0025](adr/0025-attachments-screen-and-memory.md)): attachments, questions about the screen, Quick Fix with the changed words, find, branch, archive, deleted chats, a waiting follow-up, summaries of long chats, effort and creativity, a list of models, Ollama's server on demand, a model per place, memory from chats, icons and tags. The companion gained `chat-above` and `chat-below`.
 
 **Not tested:** anything by hand, and any real model. It was built on 2026-12-22, its unit tests pass, and the chat window was run with a stand-in server.
+
+## Browser extension — 2026-12-22
+
+CMD-180 to CMD-186 and AI-220 to AI-223 ([ADR 0035](adr/0035-browser-extension.md)): `extensions/browser`, the link in `app/launcher/browser_link.cpp`, its messages and folders in `core/browser`, the palette's rows in `app/launcher/browser_rows.cpp`, and the settings page "Browser".
+
+The extension's logic passes its tests with Node (`node --test tests/browser/*.test.js`). `tests/unit/test_browser.cpp` is written for the messages, the framing and the browsers' folders.
+
+Run on 2026-12-22 in a headless Microsoft Edge 159 with a profile of its own: connecting, open tabs, the block page during focus time (tabs that were open stay), closing a tab, a page without permission, and turning the feature off.
+
+**Not tested:** by hand; Firefox; reading a page after allowing it; the look of its two pages; Flatpak and Snap browsers; whether Firefox shows the block page for a blocked address or its own; raising the browser's window after going to a tab.
+
+### The rest of the chat (AI-160 to AI-180, 2026-12-22)
+
+Written under [ADR 0029](adr/0029-documents-and-project-notes.md): which chat opens, archiving, stopping an answer to say more, PDF and office files, dictation into the box, projects in the palette and by dragging, notes about a project, the `/` menu, preset and command fields, ready-made presets, and the palette's keys and settings. It builds and its unit tests pass; **not tested by hand**; unit tests are written (`test_ai_chats`).
+
+## MCP sign-in, more AI tools and dictation — 2026-12-22
+
+AI-190 to AI-203 ([AI module](modules/ai.md), [ADR 0030](adr/0030-mcp-sign-in-and-more-tools.md), proposed): signing in to MCP servers in the browser, instructions per server, tools per chat, a question tool, tools for apps, focus time, dictations, the selection and the screen, cron times, examples and existing chats for automations, "Ask" rows for servers, a version check for Claude Code; for dictation a list of microphones, sounds and turning other sound down.
+
+Unit tests were written with it (`test_ai_sign_in.cpp`, `test_quiet.cpp` and additions to four others). They pass. **Not tested:** by hand; no real MCP server, issuer, model, microphone or player was tried.
+
+## Palette, clipboard and window gaps — 2026-12-22
+
+CMD-150 to CMD-158, CLP-070 to CLP-074, NOT-080 to NOT-082, CAP-060 to CAP-062, WRK-090, WRK-091 and SYS-080, with [ADR 0031](adr/0031-encrypted-clipboard-history.md) and [ADR 0032](adr/0032-fetching-from-websites.md).
+
+It builds and the unit tests pass (new: `test_sealed.cpp`, `test_site_rules.cpp`). The clipboard vault was run with GNOME Keyring in a private session, and the free grid and `window.set` in a private headless GNOME 50. Also checked: the syntax of the companion's files with Node, the cells of the free grid with a small script, the known answer for AES-256-GCM against Python's `cryptography`, and the contrast of the new themes with a script.
+
+**Not tested:** anything by hand; KWallet; a real website or proxy; Argos Translate; files from TextExpander and aText (their layout comes from the documentation and from memory); the meeting in the top bar. The patent claim named in ADR 0028 has not been verified.
+
+## Extension kit and store — 2026-12-22
+
+AUT-030 to AUT-041 with CMD-026, CMD-027, AUT-018, AUT-019 and AUT-022 to AUT-024 ([the module](modules/aut.md#extensions-of-others)), under the ADRs [0033](adr/0033-extension-protocol.md) and [0034](adr/0034-extension-sandbox.md). Off at first.
+
+- Written: the protocol and manifest, the host, the sandbox, the store page, `daylayer extension`, `sdk/` and `store/`.
+- The store is not open. Its address and public key are placeholders in `app/extensions/extension_store.cpp`, and nothing is downloaded while the key is empty. The maintainer has to create the repository, the key and the address.
+- Run on 2026-12-22: `reading-list` in the real palette offscreen, and a program that tries to leave the sandbox (18 ways, with and without network).
+- **Not tested:** anything by hand. Unit tests pass; they are in `tests/unit/test_extensions.cpp`, `test_extension_process.cpp`, `sdk/test_sdk.py` and `store/scripts/test_store.py`.

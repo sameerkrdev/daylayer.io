@@ -4,6 +4,7 @@
 // they are written.
 #include "core/palette/quick_link.h"
 #include "core/palette/snippet_files.h"
+#include "core/palette/snippet_library.h"
 #include "launch.h"
 #include "launcher.h"
 #include "output_files.h"
@@ -67,7 +68,8 @@ QString exportFile(const QByteArray& json, const QString& what) {
                          : sources::tr("Could not write %1.").arg(path);
 }
 
-// The files to import from what was typed: a file, or the JSON and YAML files in a folder.
+// The files to import from what was typed: a file, or the JSON, YAML and TextExpander files in a
+// folder. A CSV file there may be anything, so it has to be named.
 QStringList importFiles(QString typed) {
     typed = typed.trimmed();
     if (typed.startsWith(u"~/")) {
@@ -78,8 +80,8 @@ QStringList importFiles(QString typed) {
         return info.isFile() ? QStringList{info.absoluteFilePath()} : QStringList();
     }
     QStringList files;
-    const QFileInfoList inside =
-        QDir(typed).entryInfoList({u"*.json"_s, u"*.yml"_s, u"*.yaml"_s}, QDir::Files, QDir::Name);
+    const QFileInfoList inside = QDir(typed).entryInfoList(
+        {u"*.json"_s, u"*.yml"_s, u"*.yaml"_s, u"*.textexpander"_s}, QDir::Files, QDir::Name);
     for (const QFileInfo& file : inside) {
         files.append(file.absoluteFilePath());
     }
@@ -337,7 +339,11 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
 PaletteItem Launcher::linkItem(const Entry& link) {
     PaletteItem entry =
         item(u"link:"_s + link.name, link.name,
-             link.icon.isEmpty() ? u"icon:link"_s : u"text:"_s + link.icon, linkActions(link));
+             link.icon.isEmpty() ? u"site:"_s + QUrl(link.value).host() : u"text:"_s + link.icon,
+             linkActions(link));
+    if (!link.value.contains(u'{')) { // Nothing left to fill in.
+        entry.link = QUrl(link.value).toString();
+    }
     entry.subtitle = link.value;
     entry.text = ([&link] {
         QStringList lines{link.value, {}};
@@ -387,7 +393,8 @@ void Launcher::importInto(bool snippets) {
     ask(
         snippets ? tr("Import snippets") : tr("Import quick links"),
         snippets ? tr("Type the path of a file or folder: a Daylayer or Raycast export, an "
-                      "Espanso match file, or Alfred's snippet files")
+                      "Espanso match file, Alfred's snippet files, or a .textexpander or CSV "
+                      "file from TextExpander or aText")
                  : tr("Type the path of a Daylayer or Raycast export"),
         [this, snippets](const QString& typed) {
             const QStringList files = importFiles(typed);
@@ -411,6 +418,56 @@ void Launcher::importInto(bool snippets) {
                 .arg(found.size());
         },
         places);
+}
+
+// Ready snippets that are not among the user's own yet (CLP-071).
+QList<PaletteItem> Launcher::libraryRows() {
+    const QHash<QString, QString> headings{{u"mail"_s, tr("Mail")},
+                                           {u"notes"_s, tr("Notes")},
+                                           {u"work"_s, tr("Development")},
+                                           {u"small"_s, tr("Small things")}};
+    QList<PaletteItem> result;
+    for (const Entry& ready : core::snippetLibrary()) {
+        if (std::ranges::find(m_store.snippets(), ready.name, &Entry::name) !=
+            m_store.snippets().end()) {
+            continue;
+        }
+        PaletteItem choice = item(
+            {}, ready.name, u"icon:text"_s,
+            {{.title = tr("Add to my snippets"),
+              .icon = u"plus"_s,
+              .run =
+                  [this, ready] {
+                      Entry added = ready;
+                      if (std::ranges::find(m_store.snippets(), ready.keyword, &Entry::keyword) !=
+                          m_store.snippets().end()) {
+                          added.keyword.clear(); // One of the user's own has it.
+                      }
+                      m_store.importSnippets({added});
+                      m_picker.refresh();
+                      watchSnippets();
+                      m_model.refresh();
+                      return added.keyword.isEmpty()
+                                 ? tr("Added “%1”, without its keyword: it is taken.")
+                                       .arg(added.name)
+                                 : tr("Added “%1”. Its keyword is %2.")
+                                       .arg(added.name, added.keyword);
+                  },
+              .after = After::Stay},
+             {.title = tr("Change it, then add it..."), .icon = u"pen"_s, .run = [this, ready] {
+                  m_form.open(false, {}, ready);
+                  return QString();
+              }}});
+        choice.subtitle = ready.value.simplified();
+        choice.kind = ready.keyword;
+        choice.section = headings.value(ready.tags.value(0));
+        choice.text = ready.value;
+        result.append(choice);
+    }
+    if (result.isEmpty()) {
+        result.append(item({}, tr("You have added all of them."), u"icon:check"_s, {}));
+    }
+    return result;
 }
 
 QList<PaletteItem> Launcher::snippetCommands() {
@@ -439,12 +496,17 @@ QList<PaletteItem> Launcher::snippetCommands() {
             After::Stay),
         command(
             u"page.import-snippets"_s, tr("Import snippets"), u"backward"_s,
-            u"load json raycast espanso alfred"_s,
+            u"load json raycast espanso alfred textexpander atext csv"_s,
             [this] {
                 importInto(true);
                 return QString();
             },
             After::Stay),
+        pageCommand(u"snippet-library"_s, u"text"_s,
+                    {u"ready templates examples mail notes add snippets"_s},
+                    {.title = tr("Snippet library"),
+                     .placeholder = tr("Search ready snippets; Enter adds one to yours"),
+                     .items = [this](const QString&) { return libraryRows(); }}),
         pageCommand(u"links"_s, u"link"_s, {u"quicklinks bookmarks search all hidden"_s},
                     {.title = tr("Quick links"),
                      .placeholder = tr("Search quick links, or #tag"),

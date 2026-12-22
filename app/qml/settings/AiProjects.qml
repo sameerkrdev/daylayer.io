@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Projects (AI-134): chats that belong together, with instructions and files that go along with
+// Projects (AI-134, AI-167, AI-168): chats that belong together, with instructions and files that go along with
 // each message.
 pragma ComponentBehavior: Bound
 
@@ -9,7 +9,8 @@ import Daylayer
 Card {
     id: card
 
-    required property AiToolsBackend tools
+    required property AiBackend backend
+    readonly property AiToolsBackend tools: backend.tools
     property var form: null // {id, files}
     property string problem
 
@@ -46,7 +47,7 @@ Card {
         SettingRow {
             icon: "folder"
             title: qsTr("Projects")
-            description: qsTr("Chats that belong together, with instructions and text files. All of it goes along with each message, to whoever answers. Choose the project in the chat window.")
+            description: qsTr("Chats that belong together, with instructions and text files. All of it goes along with each message, to whoever answers. Choose the project in the chat window, drag a chat to it there, or start one in it from the palette.")
 
             TextButton {
                 icon: "plus"
@@ -102,6 +103,16 @@ Card {
                 icon: "plus"
                 text: qsTr("Add a text file…")
                 onClicked: card.tools.chooseProjectFile()
+            }
+            Loader {
+                active: (card.form?.id ?? "") !== ""
+                visible: active
+                width: parent.width
+
+                sourceComponent: AiMemory {
+                    backend: card.backend
+                    project: card.form?.id ?? ""
+                }
             }
             Text {
                 visible: card.problem !== ""

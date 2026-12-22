@@ -196,6 +196,7 @@ const QList<Command>& table() {
         {"swap-up", "Swap with the window above", u"exchange direction"},
         {"swap-down", "Swap with the window below", u"exchange direction"},
         {"layout-picker", "Choose a layout and a place", u"zone snap picker grid"},
+        {"draw-place", "Draw its place on a grid", u"free region cells drag size"},
         {"keyboard-mode", "Move windows with the keyboard", u"mode keys resize"},
         {"edit-layout", "Edit this screen's layout", u"zone editor places"},
         {"automatic", "Tile all windows, on or off", u"automatic tiling auto"},
@@ -736,6 +737,17 @@ QString Tiling::run(const QString& what) {
         showOrSay(what == u"keyboard-mode" ? u"keys"_s : u"picker"_s);
         return {};
     }
+    if (what == u"draw-place") {
+        constexpr int kColumns = 12;
+        constexpr int kRows = 8;
+        showOrSay(u"grid"_s,
+                  {{u"columns"_s, kColumns},
+                   {u"rows"_s, kRows},
+                   {u"title"_s, tr("Draw the window's place")},
+                   {u"hint"_s,
+                    tr("Drag over the cells. Or arrows, Shift+arrows for the size, and Enter.")}});
+        return {};
+    }
     if (what == u"automatic") {
         if (m_preferences != nullptr) {
             m_preferences->setProperty("windowsAutomatic", !on("windowsAutomatic"));
@@ -772,8 +784,8 @@ QString Tiling::run(const QString& what) {
     return m_host.companion->arrange(0, what); // A key of the keyboard mode.
 }
 
-void Tiling::showOrSay(const QString& what) const {
-    m_host.companion->show(what, {}, [](bool shown) {
+void Tiling::showOrSay(const QString& what, const QJsonObject& details) const {
+    m_host.companion->show(what, details, [](bool shown) {
         if (!Companion::isRunning()) {
             launch::notify(tr("Not shown"), Companion::act(0, {}));
         } else if (!shown) {

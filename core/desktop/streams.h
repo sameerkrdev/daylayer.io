@@ -25,6 +25,8 @@ struct Stream {
     QList<qint64> processes; // Who may own it, the most likely first.
 };
 [[nodiscard]] QList<Stream> streamsOf(const QByteArray& pwDump);
+// The names of the microphones and other sources of sound in it.
+[[nodiscard]] QStringList soundSources(const QByteArray& pwDump);
 
 // Which apps play or record now. `unknown` when a stream's app cannot be told: then any app may.
 struct BusyApps {

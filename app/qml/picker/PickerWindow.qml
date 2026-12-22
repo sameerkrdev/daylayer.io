@@ -938,6 +938,8 @@ Window {
                 readonly property bool colour: modelData.kind === "colour"
                 readonly property bool link: modelData.kind === "link" || modelData.kind === "email"
                 readonly property bool files: modelData.kind === "files"
+                // The title and picture of the page, once they are there and if the user wants that.
+                readonly property var page: modelData.kind === "link" && Preferences.webPreviews && WebPictures.revision >= 0 ? WebPictures.page(modelData.text) : ({})
 
                 y: headerText.height
                 width: parent.width
@@ -960,6 +962,12 @@ Window {
                     onPositionChanged: list.currentIndex = entry.index
                     onClicked: root.backend.pickClip(card.modelData.key, false)
                 }
+                // For the link that stays chosen only.
+                Timer {
+                    running: entry.ListView.isCurrentItem && card.modelData.kind === "link" && Preferences.webPreviews
+                    interval: 600
+                    onTriggered: WebPictures.wantPage(card.modelData.text)
+                }
                 Column {
                     id: content
 
@@ -972,7 +980,7 @@ Window {
                     Text {
                         visible: text !== ""
                         width: parent.width
-                        text: card.modelData.title || card.modelData.page
+                        text: card.modelData.title || card.modelData.page || card.page.title || ""
                         color: Tokens.text
                         font.pointSize: Tokens.textBody
                         font.weight: Font.DemiBold
@@ -1029,6 +1037,17 @@ Window {
                             asynchronous: true
                             Accessible.ignored: true
                         }
+                    }
+                    Image {
+                        visible: source.toString() !== ""
+                        width: parent.width
+                        height: visible ? 96 : 0
+                        source: card.page.image || ""
+                        sourceSize: Qt.size(width * 2, height * 2)
+                        fillMode: Image.PreserveAspectFit
+                        horizontalAlignment: Image.AlignLeft
+                        asynchronous: true
+                        Accessible.ignored: true
                     }
                     // When, how big and where from; and the Ctrl+number that picks it.
                     Item {

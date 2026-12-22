@@ -35,6 +35,10 @@ struct OwnPlace {
 };
 // Empty for anything it does not understand.
 [[nodiscard]] std::optional<OwnPlace> parsePlace(const QString& text);
+// The same from three values, each checked on its own: a size "50%x100%", a place "right" with or
+// without an offset "+10 -5%", and a screen "2" or "HDMI-1". Any may be empty, not all (WRK-091).
+[[nodiscard]] std::optional<OwnPlace> placeFromValues(const QString& size, const QString& place,
+                                                      const QString& screen);
 // Where it puts a window whose frame is `frame`, inside `area`.
 [[nodiscard]] QRect placedFrame(const OwnPlace& place, const QRect& frame, const QRect& area);
 // The text for a built-in command, such as "50%x100% top left" for "left"; empty for commands

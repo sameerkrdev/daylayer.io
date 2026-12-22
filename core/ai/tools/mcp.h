@@ -26,6 +26,9 @@ struct McpServer {
     QString address;
     QString header; // Its name, such as "Authorization"; empty for none.
     bool on = false;
+    QString instructions{}; // The user's, for the model, while its tools are offered (AI-191).
+    QString clientId{};     // For a sign-in where Daylayer cannot register itself.
+    bool signedIn = false;  // Its token is in the keyring (AI-190).
 
     [[nodiscard]] bool isHttp() const { return !address.isEmpty(); }
     bool operator==(const McpServer&) const = default;

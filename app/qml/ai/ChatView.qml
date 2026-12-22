@@ -193,6 +193,12 @@ Item {
                         onClicked: view.backend.sendQueued(view.chatId)
                     }
                     TextButton {
+                        visible: view.busy && !view.summarising
+                        text: qsTr("Stop and send now")
+                        activeFocusOnTab: !view.compact
+                        onClicked: view.backend.steer(view.chatId, "")
+                    }
+                    TextButton {
                         text: qsTr("Do not send")
                         activeFocusOnTab: !view.compact
                         onClicked: view.backend.dropQueued(view.chatId)

@@ -84,6 +84,12 @@ Column {
                 text: Preferences.focusOwnCategories
                 onEdited: text => Preferences.focusOwnCategories = text
             }
+            Divider {}
+            SettingRow {
+                icon: "link"
+                title: qsTr("Websites")
+                description: qsTr("Under Browser, with Daylayer's browser extension.")
+            }
         }
     }
     Card {

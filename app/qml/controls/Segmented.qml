@@ -53,6 +53,7 @@ Rectangle {
 
                     anchors.centerIn: parent
                     text: segment.modelData.label
+                    textFormat: Text.PlainText
                     color: Tokens.text
                     font.pointSize: Tokens.textHint
                     font.weight: segment.checked ? Font.DemiBold : Font.Normal

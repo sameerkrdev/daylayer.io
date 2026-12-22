@@ -27,6 +27,7 @@ class PaletteModel : public QAbstractListModel {
     Q_PROPERTY(bool grid READ isGrid NOTIFY pageChanged)
     Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
     Q_PROPERTY(QString placeholder READ placeholder NOTIFY pageChanged)
+    Q_PROPERTY(QVariantMap cover READ cover NOTIFY pageChanged)
     // The cards above the empty palette: [{id, title, subtitle, icon, enterText}].
     Q_PROPERTY(QVariantList widgets READ widgets NOTIFY widgetsChanged)
 
@@ -63,14 +64,22 @@ public:
     [[nodiscard]] bool isGrid() const { return onPage() && m_pages.back().page.grid; }
     [[nodiscard]] QString pageTitle() const { return onPage() ? m_pages.back().page.title : ""; }
     [[nodiscard]] QString placeholder() const;
+    [[nodiscard]] QVariantMap cover() const {
+        return onPage() ? m_pages.back().page.cover : QVariantMap();
+    }
+    // Something happened in the cover; see PalettePage. Gives a message for the user, or nothing.
+    Q_INVOKABLE QString coverEvent(const QString& event, const QVariant& value);
 
     Q_INVOKABLE void setQuery(const QString& query);
     // Leaves all pages and starts an empty search; for when the palette opens.
     Q_INVOKABLE void reset();
     Q_INVOKABLE void popPage();
-    // The actions of a row: [{title, icon, confirm, deletes, keys, section}]. The row's own come
-    // first.
+    // The actions of a row: [{title, icon, confirm, deletes, keys, section, more}]. The row's own
+    // come first. `more`: it has actions of its own, subActions().
     [[nodiscard]] Q_INVOKABLE QVariantList actions(int row);
+    [[nodiscard]] Q_INVOKABLE QVariantList subActions(int row, int action);
+    // Runs one of those, as run() does.
+    Q_INVOKABLE QVariantMap runSub(int row, int action, int sub);
     // Runs one of them. {message: text for the user, hide: the palette should close}.
     Q_INVOKABLE QVariantMap run(int row, int action);
     // Runs the first one with what was typed into the row's fields.
@@ -135,11 +144,17 @@ public:
     // Queries that start with `prefix` go to `source` alone, without the prefix.
     void addPrefix(const QString& prefix, const QString& heading, const Source& source);
     void pushPage(const PalettePage& page);
+    // Puts `page` in the place of the open one with the same id. What is typed stays. False when
+    // there is none.
+    bool replacePage(const PalettePage& page);
+    [[nodiscard]] bool hasPage(const QString& id) const;
     // Asks the sources or the page again, for example when a file search has finished.
     Q_INVOKABLE void refresh();
 
 signals:
     void pageChanged();
+    // Another page is in front, or none: what was typed belonged to the last one.
+    void pageOpened();
     void widgetsChanged();
     // Show this over the palette, until a key is pressed (see launcher/preview.h).
     void presented(const QVariantMap& preview);
@@ -186,12 +201,15 @@ private:
     // Counts a use, and what was typed for it.
     void countUse(const PaletteItem& item);
     [[nodiscard]] QList<PaletteAction> actionsOf(const PaletteItem& item);
+    [[nodiscard]] QList<PaletteAction> subActionsOf(const PaletteItem& item, int action);
     // Moving a favourite.
     [[nodiscard]] QList<PaletteAction> moveActions(const QString& id);
     // Hiding a command, opening its settings.
     [[nodiscard]] QList<PaletteAction> manageActions(const QString& id);
     [[nodiscard]] PaletteAction aliasAction(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction keysAction(const QString& id, const QString& title);
+    // What is under it: free keys to take at once, typing others, and taking them away.
+    [[nodiscard]] QList<PaletteAction> keysActions(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction groupAction(const QString& id, const QString& title);
     void addToGroup(const QString& name, const QString& id);
 

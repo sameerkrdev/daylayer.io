@@ -65,7 +65,10 @@ QJsonObject serverJson(const McpServer& server) {
             {u"variables"_s, QJsonArray::fromStringList(server.variables)},
             {u"address"_s, server.address},
             {u"header"_s, server.header},
-            {u"on"_s, server.on}};
+            {u"on"_s, server.on},
+            {u"instructions"_s, server.instructions},
+            {u"clientId"_s, server.clientId},
+            {u"signedIn"_s, server.signedIn}};
 }
 
 McpServer serverOfJson(const QJsonObject& entry) {
@@ -76,7 +79,22 @@ McpServer serverOfJson(const QJsonObject& entry) {
             .variables = strings(entry.value(u"variables"_s)),
             .address = entry.value(u"address"_s).toString(),
             .header = entry.value(u"header"_s).toString(),
-            .on = entry.value(u"on"_s).toBool()};
+            .on = entry.value(u"on"_s).toBool(),
+            .instructions = entry.value(u"instructions"_s).toString(),
+            .clientId = entry.value(u"clientId"_s).toString(),
+            .signedIn = entry.value(u"signedIn"_s).toBool()};
+}
+
+QJsonObject memoryJson(const AiMemory& memory) {
+    return {{u"model"_s, memory.model},
+            {u"facts"_s, QJsonArray::fromStringList(memory.facts)},
+            {u"read"_s, memory.read.toString(Qt::ISODate)}};
+}
+
+AiMemory memoryOfJson(const QJsonObject& entry) {
+    return {.model = entry.value(u"model"_s).toString(),
+            .facts = strings(entry.value(u"facts"_s)),
+            .read = QDateTime::fromString(entry.value(u"read"_s).toString(), Qt::ISODate)};
 }
 
 QJsonObject automationJson(const Automation& entry) {
@@ -94,6 +112,8 @@ QJsonObject automationJson(const Automation& entry) {
             {u"hours"_s, entry.schedule.hours},
             {u"at"_s, entry.schedule.at.toString(u"HH:mm"_s)},
             {u"days"_s, days},
+            {u"cron"_s, entry.schedule.cron},
+            {u"chat"_s, entry.chat},
             {u"tools"_s, QJsonArray::fromStringList(entry.tools)},
             {u"on"_s, entry.on},
             {u"last"_s, entry.last.toString(Qt::ISODate)}};
@@ -104,7 +124,8 @@ Automation automationOfJson(const QJsonObject& entry) {
                       .once = QDateTime::fromString(entry.value(u"once"_s).toString(), Qt::ISODate),
                       .hours = entry.value(u"hours"_s).toInt(1),
                       .at = QTime::fromString(entry.value(u"at"_s).toString(), u"HH:mm"_s),
-                      .days = {}};
+                      .days = {},
+                      .cron = entry.value(u"cron"_s).toString()};
     const QJsonArray days = entry.value(u"days"_s).toArray();
     for (const QJsonValue day : days) {
         schedule.days.append(day.toInt());
@@ -117,7 +138,8 @@ Automation automationOfJson(const QJsonObject& entry) {
             .schedule = schedule,
             .tools = strings(entry.value(u"tools"_s)),
             .on = entry.value(u"on"_s).toBool(),
-            .last = QDateTime::fromString(entry.value(u"last"_s).toString(), Qt::ISODate)};
+            .last = QDateTime::fromString(entry.value(u"last"_s).toString(), Qt::ISODate),
+            .chat = entry.value(u"chat"_s).toString()};
 }
 
 } // namespace
@@ -240,7 +262,8 @@ void ToolSettings::load() {
         return AiProject{.id = entry.value(u"id"_s).toString(),
                          .name = entry.value(u"name"_s).toString(),
                          .instructions = entry.value(u"instructions"_s).toString(),
-                         .files = strings(entry.value(u"files"_s))};
+                         .files = strings(entry.value(u"files"_s)),
+                         .memory = memoryOfJson(entry.value(u"memory"_s).toObject())};
     });
     m_automations = listOf<Automation>(root, u"automations"_s, automationOfJson);
 }
@@ -268,7 +291,8 @@ void ToolSettings::save() const {
                                        {u"id"_s, entry.id},
                                        {u"name"_s, entry.name},
                                        {u"instructions"_s, entry.instructions},
-                                       {u"files"_s, QJsonArray::fromStringList(entry.files)}};
+                                       {u"files"_s, QJsonArray::fromStringList(entry.files)},
+                                       {u"memory"_s, memoryJson(entry.memory)}};
                                })},
         {u"automations"_s, toJson(m_automations, automationJson)}};
     makePrivateFolder(QFileInfo(m_path).path());

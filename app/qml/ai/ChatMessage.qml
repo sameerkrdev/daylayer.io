@@ -150,6 +150,17 @@ Column {
                         font.pointSize: Tokens.textHint
                     }
                     IconButton {
+                        anchors.right: copyButton.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "text"
+                        label: Preferences.aiWrapCode ? qsTr("Do not wrap long lines") : qsTr("Wrap long lines")
+                        checked: Preferences.aiWrapCode
+                        activeFocusOnTab: !message.compact
+                        onActivated: Preferences.aiWrapCode = !Preferences.aiWrapCode
+                    }
+                    IconButton {
+                        id: copyButton
+
                         anchors.right: parent.right
                         anchors.rightMargin: Tokens.space
                         anchors.verticalCenter: parent.verticalCenter
@@ -159,24 +170,42 @@ Column {
                         onActivated: message.backend.copy(block.piece.text)
                     }
                 }
-                TextEdit {
-                    id: code
+                // Sideways only, for lines that do not wrap: a touchpad, or Shift and the wheel.
+                Flickable {
+                    id: codeView
 
                     x: Tokens.padMedium
                     y: codeHead.height
                     width: parent.width - 2 * x
-                    text: codeBox.visible ? block.piece.text : ""
-                    textFormat: TextEdit.PlainText
-                    readOnly: true
-                    selectByMouse: true
-                    activeFocusOnPress: !message.compact
-                    wrapMode: TextEdit.Wrap
-                    color: Tokens.text
-                    selectionColor: Tokens.focus
-                    selectedTextColor: Tokens.surface
-                    font.family: "monospace"
-                    font.pointSize: Tokens.textHint * message.zoom
-                    Accessible.ignored: true
+                    height: code.height
+                    contentWidth: code.width
+                    contentHeight: height
+                    flickableDirection: Flickable.HorizontalFlick
+                    interactive: contentWidth > width
+                    boundsBehavior: Flickable.StopAtBounds
+                    clip: true
+
+                    WheelHandler {
+                        acceptedModifiers: Qt.ShiftModifier
+                        onWheel: event => codeView.contentX = Math.max(0, Math.min(codeView.contentWidth - codeView.width, codeView.contentX - event.angleDelta.y / 2))
+                    }
+                    TextEdit {
+                        id: code
+
+                        width: Preferences.aiWrapCode ? codeView.width : Math.max(codeView.width, implicitWidth)
+                        text: codeBox.visible ? block.piece.text : ""
+                        textFormat: TextEdit.PlainText
+                        readOnly: true
+                        selectByMouse: true
+                        activeFocusOnPress: !message.compact
+                        wrapMode: Preferences.aiWrapCode ? TextEdit.Wrap : TextEdit.NoWrap
+                        color: Tokens.text
+                        selectionColor: Tokens.focus
+                        selectedTextColor: Tokens.surface
+                        font.family: "monospace"
+                        font.pointSize: Tokens.textHint * message.zoom
+                        Accessible.ignored: true
+                    }
                 }
             }
         }

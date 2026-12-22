@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/ai/tools/schedule.h"
 
+#include "core/ai/tools/cron.h"
+
 #include <algorithm>
 
 namespace daylayer::core {
@@ -22,6 +24,10 @@ QDateTime nextRun(const Schedule& schedule, const QDateTime& after) {
         const int hour = ((after.time().hour() / step) + 1) * step;
         return hour < kDay ? QDateTime(after.date(), QTime(hour, 0))
                            : after.date().addDays(1).startOfDay();
+    }
+    if (schedule.kind == u"cron") {
+        const auto cron = cronIn(schedule.cron);
+        return cron ? nextCron(*cron, after) : QDateTime();
     }
     if (schedule.kind != u"daily" || !schedule.at.isValid()) {
         return {};

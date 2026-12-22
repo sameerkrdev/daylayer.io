@@ -58,7 +58,8 @@ bool canAlways(const AiTool& tool) {
 }
 
 bool canShare(const AiTool& tool) {
-    return tool.kind == ToolKind::Reads && tool.server.isEmpty() && tool.group != u"skills";
+    return tool.kind == ToolKind::Reads && tool.server.isEmpty() && tool.group != u"skills" &&
+           tool.group != u"ask"; // Another program must not put questions on the screen.
 }
 
 Verdict verdictOn(const AiTool& tool, const ToolRule& rule, bool everything, bool outside) {

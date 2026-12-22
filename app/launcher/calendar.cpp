@@ -113,7 +113,7 @@ void Calendar::refresh() {
         }
         return;
     }
-    if (preferences::calendarRemind() > 0) {
+    if (preferences::calendarRemind() > 0 || preferences::calendarInBar()) {
         m_tick.start();
     } else {
         m_tick.stop();

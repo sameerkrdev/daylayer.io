@@ -33,19 +33,23 @@ public:
         return m_blocked.contains(desktopId);
     }
     [[nodiscard]] bool isOn() const { return m_clock.phase() != core::FocusClock::Phase::Off; }
-    [[nodiscard]] QString status() const; // "12 minutes left".
-    void finish(bool early);
-
-signals:
-    void finished(int minutes);
-
-private:
-    [[nodiscard]] qint64 now() const { return m_time.elapsed(); }
+    // Not in a break or a pause.
     [[nodiscard]] bool isWorking() const {
         return m_clock.phase() == core::FocusClock::Phase::Work && !m_clock.isPaused();
     }
-    // `typed` as core::parseFocus() reads it.
+    [[nodiscard]] QString goal() const { return m_clock.plan().goal; }
+    [[nodiscard]] QString status() const; // "12 minutes left".
+    void finish(bool early);
+    // `typed` as core::parseFocus() reads it. A problem, or nothing.
     QString start(const QString& typed);
+
+signals:
+    void finished(int minutes);
+    // What rests may have changed: a session, a break or a pause began or ended.
+    void applied();
+
+private:
+    [[nodiscard]] qint64 now() const { return m_time.elapsed(); }
     QString toggle();
     // For `minutes`, after which it reminds; 0 for until the user goes on.
     QString pause(int minutes);

@@ -79,7 +79,28 @@ To find a site's search address, search for `test` on it and look at the address
 * **Ctrl+Shift+S** swaps the languages, **Ctrl+Shift+C** copies the translation.
 * **Save this pair as a command** makes, for example, **Translate English to French**. Give it its own keys in **Settings**, **Shortcuts**.
 
-The text goes to MyMemory (mymemory.translated.net), a free service, when you press **Ctrl+Enter** and never while you type. Do not send it secrets. It takes about 5000 letters a day.
+The text goes to MyMemory (mymemory.translated.net), a free service, when you press **Ctrl+Enter**. Do not send it secrets. It takes about 5000 letters a day. **Translate while I type** in **Settings**, **Web** sends it whenever you pause. It is off at first.
+
+### Translate on your computer
+
+Choose **This computer** under **Translate with** in **Settings**, **Web**. Then no text goes to a website, also when a language is missing. It needs Argos Translate and a package for each pair of languages. For English to German:
+
+```sh
+pipx install argostranslate
+argospm update
+argospm install translate-en_de
+```
+
+The window translates while you type, and gives you the commands for a pair that is missing. If it gives no translation the first time, run `echo hello | argos-translate --from-lang en --to-lang de` in a terminal once: it may have to download a small model, and Daylayer keeps it off the network.
+
+## Icons and pictures of websites
+
+Two switches in **Settings**, **Web**, both off at first:
+
+* **Icons of websites** shows them for quick links and bookmarks.
+* **Title and picture of links** shows them for the marked link in the clipboard history, and in the palette's preview (**Ctrl+Space**).
+
+Daylayer asks the website itself and nobody else. The website then sees your internet address and the time. Links that look private, such as one to reset a password, are left alone, but Daylayer can only guess. **Empty** deletes what was fetched. With a proxy nothing is fetched.
 
 ## Search the pages you visited
 
@@ -87,10 +108,10 @@ Turn on **Browser history** in **Settings**, **Web**. Then search for **Browser 
 
 It needs the `sqlite3` program: `sudo apt install sqlite3`. Daylayer reads a copy of the browsers' files when you open the page, deletes the copy at once, and forgets the pages when you open the palette again.
 
-Open tabs are not there yet: browsers show them only to a browser extension.
+For the tabs that are open now, use [Daylayer's browser extension](browser.md).
 
 {% hint style="info" %}
 
-The translation window and the browser history are not tested by hand yet.
+The icons, link pictures, offline translation, translation window and the browser history are not tested by hand yet.
 
 {% endhint %}

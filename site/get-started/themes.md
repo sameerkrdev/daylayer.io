@@ -9,6 +9,8 @@ Open **Settings**, then **Themes**. Choose one theme for the light look and one 
 
 In the palette, **Switch theme** lists the same themes. Enter uses one and leaves the list open, so you can try the next.
 
+**Theme gallery** in **Settings** shows all themes that came with Daylayer. Press one to use it, and again to go back. Nothing is downloaded.
+
 A theme can bring its own accent colour. It then takes the place of the one in **General**.
 
 ## Make your own

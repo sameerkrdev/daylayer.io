@@ -16,5 +16,7 @@ inline constexpr qsizetype kShownText = 2000; // Of an attachment, for the user 
 [[nodiscard]] core::AiProvider ollamaProvider();
 // The Icon.qml name for an AiAttachment's kind.
 [[nodiscard]] QString attachmentIcon(const QString& kind);
+// Selected text of any app, or else copied text, as far as it fits a question.
+[[nodiscard]] QString textToWorkOn();
 
 } // namespace daylayer::app

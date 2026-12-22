@@ -31,11 +31,12 @@ Stay in the app until the text is there. If you switch to another one, the text 
 
 | Setting | What it does |
 |---|---|
-| **Microphone** | Which one to use |
+| **Microphones** | Yours in order, such as a headset first. The first one that is connected is used |
 | **Language** | Choosing yours is faster than **Any** |
 | **Your own words** | Names and terms, one per line, spelled your way |
 | **Tidy it up** | Leaves out "um" and "uh", and puts spaces and capitals right. With **Any** as the language "um" stays, because it is a word in German |
-| **Pause music and videos** | While it listens. Off at first |
+| **Music and videos** | While it listens they go on, get quieter, or pause |
+| **Sounds** | A soft one when it begins to listen, and one when it stops. Off at first |
 | **Keep a history** | The last 200 texts, under **Past dictations**, and how many words a minute you speak. Off at first |
 
 **Try it** on the same page has a field to practise in.

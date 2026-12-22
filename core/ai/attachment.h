@@ -12,7 +12,7 @@ namespace daylayer::core {
 // Something that goes along with a message (AI-080). It is data, never instructions: its text may
 // have been written by anyone.
 struct AiAttachment {
-    QString kind; // "file", "picture", "note", "clip", "event", "selection" or "screen".
+    QString kind; // "file", "picture", "note", "clip", "event", "selection", "page" or "screen".
     QString title;
     QString text;         // For a picture, what was read in it on this computer; may be empty.
     QByteArray picture{}; // A PNG or JPEG. In memory only: it is never saved with a chat.

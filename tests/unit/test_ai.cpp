@@ -207,7 +207,8 @@ private slots:
                       {.role = u"assistant"_s,
                        .text = u"Because"_s,
                        .model = u"x"_s,
-                       .problem = u"Stopped."_s}}};
+                       .problem = u"Stopped."_s}},
+            .toolsOff = {u"web"_s, u"my-server"_s}};
         QVERIFY(store.save(chat));
         QCOMPARE(store.load(), QList<Chat>{chat});
         const QString file = folder + u'/' + chat.id + u".json"_s;

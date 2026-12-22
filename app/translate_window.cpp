@@ -2,8 +2,11 @@
 #include "translate_window.h"
 
 #include "core/answers/answers.h"
+#include "core/answers/offline_translation.h"
 #include "launcher/companion.h"
+#include "local_tools.h"
 #include "preferences.h"
+#include "program_job.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -13,6 +16,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QStandardPaths>
 
 #include <chrono>
 #include <utility>
@@ -36,7 +40,7 @@ QString pairOf(const QString& from, const QString& to) {
 TranslateWindow::TranslateWindow(QQmlEngine& engine, Companion& companion, QObject* parent)
     : QObject(parent), m_engine(engine), m_companion(companion) {}
 
-void TranslateWindow::open(const QString& text, const QString& from, const QString& to) {
+void TranslateWindow::open(const QString& text, const QString& from, const QString& to, bool now) {
     delete m_window;
     stop();
     m_text = text;
@@ -51,8 +55,8 @@ void TranslateWindow::open(const QString& text, const QString& from, const QStri
         emit changed();
     });
     QQmlComponent component(&m_engine, "Daylayer", "TranslateWindow");
-    QObject* object =
-        component.createWithInitialProperties({{u"backend"_s, QVariant::fromValue(this)}});
+    QObject* object = component.createWithInitialProperties(
+        {{u"backend"_s, QVariant::fromValue(this)}, {u"now"_s, now}});
     m_window = qobject_cast<QQuickWindow*>(object);
     if (m_window.isNull()) {
         qWarning().noquote() << "Could not load the translation window:" << component.errorString();
@@ -100,6 +104,7 @@ void TranslateWindow::translate(const QString& text, const QString& from, const 
     m_result.clear();
     m_problem.clear();
     m_guessed.clear();
+    m_install.clear();
     QString source = from;
     if (from == u"auto") {
         source = languageOf(text);
@@ -107,9 +112,11 @@ void TranslateWindow::translate(const QString& text, const QString& from, const 
     }
     m_from = source;
     m_to = to;
-    m_parts = core::translationParts(text);
+    const bool here = preferences::translateOffline();
+    m_parts = here ? QStringList{text} : core::translationParts(text);
     if (text.trimmed().isEmpty()) {
         m_problem = tr("Type the text to translate.");
+        m_parts.clear();
     } else if (m_parts.isEmpty()) {
         m_problem = tr("That is too long: MyMemory takes about 5000 letters a day.");
     } else if (source == to) {
@@ -117,7 +124,56 @@ void TranslateWindow::translate(const QString& text, const QString& from, const 
                         .arg(core::languageName(source));
         m_parts.clear();
     }
+    if (here && !m_parts.isEmpty()) {
+        m_parts.clear();
+        translateHere(text);
+        return;
+    }
     next();
+}
+
+// With Argos Translate. Whatever goes wrong, the text stays on this computer.
+void TranslateWindow::translateHere(const QString& text) {
+    constexpr qsizetype kLongest = 50'000;
+    const auto fail = [this](const QString& problem) {
+        m_problem = problem;
+        emit changed();
+    };
+    if (QStandardPaths::findExecutable(u"argos-translate"_s).isEmpty()) {
+        m_install = LocalTools::installCommand(u"argos-translate"_s);
+        fail(tr("Argos Translate is not installed. It translates on this computer. Install it "
+                "with: %1")
+                 .arg(m_install));
+        return;
+    }
+    if (text.size() > kLongest) {
+        fail(tr("That is too long for one go. Translate it in parts."));
+        return;
+    }
+    m_program = runProgram(
+        {.command = {u"argospm"_s, u"list"_s}, .input = {}}, this,
+        [this, text, fail](const ProgramResult& listed) {
+            m_program.clear();
+            if (!core::translatesOffline(core::offlinePairs(listed.output), m_from, m_to)) {
+                m_install = core::offlineInstall(m_from, m_to);
+                fail(tr("Argos Translate has no package from %1 into %2 yet. Get it in a terminal "
+                        "with: %3")
+                         .arg(core::languageName(m_from), core::languageName(m_to), m_install));
+                return;
+            }
+            m_program = runProgram(
+                {.command = core::offlineTranslation(m_from, m_to), .input = text.toUtf8()}, this,
+                [this, fail](const ProgramResult& translated) {
+                    m_program.clear();
+                    m_result = QString::fromUtf8(translated.output).trimmed();
+                    fail(translated.ok && !m_result.isEmpty()
+                             ? QString()
+                             : tr("Argos Translate gave no translation. Try it in a terminal to "
+                                  "see why."));
+                });
+            emit changed();
+        });
+    emit changed();
 }
 
 // Asks for the first of the parts left, one after the other to keep their order.
@@ -167,6 +223,7 @@ void TranslateWindow::stop() {
     if (QNetworkReply* reply = std::exchange(m_reply, nullptr)) {
         reply->abort();
     }
+    delete std::exchange(m_program, nullptr); // Which stops it.
 }
 
 void TranslateWindow::use(const QString& text) {

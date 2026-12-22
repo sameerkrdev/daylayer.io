@@ -43,11 +43,13 @@ Settings {
     property bool webEnabled: false
     property bool aiEnabled: false
     property bool everydayEnabled: false
+    property bool browserEnabled: false
     property bool calendarEnabled: false
     property bool widgetsEnabled: false
     property bool notesEnabled: false
     property bool readerEnabled: false
     property bool dictationEnabled: false
+    property bool extensionsEnabled: false // Those of others: the store and own folders.
 
     // Onboarding.
     property bool tourSeen: false // The welcome tour was finished or skipped.
@@ -56,6 +58,7 @@ Settings {
 
     // Command palette.
     property int paletteRows: 9
+    property int paletteGridColumns: 4 // 3 to 6, of pages with pictures; fewer are larger.
     property bool paletteClearQuery: true
     property bool paletteCompact: false // Only the search bar until something is typed.
     property bool paletteCompactFavorites: true // Favourites as icons in the compact bar.
@@ -109,6 +112,12 @@ Settings {
     property real aiZoom: 1 // The size of the text in chats.
     property bool aiOnTop: false // The chat window stays over the others.
     property bool aiHistory: true // AI chats are saved on this computer.
+    property int aiNewChatAfter: 5 // Minutes; 0 always starts a new chat, -1 never does.
+    property int aiArchiveAfter: 0 // Days until an unused chat goes to the archive; 0 for never.
+    property bool aiWrapCode: true // Long lines of code in answers wrap.
+    property string aiEnter: "copy" // What Enter does with an answer in the palette: copy, type or chat.
+    property string aiTab: "quick" // Where Tab in the palette asks: quick, or chat for the window.
+    property bool aiTabHint: true // "Ask AI" with its key beside the search.
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
     property int calculatorRemPixels: 16 // CSS pixels to the rem, for "2 rem in px".
     property string calculatorDecimal: "auto" // auto (the computer's language), point or comma
@@ -116,6 +125,10 @@ Settings {
     property string ownCurrency: "" // A code such as EUR, for "20 usd"; empty for the computer's.
     property string networkProxy: "system" // system, none, or http://host:port or socks5://host:port
     property bool trayIcon: false // Where the desktop shows such icons.
+    property string translateWith: "mymemory" // Or "offline".
+    property bool translateLive: false // Sends the text while it is typed.
+    property bool webIcons: false // Fetches the icons of websites.
+    property bool webPreviews: false // And the title and picture of links.
     property string translateFrom: "en" // ISO 639-1 codes, for "hello in german".
     property string translateTo: "de"
 
@@ -124,6 +137,8 @@ Settings {
     property string calendarFiles: "" // .ics files read as well, one per line.
     property int calendarBefore: 10 // Minutes before a meeting is on top; 0 for never.
     property int calendarRemind: 0 // Minutes before it a notification comes; 0 for none.
+    property bool calendarInBar: false // The next meeting in GNOME's top bar.
+    property bool calendarInBarTitle: true
     property bool calendarWholeDays: true
     property bool calendarOnlyCalls: false // On top, on the card and in notifications.
 
@@ -140,7 +155,8 @@ Settings {
     // Dictation (settings/DictationSettings.qml).
     property string dictationModel: "base" // An id of SpeechModels.
     property string dictationLanguage: "auto" // A code of LocalTools.speechLanguages.
-    property string dictationMicrophone: "" // A device name; empty for the desktop's.
+    property string dictationMicrophone: "" // The only one, from before there was a list.
+    property string dictationMicrophones: "" // Device names in order, one per line.
     property string dictationVocabulary: "" // Names and words, one per line.
     property bool dictationTidy: true // Leave out "um", put spaces and capitals right.
     property string dictationOutput: "type" // type or copy
@@ -150,6 +166,8 @@ Settings {
     property string dictationInstructions: ""
     property string dictationStyles: "" // "Slack: short and friendly", one app a line.
     property bool dictationPauseMedia: false
+    property bool dictationLowerMedia: false // Unless it pauses.
+    property bool dictationSounds: false
 
     // Windows (settings/WindowsSettings.qml).
     property int windowsGap: 0 // Pixels around and between tiled windows.
@@ -186,6 +204,13 @@ Settings {
     property bool focusRestoreApps: false // Start the apps again that it quit.
     property bool focusBar: true
 
+    // The browser extension (settings/BrowserSettings.qml).
+    property bool browserTabs: true // Open tabs in the palette.
+    property bool browserPages: true // Pages for the AI, when the user asks.
+    property bool browserDictation: false // A dictation style by website.
+    property string browserSiteMode: "off" // In focus time: off, block (the list) or allow (only it).
+    property string browserSites: "" // One per line.
+
     // Apps asked to close when unused (settings/AppsSettings.qml): a name per line, and "= 10"
     // for minutes of its own.
     property string autoQuitApps: ""
@@ -205,6 +230,7 @@ Settings {
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
     property string capturesAlsoIn: "" // More folders for the captures page, one per line.
     property string screenshotTool: "pen"
+    property int screenshotTidyDays: 0 // Older ones go to the trash; 0 for never.
     property bool screenshotCursor: false // The mouse pointer is in screenshots.
     property bool screenshotToolbar: false // So are the overlay's toolbars, where they are over the area.
     // Drawing tool keys that differ from the ones in MarkupTools, as "tool=key" separated by

@@ -41,4 +41,9 @@ struct FreeTime {
 [[nodiscard]] QList<FreeTime> freeTimes(const QList<CalendarEvent>& events, const QDateTime& now,
                                         int days, QTime opens, QTime closes);
 
+// The words about a meeting in the top bar: "Stand-up in 12 min", "Stand-up now", or without its
+// title "Meeting in 12 min". Titles come from others: one line, and cut (NOT-081).
+[[nodiscard]] QString meetingWords(const QString& title, const QDateTime& start,
+                                   const QDateTime& now);
+
 } // namespace daylayer::core

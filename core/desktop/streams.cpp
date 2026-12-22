@@ -76,6 +76,18 @@ QList<Stream> streamsOf(const QByteArray& pwDump) {
     return result;
 }
 
+QStringList soundSources(const QByteArray& pwDump) {
+    QStringList names;
+    const QJsonArray objects = QJsonDocument::fromJson(pwDump).array();
+    for (const QJsonValue object : objects) {
+        const QJsonValue node = object[u"info"][u"props"];
+        if (node[u"media.class"].toString().startsWith(u"Audio/Source")) {
+            names.append(node[u"node.name"].toString());
+        }
+    }
+    return names;
+}
+
 BusyApps busyApps(const QList<Stream>& streams, const std::function<QList<qint64>(qint64)>& parents,
                   const QHash<qint64, QString>& appOfProcess) {
     const auto owner = [&](const Stream& stream) {

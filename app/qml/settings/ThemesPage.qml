@@ -15,6 +15,7 @@ Column {
     property bool failed: false
     property string writtenTo // The file made last.
     property bool pasting: false
+    signal galleryWanted
 
     function say(text, problem) {
         message = text;
@@ -141,7 +142,7 @@ Column {
                                 dark: look.modelData,
                                 colors: {}
                             }
-                        ].concat(ThemeCatalog.all.filter(theme => theme.dark === look.modelData))
+                        ].concat(ThemeCatalog.chosenOnes.filter(theme => theme.dark === look.modelData))
 
                         Column {
                             id: choice
@@ -267,6 +268,17 @@ Column {
             Column {
                 width: parent.width
                 spacing: Tokens.padMedium
+
+                SettingRow {
+                    icon: "grid"
+                    title: qsTr("Theme gallery")
+                    description: qsTr("%1 ready themes that came with Daylayer. The one you use then shows here, to copy and change.").arg(ThemeCatalog.builtIn.length)
+
+                    TextButton {
+                        text: qsTr("Open the gallery")
+                        onClicked: page.galleryWanted()
+                    }
+                }
 
                 SettingRow {
                     icon: "accent"

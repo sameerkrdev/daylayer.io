@@ -10,6 +10,7 @@
 #include "palette_model.h"
 #include "preferences.h"
 #include "preview.h"
+#include "saved_pictures.h"
 #include "sources.h"
 #include "web.h"
 
@@ -481,6 +482,28 @@ QString copyPicture(const QString& path) {
     return {};
 }
 
+// For a screenshot that would go to the trash one day (CAP-061).
+void addKeepAction(PaletteItem& capture, const QString& path) {
+    bool kept = false;
+    if (!saved_pictures::isListed(path, kept)) {
+        return;
+    }
+    if (kept) {
+        capture.kind = sources::tr("Kept");
+    }
+    capture.actions.append({.title = kept ? sources::tr("Tidy it with the others again")
+                                          : sources::tr("Keep it: never tidy it away"),
+                            .icon = u"pin"_s,
+                            .run =
+                                [path, kept] {
+                                    saved_pictures::keep(path, !kept);
+                                    return kept ? sources::tr(
+                                                      "It goes to the trash when it is old enough.")
+                                                : sources::tr("Kept.");
+                                },
+                            .after = After::Stay});
+}
+
 QString copyNewestScreenshot() {
     for (const QFileInfo& info : captures(false)) {
         if (isPicture(info)) {
@@ -535,6 +558,7 @@ QList<PaletteItem> Launcher::captureRows(const QString& query) {
             if (preferences::extensionOn(u"reader"_s)) {
                 capture.actions.insert(1, readAction(info.filePath()));
             }
+            addKeepAction(capture, info.filePath());
         }
         result << capture;
     }

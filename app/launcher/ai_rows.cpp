@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // AI answers in the palette: questions, and AI commands (AI-047, AI-050). Every row that sends
 // something says where it goes.
+#include "ai/ai_parts.h"
 #include "core/palette/snippet.h"
 #include "launch.h"
 #include "launcher.h"
 #include "palette.h"
 #include "palette_model.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QClipboard>
@@ -39,16 +41,6 @@ constexpr std::chrono::milliseconds kSelectionDelay{250};
 // Whether the prompt has this placeholder, with or without modifiers.
 bool uses(const core::AiCommand& command, const QString& placeholder) {
     return command.prompt.contains(u'{' + placeholder);
-}
-
-// Selected text, or else copied text.
-QString textToWorkOn() {
-    const QClipboard* clipboard = QGuiApplication::clipboard();
-    QString text;
-    if (clipboard->supportsSelection()) {
-        text = clipboard->text(QClipboard::Selection);
-    }
-    return (text.trimmed().isEmpty() ? clipboard->text() : text).left(kMaxText);
 }
 
 bool hasWords(const QString& query, const QString& text) {
@@ -114,10 +106,18 @@ void Launcher::loadAi() {
         const QList<core::AiPreset> presets = m_ai.allPresets();
         for (const core::AiPreset& preset : presets) {
             items << window(u"ai.preset."_s + preset.id, tr("New chat: %1").arg(preset.name),
-                            u"ai preset "_s + preset.tags);
+                            u"ai ask preset "_s + preset.tags);
             if (!preset.icon.isEmpty()) {
                 items.last().icon = u"icon:"_s + preset.icon;
             }
+        }
+        const QVariantList projects = m_ai.tools()->projectRows();
+        for (const QVariant& project : projects) {
+            const QVariantMap row = project.toMap();
+            items << window(u"ai.project."_s + row.value(u"id"_s).toString(),
+                            tr("New chat in %1").arg(row.value(u"name"_s).toString()),
+                            u"ai project"_s);
+            items.last().icon = u"icon:folder"_s;
         }
         const auto direct = [](const QString& id, const QString& title, const QString& icon,
                                const QString& keywords, const std::function<void()>& run) {
@@ -150,8 +150,46 @@ void Launcher::loadAi() {
         for (const core::AiCommand& command : commands) {
             items << aiCommandRow(command);
         }
+        items << askServerRows();
     }
     m_model.setGroup(tr("AI"), items, PaletteModel::Home::SearchOnly);
+}
+
+// "Ask GitHub": a question for the tools of one MCP server, in the chat window (AI-198).
+QList<PaletteItem> Launcher::askServerRows() {
+    QList<PaletteItem> result;
+    if (!m_ai.tools()->on()) {
+        return result;
+    }
+    for (const core::McpServer& server : m_ai.tools()->settings().servers()) {
+        if (!server.on) {
+            continue;
+        }
+        const QString title = tr("Ask %1").arg(core::visibleText(server.name));
+        const auto send = [this, group = core::shortName(server.name)](const QString& question) {
+            if (question.trimmed().isEmpty()) {
+                return tr("Write a question.");
+            }
+            m_palette.hide();
+            m_ai.askInWindow(u'@' + group + u' ' + question.trimmed());
+            return QString();
+        };
+        PaletteItem entry = item(u"page.ai.server."_s + server.id, title, u"icon:layers"_s,
+                                 {{.title = tr("Ask"),
+                                   .icon = u"play"_s,
+                                   .run =
+                                       [this, title, send] {
+                                           ask(title, tr("Your question"), send);
+                                           return QString();
+                                       },
+                                   .after = After::Stay}});
+        entry.keywords = {u"ai mcp server tools "_s};
+        entry.kind = tr("AI command");
+        entry.fields = {{.name = tr("Question")}};
+        entry.runFields = [send](const QStringList& values) { return send(values.value(0)); };
+        result << entry;
+    }
+    return result;
 }
 
 bool Launcher::openOwnWindow(const QString& id, const QString& activationToken) {
@@ -164,10 +202,18 @@ bool Launcher::openOwnWindow(const QString& id, const QString& activationToken) 
 
 bool Launcher::openChat(const QString& id, const QString& activationToken) {
     const QString preset = u"ai.preset."_s;
-    if ((id != u"ai.chat" && !id.startsWith(preset)) || !m_ai.available()) {
+    const QString project = u"ai.project."_s;
+    if ((id != u"ai.chat" && !id.startsWith(preset) && !id.startsWith(project)) ||
+        !m_ai.available()) {
         return false;
     }
     m_palette.hide();
+    if (id.startsWith(project)) {
+        const QString chat = m_ai.newChat({});
+        m_ai.setChatProject(chat, id.sliced(project.size()));
+        m_ai.openWindow(chat, {}, activationToken);
+        return true;
+    }
     m_ai.openWindow({}, id.startsWith(preset) ? id.sliced(preset.size()) : QString(),
                     activationToken);
     return true;
@@ -207,7 +253,8 @@ void Launcher::startAiCommand(const core::AiCommand& command, const QString& tex
         .selection = text,
         .arguments = arguments};
     const QString chat = m_ai.ask(command.name, core::expandSnippet(command.prompt, context),
-                                  m_ai.commandModel(command), true);
+                                  m_ai.commandModel(command), true,
+                                  {.effort = command.effort, .creativity = command.creativity});
     if (command.id == u"fix") {
         m_ai.setOriginal(chat, text);
     }
@@ -242,7 +289,7 @@ void Launcher::askAbout(const QString& what) {
         m_palette.setStatus(tr("Its model is gone. Choose another in Settings, AI answers."));
         return;
     }
-    const QString chat = m_ai.newQuickChat();
+    const QString chat = m_ai.openQuick();
     m_palette.showAnswer(chat, u"show"_s);
     if (what == u"file") {
         m_ai.attachFile(chat);
@@ -257,6 +304,10 @@ void Launcher::askAbout(const QString& what) {
 void Launcher::setUpAttachments() {
     m_ai.setOffers(
         [this](const QString& kind, const QString& query) { return aiOffers(kind, query); });
+    connect(m_ai.tools(), &AiTools::changed, this, &Launcher::loadAi); // Its projects.
+    connect(&m_ai, &Ai::dictationWanted, this, &Launcher::dictateToChat);
+    connect(&m_dictation, &Dictation::changed, this,
+            [this] { m_ai.setDictating(m_dictation.state() != Dictation::State::Idle); });
     connect(&m_ai, &Ai::screenWanted, this, &Launcher::lookAtScreen);
     connect(&m_ai, &Ai::quickWanted, this, [this](const QString& chat) {
         m_palette.show({});
@@ -267,6 +318,22 @@ void Launcher::setUpAttachments() {
             emit m_ai.message(
                 tr("Log out and in once, so that the chat can stay over other windows."));
         });
+    });
+}
+
+void Launcher::dictateToChat(const QString& chat) {
+    if (m_dictation.state() == Dictation::State::Idle &&
+        (!preferences::extensionOn(u"dictation"_s) || !Dictation::missing().isEmpty())) {
+        emit m_ai.message(tr("Turn on and set up Dictation in the settings first."));
+        return;
+    }
+    dictate({}, [this, chat](const QString& text) {
+        const bool window = m_ai.isInWindow(chat);
+        if (window || m_palette.isVisible()) {
+            emit m_ai.dictated(chat, text, window);
+        } else {
+            showDictated(text); // Closed meanwhile.
+        }
     });
 }
 

@@ -4,6 +4,7 @@
 // with the message only. Pictures are kept in memory and never saved.
 #include "ai/ai.h"
 #include "ai/ai_parts.h"
+#include "ai/document_text.h"
 #include "platform/linux/portal.h"
 #include "vision/picture_reader.h"
 
@@ -52,6 +53,22 @@ QByteArray encoded(QImage picture) {
     return data;
 }
 
+// Cuts the text to what fits, and says so to the model there and to the user in what it returns.
+QString fit(core::AiAttachment& item, bool cut) {
+    const QLocale locale;
+    const qsizetype all = item.text.size();
+    item.text = core::fittingText(item.text);
+    const QString kept = locale.toString(item.text.size());
+    if (!cut && all == item.text.size()) {
+        return Ai::tr("%1 characters").arg(kept);
+    }
+    const QString size =
+        cut ? Ai::tr("Cut: only the first %1 characters").arg(kept)
+            : Ai::tr("Cut: only the first %1 of %2 characters").arg(kept, locale.toString(all));
+    item.text += u"\n[Cut here: the rest does not go along.]"_s;
+    return size;
+}
+
 } // namespace
 
 QString attachmentIcon(const QString& kind) {
@@ -70,6 +87,9 @@ QString attachmentIcon(const QString& kind) {
     if (kind == u"event") {
         return u"calendar"_s;
     }
+    if (kind == u"page") {
+        return u"link"_s;
+    }
     return u"text"_s;
 }
 
@@ -79,6 +99,9 @@ QVariantList Ai::attached(const QString& id) const {
     QVariantList result;
     for (const Draft& draft : m_drafts.value(id)) {
         QString details = draft.size;
+        if (draft.reading && draft.item.picture.isEmpty()) {
+            details = tr("Reading its text...");
+        }
         if (!draft.item.picture.isEmpty() && !sees) {
             if (draft.reading) {
                 details = tr("Reading its text...");
@@ -108,30 +131,29 @@ void Ai::detach(const QString& id, int index) {
     }
 }
 
-void Ai::attach(const QString& id, core::AiAttachment attachment) {
+bool Ai::canAttach(const QString& id) {
     if (!m_chats.contains(id)) {
-        return;
+        return false;
     }
     if (m_drafts.value(id).size() >= core::kMostAttachments) {
         emit message(tr("No more than %1 things fit to one message.").arg(core::kMostAttachments));
+        return false;
+    }
+    return true;
+}
+
+void Ai::attach(const QString& id, core::AiAttachment attachment, bool cut) {
+    if (!canAttach(id)) {
         return;
     }
     if (attachment.text.trimmed().isEmpty() && attachment.picture.isEmpty()) {
         emit message(tr("There is nothing in it to attach."));
         return;
     }
-    const QLocale locale;
-    const qsizetype all = attachment.text.size();
-    attachment.text = core::fittingText(attachment.text);
     attachment.title = attachment.title.simplified();
-    QString size;
+    QString size = fit(attachment, cut);
     if (!attachment.picture.isEmpty()) {
-        size = tr("Picture, %1").arg(locale.formattedDataSize(attachment.picture.size()));
-    } else if (all > attachment.text.size()) {
-        size = tr("The first %1 of %2 characters")
-                   .arg(locale.toString(attachment.text.size()), locale.toString(all));
-    } else {
-        size = tr("%1 characters").arg(locale.toString(all));
+        size = tr("Picture, %1").arg(QLocale().formattedDataSize(attachment.picture.size()));
     }
     m_drafts[id].append({.item = std::move(attachment), .size = size});
     emit attachmentsChanged(id);
@@ -174,19 +196,59 @@ void Ai::readPictures(const QString& id) {
     emit attachmentsChanged(id);
 }
 
-void Ai::attachUrls(const QString& id, const QList<QUrl>& urls) {
-    for (const QUrl& url : urls) {
-        const QFileInfo info(url.toLocalFile());
-        const QString name = info.fileName();
-        QFile file(info.filePath());
-        if (!url.isLocalFile() || !info.isFile() || info.size() > kMaxFile ||
-            !file.open(QIODevice::ReadOnly)) {
-            emit message(tr("“%1” is not a file of at most 20 MB that can be read.").arg(name));
-            continue;
+// A PDF or office document: its text is read in the background (AI-163, AI-164).
+void Ai::attachDocument(const QString& id, const QString& path) {
+    if (!canAttach(id)) {
+        return;
+    }
+    const int ticket = ++m_ticket;
+    m_drafts[id].append(
+        {.item = {.kind = u"file"_s, .title = QFileInfo(path).fileName().simplified(), .text = {}},
+         .size = {},
+         .reading = true,
+         .ticket = ticket});
+    emit attachmentsChanged(id);
+    readDocument(path, this, [this, id, ticket](const DocumentText& read) {
+        const auto drafts = m_drafts.find(id);
+        if (drafts == m_drafts.end()) {
+            return; // Closed meanwhile.
         }
-        const QByteArray data = file.readAll();
-        QBuffer buffer;
-        buffer.setData(data);
+        const auto draft = std::ranges::find(*drafts, ticket, &Draft::ticket);
+        if (draft == drafts->end()) {
+            return; // Taken away meanwhile.
+        }
+        if (read.problem.isEmpty()) {
+            draft->item.text = read.text;
+            draft->size = fit(draft->item, read.cut);
+            draft->reading = false;
+        } else {
+            emit message(tr("“%1” is not attached. %2").arg(draft->item.title, read.problem));
+            drafts->erase(draft);
+        }
+        emit attachmentsChanged(id);
+    });
+}
+
+void Ai::attachPath(const QString& id, const QString& path) {
+    const QFileInfo info(path);
+    const QString name = info.fileName();
+    QFile file(path);
+    if (!info.isFile() || !file.open(QIODevice::ReadOnly)) {
+        emit message(tr("“%1” cannot be read.").arg(name));
+        return;
+    }
+    const bool whole = info.size() <= kMaxFile;
+    if (isDocument(path)) {
+        if (whole) {
+            attachDocument(id, path);
+        } else {
+            emit message(tr("“%1” is larger than 20 MB.").arg(name));
+        }
+        return;
+    }
+    QByteArray data = whole ? file.readAll() : file.read(kMaxTextFile);
+    if (whole) {
+        QBuffer buffer(&data);
         buffer.open(QIODevice::ReadOnly);
         QImageReader reader(&buffer);
         reader.setAutoTransform(true);
@@ -196,15 +258,21 @@ void Ai::attachUrls(const QString& id, const QList<QUrl>& urls) {
                         .title = name,
                         .text = {},
                         .picture = encoded(reader.read())});
-            continue;
+            return;
         }
-        const auto text = data.size() <= kMaxTextFile ? core::textIn(data) : std::nullopt;
-        if (!text) {
-            emit message(
-                tr("“%1” is neither a picture nor a text file of at most 2 MB.").arg(name));
-            continue;
-        }
-        attach(id, {.kind = u"file"_s, .title = name, .text = *text});
+    }
+    data.truncate(kMaxTextFile);
+    const auto text = core::textIn(data);
+    if (!text) {
+        emit message(tr("“%1” is not a text, a document or a picture that can be read.").arg(name));
+        return;
+    }
+    attach(id, {.kind = u"file"_s, .title = name, .text = *text}, info.size() > kMaxTextFile);
+}
+
+void Ai::attachUrls(const QString& id, const QList<QUrl>& urls) {
+    for (const QUrl& url : urls) {
+        attachPath(id, url.toLocalFile());
     }
 }
 
@@ -265,13 +333,26 @@ void Ai::attachOffer(const QString& id, int index) {
 }
 
 void Ai::attachScreen(const QString& id, const QString& what) {
-    if (m_chats.contains(id) && m_waiting.isEmpty()) {
+    if (m_chats.contains(id) && m_waiting.isEmpty() && !m_look) {
         m_waiting = id;
         emit screenWanted(what);
     }
 }
 
+void Ai::look(const QString& what, const ToolSources::Seen& done) {
+    if (m_look || !m_waiting.isEmpty()) {
+        done({}, u"Another picture is being taken. Try again later."_s);
+        return;
+    }
+    m_look = done;
+    emit screenWanted(what);
+}
+
 void Ai::takeScreen(const QImage& picture, const QString& title, const QString& problem) {
+    if (m_look) {
+        std::exchange(m_look, {})(picture.isNull() ? QByteArray() : encoded(picture), problem);
+        return;
+    }
     const QString id = m_waiting;
     if (!picture.isNull()) {
         // Not even its text is saved with the chat.

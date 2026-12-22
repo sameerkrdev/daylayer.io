@@ -536,6 +536,26 @@ std::optional<NoteEdit> continueNote(const QString& text, qsizetype cursor) {
                     .selectionEnd = cursor + next.size()};
 }
 
+QString noteSlide(const QString& text, qsizetype position) {
+    static const QRegularExpression rule(u"^ {0,3}-(?:[ \\t]*-){2,}[ \\t]*$"_s);
+    qsizetype start = 0;
+    qsizetype at = 0;
+    bool code = false;
+    for (const QString& line : text.split(u'\n')) {
+        const qsizetype next = at + line.size() + 1;
+        if (line.trimmed().startsWith(u"```")) {
+            code = !code;
+        } else if (!code && rule.match(line).hasMatch()) {
+            if (position < at) {
+                return text.sliced(start, at - start).trimmed();
+            }
+            start = std::min(next, text.size());
+        }
+        at = next;
+    }
+    return text.sliced(start).trimmed();
+}
+
 QString plainNote(const QString& text) {
     int fence = 0;
     QStringList result;

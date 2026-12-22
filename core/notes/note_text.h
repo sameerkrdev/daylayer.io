@@ -67,6 +67,9 @@ struct NoteEdit {
 
 // The first line with text, without its Markdown signs; empty for an empty note.
 [[nodiscard]] QString noteTitle(const QString& text);
+// The part of a note around `position` that lines of "---" set apart, as slides are written in
+// Markdown; the whole note without such lines (NOT-080).
+[[nodiscard]] QString noteSlide(const QString& text, qsizetype position);
 // Without the signs of headings, bold, links and so on. Lists stay lists.
 [[nodiscard]] QString plainNote(const QString& text);
 // The pictures of a note that are files on this computer, each once. `folder` is where relative

@@ -8,10 +8,14 @@ import Daylayer
 Column {
     id: page
 
+    property Extensions extensions: null
     readonly property int most: 4
     readonly property var chosen: Preferences.widgets.split(" ").filter(id => id in kinds)
     // [icon, name, what it shows, the feature it belongs to]
-    readonly property var kinds: ({
+    readonly property var kinds: (extensions?.cards ?? []).reduce((all, card) => Object.assign(all, {
+            [card.id]: ["grid", card.title, qsTr("From the extension %1. Its program runs when the palette opens, at most every five minutes.").arg(card.name), "extensions"]
+        }), Object.assign({}, own))
+    readonly property var own: ({
             next: ["calendar", qsTr("Next event"), qsTr("Your next meeting today; Enter joins its call when it is near."), "calendar"],
             schedule: ["calendar", qsTr("Today"), qsTr("How many events are left today and until when; Enter shows your schedule."), "calendar"],
             notes: ["pen", qsTr("Notes"), qsTr("The note you changed last; Enter opens it."), "notes"],

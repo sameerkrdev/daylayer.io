@@ -2,6 +2,7 @@
 #include "palette_model.h"
 
 #include "core/files/file_search.h"
+#include "core/palette/suggest_keys.h"
 #include "launcher/preview.h"
 #include "preferences.h"
 
@@ -159,6 +160,7 @@ void PaletteModel::reset() {
     m_query.clear();
     rebuild();
     emit pageChanged();
+    emit pageOpened();
 }
 
 void PaletteModel::refresh() {
@@ -175,6 +177,7 @@ void PaletteModel::pushPage(const PalettePage& page) {
     m_query.clear();
     rebuild();
     emit pageChanged();
+    emit pageOpened();
 }
 
 void PaletteModel::popPage() {
@@ -185,6 +188,32 @@ void PaletteModel::popPage() {
     m_query.clear();
     refresh(); // The page below may have changed meanwhile.
     emit pageChanged();
+    emit pageOpened();
+}
+
+bool PaletteModel::hasPage(const QString& id) const {
+    return std::ranges::any_of(m_pages, [&id](const OpenPage& open) { return open.page.id == id; });
+}
+
+bool PaletteModel::replacePage(const PalettePage& page) {
+    const auto open = std::ranges::find_if(
+        m_pages, [&page](const OpenPage& one) { return one.page.id == page.id; });
+    if (open == m_pages.end()) {
+        return false;
+    }
+    open->page = page;
+    open->items = page.filtered ? page.items({}) : QList<PaletteItem>();
+    if (&*open == &m_pages.back()) {
+        rebuild();
+        emit pageChanged();
+    }
+    return true;
+}
+
+QString PaletteModel::coverEvent(const QString& event, const QVariant& value) {
+    // A copy: it may close the page.
+    const auto happened = onPage() ? m_pages.back().page.onCover : nullptr;
+    return happened ? happened(event, value) : QString();
 }
 
 void PaletteModel::setGroup(const QString& heading, const QList<PaletteItem>& items, Home home) {
@@ -374,6 +403,15 @@ PaletteAction PaletteModel::aliasAction(const QString& id, const QString& title)
 }
 
 PaletteAction PaletteModel::keysAction(const QString& id, const QString& title) {
+    return {.title = m_store.keysOf(id).isEmpty()
+                         ? tr("Set a keyboard shortcut...")
+                         : tr("Change the shortcut (%1)...").arg(m_store.keysOf(id)),
+            .icon = u"keyboard"_s,
+            .run = {},
+            .submenu = [this, id, title] { return keysActions(id, title); }};
+}
+
+QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString& title) {
     const auto items = [this, id](const QString& query) {
         const QString keys =
             QKeySequence(query, QKeySequence::PortableText).toString(QKeySequence::PortableText);
@@ -409,16 +447,48 @@ PaletteAction PaletteModel::keysAction(const QString& id, const QString& title) 
                            .items = items,
                            .filtered = false,
                            .keys = true};
-    return {.title = m_store.keysOf(id).isEmpty()
-                         ? tr("Set a keyboard shortcut...")
-                         : tr("Change the shortcut (%1)...").arg(m_store.keysOf(id)),
-            .icon = u"keyboard"_s,
-            .run =
-                [this, page] {
-                    pushPage(page);
-                    return QString();
-                },
-            .after = PaletteAction::After::Stay};
+    QList<PaletteAction> actions{{.title = tr("Press the keys..."),
+                                  .icon = u"keyboard"_s,
+                                  .run =
+                                      [this, page] {
+                                          pushPage(page);
+                                          return QString();
+                                      },
+                                  .after = PaletteAction::After::Stay}};
+    const auto take = [this, id](const QString& label, const QString& icon, const QString& keys,
+                                 const QString& message) {
+        return PaletteAction{.title = label,
+                             .icon = icon,
+                             .run =
+                                 [this, id, keys, message] {
+                                     setKeys(id, keys);
+                                     refresh();
+                                     return message;
+                                 },
+                             .after = PaletteAction::After::Stay};
+    };
+    QStringList taken;
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        taken << preferences::shortcutKeys(shortcut);
+    }
+    for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
+        taken << shortcut.keys;
+    }
+    constexpr int kOffered = 3;
+    for (int i = 0; i < kOffered; ++i) {
+        const QString keys = core::suggestKeys(title, taken);
+        if (keys.isEmpty()) {
+            break;
+        }
+        taken << keys;
+        actions.append(
+            take(tr("Use %1").arg(keys), u"plus"_s, keys,
+                 tr("%1 runs it now; the desktop may ask you to allow it everywhere.").arg(keys)));
+    }
+    if (const QString now = m_store.keysOf(id); !now.isEmpty()) {
+        actions.append(take(tr("Remove %1").arg(now), u"close"_s, {}, tr("Removed.")));
+    }
+    return actions;
 }
 
 QString PaletteModel::keysText(int key, int modifiers) {
@@ -740,12 +810,16 @@ QVariantList listed(const QList<PaletteAction>& actions) {
                                 {u"confirm"_s, action.asks()},
                                 {u"deletes"_s, action.after == PaletteAction::After::Delete},
                                 {u"keys"_s, action.keys},
-                                {u"section"_s, action.section}});
+                                {u"section"_s, action.section},
+                                {u"more"_s, static_cast<bool>(action.submenu)}});
     }
     return list;
 }
 
 QVariantMap ranAction(const PaletteAction& action) {
+    if (!action.run) {
+        return {}; // One that only has others under it.
+    }
     const QString message = action.run();
     return {{u"message"_s, message},
             {u"hide"_s, action.after != PaletteAction::After::Stay && message.isEmpty()}};
@@ -758,6 +832,34 @@ QVariantList PaletteModel::actions(int row) {
         return {};
     }
     return listed(actionsOf(m_rows.at(static_cast<std::size_t>(row)).item));
+}
+
+QList<PaletteAction> PaletteModel::subActionsOf(const PaletteItem& item, int action) {
+    const PaletteAction parent = actionsOf(item).value(action);
+    return parent.submenu ? parent.submenu() : QList<PaletteAction>();
+}
+
+QVariantList PaletteModel::subActions(int row, int action) {
+    if (row < 0 || row >= rowCount()) {
+        return {};
+    }
+    return listed(subActionsOf(m_rows.at(static_cast<std::size_t>(row)).item, action));
+}
+
+QVariantMap PaletteModel::runSub(int row, int action, int sub) {
+    if (row < 0 || row >= rowCount()) {
+        return {};
+    }
+    // Copies: running it may rebuild the rows.
+    const PaletteItem item = m_rows.at(static_cast<std::size_t>(row)).item;
+    const PaletteAction chosen = subActionsOf(item, action).value(sub);
+    if (!chosen.run) {
+        return {};
+    }
+    if (!item.id.isEmpty() && action < item.actions.size()) {
+        countUse(item);
+    }
+    return ranAction(chosen);
 }
 
 QVariantList PaletteModel::widgetActions(int widget) const {

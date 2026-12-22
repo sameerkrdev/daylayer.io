@@ -54,6 +54,9 @@ signals:
     void failed(const QString& problem);
 
 private:
+    // Asks PipeWire which of the user's microphones are there, then records.
+    void findMicrophone(const QStringList& wanted);
+    void record(const QString& microphone);
     void listen();
     void measure(); // How loud the last tenth of a second was.
     void transcribe();

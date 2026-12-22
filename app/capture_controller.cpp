@@ -10,6 +10,7 @@
 #include "palette.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "saved_pictures.h"
 #include "studio.h"
 
 #include <QClipboard>
@@ -479,6 +480,9 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
         outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
                    QStringLiteral("Screenshots"), QStringLiteral(".png"));
     const bool saved = result.save(path, "PNG");
+    if (saved) {
+        saved_pictures::remember(path);
+    }
     if (!saved) {
         closeOverlays();
         m_palette.show({});
@@ -500,11 +504,14 @@ void CaptureController::finishScrolling(const QImage& picture) {
                        QStringLiteral("Screenshots"), QStringLiteral(".png"));
         // Writing a tall PNG takes seconds.
         QThreadPool::globalInstance()->start([picture, path] {
-            if (!picture.save(path, "PNG")) {
-                QMetaObject::invokeMethod(qApp, [path] {
+            const bool saved = picture.save(path, "PNG");
+            QMetaObject::invokeMethod(qApp, [path, saved] {
+                if (saved) {
+                    saved_pictures::remember(path);
+                } else {
                     launch::notify(tr("Could not save the scrolling screenshot"), path, false);
-                });
-            }
+                }
+            });
         });
     }
     // GNOME takes nothing for the clipboard from a program without the keyboard, so the editor,

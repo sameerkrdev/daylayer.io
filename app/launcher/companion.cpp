@@ -192,17 +192,26 @@ PaletteItem windowItem(Companion* companion, const QJsonObject& window) {
     actions.append({.title = tr("Close the window"), .icon = u"close"_s, .run = [id] {
                         return perform(id, u"close"_s);
                     }});
-    for (const char* what : {"left", "right", "maximize", "fullscreen", "minimize", "above",
-                             "next-workspace", "next-screen", "restore"}) {
-        for (const Operation& operation : operations()) {
-            if (qstrcmp(operation.what, what) == 0) {
-                actions.append(
-                    {.title = tr(operation.title), .icon = u"grid"_s, .run = [companion, id, what] {
-                         return companion->arrange(id, QString::fromLatin1(what));
-                     }});
-            }
-        }
-    }
+    // Those for one window that is not the one in front.
+    actions.append({.title = tr("Move or size it..."),
+                    .icon = u"grid"_s,
+                    .run = {},
+                    .submenu = [companion, id] {
+                        const QStringList others{u"minimize-screen"_s, u"close"_s,
+                                                 u"minimize-others"_s, u"quit-others"_s};
+                        QList<PaletteAction> places;
+                        for (const Operation& operation : operations()) {
+                            const QString what = QString::fromLatin1(operation.what);
+                            if (!operation.global && !others.contains(what)) {
+                                places.append({.title = tr(operation.title),
+                                               .icon = u"grid"_s,
+                                               .run = [companion, id, what] {
+                                                   return companion->arrange(id, what);
+                                               }});
+                            }
+                        }
+                        return places;
+                    }});
     const QString icon = window.value(u"icon"_s).toString();
     PaletteItem result = item({}, window.value(u"title"_s).toString(),
                               icon.isEmpty() ? u"icon:grid"_s : u"app:"_s + icon, actions);
@@ -537,6 +546,17 @@ void Companion::show(const QString& what, const QJsonObject& details,
     });
 }
 
+void Companion::setMeeting(const QString& words, const std::function<void(bool)>& done) {
+    QDBusMessage call = companionCall(u"SetMeeting"_s);
+    call << words;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        done(!watcher->isError());
+    });
+}
+
 void Companion::toDesktop(uint id, int index) {
     QDBusMessage call = companionCall(u"ToDesktop"_s);
     call << id << index;
@@ -713,6 +733,24 @@ void Companion::watchKeywords(const Expansion& expansion, const std::function<vo
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
         watcher->deleteLater();
         done(!watcher->isError());
+    });
+}
+
+void Companion::knows(const QString& method, QObject* context,
+                      const std::function<void(bool)>& done) {
+    if (!isRunning()) {
+        done(false);
+        return;
+    }
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        kName, kPath, u"org.freedesktop.DBus.Introspectable"_s, u"Introspect"_s);
+    call.setAutoStartService(false);
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), context);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context, [watcher, method, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<QString> reply = *watcher;
+        done(reply.isValid() && reply.value().contains(u"<method name=\""_s + method + u'"'));
     });
 }
 

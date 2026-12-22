@@ -13,6 +13,7 @@ using daylayer::core::eventsIn;
 using daylayer::core::eventText;
 using daylayer::core::freeTimes;
 using daylayer::core::meetingLinkIn;
+using daylayer::core::meetingWords;
 using daylayer::core::NewEvent;
 using daylayer::core::parseNewEvent;
 
@@ -48,6 +49,14 @@ class TestCalendar : public QObject {
     Q_OBJECT
 
 private slots:
+    static void namesTheNextMeeting() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(10, 0));
+        QCOMPARE(meetingWords(u"Stand-up"_s, now.addSecs(700), now), u"Stand-up in 12 min"_s);
+        QCOMPARE(meetingWords(u"Two\nlines"_s, now.addSecs(-5), now), u"Two lines now"_s);
+        const QString cut = meetingWords(QString(100, u'x'), now, now);
+        QCOMPARE(cut.size(), 32 + 4);
+    }
+
     static void readsOneEvent() {
         const QList<CalendarEvent> found = eventsIn(
             calendarWith(

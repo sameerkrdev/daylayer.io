@@ -41,6 +41,7 @@ Rectangle {
             verticalAlignment: Text.AlignVCenter
             visible: input.text === ""
             text: field.label
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Tokens.muted
             font: input.font

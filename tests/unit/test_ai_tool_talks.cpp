@@ -101,6 +101,30 @@ constexpr auto kOpenAiCall =
 constexpr auto kOpenAiText = R"(data: {"choices":[{"delta":{"content":"Seen"}}]})"
                              "\n\ndata: [DONE]\n\n";
 
+constexpr auto kHello = R"({"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18"}})";
+constexpr auto kOneTool = R"({"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"look"}]}})";
+constexpr auto kNewTokens =
+    R"({"access_token":"second","token_type":"Bearer","refresh_token":"next","expires_in":3600})";
+
+McpServer signedInAt(const QString& address) {
+    return {.id = u"test"_s,
+            .name = u"Stub"_s,
+            .program = {},
+            .arguments = {},
+            .variables = {},
+            .address = address,
+            .header = {},
+            .signedIn = true};
+}
+
+daylayer::core::oauth::Grant grantAt(const QString& issuer) {
+    return {.address = u"unused"_s,
+            .token = issuer,
+            .client = {.id = u"me"_s},
+            .access = u"first"_s,
+            .refresh = u"again"_s};
+}
+
 // One round with a tool that says "It is blue".
 // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
 void oneRound(AiApi api, const QByteArray& call, const QByteArray& text) {
@@ -262,6 +286,46 @@ cat > /dev/null
         QVERIFY(server.asked.constFirst().toLower().contains("authorization: bearer key\r\n"));
         QVERIFY(server.asked.constLast().toLower().contains("mcp-session-id: abc\r\n"));
         QVERIFY(server.asked.constLast().toLower().contains("mcp-protocol-version: 2025-06-18"));
+    }
+
+    // The first token has ended for the server; the second one comes with a refresh.
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void tokensAreRenewedOnce() {
+        const StandIn issuer([](const QByteArray&) { return http(kNewTokens); });
+        const StandIn server([](const QByteArray& request) {
+            if (!request.toLower().contains("authorization: bearer second")) {
+                return http({}, {}, "401 Unauthorized");
+            }
+            if (request.contains("\"initialize\"")) {
+                return http(kHello);
+            }
+            return request.contains("tools/list") ? http(kOneTool) : http({}, {}, "202 Accepted");
+        });
+        McpConnection connection(signedInAt(server.address(u"/mcp"_s)));
+        const QSignalSpy renewed(&connection, &McpConnection::renewed);
+        connection.startWith({}, grantAt(issuer.address(u"/token"_s)));
+        QTRY_COMPARE(connection.state(), McpConnection::State::Running);
+        QCOMPARE(issuer.asked.size(), 1);
+        QVERIFY(issuer.asked.constFirst().contains("refresh_token=again"));
+        QVERIFY(!issuer.asked.constFirst().toLower().contains("bearer")); // Only for the server.
+        QCOMPARE(renewed.size(), 1);
+        QCOMPARE(renewed.at(0).at(0).value<daylayer::core::oauth::Grant>().refresh, u"next"_s);
+        QVERIFY(!connection.log().join(u' ').contains(u"second"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void aSignInThatEnded() {
+        const StandIn issuer([](const QByteArray&) {
+            return http(R"({"error":"invalid_grant","error_description":"again"})", {},
+                        "400 Bad Request");
+        });
+        const StandIn server([](const QByteArray&) { return http({}, {}, "401 Unauthorized"); });
+        McpConnection connection(signedInAt(server.address(u"/mcp"_s)));
+        connection.startWith({}, grantAt(issuer.address(u"/token"_s)));
+        QTRY_COMPARE(connection.state(), McpConnection::State::Failed);
+        QVERIFY(connection.problem().contains(u"Sign in again"));
+        QCOMPARE(issuer.asked.size(), 1);
+        QCOMPARE(server.asked.size(), 1);
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.

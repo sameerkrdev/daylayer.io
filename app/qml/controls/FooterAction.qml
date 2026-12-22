@@ -30,6 +30,7 @@ Rectangle {
         Text {
             anchors.verticalCenter: parent.verticalCenter
             text: action.text
+            textFormat: Text.PlainText
             color: action.danger ? Tokens.error : (action.quiet ? Tokens.muted : Tokens.text)
             font.pointSize: Tokens.textHint
             font.weight: Font.Medium

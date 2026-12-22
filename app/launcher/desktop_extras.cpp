@@ -277,8 +277,17 @@ QList<PaletteItem> yearRows(const ToolHost& host) {
     const QString title = text("My %1 with Daylayer").arg(number);
     const QString all = title + u'\n' + lines.join(u'\n');
     for (PaletteItem& row : result) {
+        const QString line = row.title;
+        const QString detail = row.subtitle;
         row.actions = {
             sources::copyAction(text("Copy the summary"), all),
+            {.title = text("Copy this line as a picture"),
+             .icon = u"image"_s,
+             .run =
+                 [title, line, detail] {
+                     QGuiApplication::clipboard()->setImage(yearSlide(title, line, detail));
+                     return QString();
+                 }},
             {.title = text("Copy it as a picture"),
              .icon = u"image"_s,
              .run =

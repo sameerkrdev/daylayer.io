@@ -7,6 +7,9 @@
 #include "ai/tools/tool_server.h"
 #include "backup.h"
 #include "capture_controller.h"
+#include "core/browser/browser_setup.h"
+#include "extensions/extension_cli.h"
+#include "launcher/browser_link.h"
 #include "launcher/desktop_extras.h"
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
@@ -36,6 +39,7 @@
 #include <QTextStream>
 #include <QTimer>
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -169,10 +173,21 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           palette.hide();
                           settings.show({}, QStringLiteral("widgets"));
                       });
+    result << command(QStringLiteral("app.store"), QStringLiteral("Extension store"),
+                      QStringLiteral("grid"), {QStringLiteral("add-ons plugins install develop")},
+                      [&palette, &settings] {
+                          palette.hide();
+                          settings.show({}, QStringLiteral("extensions"));
+                      });
     // Settings pages of their own.
     for (const auto& [page, title, icon, keywords] :
          {std::tuple{QStringLiteral("themes"), QStringLiteral("Themes"), QStringLiteral("theme"),
                      QStringLiteral("colours colors editor appearance")},
+          std::tuple{QStringLiteral("gallery"), QStringLiteral("Theme gallery"),
+                     QStringLiteral("theme"), QStringLiteral("ready themes colours colors look")},
+          std::tuple{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"),
+                     QStringLiteral("info"),
+                     QStringLiteral("version portal session bug report support")},
           std::tuple{QStringLiteral("shortcuts"), QStringLiteral("Keyboard shortcuts"),
                      QStringLiteral("keyboard"), QStringLiteral("keys hotkeys alias short names")},
           std::tuple{QStringLiteral("guide"), QStringLiteral("Guide"), QStringLiteral("info"),
@@ -300,6 +315,10 @@ void setUpShortcuts(const ShortcutParts& keys) {
     SettingsWindow& settings = *keys.settings;
     daylayer::core::PaletteStore& store = *keys.store;
     const auto activate = [keys](const QString& id, const QString& token) {
+        if (id == QLatin1StringView("meeting")) { // A click on it in the top bar (NOT-081).
+            keys.runCommand(QStringLiteral("page.schedule"), token);
+            return;
+        }
         if (runBuiltIn(id, token, *keys.palette, *keys.capture, *keys.launcher) ||
             keys.store->keysOf(id).isEmpty()) {
             return;
@@ -383,7 +402,7 @@ void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher,
         return;
     }
     // Pages open in the palette.
-    const bool page = id.startsWith(u"page.");
+    const bool page = id.startsWith(u"page.") || id.startsWith(u"ext:");
     if (page) {
         palette.show(token);
     }
@@ -405,6 +424,31 @@ std::optional<int> onlyAsks(int& argc, char** argv) {
     if (args.size() == 2 && std::string_view(args[1]) == "mcp") {
         const QCoreApplication app(argc, argv);
         return daylayer::app::runToolProxy();
+    }
+    // What a browser starts for Daylayer's extension (ADR 0035). It cannot name the command itself.
+    const bool named = args.size() >= 2 && std::string_view(args[1]) == "browser-host";
+    QStringList given;
+    for (const char* arg : args.subspan(std::min<std::size_t>(named ? 2U : 1U, args.size()))) {
+        given << QString::fromLocal8Bit(arg);
+    }
+    const auto call = daylayer::core::browserCall(given);
+    if (named || call != daylayer::core::BrowserCall::None) {
+        if (call != daylayer::core::BrowserCall::Ours) {
+            QTextStream(stderr) << "Only Daylayer's browser extension may use this.\n";
+            return 1;
+        }
+        const QCoreApplication app(argc, argv);
+        return daylayer::app::runBrowserHost();
+    }
+#endif
+#ifdef Q_OS_LINUX
+    if (args.size() >= 2 && std::string_view(args[1]) == "extension") {
+        const QCoreApplication app(argc, argv);
+        QStringList typed;
+        for (const char* arg : args.subspan(2)) {
+            typed << QString::fromLocal8Bit(arg);
+        }
+        return daylayer::app::runExtensionTool(typed);
     }
 #endif
     if (args.size() >= 3 && std::string_view(args[1]) == "run") {
@@ -456,7 +500,8 @@ int main(int argc, char* argv[]) {
     parser.setApplicationDescription(
         QStringLiteral("Daylayer M0 prototype. Starts Daylayer and shows its window; "
                        "'daylayer toggle' shows or hides the palette and 'daylayer run <id>' "
-                       "runs one of its commands. 'daylayer mcp' is for other AI programs."));
+                       "runs one of its commands. 'daylayer mcp' is for other AI programs, and "
+                       "'daylayer extension' for those who write extensions."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption benchOption(
@@ -499,6 +544,7 @@ int main(int argc, char* argv[]) {
     std::optional<daylayer::app::ToolServer> toolServer;
     if (benchRounds == 0) { // Otherwise another Daylayer may have its socket.
         toolServer.emplace(*launcher.ai().tools());
+        launcher.browser().start();
     }
 #endif
     QObject::connect(&server, &InstanceServer::toggleRequested, &palette,
@@ -527,6 +573,9 @@ int main(int argc, char* argv[]) {
                             launcher.calendar(), store, backup);
     settings.setAi(&launcher.ai());
     settings.setTiling(&launcher.tiling());
+    settings.setBrowser(&launcher.browser());
+    daylayer::app::ExtensionStore extensionStore(launcher.extensions());
+    settings.setExtensions(&launcher.extensions(), &extensionStore);
     QObject::connect(&backup, &daylayer::app::Backup::restored, &launcher, [&palette, &launcher] {
         launcher.readAgain();
         emit palette.model().shortcutsChanged();

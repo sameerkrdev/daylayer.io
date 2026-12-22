@@ -1,0 +1,104 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Daylayer's look: the colours of ui/tokens/Tokens.qml. */
+:root {
+    color-scheme: light dark;
+    --canvas: light-dark(#f3f3f4, #121212);
+    --surface: light-dark(#ffffff, #1a1a1a);
+    --elevated: light-dark(#f4f4f4, #252525);
+    --text: light-dark(#1d1d1f, #ffffff);
+    --muted: light-dark(#606060, #a5a5a5);
+    --border: light-dark(#e0e0e0, #383838);
+    --error: light-dark(#b42318, #ff7a75);
+    --focus: light-dark(#b04a08, #ffb866);
+    --accent: #c2510a;
+}
+* {
+    box-sizing: border-box;
+}
+[hidden] {
+    display: none !important;
+}
+body {
+    margin: 0;
+    background: var(--canvas);
+    color: var(--text);
+    font: 14px/1.45 Figtree, system-ui, sans-serif;
+}
+h1 {
+    margin: 0;
+    font-size: 15px;
+}
+p {
+    margin: 0;
+}
+.muted {
+    color: var(--muted);
+}
+.error {
+    color: var(--error);
+}
+button {
+    min-height: 32px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+button:hover {
+    background: var(--elevated);
+}
+button.primary {
+    border-color: transparent;
+    background: var(--accent);
+    color: #ffffff;
+}
+button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+button:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+}
+.card {
+    display: grid;
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+    background: var(--surface);
+}
+/* The popup. */
+.popup {
+    display: grid;
+    gap: 12px;
+    width: 320px;
+    padding: 12px;
+}
+.popup header {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+/* The page in place of a blocked one. */
+.blocked {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    padding: 24px;
+}
+.blocked .card {
+    justify-items: center;
+    max-width: 440px;
+    padding: 32px;
+    text-align: center;
+}
+.blocked h1 {
+    font-size: 24px;
+}
+.blocked .site {
+    overflow-wrap: anywhere;
+}

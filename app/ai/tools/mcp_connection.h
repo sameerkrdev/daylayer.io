@@ -3,6 +3,7 @@
 
 #include "ai/answer.h"
 #include "core/ai/tools/mcp.h"
+#include "core/ai/tools/oauth.h"
 
 #include <QByteArray>
 #include <QObject>
@@ -14,6 +15,7 @@
 #include <memory>
 
 class QNetworkReply;
+class QNetworkRequest;
 class QProcess;
 
 namespace daylayer::app {
@@ -34,7 +36,8 @@ public:
     // Reads the values from the keyring first. Nothing happens while it starts or runs.
     void start();
     // The same with the values at hand: of the variables, or of the header under its name.
-    void startWith(const QHash<QString, QString>& secrets);
+    // `grant` is what a sign-in in the browser gave for this server (AI-190).
+    void startWith(const QHash<QString, QString>& secrets, const core::oauth::Grant& grant = {});
     void stop();
     void call(const QString& tool, const QJsonObject& arguments, const core::McpClient::Done& done);
 
@@ -47,20 +50,35 @@ public:
 
     // Where the values are kept.
     [[nodiscard]] static QString keyName(const QString& id) { return QStringLiteral("mcp:") + id; }
+    [[nodiscard]] static QString grantName(const QString& id) {
+        return QStringLiteral("mcp-sign-in:") + id;
+    }
     [[nodiscard]] static QHash<QString, QString> secretsIn(const QString& stored);
     [[nodiscard]] static QString toStore(const QHash<QString, QString>& secrets);
+    // For the issuer that a sign-in goes to. Redirects are not followed.
+    [[nodiscard]] static QNetworkRequest tokenRequest(const QString& address,
+                                                      const core::oauth::TokenRequest& what);
 
 signals:
     // Its state or its tools changed.
     void changed();
+    // New tokens to keep: the old ones may not work any more.
+    void renewed(const daylayer::core::oauth::Grant& grant);
 
 private:
     void startProgram();
     void readProgram();
     void send(const QByteArray& message);
-    void post(const QByteArray& message);
-    void answered(QNetworkReply* reply, bool request);
+    // `again` is for a message that waited for new tokens: it does not wait twice.
+    void post(const QByteArray& message, bool again = false);
+    void answered(QNetworkReply* reply, const QByteArray& message, bool again);
     void finished(QNetworkReply& reply, core::McpEvents& events, bool request);
+    // Whether the refusal of `message` is one that new tokens may mend; it is sent again then.
+    bool sendsAgain(const QNetworkReply& reply, const QByteArray& message);
+    void refused(int status);
+    // Asks for new tokens, once, and then sends all that waits for them.
+    void renew(const QByteArray& message);
+    void takeRenewed(QNetworkReply& reply);
     void setState(State state);
     void fail(const QString& problem);
     void close();
@@ -68,6 +86,9 @@ private:
 
     core::McpServer m_server;
     QHash<QString, QString> m_secrets;
+    core::oauth::Grant m_grant;  // Empty without a sign-in.
+    QList<QByteArray> m_waiting; // Messages for when the tokens are renewed.
+    bool m_renewing = false;
     std::unique_ptr<core::McpClient> m_client;
     QProcess* m_process = nullptr;
     AiNetwork m_network;

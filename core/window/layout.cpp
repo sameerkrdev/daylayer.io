@@ -159,6 +159,25 @@ std::optional<OwnPlace> parsePlace(const QString& text) {
     return place;
 }
 
+std::optional<OwnPlace> placeFromValues(const QString& size, const QString& place,
+                                        const QString& screen) {
+    static const QRegularExpression connector(u"^[A-Za-z0-9-]*$"_s);
+    const std::optional<OwnPlace> large = parsePlace(size);
+    const std::optional<OwnPlace> where = parsePlace(place);
+    const QString named = screen.trimmed();
+    const bool sizeIsOne =
+        size.trimmed().isEmpty() ||
+        (large && size.contains(QRegularExpression(u"[x×X]"_s)) && large->anchor.isEmpty() &&
+         large->screen.isEmpty() && large->x == Length() && large->y == Length());
+    const bool placeIsOne = place.trimmed().isEmpty() ||
+                            (where && !where->width && !where->height && where->screen.isEmpty());
+    if (!sizeIsOne || !placeIsOne || !connector.match(named).hasMatch()) {
+        return std::nullopt;
+    }
+    return parsePlace(
+        u"%1 %2%3"_s.arg(size, place, named.isEmpty() ? QString() : u" screen "_s + named));
+}
+
 QRect placedFrame(const OwnPlace& place, const QRect& frame, const QRect& area) {
     const int width = std::clamp(place.width ? pixels(*place.width, area.width()) : frame.width(),
                                  1, std::max(1, area.width()));

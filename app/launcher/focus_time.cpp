@@ -293,6 +293,7 @@ void FocusTime::apply() {
         m_tick.start(static_cast<int>(std::max<qint64>(next, 0)) + 1);
     }
     showBar();
+    emit applied();
 }
 
 // shortcut: it turns notifications on after a session only if they were on before, and does not

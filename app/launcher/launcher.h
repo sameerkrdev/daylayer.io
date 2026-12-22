@@ -3,8 +3,10 @@
 
 #include "ai/ai.h"
 #include "browser_history.h"
+#include "browser_link.h"
 #include "calendar.h"
 #include "clipboard_history.h"
+#include "clipboard_vault.h"
 #include "companion.h"
 #include "core/answers/answers.h"
 #include "core/palette/palette_store.h"
@@ -13,12 +15,15 @@
 #include "dictation/dictation.h"
 #include "dictation/dictation_history.h"
 #include "dictation/media_pause.h"
+#include "dictation/media_quiet.h"
 #include "entry_form.h"
+#include "extensions/extensions.h"
 #include "file_index.h"
 #include "focus_time.h"
 #include "front_watch.h"
 #include "local_tools.h"
 #include "lookup.h"
+#include "meeting_bar.h"
 #include "notes.h"
 #include "palette_item.h"
 #include "picker.h"
@@ -83,6 +88,8 @@ public:
     [[nodiscard]] bool openChat(const QString& id, const QString& activationToken);
     [[nodiscard]] Ai& ai() { return m_ai; }
     [[nodiscard]] Tiling& tiling() { return m_tiling; }
+    [[nodiscard]] BrowserLink& browser() { return m_browser; }
+    [[nodiscard]] Extensions& extensions() { return m_installed; }
     // For a key given to an app (CMD-136): hides it when it is in front, or brings its window
     // there; `start` runs when it has none. False when this is not about an app that is to be
     // hidden.
@@ -124,6 +131,9 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> themeRows();
     void loadTogether();
     void loadWindowCommands();
+    // The commands and cards of installed extensions (ADR 0033).
+    void loadExtensions();
+    void connectExtensions();
     // What the tools below do when a setting changes.
     void connectTools();
     [[nodiscard]] QList<PaletteItem> answers(const QString& query);
@@ -157,7 +167,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] PaletteItem useRow(const Use& use, const QStringList& keys, qsizetype i);
     // A site and what to look for there: "yt lofi".
     [[nodiscard]] QList<PaletteItem> siteSearch(const QString& typed);
-    [[nodiscard]] PaletteAction openWithAction(const QUrl& url);
+    [[nodiscard]] static PaletteAction openWithAction(const QUrl& url);
     // Adds "Open with..." to the files among them.
     [[nodiscard]] QList<PaletteItem> withApps(QList<PaletteItem> items);
     void keepCalculation(const QString& line);
@@ -196,6 +206,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteAction> linkActions(const core::PaletteStore::Entry& link);
     [[nodiscard]] PaletteItem linkItem(const core::PaletteStore::Entry& link);
     void importInto(bool snippets);
+    [[nodiscard]] QList<PaletteItem> libraryRows();
     // Notes, in notes_page.cpp.
     [[nodiscard]] QList<PaletteItem> noteCommands();
     [[nodiscard]] QList<PaletteItem> noteRows(const QString& query);
@@ -216,6 +227,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void showText(const QString& title, const QString& text, const QString& details = {});
     // AI answers, in ai_rows.cpp.
     void loadAi();
+    [[nodiscard]] QList<PaletteItem> askServerRows();
     [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command);
     [[nodiscard]] QList<PaletteItem> askRows(const QString& query);
     // The AI commands that work on a text.
@@ -229,6 +241,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void quickFix();
     // What the user can attach to a message, and pictures of the screen for it.
     void setUpAttachments();
+    // What the user says, for the chat's message box (AI-166).
+    void dictateToChat(const QString& chat);
     [[nodiscard]] QList<Ai::Offer> aiOffers(const QString& kind, const QString& query);
     [[nodiscard]] QList<Ai::Offer> noteOffers(const QString& query);
     [[nodiscard]] QList<Ai::Offer> clipOffers(const QString& query);
@@ -265,6 +279,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QString readInPalette(const QString& path);
     [[nodiscard]] PaletteAction readAction(const QString& path);
     void showPill();
+    void stopListening();
     void showDictated(const QString& text);
     [[nodiscard]] QList<PaletteItem> dictationRows();
     void rewriteDictation(const QString& text, const std::function<void(const QString&)>& done);
@@ -273,6 +288,20 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> captureRows(const QString& query);
     [[nodiscard]] QList<PaletteItem> installRows(const QString& query);
     void addAppActions(QList<PaletteItem>& apps);
+    // The browser extension (CMD-180), in browser_rows.cpp.
+    void connectBrowser();
+    [[nodiscard]] QList<PaletteItem> browserCommands();
+    void openTabsPage();
+    [[nodiscard]] PaletteItem tabItem(const BrowserLink::Tab& tab);
+    void switchToTab(const BrowserLink::Tab& tab);
+    void newLinkFrom(const BrowserLink::Tab& tab);
+    // A chat in the palette with a page: one read before, or that of `tab` or of the tab in front.
+    // With a `question` it is sent at once. A message for the user.
+    [[nodiscard]] QString askAboutPage(const std::optional<BrowserLink::Tab>& tab,
+                                       const QString& question);
+    void showPageChat(const core::BrowserPage& page, const QString& question);
+    // The dictation style for the website in the browser `appId`, if there is one.
+    void findWebsiteStyle(const QString& appId);
     // The calendar, in schedule.cpp.
     [[nodiscard]] QList<PaletteItem> calendarCommands();
     [[nodiscard]] PaletteItem eventItem(const core::CalendarEvent& event);
@@ -314,6 +343,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     Currency m_currency;
     Reminders m_reminders;
     Calendar m_calendar;
+    MeetingBar m_meetingBar{m_calendar, m_companion};
     std::pair<QString, QVariantMap> m_player; // The media player on the card: service, properties.
     QTimer m_widgetTick;
     std::optional<uint> m_awake; // While the screen is kept on: what to give back.
@@ -328,6 +358,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QString m_aiPage;            // The title of the page of the AI command opened last.
     bool m_typingAnswer = false; // The companion types an AI's answer, which is also copied.
     ClipboardHistory m_history;
+    ClipboardVault m_vault{&m_history};
     Picker m_picker; // After the history and the companion, which it uses.
     Notes m_notes;
     ToolHost m_tools;
@@ -342,7 +373,11 @@ private: // NOLINT(readability-redundant-access-specifiers)
     EntryForm m_form;
     TranslateWindow m_translate;
     BrowserHistory m_browserHistory;
-    QObject* m_preferences;                        // The QML singleton.
+    BrowserLink m_browser;
+    QTimer m_browserLater;          // QML writes the settings a moment after a change.
+    QList<BrowserLink::Tab> m_tabs; // While their page is open.
+    bool m_tabsAsked = false;       // They are on their way.
+    QObject* m_preferences;         // The QML singleton.
     std::optional<Companion::Expansion> m_watched; // What the companion looks for.
     bool m_toldOld = false;                        // That the extension is too old for it.
     bool m_canPaste = false;                       // Whether pasteAction() has an app to type into.
@@ -354,10 +389,13 @@ private: // NOLINT(readability-redundant-access-specifiers)
     Dictation m_dictation;
     DictationHistory m_dictations;
     MediaPause m_mediaPause;
+    MediaQuiet m_mediaQuiet;
+    bool m_listens = false;        // From the first sound of a dictation to its last one.
     QPointer<QObject> m_rewriting; // The question to the AI.
     QString m_dictationStyle;      // For the app that had the keyboard.
     RecordingToolbar m_pill;       // Dictation's.
     QTimer m_pillEnd;
+    Extensions m_installed;
     int m_asked = 0;          // Questions to a local program so far, to know the last one's answer.
     QString m_dictationToken; // Of the last press, to open the palette with.
     // In memory only.

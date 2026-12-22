@@ -14,6 +14,8 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 | Clipboard history has everything you copy | Only what is copied while a Daylayer window is open |
 | Emoji and clips open at the text cursor and are typed in | They open where the palette does and are copied |
 | The notes window stays over the others | Press **Alt+Space** in it and choose **Always on Top** |
+| Draw a place for a window on a grid | Not possible |
+| Your next meeting in the top bar, if you turn that on | Not possible |
 | Your snippets go in when you type their keyword, if you turn that on | Not possible |
 | The answer of a sum, or a translation, is typed into your app | It is copied |
 | The screen flashes when you take the picture | It also flashes when you press the screenshot or recording keys |

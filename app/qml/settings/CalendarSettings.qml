@@ -29,6 +29,12 @@ Column {
         function onCalendarWholeDaysChanged() {
             readAgain.restart();
         }
+        function onCalendarInBarChanged() {
+            readAgain.restart();
+        }
+        function onCalendarInBarTitleChanged() {
+            readAgain.restart();
+        }
 
         target: Preferences
     }
@@ -152,6 +158,29 @@ Column {
                     to: 60
                     label: qsTr("Remind me, minutes before")
                     onMoved: value => Preferences.calendarRemind = value
+                }
+            }
+            SettingRow {
+                icon: "horizontal"
+                title: qsTr("Next meeting in GNOME's top bar")
+                description: page.backend.calendar.barProblem !== "" ? page.backend.calendar.barProblem : qsTr("From eight hours before it starts. A click opens My schedule. Everyone who sees your screen can read it. Needs Daylayer's GNOME extension.")
+
+                Toggle {
+                    checked: Preferences.calendarInBar
+                    label: qsTr("Next meeting in GNOME's top bar")
+                    onToggled: value => Preferences.calendarInBar = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.calendarInBar
+                icon: "text"
+                title: qsTr("Show its title there")
+                description: qsTr("Off: only when it starts.")
+
+                Toggle {
+                    checked: Preferences.calendarInBarTitle
+                    label: qsTr("Show its title there")
+                    onToggled: value => Preferences.calendarInBarTitle = value
                 }
             }
             SettingRow {

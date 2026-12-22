@@ -1,0 +1,40 @@
+{
+    "manifest_version": 3,
+    "name": "Daylayer",
+    "version": "0.1.0",
+    "description": "Links this browser with the Daylayer app on your computer: open tabs, focus time, and pages for your AI.",
+    "homepage_url": "https://github.com/sameerkrdev/daylayer.io",
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArRBgB5gBxBzRxnW05ngkG5TpbwzGuHHT9i2q4Cy+Bb8+VgA6pnJg1Q3kCWB6axgsGqwRPezWZRlhx4xo2ZTMxGsTT9fGcxF0GEPnCCp36bhgQAf+K1/tq3XyATrBQUEZObyVYgUefIeeKihlG1PVg+G8kUlE9TfUom+enGxeemleyrHap9LE4qxWOm3K962THMpEthJSO//n3geO/zdF+LrelSPqSXV3RJ12vIeejXjeqKLSni75yc4PoZyD+jWhG2g9Nja2f7oHZSDdgIZ0RzIpTeK0mwy6OB9ztG3Wt3VQTpyLHUDWOW7WdCUAOYvJRF+X8QIpDoahe7LDZDwmdQIDAQAB",
+    "minimum_chrome_version": "123",
+    "browser_specific_settings": {
+        "gecko": {
+            "id": "browser@daylayer.io",
+            "strict_min_version": "128.0"
+        }
+    },
+    "incognito": "not_allowed",
+    "background": {
+        "service_worker": "background.js",
+        "scripts": ["background.js"],
+        "type": "module"
+    },
+    "action": {
+        "default_title": "Daylayer",
+        "default_popup": "popup.html",
+        "default_icon": {
+            "16": "icons/16.png",
+            "32": "icons/32.png"
+        }
+    },
+    "icons": {
+        "16": "icons/16.png",
+        "32": "icons/32.png",
+        "48": "icons/48.png",
+        "128": "icons/128.png"
+    },
+    "permissions": ["nativeMessaging", "tabs", "declarativeNetRequest", "activeTab", "scripting", "alarms"],
+    "optional_host_permissions": ["http://*/*", "https://*/*"],
+    "content_security_policy": {
+        "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'"
+    }
+}

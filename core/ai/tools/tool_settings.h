@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/ai/ai_library.h"
 #include "core/ai/tools/mcp.h"
 #include "core/ai/tools/schedule.h"
 #include "core/ai/tools/tool.h"
@@ -20,6 +21,7 @@ struct AiProject {
     QString name;
     QString instructions;
     QStringList files; // Paths; their text goes along with every message.
+    AiMemory memory{}; // What a model noted in its chats (AI-168); off without a model.
 
     bool operator==(const AiProject&) const = default;
 };
@@ -35,6 +37,7 @@ struct Automation {
     QStringList tools; // Those that may do more than read.
     bool on = true;
     QDateTime last; // When it last ran, or was made.
+    QString chat{}; // The one it goes on in; empty for a new one each time (AI-197).
 
     bool operator==(const Automation&) const = default;
 };

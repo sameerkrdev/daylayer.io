@@ -12,6 +12,7 @@ icon: terminal
 | `daylayer toggle` | Shows or hides the palette |
 | `daylayer run <id>` | Runs one command |
 | `daylayer run <id> name=value` | Runs a command that asks for something |
+| `daylayer extension new <folder>` | Makes an extension to start from. `check` and `run` help you write it. See [Write an extension](../store/start.md) |
 | `daylayer mcp` | For other AI programs, which start it themselves. See [Give the AI tools](../palette/ai-tools.md) |
 
 ## Find a command's ID

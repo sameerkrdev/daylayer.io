@@ -25,6 +25,8 @@ namespace {
 constexpr std::chrono::seconds kStart{60}; // Some are downloaded first, as by npx.
 constexpr std::chrono::minutes kCall{5};
 constexpr std::chrono::seconds kGoodbye{2};
+constexpr std::chrono::seconds kRenewal{30};
+constexpr qint64 kMaxTokens = 100'000;
 constexpr qsizetype kMaxMessage = 8'000'000;
 constexpr qsizetype kMostLines = 200;
 constexpr qsizetype kMaxLine = 500;
@@ -102,12 +104,27 @@ void McpConnection::start() {
     if (m_state == State::Starting || m_state == State::Running) {
         return;
     }
-    if (m_server.variables.isEmpty() && m_server.header.isEmpty()) {
+    if (m_server.variables.isEmpty() && m_server.header.isEmpty() && !m_server.signedIn) {
         startWith({});
         return;
     }
     m_problem.clear();
     setState(State::Starting);
+    if (m_server.signedIn) {
+        secrets::read(
+            grantName(m_server.id), this, [this](const QString& stored, const QString& failed) {
+                if (m_state != State::Starting) {
+                    return; // Stopped meanwhile.
+                }
+                const auto grant = core::oauth::grantOf(stored, m_server.address);
+                if (grant) {
+                    startWith({}, *grant);
+                } else {
+                    fail(failed.isEmpty() ? tr("The sign-in is gone. Sign in again.") : failed);
+                }
+            });
+        return;
+    }
     secrets::read(keyName(m_server.id), this, [this](const QString& stored, const QString& failed) {
         if (m_state != State::Starting) {
             return; // Stopped meanwhile.
@@ -121,9 +138,11 @@ void McpConnection::start() {
     });
 }
 
-void McpConnection::startWith(const QHash<QString, QString>& secrets) {
+void McpConnection::startWith(const QHash<QString, QString>& secrets,
+                              const core::oauth::Grant& grant) {
     close();
     m_secrets = secrets;
+    m_grant = grant;
     m_problem.clear();
     m_requests = new QObject(this);
     m_client = std::make_unique<core::McpClient>(
@@ -209,13 +228,18 @@ void McpConnection::send(const QByteArray& message) {
     }
 }
 
-void McpConnection::post(const QByteArray& message) {
+void McpConnection::post(const QByteArray& message, bool again) {
     // Kept with the server's address, which is checked again: it comes from a file.
     if (!core::isAllowedAddress(m_server.address)) {
         QMetaObject::invokeMethod(
             this,
             [this] { fail(tr("The address must start with https://, or be on this computer.")); },
             Qt::QueuedConnection);
+        return;
+    }
+    if (!again && !m_grant.refresh.isEmpty() &&
+        core::oauth::isOld(m_grant, QDateTime::currentDateTime())) {
+        renew(message);
         return;
     }
     QNetworkRequest request{QUrl(m_server.address)};
@@ -234,14 +258,15 @@ void McpConnection::post(const QByteArray& message) {
     if (!m_server.header.isEmpty() && !value.contains('\n') && !value.contains('\r')) {
         request.setRawHeader(m_server.header.toLatin1(), value);
     }
+    if (!m_grant.access.isEmpty()) {
+        request.setRawHeader("Authorization", "Bearer " + m_grant.access.toLatin1());
+    }
     QNetworkReply* reply = m_network.post(request, message);
     reply->setParent(m_requests);
-    // A request waits for an answer; a notification or an answer of ours does not.
-    const QJsonObject sent = QJsonDocument::fromJson(message).object();
-    answered(reply, sent.contains(u"id"_s) && sent.contains(u"method"_s));
+    answered(reply, message, again);
 }
 
-void McpConnection::answered(QNetworkReply* reply, bool request) {
+void McpConnection::answered(QNetworkReply* reply, const QByteArray& message, bool again) {
     const auto events = std::make_shared<core::McpEvents>();
     const auto size = std::make_shared<qsizetype>(0);
     connect(reply, &QNetworkReply::readyRead, this, [this, reply, events, size] {
@@ -261,23 +286,27 @@ void McpConnection::answered(QNetworkReply* reply, bool request) {
             reply->abort();
             return;
         }
-        for (const QByteArray& message : events->feed(bytes)) {
+        for (const QByteArray& event : events->feed(bytes)) {
             if (m_client) {
-                m_client->receive(message);
+                m_client->receive(event);
             }
         }
     });
-    connect(reply, &QNetworkReply::finished, this, [this, reply, events, request] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, events, message, again] {
         reply->deleteLater();
-        finished(*reply, *events, request);
+        if (!again && sendsAgain(*reply, message)) {
+            return;
+        }
+        // A request waits for an answer; a notification or an answer of ours does not.
+        const QJsonObject sent = QJsonDocument::fromJson(message).object();
+        finished(*reply, *events, sent.contains(u"id"_s) && sent.contains(u"method"_s));
     });
 }
 
 void McpConnection::finished(QNetworkReply& reply, core::McpEvents& events, bool request) {
     const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     if (status == 401 || status == 403) {
-        fail(tr("It did not accept the header. A sign-in in the browser (OAuth) is not "
-                "supported; some servers take a token as “Authorization: Bearer ...”."));
+        refused(status);
         return;
     }
     if (reply.error() != QNetworkReply::NoError || status < 200 || status >= 300) {
@@ -298,6 +327,79 @@ void McpConnection::finished(QNetworkReply& reply, core::McpEvents& events, bool
         }
     } else if (const QByteArray body = reply.readAll().trimmed(); !body.isEmpty()) {
         m_client->receive(body);
+    }
+}
+
+bool McpConnection::sendsAgain(const QNetworkReply& reply, const QByteArray& message) {
+    if (reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 401 ||
+        m_grant.refresh.isEmpty()) {
+        return false;
+    }
+    if (reply.request().rawHeader("Authorization") == "Bearer " + m_grant.access.toLatin1()) {
+        renew(message);
+    } else {
+        post(message, true); // The tokens were renewed while it was on its way.
+    }
+    return true;
+}
+
+void McpConnection::refused(int status) {
+    if (!m_server.header.isEmpty()) {
+        fail(tr("It did not accept the header."));
+    } else if (!m_server.signedIn) {
+        fail(tr("It wants to know who you are. Press Sign in, or give it a token in a header."));
+    } else if (status == 403) {
+        fail(tr("Your account may not do this there. Sign in again if you gave it fewer rights."));
+    } else {
+        fail(tr("The sign-in has ended. Sign in again."));
+    }
+}
+
+QNetworkRequest McpConnection::tokenRequest(const QString& address,
+                                            const core::oauth::TokenRequest& what) {
+    QNetworkRequest request{QUrl(address)};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(kRenewal);
+    request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/x-www-form-urlencoded"_s);
+    request.setRawHeader("Accept", "application/json");
+    if (!what.authorization.isEmpty()) {
+        request.setRawHeader("Authorization", what.authorization);
+    }
+    return request;
+}
+
+void McpConnection::renew(const QByteArray& message) {
+    m_waiting.append(message);
+    if (std::exchange(m_renewing, true)) {
+        return;
+    }
+    const core::oauth::TokenRequest wanted = core::oauth::refreshRequest(m_grant);
+    QNetworkReply* reply = m_network.post(tokenRequest(m_grant.token, wanted), wanted.body);
+    reply->setParent(m_requests);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        reply->deleteLater();
+        takeRenewed(*reply);
+    });
+}
+
+// What it says when it refuses is not shown or logged: it may repeat a token.
+void McpConnection::takeRenewed(QNetworkReply& reply) {
+    m_renewing = false;
+    const int status = reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+    if (status == 0) {
+        fail(tr("The sign-in could not be renewed: %1").arg(reply.errorString()));
+        return;
+    }
+    if (status != 200 ||
+        !core::oauth::takeTokens(m_grant, reply.read(kMaxTokens), QDateTime::currentDateTime())) {
+        fail(tr("The sign-in has ended. Sign in again."));
+        return;
+    }
+    emit renewed(m_grant);
+    const QList<QByteArray> waiting = std::exchange(m_waiting, {});
+    for (const QByteArray& message : waiting) {
+        post(message, true);
     }
 }
 
@@ -347,6 +449,9 @@ void McpConnection::close() {
     m_session.clear();
     m_rest.clear();
     m_secrets.clear();
+    m_grant = {};
+    m_waiting.clear();
+    m_renewing = false;
     if (m_requests != nullptr) {
         // Later: one of its replies may be what called this.
         const QList<QNetworkReply*> replies = m_requests->findChildren<QNetworkReply*>();

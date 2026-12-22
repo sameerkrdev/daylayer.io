@@ -42,6 +42,8 @@ Other extensions that move windows (Tiling Assistant, Tiling Shell, Forge, Paper
 
 Everything is off until the user turns it on. A small grid to draw a window's place on, as some tools have, is left out: a patent claim on it was found and not verified.
 
+**2026-12-22, later:** the maintainer was told of the patent claim and decided to build that grid all the same (WRK-090), so the last sentence above no longer holds. `Show` takes `grid`, which places only the window used last, through the same code as the picker. The patent claim has **still not been verified**. The maintainer should have it looked at before a release.
+
 ## Consequences
 
 - No rule is weakened: no input is made up, no device is read, no private interface is called. ADR 0004's "writes no files" gets the one exception above.

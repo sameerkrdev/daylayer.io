@@ -9,6 +9,8 @@ Column {
     id: page
 
     required property SettingsBackend backend
+    property bool emptied: false
+    readonly property bool proxied: WebPictures.throughProxy()
     // Common languages for the defaults; the codes are those of core/answers/translate.cpp.
     readonly property var languages: [
         {
@@ -155,8 +157,47 @@ Column {
 
             SettingRow {
                 icon: "text"
+                title: qsTr("Translate with")
+                description: Preferences.translateWith === "offline" ? qsTr("Argos Translate on this computer. No text goes to a website, also when a language is missing.") : qsTr("MyMemory, a free website. It needs no installation, and gets the text and the two languages.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "mymemory",
+                            label: qsTr("MyMemory")
+                        },
+                        {
+                            value: "offline",
+                            label: qsTr("This computer")
+                        }
+                    ]
+                    current: Preferences.translateWith
+                    onChosen: value => Preferences.translateWith = value
+                }
+            }
+            MissingProgram {
+                visible: missing && Preferences.translateWith === "offline"
+                width: parent.width
+                program: "argos-translate"
+                purpose: qsTr("It translates on this computer. The window Translate then says how to get a language.")
+            }
+            SettingRow {
+                visible: Preferences.translateWith !== "offline"
+                icon: "keyboard"
+                title: qsTr("Translate while I type")
+                description: qsTr("In the window Translate, whenever you pause. Everything you type there then goes to MyMemory (mymemory.translated.net), also what you did not finish.")
+
+                Toggle {
+                    checked: Preferences.translateLive
+                    label: qsTr("Translate while I type")
+                    onToggled: value => Preferences.translateLive = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "text"
                 title: qsTr("Translate from")
-                description: qsTr("For “hello in german” and “translate …”, when no language is named. Words go to MyMemory (mymemory.translated.net) only when you press Enter on Translate.")
+                description: qsTr("For “hello in german” and “translate …”, when no language is named. Nothing is translated before you press Enter on Translate.")
 
                 Segmented {
                     wrapWidth: 360
@@ -176,6 +217,53 @@ Column {
                     options: page.languages
                     current: Preferences.translateTo
                     onChosen: value => Preferences.translateTo = value
+                }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("From the websites themselves")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "image"
+                title: qsTr("Icons of websites")
+                description: qsTr("For your quick links and bookmarks. When one is on the screen, Daylayer asks that website for its icon, so the website sees your address (IP) and the time. No other service is asked, and nothing else is sent.")
+
+                Toggle {
+                    checked: Preferences.webIcons
+                    label: qsTr("Icons of websites")
+                    onToggled: value => Preferences.webIcons = value
+                }
+            }
+            SettingRow {
+                icon: "image"
+                title: qsTr("Title and picture of links")
+                description: qsTr("For the marked link in the clipboard history, also the first one when it opens, and in the palette's preview. Daylayer then opens that page on its own, so the website sees your address (IP), the link and the time. Links that look private, such as those with a token or to reset a password, are left alone, but that is a guess.")
+
+                Toggle {
+                    checked: Preferences.webPreviews
+                    label: qsTr("Title and picture of links")
+                    onToggled: value => Preferences.webPreviews = value
+                }
+            }
+            SettingRow {
+                icon: "trash"
+                title: qsTr("What was fetched")
+                description: page.proxied && (Preferences.webIcons || Preferences.webPreviews) ? qsTr("A proxy is in use, so nothing is fetched: Daylayer could not check where the websites are.") : qsTr("Icons and pictures are kept for 30 days in Daylayer's cache folder. They are not encrypted, also when the clipboard history is.")
+
+                TextButton {
+                    text: page.emptied ? qsTr("Emptied") : qsTr("Empty")
+                    onClicked: {
+                        WebPictures.empty();
+                        page.emptied = true;
+                    }
                 }
             }
         }

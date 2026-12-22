@@ -16,7 +16,7 @@ Rectangle {
         {
             what: "file",
             title: qsTr("A file"),
-            details: qsTr("A text file or a picture")
+            details: qsTr("Text, a picture, a PDF or an office document")
         },
         {
             what: "selection",
@@ -44,6 +44,11 @@ Rectangle {
             details: qsTr("A picture that is never saved")
         },
         {
+            what: "page",
+            title: qsTr("The page in the browser"),
+            details: qsTr("Its text, or what is selected in it")
+        },
+        {
             what: "window",
             title: qsTr("The window in front"),
             details: qsTr("A picture that is never saved")
@@ -54,7 +59,7 @@ Rectangle {
             details: qsTr("A picture that is never saved")
         }
     ]
-    readonly property var found: kind === "" ? actions.filter(entry => entry.title.toLowerCase().includes(search.text.toLowerCase())) : backend.offers(kind, search.text)
+    readonly property var found: kind === "" ? actions.filter(entry => (entry.what !== "page" || (Preferences.browserEnabled && Preferences.browserPages)) && entry.title.toLowerCase().includes(search.text.toLowerCase())) : backend.offers(kind, search.text)
     signal closed
 
     function take(index) {
@@ -67,6 +72,8 @@ Rectangle {
             backend.attachFile(chatId);
         } else if (entry.what === "selection") {
             backend.attachSelection(chatId);
+        } else if (entry.what === "page") {
+            backend.attachPage(chatId);
         } else if (["area", "window", "screen"].includes(entry.what)) {
             backend.attachScreen(chatId, entry.what);
         } else {

@@ -11,6 +11,21 @@ Column {
 
     spacing: Tokens.padMedium
 
+    Connections {
+        function onClipboardKeepChanged() {
+            askKeyring.restart();
+        }
+
+        target: Preferences
+    }
+    // After Preferences has saved the change, which takes it half a second.
+    Timer {
+        id: askKeyring
+
+        interval: 800
+        onTriggered: ClipboardVault.check()
+    }
+
     Card {
         width: parent.width
 
@@ -33,12 +48,32 @@ Column {
                 visible: Preferences.paletteClipboard
                 icon: "folder"
                 title: qsTr("Keep it after a restart")
-                description: qsTr("Saves the history in Daylayer's data folder, where only you can read it.")
+                description: qsTr("Saves the history encrypted in Daylayer's data folder. The key is in the desktop's keyring only: without it nobody can read the history, not even you.")
 
                 Toggle {
                     checked: Preferences.clipboardKeep
                     label: qsTr("Keep it after a restart")
                     onToggled: value => Preferences.clipboardKeep = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteClipboard && Preferences.clipboardKeep && ClipboardVault.problem !== ""
+                icon: "info"
+                title: qsTr("The history is not saved as it should be")
+                description: ClipboardVault.problem
+
+                Row {
+                    spacing: Tokens.padSmall
+
+                    TextButton {
+                        text: qsTr("Try again")
+                        onClicked: ClipboardVault.tryAgain()
+                    }
+                    TextButton {
+                        visible: ClipboardVault.lost
+                        text: qsTr("Start a new history")
+                        onClicked: ClipboardVault.startAnew()
+                    }
                 }
             }
             SettingRow {

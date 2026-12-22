@@ -28,4 +28,8 @@ private:
 // QCoreApplication; returns the exit code.
 int runToolProxy();
 
+// Passes bytes between standard input and output and the running app's socket at `path`, until one
+// side ends. Writes `unreachable` to standard error when nobody listens there.
+int passStandardIo(const QString& path, const QString& unreachable);
+
 } // namespace daylayer::app

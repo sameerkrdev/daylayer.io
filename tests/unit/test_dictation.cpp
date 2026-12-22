@@ -35,6 +35,10 @@ trap 'exit 0' TERM
 head -c 64044 /dev/zero > "$file"
 while :; do sleep 0.05; done
 )";
+constexpr const char* kDevices = R"(
+echo '[{"id":7,"info":{"props":{"media.class":"Audio/Source","node.name":"other"}}},'
+echo '{"id":8,"info":{"props":{"media.class":"Audio/Source","node.name":"built-in"}}}]'
+)";
 constexpr const char* kWhisper = "echo ' Um, hello'; echo 'daylayer.'\n";
 
 QString soundFolder() {
@@ -162,6 +166,41 @@ private slots:
         QCOMPARE(dictation.state(), State::Idle);
         QVERIFY(!QFile::exists(soundFolder()));
         QCOMPARE(failed.size(), 0);
+    }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void theFirstMicrophoneThatIsThere() {
+        const StubPrograms fresh;
+        fresh.add(u"pw-dump"_s, kDevices);
+        fresh.add(u"pw-record"_s,
+                  // NOLINTNEXTLINE(modernize-raw-string-literal): moc loses the class with one.
+                  "echo \"$@\" > \"" + fresh.path(u"said"_s).toUtf8() + "\"\n" + kLoud);
+        fresh.add(u"whisper-cli"_s, kWhisper);
+        set(u"dictationMicrophones"_s, u"gone\nbuilt-in\nother"_s);
+        Dictation dictation;
+        QString text;
+        dictation.start([&text](const QString& result) { text = result; });
+        QCOMPARE(dictation.state(), State::Recording);
+        QTRY_VERIFY(dictation.level() > 0);
+        dictation.finish();
+        QTRY_COMPARE(text, u"Hello Daylayer."_s);
+        QFile said(fresh.path(u"said"_s));
+        QVERIFY(said.open(QIODevice::ReadOnly));
+        QVERIFY(said.readAll().contains("--target built-in "));
+        QSettings().remove(u"preferences/dictationMicrophones"_s);
+    }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void finishedBeforeItRecords() {
+        const StubPrograms fresh;
+        fresh.add(u"pw-dump"_s, "exec sleep 5\n");
+        fresh.add(u"pw-record"_s, kLoud);
+        set(u"dictationMicrophones"_s, u"one\ntwo"_s);
+        Dictation dictation;
+        const QSignalSpy failed(&dictation, &Dictation::failed);
+        dictation.start([](const QString&) { QFAIL("nothing was said"); });
+        dictation.finish();
+        QTRY_COMPARE(failed.size(), 1);
+        QCOMPARE(dictation.state(), State::Idle);
+        QSettings().remove(u"preferences/dictationMicrophones"_s);
     }
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void microphoneFails() {

@@ -118,6 +118,7 @@ Rectangle {
             Text {
                 visible: input.length === 0 && !input.activeFocus
                 text: area.label
+                textFormat: Text.PlainText
                 color: Tokens.muted
                 font: input.font
             }

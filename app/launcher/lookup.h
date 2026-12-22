@@ -28,6 +28,8 @@ public:
     [[nodiscard]] QStringList weatherNow(const QString& place);
 
 signals:
+    // To translate on this computer, in the translation window.
+    void windowWanted(const QString& text, const QString& from, const QString& to);
     void queryWanted(const QString& text); // To type into the palette, for "Swap languages".
     void changed();                        // An answer has arrived, or a problem.
 

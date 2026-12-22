@@ -9,6 +9,7 @@
 #include "platform/linux/portal.h"
 #include "preferences.h"
 
+#include <QAbstractTextDocumentLayout>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDate>
@@ -20,6 +21,8 @@
 #include <QImage>
 #include <QLocale>
 #include <QMimeData>
+#include <QPainter>
+#include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -29,6 +32,7 @@
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
+#include <QtMath>
 
 #include <algorithm>
 #include <chrono>
@@ -563,6 +567,45 @@ void Notes::copyAs(const QString& format) {
         QGuiApplication::clipboard()->setText(content);
     }
     setMessage(tr("Copied."));
+}
+
+void Notes::copySlide(int position) {
+    constexpr int kWidth = 760;
+    constexpr int kEdge = 60;
+    constexpr int kScale = 2; // Sharp on any screen.
+    constexpr int kMostHeight = 8000;
+    constexpr int kText = 18; // Pixels.
+    const QString text = core::noteSlide(m_text, position);
+    if (text.isEmpty()) {
+        setMessage(tr("There is nothing to copy here."));
+        return;
+    }
+    QTextDocument document;
+    QFont font = QGuiApplication::font();
+    font.setPixelSize(kText);
+    document.setDefaultFont(font);
+    document.setBaseUrl(QUrl::fromLocalFile(path(m_file))); // Pictures beside the notes.
+    // HTML is shown as text. The document loads local pictures only, nothing from the web.
+    document.setMarkdown(text, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownNoHTML) |
+                                   QTextDocument::MarkdownDialectGitHub);
+    document.setTextWidth(kWidth);
+    const int height = qCeil(document.size().height());
+    if (height > kMostHeight) {
+        setMessage(tr("That is too long for a picture. Set the parts apart with lines of ---."));
+        return;
+    }
+    QImage image(QSize(kWidth + (2 * kEdge), height + (2 * kEdge)) * kScale, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.scale(kScale, kScale);
+    painter.translate(kEdge, kEdge);
+    QAbstractTextDocumentLayout::PaintContext context;
+    context.palette.setColor(QPalette::Text, Qt::black); // The dark look's text is white.
+    document.documentLayout()->draw(&painter, context);
+    painter.end();
+    QGuiApplication::clipboard()->setImage(image);
+    setMessage(tr("Copied as a picture."));
 }
 
 void Notes::exportAs(const QString& format) {

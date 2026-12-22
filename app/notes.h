@@ -110,6 +110,8 @@ public:
     Q_INVOKABLE QPoint format(const QString& what, int start, int end);
     // `format` is "md", "html" or "txt".
     Q_INVOKABLE void copyAs(const QString& format);
+    // Copies the slide at `position` (core::noteSlide()) as a picture on white.
+    Q_INVOKABLE void copySlide(int position);
     // Writes the note to a new file in Downloads.
     Q_INVOKABLE void exportAs(const QString& format);
     // Lets the user choose a picture; insertWanted() follows.

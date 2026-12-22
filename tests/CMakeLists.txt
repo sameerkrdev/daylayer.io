@@ -9,9 +9,14 @@ function(daylayer_add_test name)
 endfunction()
 
 daylayer_add_test(test_ai)
+daylayer_add_test(test_ai_chats)
 daylayer_add_test(test_ai_tools)
+daylayer_add_test(test_ai_sign_in)
 daylayer_add_test(test_answers)
 daylayer_add_test(test_backup)
+daylayer_add_test(test_browser)
+target_compile_definitions(test_browser PRIVATE
+    DAYLAYER_BROWSER_EXTENSION="${PROJECT_SOURCE_DIR}/extensions/browser")
 daylayer_add_test(test_calendar)
 daylayer_add_test(test_file_search)
 daylayer_add_test(test_palette_core)
@@ -34,7 +39,12 @@ target_compile_definitions(test_theme PRIVATE
     DAYLAYER_THEMES="${PROJECT_SOURCE_DIR}/app/qml/ThemeCatalog.qml"
     DAYLAYER_TOKENS="${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml")
 daylayer_add_test(test_notes)
+daylayer_add_test(test_sealed)
+daylayer_add_test(test_site_rules)
 daylayer_add_test(test_local_tools)
+daylayer_add_test(test_quiet)
+daylayer_add_test(test_extensions)
+target_link_libraries(test_extensions PRIVATE OpenSSL::Crypto) # Makes a key, to sign with.
 
 if(LINUX)
     daylayer_add_test(test_portal)
@@ -70,6 +80,13 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/app/ai/tools/mcp_connection.cpp
         ${PROJECT_SOURCE_DIR}/app/ai/tools/mcp_connection.h)
     target_link_libraries(test_ai_tool_talks PRIVATE Qt6::DBus Qt6::Gui Qt6::Network)
+
+    # With shell scripts as extensions, without the sandbox.
+    daylayer_add_test(test_extension_process)
+    target_sources(test_extension_process PRIVATE
+        ${PROJECT_SOURCE_DIR}/app/extensions/extension_process.cpp
+        ${PROJECT_SOURCE_DIR}/app/extensions/extension_process.h
+        ${PROJECT_SOURCE_DIR}/app/extensions/sandbox.cpp)
 
     daylayer_add_test(test_markup_painter)
     target_sources(test_markup_painter PRIVATE ${PROJECT_SOURCE_DIR}/app/markup_painter.cpp)

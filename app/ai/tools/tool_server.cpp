@@ -101,14 +101,18 @@ void ToolServer::welcome() {
 }
 
 int runToolProxy() {
+    return passStandardIo(socketPath(),
+                          u"Daylayer does not answer other programs. Start it, and turn this on "
+                          "in its settings, AI answers, Daylayer for other AI programs."_s);
+}
+
+int passStandardIo(const QString& path, const QString& unreachable) {
     QLocalSocket socket;
-    if (const QString path = socketPath(); !path.isEmpty()) {
+    if (!path.isEmpty()) {
         socket.connectToServer(path);
     }
     if (!socket.waitForConnected(kPatienceMs)) {
-        QTextStream(stderr)
-            << "Daylayer does not answer other programs. Start it, and turn this on "
-               "in its settings, AI answers, Daylayer for other AI programs.\n";
+        QTextStream(stderr) << unreachable << '\n';
         return 1;
     }
     // Nothing but messages may go to standard output.

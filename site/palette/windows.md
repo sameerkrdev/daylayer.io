@@ -76,6 +76,18 @@ While Daylayer snaps windows to edges, GNOME's own edge snapping rests. It comes
 
 More, all off at first: neighbours that resize together, a border around the window in use, windows that go back when their screen returns, rules such as `Firefox: place 2, desktop 3`, and tiling all windows by themselves.
 
+## Draw a place
+
+Search for **Draw its place on a grid**. Drag over the cells, and the window you used last goes there. With the keyboard: the arrows move the place, **Shift** and the arrows change its size, **Enter** puts the window there and **Esc** leaves. It needs the extension.
+
+**Set size and place** takes values, also from a terminal or script:
+
+```sh
+daylayer run window.set size=50%x100% place=right screen=2
+```
+
+Each one is optional. `size` is in percent or pixels, `place` is a side or a corner, with an offset if you like: `"top left +10 +10"`.
+
 ## Daylayer's window keys
 
 They are set only when you turn on **Daylayer's shortcuts**, and you can change each one.

@@ -39,7 +39,7 @@ In the Everyday tools settings, list the apps to block, or allow only some. `@so
 
 If you need one for a moment, snooze its block from the bar or with **Snooze a blocked app**.
 
-Daylayer cannot block websites: that needs a browser extension. Block the whole browser with `@browsers` instead.
+To let websites rest too, use [Daylayer's browser extension](browser.md#let-websites-rest). Without it, block the whole browser with `@browsers`.
 
 {% hint style="info" %}
 

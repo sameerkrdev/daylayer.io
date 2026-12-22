@@ -65,7 +65,7 @@ void Launcher::setUpLocalTools() {
         [this](const QString& text, const auto& done) { rewriteDictation(text, done); });
     connect(&m_dictation, &Dictation::changed, this, &Launcher::showPill);
     connect(&m_dictation, &Dictation::failed, this, [this](const QString& problem) {
-        m_mediaPause.resume();
+        stopListening();
         ToolbarState state;
         state.problem = problem;
         state.options = {{u"source"_s, u"dictate"_s}};
@@ -194,6 +194,7 @@ void Launcher::findDictationStyle() {
                 windows, [&own](const Companion::Window& one) { return one.appId != own; });
             if (front != windows.end()) {
                 m_dictationStyle = core::dictationStyle(styles, front->app, front->appId);
+                findWebsiteStyle(front->appId);
             }
         });
 }
@@ -239,9 +240,20 @@ void Launcher::rewriteDictation(const QString& text,
     });
 }
 
+void Launcher::stopListening() {
+    if (!std::exchange(m_listens, false)) {
+        return;
+    }
+    m_mediaPause.resume();
+    m_mediaQuiet.restore();
+    if (preferences::dictationSounds()) {
+        playDictationSound(false);
+    }
+}
+
 void Launcher::showPill() {
     if (m_dictation.state() != Dictation::State::Recording) {
-        m_mediaPause.resume();
+        stopListening();
     }
     if (m_dictation.state() == Dictation::State::Idle) {
         if (!m_rewriting.isNull()) {
@@ -292,8 +304,14 @@ void Launcher::dictate(const QString& activationToken, const Dictation::Use& use
     }
     m_dictationToken = activationToken;
     findDictationStyle();
+    m_listens = true;
+    if (preferences::dictationSounds()) {
+        playDictationSound(true);
+    }
     if (preferences::dictationPauseMedia()) {
         m_mediaPause.pause();
+    } else if (preferences::dictationLowerMedia()) {
+        m_mediaQuiet.lower();
     }
     m_dictation.start([this, use](const QString& text) {
         m_pill.hide();

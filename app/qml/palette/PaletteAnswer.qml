@@ -21,27 +21,52 @@ Rectangle {
     // What a correction changed (AI-085): {html, changes}.
     readonly property var changes: shown && !busy ? backend.changes(chatId, lastAnswer(), Tokens.error, Tokens.focus) : ({})
     readonly property bool compares: changes.html !== undefined && view.turns.length === 2
-    readonly property bool types: output === "type" && shown && backend.canType()
+    // What Enter does with the answer: "copy", "type", or "chat" to go on in the window (AI-170).
+    readonly property string enter: output === "show" ? Preferences.aiEnter : output
+    readonly property bool types: enter === "type" && shown && backend.canType()
     // Where the next message goes.
     readonly property string where: shown && backend.revision >= 0 ? backend.chat(chatId).where : ""
     signal copied
     signal said(string text) // A message for the user.
-    signal attached // The menu closed: the keyboard goes back.
+    signal attached // A menu closed: the keyboard goes back.
 
     function open(chat, kind) {
         close();
         chatId = chat;
         output = kind;
         items = backend.attached(chat);
+        backend.seen(chat);
     }
 
     function attach() {
+        models.visible = false;
         menu.visible = true;
+    }
+
+    // Another model for what comes next, or with `again` for the last question too (AI-171).
+    function chooseModel(again) {
+        if (backend.chat(chatId).locked) {
+            said(qsTr("The preset answers with this model only"));
+            return;
+        }
+        menu.visible = false;
+        models.again = again;
+        models.visible = true;
+    }
+
+    // To an older question, or a newer one when negative.
+    function step(by) {
+        const next = backend.recentChat(chatId, by);
+        if (next !== "")
+            open(next, "show");
+        else
+            said(by > 0 ? qsTr("There is no older question") : qsTr("There is no newer question"));
     }
 
     function close() {
         const old = chatId;
         menu.visible = false;
+        models.visible = false;
         items = [];
         chatId = "";
         if (old !== "")
@@ -53,7 +78,9 @@ Rectangle {
         const text = view.lastAnswer();
         if (text === "")
             return false;
-        if (types)
+        if (enter === "chat")
+            goOn();
+        else if (types)
             backend.typeText(text);
         else
             backend.copy(text);
@@ -125,7 +152,7 @@ Rectangle {
         }
     }
     Column {
-        visible: answer.empty && !menu.visible
+        visible: answer.empty && !menu.visible && !models.visible
         anchors.centerIn: parent
         width: Math.min(parent.width - 2 * Tokens.padLarge, 420)
         spacing: Tokens.space
@@ -168,6 +195,33 @@ Rectangle {
             onClosed: {
                 menu.visible = false;
                 answer.attached();
+            }
+        }
+    }
+    Loader {
+        id: models
+
+        property bool again: false
+
+        visible: false
+        active: answer.backend !== null
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Tokens.padSmall
+        height: Math.min(300, parent.height - 2 * Tokens.padSmall)
+
+        sourceComponent: ModelPicker {
+            backend: answer.backend
+            current: answer.shown && answer.backend.revision >= 0 ? answer.backend.chat(answer.chatId).model ?? "" : ""
+            onClosed: {
+                models.visible = false;
+                answer.attached();
+            }
+            onChosen: ref => {
+                answer.backend.setChatModel(answer.chatId, ref);
+                if (models.again)
+                    answer.backend.regenerate(answer.chatId);
+                closed();
             }
         }
     }

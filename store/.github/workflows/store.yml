@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# For the public repository of extensions, not for this one: GitHub runs workflows only from the
+# top folder. A pull request is checked without any secret and nothing in it is run. After a merge
+# all extensions are packed, and the list is signed and published.
+name: Store
+
+on:
+  pull_request: # Not pull_request_target, which would give a fork our rights.
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the pull request
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # The script as it is on main: a pull request cannot change what it is checked with.
+      - run: git show "$BASE:scripts/store.py" > "$RUNNER_TEMP/store.py"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+      - run: python3 -I "$RUNNER_TEMP/store.py" change --base "$BASE" --author "$AUTHOR"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+
+  publish:
+    name: Pack, sign and publish
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # An environment with a required reviewer, and the only place that has the key.
+    environment: store
+    concurrency: store
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Pack and sign
+        env:
+          STORE_SIGNING_KEY: ${{ secrets.STORE_SIGNING_KEY }}
+          SERIAL: ${{ github.run_number }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}/tree/main/extensions
+        run: |
+          umask 077
+          key="$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$STORE_SIGNING_KEY" > "$key"
+          python3 -I scripts/store.py index "$RUNNER_TEMP/v1" --serial "$SERIAL" --source "$SOURCE" --key "$key"
+      # The branch "published" is what the store's address serves, below v1/.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          mkdir "$RUNNER_TEMP/site"
+          mv "$RUNNER_TEMP/v1" "$RUNNER_TEMP/site/v1"
+          cd "$RUNNER_TEMP/site"
+          git init -q -b published
+          git add -A
+          git -c user.name=store -c user.email=store@users.noreply.github.com commit -q -m "Serial $GITHUB_RUN_NUMBER"
+          gh auth setup-git
+          git push -q --force "https://github.com/$REPOSITORY.git" published

@@ -14,8 +14,9 @@ namespace daylayer::core {
 
 // Asks for the facts in `known` and in what the user wrote after `since`, newest chats first.
 // Only the user's own words: no answers and no attachments. Empty when they wrote nothing new.
+// With the name of a `project`, `chats` are its own and the facts are about it (AI-168).
 [[nodiscard]] QString memoryRequest(QList<Chat> chats, const QStringList& known,
-                                    const QDateTime& since);
+                                    const QDateTime& since, const QString& project = {});
 // The facts in a model's answer: one a line, without bullets, not too many and not too long.
 [[nodiscard]] QStringList factsIn(const QString& answer);
 

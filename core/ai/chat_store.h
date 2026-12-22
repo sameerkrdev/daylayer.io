@@ -42,6 +42,8 @@ struct Chat {
     QString project{};    // An AiProject's id, or empty.
     bool noTools = false; // The user turned tools off for it.
     bool outside = false; // It holds text that is not the user's, such as a file (ADR 0026).
+    // The groups of tools that the user took from this chat (AI-192).
+    QStringList toolsOff{};
 
     bool operator==(const Chat&) const = default;
 };

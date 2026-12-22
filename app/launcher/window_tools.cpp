@@ -327,6 +327,23 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
             nameLayout(tr("New workspace"), {});
             return QString();
         }));
+    // Also "daylayer run window.set size=50%x100% place=right screen=2" (WRK-091).
+    const auto set = [this](const QStringList& values) {
+        const auto place = core::placeFromValues(values.value(0), values.value(1), values.value(2));
+        return place ? runCommand(tr("Set size and place"), *place)
+                     : tr("Not understood. Size 50%x100% or 800x600, place right or top left "
+                          "+10 +10, screen 2.");
+    };
+    PaletteItem values =
+        item(u"window.set"_s, tr("Set size and place"), u"icon:grid"_s,
+             {action(tr("Run"), u"play"_s, [set] { return set({}); }, After::Hide)});
+    values.kind = tr("Window");
+    values.keywords = {u"move resize percent pixels screen exact"_s};
+    values.fields = {{.name = u"size"_s, .optional = true},
+                     {.name = u"place"_s, .optional = true},
+                     {.name = u"screen"_s, .optional = true}};
+    values.runFields = set;
+    result << values;
     result << m_host.pageCommand(u"window-keys"_s, u"keyboard"_s,
                                  {u"preset rectangle magnet spectacle windows shortcuts"_s},
                                  {.title = tr("Window keys of another app"),

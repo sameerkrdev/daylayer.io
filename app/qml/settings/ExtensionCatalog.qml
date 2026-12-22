@@ -16,7 +16,7 @@ QtObject {
     readonly property var groups: [
         {
             name: qsTr("Palette"),
-            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "ai", "widgets"]
+            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "browser", "ai", "widgets"]
         },
         {
             name: qsTr("Capture"),
@@ -29,6 +29,10 @@ QtObject {
         {
             name: qsTr("Developer"),
             ids: ["docker", "terminal", "developer"]
+        },
+        {
+            name: qsTr("From others"),
+            ids: ["extensions"]
         }
     ]
 
@@ -257,11 +261,26 @@ QtObject {
             system: false,
             setting: "webEnabled",
             needs: "",
-            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words, MyMemory (mymemory.translated.net) for translations, which gets the text."),
+            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words, MyMemory (mymemory.translated.net) for translations, which gets the text. Icons and pictures of websites and translation while you type are off until you turn them on below."),
             pictures: ["palette-sites.png"],
             uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["hello in german", qsTr("A translation. Set the usual languages below"), "hello in german"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Translate"), qsTr("A window with the text and its translation side by side. Save a pair of languages as a command of its own"), "Translate"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on below"), "Browser history"], [qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"]],
             tips: [],
             limits: []
+        },
+        {
+            id: "browser",
+            tint: "#34A0A4",
+            icon: "link",
+            name: qsTr("Browser"),
+            description: qsTr("Open tabs in the palette, websites that rest in focus time, and pages for your AI."),
+            system: false,
+            setting: "browserEnabled",
+            needs: qsTr("Daylayer's extension in Chrome, Chromium, Edge, Brave, Vivaldi or Firefox. You load it yourself, see below"),
+            online: qsTr("Never by itself. The extension talks only to Daylayer on this computer. A page you ask the AI about goes to the AI you chose."),
+            pictures: [],
+            uses: [[qsTr("Open tabs"), qsTr("Search the tabs of all connected browsers. Enter goes to one, Ctrl+K copies its address, closes it or makes a quick link"), "Open tabs"], [qsTr("New quick link from the browser's tab"), qsTr("With the title and address of the page in front filled in"), "New quick link from the browser"], [qsTr("Ask AI about the page in the browser"), qsTr("Its text, or what is selected in it, waits as a card for your question"), "Ask AI about the page"], [qsTr("Summarise the page in the browser"), qsTr("Sends the page at once to the AI named in the row"), "Summarise the page"], [qsTr("Focus time"), qsTr("Websites of your choice rest until the round is over"), "Focus time"], [qsTr("Daylayer's button in the browser"), qsTr("Opens the palette with the page as a card")]],
+            tips: [qsTr("Private windows are never seen: the extension does not run in them.")],
+            limits: [qsTr("Only the logic was tested. No browser was tried yet.")]
         },
         {
             id: "ai",
@@ -276,7 +295,7 @@ QtObject {
             pictures: [],
             uses: [[qsTr("ask and your question"), qsTr("The answer as it is written. Type on for a follow-up, Ctrl+J goes on in the chat window"), "ask "], [qsTr("AI chat"), qsTr("A window with your chats, which you can search, name and pin"), "AI chat"], [qsTr("An AI command, such as Fix spelling and grammar"), qsTr("Shows the selected or copied text it will send and where, then the answer"), "Fix spelling"], [qsTr("Quick Fix the selected text"), qsTr("Sends the selected text at once and shows what changed. Enter types it back. Give it a key"), "Quick Fix"], [qsTr("Ask AI about an area of the screen"), qsTr("Also the window in front, the whole screen, a file or the selected text"), "Ask AI about"], [qsTr("Selected text, then Ctrl+T"), qsTr("All AI commands that work on a text")]],
             tips: [qsTr("The AI gets only what you write and attach, until you turn on tools below. Cards show what will be sent. Then @ and a name in a chat chooses one, such as @notes."), qsTr("Make your own AI commands below, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
-            limits: [qsTr("Ollama and the online services were tried only against a stand-in, not the real ones."), qsTr("Claude Code answers without tools. MCP servers that need a sign-in in the browser do not work.")]
+            limits: [qsTr("Ollama and the online services were tried only against a stand-in, not the real ones."), qsTr("Claude Code answers without tools. Signing in to an MCP server in the browser was tried with no real server yet.")]
         },
         {
             id: "calendar",
@@ -338,6 +357,21 @@ QtObject {
             uses: [[qsTr("Show or hide notes"), qsTr("Opens the window with the last note. Give it keys below to have it at hand"), "Show or hide notes"], [qsTr("New note"), qsTr("An empty note. It is saved as you type"), "New note"], [qsTr("Today's note"), qsTr("One note for each day"), "Today's note"], [qsTr("Search notes"), qsTr("Words in the title or the text"), "Search notes"], [qsTr("Selected text, then Add to a note"), qsTr("Puts the selected or copied text at the end of a note"), "Add to a note"], ["Ctrl+P", qsTr("All notes: search, pin, delete")], ["Ctrl+1 … Ctrl+9", qsTr("Opens a pinned note. Ctrl+Shift+P pins one")], ["/", qsTr("Headings, lists, tasks, quotes, code, links and pictures")], ["Ctrl+B, Ctrl+I, Ctrl+L", qsTr("Bold, italic, a link. Ctrl+K lists the others with their keys")], ["Ctrl+Enter", qsTr("Ticks a task, or makes the line one")], ["Alt+Up, Alt+Down", qsTr("Moves the line")]],
             tips: [qsTr("Notes are ordinary .md files, so other editors and your own backup or sync can use them."), qsTr("If another program changes a note while you type in it, both versions are kept."), qsTr("Without the GNOME extension, press Alt+Space in the window and choose Always on Top.")],
             limits: [qsTr("Notes were not tested by hand yet.")]
+        },
+        {
+            id: "extensions",
+            tint: "#30B0C7",
+            icon: "grid",
+            name: qsTr("Extension store"),
+            description: qsTr("Extensions that other people made, and the ones you write yourself."),
+            system: false,
+            setting: "extensionsEnabled",
+            needs: qsTr("The program bubblewrap (bwrap), for the sandbox that extensions run in"),
+            online: qsTr("The store's list is downloaded when you open this page, and a package when you install it. An extension uses the network only if its page says so."),
+            pictures: [],
+            uses: [[qsTr("Extension store"), qsTr("This page"), "Extension store"], [qsTr("The name of an extension's command"), qsTr("Opens it in the palette. Its program runs only while you use it")], ["daylayer extension new my-extension", qsTr("In a terminal: a folder to start your own from. Then Load a folder below")]],
+            tips: [qsTr("An extension sees only the folders that its page names, and nothing of your other apps."), qsTr("Your own cards can come from extensions: choose them on the Cards page.")],
+            limits: [qsTr("The store is not open yet. Extensions work from a folder on your computer."), qsTr("Extensions were not tested by hand yet.")]
         }
     ]
 

@@ -153,6 +153,20 @@ Column {
                     onMoved: value => Preferences.paletteRows = value
                 }
             }
+            SettingRow {
+                icon: "grid"
+                title: qsTr("Pictures in a row")
+                description: qsTr("On pages with pictures, such as Screenshots and recordings. Fewer are larger. Ctrl and + or - change it there.")
+
+                Stepper {
+                    bordered: true
+                    value: Preferences.paletteGridColumns
+                    from: 3
+                    to: 6
+                    label: qsTr("Pictures in a row")
+                    onMoved: value => Preferences.paletteGridColumns = value
+                }
+            }
             Divider {}
             SettingRow {
                 icon: "minus"

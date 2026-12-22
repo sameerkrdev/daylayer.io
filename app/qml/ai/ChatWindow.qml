@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The AI chat window (AI-045 to AI-049, AI-080 to AI-091): the chats on the left, the open one on
+// The AI chat window (AI-045 to AI-049, AI-080 to AI-091, AI-160 to AI-175): the chats on the left,
+// the open one on
 // the right and the box to write in below, which always says where the text goes and what goes
 // along. Enter sends (or Ctrl+Enter, by a setting), Shift+Enter starts a line, Ctrl+N a new chat,
 // Ctrl+R answers again, Ctrl+F searches in the chat and Ctrl+Shift+F the chats, Ctrl+1 to 9 opens
-// one of the first chats, Ctrl+U attaches, Ctrl++ and Ctrl+- change the size of the text, Escape
+// one of the first chats, Ctrl+U attaches, Ctrl+M dictates, Ctrl+Shift+Enter stops the answer and
+// sends at once, Ctrl+Shift+D marks the chat as unread, Ctrl++ and Ctrl+- change the size of the text, Escape
 // stops an answer. The companion finds this window by the end of its title.
 pragma ComponentBehavior: Bound
 
@@ -25,6 +27,7 @@ Window {
     property bool finding: false
     property int hit: -1 // The place in `hits` that shows.
     property var items: [] // What goes along with the next message.
+    property string dragging: "" // The chat that is dragged to a project.
     readonly property var hits: {
         const words = findBox.text.trim().toLowerCase();
         return finding && words !== "" ? view.turns.map((turn, index) => turn.text.toLowerCase().includes(words) ? index : -1).filter(index => index >= 0) : [];
@@ -50,6 +53,26 @@ Window {
             return;
         editing = -1;
         composer.clear();
+    }
+
+    // While an answer runs: stops it, keeps what there is of it, and sends.
+    function steer() {
+        if (editing >= 0)
+            send();
+        else if (composer.text.trim() !== "" && backend.steer(chatId, composer.text))
+            composer.clear();
+    }
+
+    // Text for the message box, after what is there. Also for C++.
+    function write(text: string): void {
+        composer.cursorPosition = composer.length;
+        composer.insert(composer.length, (composer.length > 0 && !/\s$/.test(composer.text) ? " " : "") + text);
+        composer.forceActiveFocus();
+    }
+
+    function markUnread() {
+        backend.markUnread(chatId);
+        startNew(); // The open chat counts as read.
     }
 
     function edit(index, text) {
@@ -159,6 +182,16 @@ Window {
         }
     }
     Shortcut {
+        sequence: "Ctrl+M"
+        enabled: Preferences.dictationEnabled
+        onActivated: root.backend.dictate(root.chatId)
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+D"
+        enabled: root.chat.started === true && !root.chat.busy
+        onActivated: root.markUnread()
+    }
+    Shortcut {
         sequence: "Ctrl+U"
         onActivated: root.popup = root.popup === "attach" ? "" : "attach"
     }
@@ -205,6 +238,10 @@ Window {
         }
         function onChanged() {
             root.items = root.backend.attached(root.chatId);
+        }
+        function onDictated(id: string, text: string, window: bool) {
+            if (window && id === root.chatId)
+                root.write(text);
         }
         function onFinished(id: string, ok: bool) {
             if (id === root.chatId && root.active)
@@ -331,6 +368,8 @@ Window {
                 Accessible.onPressAction: root.chatId = modelData.id
                 Keys.onReturnPressed: root.chatId = modelData.id
                 Keys.onSpacePressed: root.chatId = modelData.id
+                Component.onDestruction: if (entryMouse.drag.active)
+                    root.dragging = ""
 
                 Text {
                     x: Tokens.padSmall
@@ -371,6 +410,22 @@ Window {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
+                    // To a project, when there are any; the list would scroll instead.
+                    preventStealing: drag.target !== null
+                    drag.target: root.backend.tools.projects.length > 0 ? carried : null
+                    drag.onActiveChanged: if (drag.active)
+                        root.dragging = entry.modelData.id
+                    onPressed: mouse => {
+                        const at = mapToItem(carried.parent, mouse.x, mouse.y);
+                        carried.x = at.x + Tokens.padSmall;
+                        carried.y = at.y + Tokens.padSmall;
+                        carriedTitle.text = entry.modelData.title;
+                    }
+                    onReleased: if (root.dragging !== "") {
+                        carried.Drag.drop();
+                        root.dragging = "";
+                    }
+                    onCanceled: root.dragging = ""
                     onClicked: root.chatId = entry.modelData.id
                 }
             }
@@ -480,6 +535,12 @@ Window {
                             titleBox.edit();
                         }
                     }
+                }
+                IconButton {
+                    visible: !root.chat.deleted && !root.chat.busy
+                    icon: "bell"
+                    label: qsTr("Mark as unread (Ctrl+Shift+D)")
+                    onActivated: root.markUnread()
                 }
                 IconButton {
                     icon: "clipboard"
@@ -702,12 +763,14 @@ Window {
                     Accessible.name: qsTr("Write a message")
                     Accessible.description: whereText.text
                     KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: mentions.open ? null : attachButton
+                    KeyNavigation.tab: mentions.open || slash.open ? null : attachButton
                     onCursorRectangleChanged: writing.follow(cursorRectangle)
                     // The text box keeps it from the shortcut.
                     Keys.onEscapePressed: {
                         if (mentions.open)
                             mentions.dropped = true;
+                        else if (slash.open)
+                            slash.dropped = true;
                         else
                             root.stopOrGiveUp();
                     }
@@ -721,7 +784,20 @@ Window {
                             event.accepted = true;
                             return;
                         }
+                        if (slash.open && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
+                            if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                                slash.move(event.key === Qt.Key_Up ? -1 : 1);
+                            else
+                                slash.take(slash.current);
+                            event.accepted = true;
+                            return;
+                        }
                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            if (control && (event.modifiers & Qt.ShiftModifier)) {
+                                root.steer();
+                                event.accepted = true;
+                                return;
+                            }
                             const sends = Preferences.aiSendKey === "control" ? control : !(event.modifiers & Qt.ShiftModifier);
                             if (sends)
                                 root.send();
@@ -766,8 +842,9 @@ Window {
                         id: modelButton
 
                         icon: "layers"
+                        enabled: !root.chat.locked
                         text: root.chat.modelLabel || qsTr("Choose a model")
-                        label: qsTr("The model that answers")
+                        label: root.chat.locked ? qsTr("The preset answers with this model only") : qsTr("The model that answers")
                         checked: root.popup === "model"
                         onActivated: root.popup = root.popup === "model" ? "" : "model"
                     }
@@ -800,9 +877,9 @@ Window {
                         enabled: !root.chat.toolsProblem
                         icon: "grid"
                         text: root.usesTools ? qsTr("Tools") : qsTr("No tools")
-                        label: root.chat.toolsProblem || (root.usesTools ? qsTr("Turn tools off for this chat") : qsTr("Turn tools on for this chat"))
-                        checked: root.usesTools
-                        onActivated: root.backend.setChatTools(root.chatId, !root.usesTools)
+                        label: root.chat.toolsProblem || qsTr("The tools this chat may use")
+                        checked: root.popup === "tools"
+                        onActivated: root.popup = root.popup === "tools" ? "" : "tools"
                     }
                 }
                 Text {
@@ -810,15 +887,26 @@ Window {
 
                     anchors.left: choices.right
                     anchors.leftMargin: Tokens.padSmall
-                    anchors.right: sendButton.left
+                    anchors.right: micButton.visible ? micButton.left : sendButton.left
                     anchors.rightMargin: Tokens.padMedium
                     anchors.verticalCenter: parent.verticalCenter
                     horizontalAlignment: Text.AlignRight
-                    text: (root.chat.where || "") + (root.chat.where && (root.backend.profile.trim() !== "" || root.backend.remembered.trim() !== "" || (root.backend.memoryModel !== "" && root.backend.memory.trim() !== "")) ? qsTr(", with what is known about you") : "")
+                    text: (root.chat.where || "") + (root.chat.where && (root.backend.profile.trim() !== "" || root.backend.remembered.trim() !== "" || (root.backend.memoryModel !== "" && root.backend.memory.trim() !== "")) ? qsTr(", with what is known about you") : "") + (root.chat.where && root.chat.notes ? qsTr(", with the project's notes") : "")
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
                     color: Tokens.muted
                     font.pointSize: Tokens.textHint
+                }
+                IconButton {
+                    id: micButton
+
+                    anchors.right: sendButton.left
+                    anchors.rightMargin: 2
+                    visible: Preferences.dictationEnabled
+                    icon: root.backend.dictating ? "stop" : "microphone"
+                    label: root.backend.dictating ? qsTr("Stop, and write down what was said (Ctrl+M)") : qsTr("Dictate (Ctrl+M)")
+                    checked: root.backend.dictating
+                    onActivated: root.backend.dictate(root.chatId)
                 }
                 IconButton {
                     id: sendButton
@@ -828,7 +916,7 @@ Window {
                     readonly property bool stops: root.chat.busy && composer.text.trim() === ""
 
                     icon: stops ? "stop" : "forward"
-                    label: stops ? qsTr("Stop (Esc)") : (root.chat.busy ? qsTr("Send when the answer is there") : (Preferences.aiSendKey === "control" ? qsTr("Send (Ctrl+Enter)") : qsTr("Send (Enter)")))
+                    label: stops ? qsTr("Stop (Esc)") : (root.chat.busy ? qsTr("Send when the answer is there. Ctrl+Shift+Enter stops it and sends now") : (Preferences.aiSendKey === "control" ? qsTr("Send (Ctrl+Enter)") : qsTr("Send (Enter)")))
                     enabled: stops || composer.text.trim() !== ""
                     onActivated: stops ? root.backend.stop(root.chatId) : root.send()
                 }
@@ -869,6 +957,26 @@ Window {
                 root.backend.setChatModel(root.chatId, ref);
                 closed();
             }
+        }
+        SlashMenu {
+            id: slash
+
+            anchors.bottom: composerBox.top
+            anchors.bottomMargin: Tokens.space
+            x: composerBox.x
+            backend: root.backend
+            input: composer
+            chatId: root.chatId
+            locked: root.chat.locked === true
+        }
+        ChatTools {
+            visible: root.popup === "tools"
+            anchors.bottom: composerBox.bottom
+            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
+            anchors.right: composerBox.right
+            backend: root.backend
+            chatId: root.chatId
+            chat: root.chat
         }
         ToolMentions {
             id: mentions
@@ -1047,6 +1155,90 @@ Window {
                     }
                 }
             }
+        }
+    }
+
+    // Where a dragged chat can go (AI-167). The folder button below the message box does the same.
+    Panel {
+        visible: root.dragging !== ""
+        x: side.x + side.width + Tokens.padLarge
+        y: side.y
+
+        Column {
+            spacing: 2
+
+            Repeater {
+                model: [
+                    {
+                        id: "",
+                        name: qsTr("No project")
+                    }
+                ].concat(root.backend.tools.projects)
+
+                Rectangle {
+                    id: goal
+
+                    required property var modelData
+
+                    width: 260
+                    height: 40
+                    radius: Tokens.radiusControl
+                    color: goalArea.containsDrag ? Tokens.selected : "transparent"
+
+                    Icon {
+                        id: goalIcon
+
+                        x: Tokens.padSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: goal.modelData.id === "" ? "close" : "folder"
+                        color: Tokens.muted
+                    }
+                    Text {
+                        anchors.left: goalIcon.right
+                        anchors.leftMargin: Tokens.padSmall
+                        anchors.right: parent.right
+                        anchors.rightMargin: Tokens.padSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: goal.modelData.name
+                        textFormat: Text.PlainText
+                        elide: Text.ElideRight
+                        color: Tokens.text
+                        font.pointSize: Tokens.textBody
+                    }
+                    DropArea {
+                        id: goalArea
+
+                        anchors.fill: parent
+                        keys: ["daylayer/chat"]
+                        // Later: the list of chats, whose mouse this comes from, is read again.
+                        onDropped: Qt.callLater(root.backend.setChatProject, root.dragging, goal.modelData.id)
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        id: carried
+
+        visible: root.dragging !== ""
+        width: Math.min(220, carriedTitle.implicitWidth + 2 * Tokens.padSmall)
+        height: 32
+        radius: Tokens.radiusControl
+        color: Tokens.elevated
+        border.color: Tokens.border
+        Drag.active: visible
+        Drag.keys: ["daylayer/chat"]
+
+        Text {
+            id: carriedTitle
+
+            x: Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 2 * x
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+            color: Tokens.text
+            font.pointSize: Tokens.textBody
         }
     }
 }

@@ -4,6 +4,7 @@
 #include "ai/secrets.h"
 
 #include <QDir>
+#include <QFile>
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
@@ -25,6 +26,7 @@ constexpr std::chrono::minutes kPatience{5};
 constexpr qsizetype kMaxErrors = 65'536;
 constexpr qsizetype kMaxAnswer = 2'000'000; // Characters; a model that never stops is stopped.
 constexpr qsizetype kMaxShown = 300;
+constexpr qint64 kMaxNpmrc = 100'000;
 
 // Where Ollama listens unless it is told otherwise.
 const QString kOllamaServer = u"127.0.0.1:11434"_s;
@@ -226,11 +228,29 @@ QString AiNetwork::problemOf(const core::AiProvider& provider, const QNetworkRep
 
 QString AiNetwork::claude() {
     const QString name = u"claude"_s;
-    const QString path = QStandardPaths::findExecutable(name);
-    return path.isEmpty()
-               ? QStandardPaths::findExecutable(name, {QDir::homePath() + u"/.local/bin"_s,
-                                                       QDir::homePath() + u"/.npm-global/bin"_s})
-               : path;
+    QString path = QStandardPaths::findExecutable(name);
+    if (!path.isEmpty()) {
+        return path;
+    }
+    // An app that the desktop started seldom has the PATH of a terminal.
+    const QString home = QDir::homePath();
+    QStringList places{home + u"/.local/bin"_s, home + u"/.npm-global/bin"_s, u"/usr/local/bin"_s};
+    QFile settings(home + u"/.npmrc"_s);
+    const QString prefix = settings.open(QIODevice::ReadOnly)
+                               ? core::npmPrefixIn(settings.read(kMaxNpmrc), home)
+                               : QString();
+    for (const QString& folder : {prefix, qEnvironmentVariable("NPM_CONFIG_PREFIX")}) {
+        if (folder.startsWith(u'/')) {
+            places.append(folder + u"/bin"_s);
+        }
+    }
+    return QStandardPaths::findExecutable(name, places);
+}
+
+QString AiNetwork::oldClaudeText() {
+    return tr("This Claude Code is too old for Daylayer, which needs version %1 or later. Update "
+              "it in a terminal with: claude update")
+        .arg(core::kOldestClaude);
 }
 
 AiAnswer::AiAnswer(AiNetwork& network, core::AiProvider provider, QString model,
@@ -420,6 +440,10 @@ void AiAnswer::askClaude() {
     connect(m_process, &QProcess::finished, this, [this](int code) {
         read(m_process->readAllStandardOutput() + '\n');
         const QString said = QString::fromUtf8(m_errors).simplified().left(kMaxShown);
+        if (code != 0 && said.contains(u"unknown option")) {
+            finish(AiNetwork::oldClaudeText());
+            return;
+        }
         finish(code == 0 ? QString() : tr("Claude Code did not answer. %1").arg(said));
     });
     m_process->start(program, arguments);

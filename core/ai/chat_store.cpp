@@ -100,7 +100,8 @@ QList<Chat> ChatStore::load() const {
                   .summary = root.value(u"summary"_s).toString(),
                   .project = root.value(u"project"_s).toString(),
                   .noTools = root.value(u"noTools"_s).toBool(),
-                  .outside = root.value(u"outside"_s).toBool()};
+                  .outside = root.value(u"outside"_s).toBool(),
+                  .toolsOff = root.value(u"toolsOff"_s).toVariant().toStringList()};
         const QJsonArray turns = root.value(u"turns"_s).toArray();
         for (const QJsonValue value : turns) {
             const QJsonObject turn = value.toObject();
@@ -157,6 +158,7 @@ bool ChatStore::save(const Chat& chat) const {
                                   {u"project"_s, chat.project},
                                   {u"noTools"_s, chat.noTools},
                                   {u"outside"_s, chat.outside},
+                                  {u"toolsOff"_s, QJsonArray::fromStringList(chat.toolsOff)},
                                   {u"turns"_s, turns}})
             .toJson(QJsonDocument::Compact));
 }

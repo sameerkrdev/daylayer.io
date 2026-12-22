@@ -50,6 +50,8 @@ Paste a copied picture, or drop picture files on the note. A pasted one is saved
 | **Ctrl+[**, **Ctrl+]** | Back and forward |
 | **Ctrl+K** | Every action, also copy or save as Markdown, HTML or plain text |
 
+**Copy the slide at the cursor as a picture** in **Ctrl+K** copies the part of the note you are in. Lines of `---` set the parts apart; without them it is the whole note.
+
 ## Your files
 
 Each note is an `.md` file in **Daylayer Notes** in your Documents folder. It is saved about a second after you type, and gets the first line as its name when you leave it. Other editors can change the files too. If a note changes there while you type in it here, Daylayer keeps the other version in a second file with "conflict" in its name.

@@ -31,6 +31,8 @@ class Calendar : public QObject {
     QML_UNCREATABLE("Created in C++")
     // GNOME's calendars, for the settings: [{id, name, color}].
     Q_PROPERTY(QVariantList calendars READ calendars NOTIFY changed)
+    // Why the next meeting is not in the top bar though the user wants it there; mostly empty.
+    Q_PROPERTY(QString barProblem READ barProblem NOTIFY barProblemChanged)
 
 public:
     static constexpr int kDaysAhead = 60;
@@ -57,6 +59,13 @@ public:
     [[nodiscard]] bool isAvailable() const { return m_available; }
 
     [[nodiscard]] QVariantList calendars() const;
+    [[nodiscard]] QString barProblem() const { return m_barProblem; }
+    void setBarProblem(const QString& problem) {
+        if (problem != m_barProblem) {
+            m_barProblem = problem;
+            emit barProblemChanged();
+        }
+    }
     [[nodiscard]] QList<core::CalendarSource> writable() const;
     // Puts an event into one of GNOME's calendars. `done` gets a problem, or nothing.
     void add(const QString& calendarId, const core::NewEvent& event,
@@ -64,6 +73,7 @@ public:
 
 signals:
     void changed();
+    void barProblemChanged();
 
 private:
     Q_SLOT void onNotificationAction(uint id, const QString& action);
@@ -94,6 +104,7 @@ private:
     std::shared_ptr<Reading> m_reading;
     QElapsedTimer m_read;
     bool m_available = false;
+    QString m_barProblem;
     QTimer m_tick; // Runs only while there are reminders.
     QSet<QString> m_reminded;
     QHash<uint, QString> m_links; // Of notifications, by their id.

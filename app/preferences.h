@@ -39,6 +39,10 @@ inline bool screenshotCopy() {
 inline bool screenshotSave() {
     return value("screenshotSave", true).toBool();
 }
+// Screenshots older than this many days go to the trash by themselves (CAP-060); 0 for never.
+inline int screenshotTidyDays() {
+    return value("screenshotTidyDays", 0).toInt();
+}
 inline bool screenshotCursor() {
     return value("screenshotCursor", false).toBool();
 }
@@ -137,6 +141,23 @@ inline QString capturesAlsoIn() {
 inline bool paletteHistory() {
     return value("paletteHistory", false).toBool();
 }
+// The Browser feature (CMD-180): what the extension may show Daylayer, and which websites rest in
+// focus time: "off", "block" (those in the list) or "allow" (all but those), one per line.
+inline bool browserTabs() {
+    return value("browserTabs", true).toBool();
+}
+inline bool browserPages() {
+    return value("browserPages", true).toBool();
+}
+inline bool browserDictation() {
+    return value("browserDictation", false).toBool();
+}
+inline QString browserSiteMode() {
+    return value("browserSiteMode", QStringLiteral("off")).toString();
+}
+inline QString browserSites() {
+    return value("browserSites", QString()).toString();
+}
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
 }
@@ -180,6 +201,13 @@ inline int calendarBefore() {
 // Minutes before its start that a notification comes; 0 for none.
 inline int calendarRemind() {
     return value("calendarRemind", 0).toInt();
+}
+// The next meeting in GNOME's top bar (NOT-081), and whether its title is there too.
+inline bool calendarInBar() {
+    return value("calendarInBar", false).toBool();
+}
+inline bool calendarInBarTitle() {
+    return value("calendarInBarTitle", true).toBool();
 }
 // Whether the schedule lists events that last whole days.
 inline bool calendarWholeDays() {
@@ -317,6 +345,15 @@ inline QString aiModelFor(const char* key) {
 inline bool aiOnTop() {
     return value("aiOnTop", false).toBool();
 }
+// Minutes after which the AI opens with a new chat instead of the last one: 0 for always, -1 for
+// never (AI-160).
+inline int aiNewChatAfter() {
+    return value("aiNewChatAfter", 5).toInt();
+}
+// Days after which a chat that nobody used goes to the archive; 0 for never (AI-161).
+inline int aiArchiveAfter() {
+    return value("aiArchiveAfter", 0).toInt();
+}
 // Whether AI chats are saved on this computer.
 inline bool aiHistory() {
     return value("aiHistory", true).toBool();
@@ -337,17 +374,21 @@ inline QString readerLanguages() {
 inline bool readerIndex() {
     return extensionOn(QStringLiteral("reader")) && value("readerIndex", false).toBool();
 }
-// Dictation: a model of core::speechModels(), a language code or "auto", a microphone's PipeWire
-// name or nothing for the desktop's, the user's own words, one per line, whether the text is
-// tidied, "type" or "copy", and whether there is a history.
+// Dictation: a model of core::speechModels(), a language code or "auto", the user's own words, one
+// per line, whether the text is tidied, "type" or "copy", and whether there is a history.
 inline QString dictationModel() {
     return value("dictationModel", QStringLiteral("base")).toString();
 }
 inline QString dictationLanguage() {
     return value("dictationLanguage", QStringLiteral("auto")).toString();
 }
-inline QString dictationMicrophone() {
-    return value("dictationMicrophone", QString()).toString();
+// Microphones in the user's order; the first one that is there is used, or else the desktop's.
+inline QStringList dictationMicrophones() {
+    const QStringList list = value("dictationMicrophones", QString())
+                                 .toString()
+                                 .split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    const QString one = value("dictationMicrophone", QString()).toString(); // Before 2026-12-22.
+    return list.isEmpty() && !one.isEmpty() ? QStringList{one} : list;
 }
 inline QString dictationVocabulary() {
     return value("dictationVocabulary", QString()).toString();
@@ -375,6 +416,13 @@ inline QString dictationStyles() {
 inline bool dictationPauseMedia() {
     return value("dictationPauseMedia", false).toBool();
 }
+// Turns it down instead (AI-201).
+inline bool dictationLowerMedia() {
+    return value("dictationLowerMedia", false).toBool();
+}
+inline bool dictationSounds() {
+    return value("dictationSounds", false).toBool();
+}
 inline bool dictationHistory() {
     return value("dictationHistory", false).toBool();
 }
@@ -389,6 +437,18 @@ inline bool calculatorComma() {
     return choice == QLatin1StringView("comma") ||
            (choice != QLatin1StringView("point") &&
             QLocale().decimalPoint() == QLatin1StringView(","));
+}
+// "mymemory", or "offline" for Argos Translate on this computer (CMD-157).
+inline bool translateOffline() {
+    return value("translateWith", QStringLiteral("mymemory")).toString() ==
+           QLatin1StringView("offline");
+}
+// What may be fetched from websites without being asked for (ADR 0032).
+inline bool webIcons() {
+    return value("webIcons", false).toBool();
+}
+inline bool webPreviews() {
+    return value("webPreviews", false).toBool();
 }
 // The languages translations go from and to when none is named (ISO 639-1 codes).
 inline QString translateFrom() {

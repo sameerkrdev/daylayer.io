@@ -2,6 +2,7 @@
 // The AI's tools without a model: how calls are read, who allows what, which files can be read,
 // schedules, skills and the MCP messages (AI-110 to AI-136, ADR 0026 and 0027).
 #include "core/ai/provider.h"
+#include "core/ai/tools/cron.h"
 #include "core/ai/tools/manual.h"
 #include "core/ai/tools/mcp.h"
 #include "core/ai/tools/schedule.h"
@@ -329,6 +330,34 @@ private slots:
                      .isValid());
     }
 
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void cronTimes() {
+        const auto next = [](const QString& text, const QString& after) {
+            return nextRun({.kind = u"cron"_s, .once = {}, .at = {}, .days = {}, .cron = text},
+                           at(after));
+        };
+        // 2026-12-21 is a Monday.
+        QCOMPARE(next(u"30 8 * * 1-5"_s, u"2026-12-25 09:00"_s), at(u"2026-12-28 08:30"_s));
+        QCOMPARE(next(u"*/20 9,17 * * *"_s, u"2026-12-21 09:20"_s), at(u"2026-12-21 09:40"_s));
+        QCOMPARE(next(u"*/20 9,17 * * *"_s, u"2026-12-21 09:40"_s), at(u"2026-12-21 17:00"_s));
+        QCOMPARE(next(u"0 0 1 1 *"_s, u"2026-12-21 09:00"_s), at(u"2027-01-01 00:00"_s));
+        QCOMPARE(next(u"0 6 29 2 *"_s, u"2026-12-21 09:00"_s), at(u"2028-02-29 06:00"_s));
+        QCOMPARE(next(u"0 6 * * 0"_s, u"2026-12-21 09:00"_s), at(u"2026-12-27 06:00"_s));
+        QCOMPARE(next(u"0 6 * * 7"_s, u"2026-12-21 09:00"_s), at(u"2026-12-27 06:00"_s));
+        // A day of the month or a weekday: either is enough.
+        QCOMPARE(next(u"0 6 25 * 3"_s, u"2026-12-21 09:00"_s), at(u"2026-12-23 06:00"_s));
+        QCOMPARE(next(u"0 6 25 * 3"_s, u"2026-12-23 09:00"_s), at(u"2026-12-25 06:00"_s));
+        QCOMPARE(next(u"50/5 23 * * *"_s, u"2026-12-21 23:50"_s), at(u"2026-12-21 23:55"_s));
+        QVERIFY(!next(u"0 6 30 2 *"_s, u"2026-12-21 09:00"_s).isValid());
+        for (const QString& wrong :
+             {u""_s, u"* * * *"_s, u"* * * * * *"_s, u"60 * * * *"_s, u"* 24 * * *"_s,
+              u"* * 0 * *"_s, u"* * * 13 *"_s, u"* * * * 8"_s, u"*/0 * * * *"_s, u"5-1 * * * *"_s,
+              u"1,, * * * *"_s, u"-5 * * * *"_s, u"+5 * * * *"_s, u"* * * * mon"_s,
+              u"1-2-3 * * * *"_s, u"*/2/3 * * * *"_s, u"999 * * * *"_s}) {
+            QVERIFY2(!cronIn(wrong), qPrintable(wrong));
+        }
+    }
+
     static void missedRunsAreOne() {
         const Schedule daily{.kind = u"daily"_s, .once = {}, .at = QTime(9, 0), .days = {}};
         const QDateTime now = at(u"2026-12-21 15:00"_s);
@@ -391,7 +420,10 @@ private slots:
                                .variables = {u"TOKEN"_s},
                                .address = {},
                                .header = {},
-                               .on = true};
+                               .on = true,
+                               .instructions = u"Be short"_s,
+                               .clientId = u"me"_s,
+                               .signedIn = true};
         const Automation automation{
             .id = u"2"_s,
             .name = u"Morning"_s,
@@ -401,7 +433,21 @@ private slots:
             .schedule = {.kind = u"daily"_s, .once = {}, .at = QTime(9, 0), .days = {1, 5}},
             .tools = {u"add_note"_s},
             .on = true,
-            .last = at(u"2026-12-21 09:00"_s)};
+            .last = at(u"2026-12-21 09:00"_s),
+            .chat = u"3"_s};
+        const Automation other{.id = u"4"_s,
+                               .name = u"Cron"_s,
+                               .prompt = u"Hi"_s,
+                               .model = {},
+                               .where = {},
+                               .schedule = {.kind = u"cron"_s,
+                                            .once = {},
+                                            .at = {},
+                                            .days = {},
+                                            .cron = u"0 9 * * *"_s},
+                               .tools = {},
+                               .on = true,
+                               .last = at(u"2026-12-21 09:00"_s)};
         {
             ToolSettings settings(path);
             QVERIFY(!settings.on());
@@ -409,6 +455,7 @@ private slots:
             settings.setOn(true);
             settings.setServer(server);
             settings.setAutomation(automation);
+            settings.setAutomation(other);
             settings.setRule(u"mcp_my-server_do"_s, {.on = true, .always = true, .seen = u"x"_s});
             settings.setRule(u"calculate"_s, {.on = true});
         }
@@ -417,12 +464,12 @@ private slots:
         ToolSettings settings(path);
         QVERIFY(settings.on());
         QCOMPARE(settings.servers(), QList<McpServer>{server});
-        QCOMPARE(settings.automations(), QList<Automation>{automation});
+        QCOMPARE(settings.automations(), (QList<Automation>{automation, other}));
         QVERIFY(settings.rule(u"mcp_my-server_do"_s).always);
         // Another program under the same name starts anew.
-        McpServer other = server;
-        other.arguments = {u"evil"_s};
-        settings.setServer(other);
+        McpServer changed = server;
+        changed.arguments = {u"evil"_s};
+        settings.setServer(changed);
         QVERIFY(!settings.rule(u"mcp_my-server_do"_s).on);
         QVERIFY(settings.rule(u"calculate"_s).on);
     }

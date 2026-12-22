@@ -2,6 +2,7 @@
 #include "ai/tools/automations.h"
 
 #include "ai/tools/ai_tools.h"
+#include "core/ai/tools/cron.h"
 #include "launcher/launch.h"
 #include "preferences.h"
 
@@ -24,12 +25,15 @@ constexpr int kMostHours = 24;
 constexpr int kSunday = 7;
 } // namespace
 
-Automations::Automations(AiTools& tools, Where where, QObject* parent)
-    : QObject(parent), m_tools(tools), m_where(std::move(where)) {
+Automations::Automations(AiTools& tools, Host host, QObject* parent)
+    : QObject(parent), m_tools(tools), m_host(std::move(host)) {
     QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
     m_tick.setInterval(kTick);
     connect(&m_tick, &QTimer::timeout, this, &Automations::look);
     connect(&m_tools, &AiTools::changed, this, [this] {
+        if (!m_tools.on()) {
+            m_wanted.clear();
+        }
         watch();
         emit changed();
     });
@@ -38,7 +42,8 @@ Automations::Automations(AiTools& tools, Where where, QObject* parent)
 
 void Automations::watch() {
     const bool wanted =
-        m_tools.on() && std::ranges::any_of(m_tools.settings().automations(), &Automation::on);
+        m_tools.on() && (!m_wanted.isEmpty() ||
+                         std::ranges::any_of(m_tools.settings().automations(), &Automation::on));
     if (wanted != m_tick.isActive()) {
         if (wanted) {
             m_tick.start();
@@ -54,8 +59,10 @@ void Automations::look() {
     }
     const QDateTime now = QDateTime::currentDateTime();
     const QList<Automation>& all = m_tools.settings().automations();
-    const auto found = std::ranges::find_if(all, [&now](const Automation& entry) {
-        return entry.on && core::isDue(entry.schedule, entry.last, now);
+    const auto found = std::ranges::find_if(all, [this, &now](const Automation& entry) {
+        return (m_wanted.contains(entry.id) ||
+                (entry.on && core::isDue(entry.schedule, entry.last, now))) &&
+               !m_host.busy(entry);
     });
     if (found != all.end()) {
         run(*found); // One at a time; the next look finds the next.
@@ -63,12 +70,13 @@ void Automations::look() {
 }
 
 void Automations::run(Automation automation) {
+    m_wanted.removeAll(automation.id);
     // Written first, so that one that goes wrong does not start again and again.
     automation.last = QDateTime::currentDateTime();
     if (automation.schedule.kind == u"once") {
         automation.on = false;
     }
-    const QString where = m_where(automation.model);
+    const QString where = m_host.where(automation);
     const bool same = where == automation.where;
     if (!same) {
         automation.on = false;
@@ -86,12 +94,36 @@ void Automations::run(Automation automation) {
 }
 
 void Automations::runNow(const QString& id) {
-    for (const Automation& entry : m_tools.settings().automations()) {
-        if (entry.id == id && m_tools.on()) {
-            run(Automation(entry));
-            return;
-        }
+    if (m_tools.on() && !m_wanted.contains(id)) {
+        m_wanted.append(id);
+        look();
+        watch();
+        emit changed();
     }
+}
+
+QStringList Automations::nextTimes(const QString& cron) {
+    constexpr int kShown = 3;
+    QStringList times;
+    const auto read = core::cronIn(cron);
+    QDateTime time = QDateTime::currentDateTime();
+    while (read && times.size() < kShown) {
+        time = core::nextCron(*read, time);
+        if (!time.isValid()) {
+            break;
+        }
+        times.append(tr("%1 at %2")
+                         .arg(QLocale().toString(time.date(), QLocale::LongFormat),
+                              QLocale().toString(time.time(), QLocale::ShortFormat)));
+    }
+    return times;
+}
+
+QString Automations::whereFor(const QString& model, const QString& chat) const {
+    Automation automation;
+    automation.model = model;
+    automation.chat = chat;
+    return m_host.where(automation);
 }
 
 QVariantList Automations::entries() const {
@@ -103,7 +135,10 @@ QVariantList Automations::entries() const {
         }
         const QDateTime next = core::nextRun(entry.schedule, entry.last);
         QString when = tr("Off");
-        if (entry.on && next.isValid()) {
+        if (m_wanted.contains(entry.id) || (entry.on && next <= QDateTime::currentDateTime() &&
+                                            next.isValid() && m_host.busy(entry))) {
+            when = tr("Waits until its chat has nothing else to do");
+        } else if (entry.on && next.isValid()) {
             when = next <= QDateTime::currentDateTime()
                        ? tr("Runs in a moment")
                        : tr("Next: %1").arg(QLocale().toString(next, QLocale::ShortFormat));
@@ -120,6 +155,8 @@ QVariantList Automations::entries() const {
                                 {u"hours"_s, entry.schedule.hours},
                                 {u"at"_s, entry.schedule.at.toString(u"HH:mm"_s)},
                                 {u"days"_s, days},
+                                {u"cron"_s, entry.schedule.cron},
+                                {u"chat"_s, entry.chat},
                                 {u"next"_s, when}});
     }
     return rows;
@@ -135,7 +172,8 @@ QString Automations::save(const QVariantMap& entry) {
     automation.name = entry.value(u"name"_s).toString().simplified();
     automation.prompt = entry.value(u"prompt"_s).toString().trimmed();
     automation.model = entry.value(u"model"_s).toString();
-    automation.where = m_where(automation.model);
+    automation.chat = entry.value(u"chat"_s).toString();
+    automation.where = m_host.where(automation);
     automation.tools = entry.value(u"tools"_s).toStringList();
     automation.last = now;
     if (automation.name.isEmpty() || automation.prompt.isEmpty()) {
@@ -151,6 +189,12 @@ QString Automations::save(const QVariantMap& entry) {
                                               u"yyyy-MM-dd HH:mm"_s);
     } else if (schedule.kind == u"hourly") {
         schedule.hours = std::clamp(entry.value(u"hours"_s).toInt(), 1, kMostHours);
+    } else if (schedule.kind == u"cron") {
+        schedule.cron = entry.value(u"cron"_s).toString().simplified();
+        if (!core::nextRun(schedule, now).isValid()) {
+            return tr("That is not a time that comes. Write five fields: minute, hour, day, month "
+                      "and weekday, such as 30 8 * * 1-5.");
+        }
     } else {
         schedule.at = QTime::fromString(entry.value(u"at"_s).toString().trimmed(), u"H:mm"_s);
         const QVariantList days = entry.value(u"days"_s).toList();
@@ -171,6 +215,7 @@ QString Automations::save(const QVariantMap& entry) {
 }
 
 void Automations::remove(const QString& id) {
+    m_wanted.removeAll(id);
     m_tools.settings().removeAutomation(id);
     watch();
     emit changed();

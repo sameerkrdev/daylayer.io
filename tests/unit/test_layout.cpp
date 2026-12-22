@@ -45,6 +45,22 @@ private slots:
         QCOMPARE(parsePlace(u"screen 2"_s).value_or(OwnPlace()).anchor, u"center"_s);
     }
 
+    static void placesFromValues() {
+        const auto from = [](const QString& size, const QString& where, const QString& screen) {
+            const auto parsed = placeFromValues(size, where, screen);
+            return parsed ? placedFrame(*parsed, kWindow, kArea) : QRect();
+        };
+        QCOMPARE(from(u"50%x100%"_s, u"right"_s, {}), place(u"50% x 100% right"_s));
+        QCOMPARE(from({}, u"top left +10 +20"_s, {}), place(u"top left +10 +20"_s));
+        QCOMPARE(placeFromValues(u"800x600"_s, {}, u"hdmi-1"_s).value_or(OwnPlace()).screen,
+                 u"HDMI-1"_s);
+        QVERIFY(!placeFromValues({}, {}, {}));
+        QVERIFY(!placeFromValues(u"right"_s, {}, {}));
+        QVERIFY(!placeFromValues({}, u"50%x50%"_s, {}));
+        QVERIFY(!placeFromValues({}, u"left"_s, u"2 top"_s));
+        QVERIFY(!placeFromValues(u"50%x50% screen 2"_s, {}, {}));
+    }
+
     static void nonsenseIsRefused() {
         for (const QString& text :
              {u""_s, u"sideways"_s, u"50%"_s, u"0x100"_s, u"left; rm"_s, u"50x50x50 left"_s}) {

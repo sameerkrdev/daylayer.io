@@ -209,13 +209,14 @@ void addBookmarks(const QJsonObject& node, const QString& folder, QList<PaletteI
             return; // "javascript:" and the like.
         }
         PaletteItem bookmark = item(
-            {}, name.isEmpty() ? url.host() : name, u"icon:link"_s,
+            {}, name.isEmpty() ? url.host() : name, u"site:"_s + url.host(),
             {{.title = tr("Open"), .icon = u"play"_s, .run = [url] { return launch::open(url); }},
              copyAction(tr("Copy the link"), url.toString())});
         bookmark.subtitle = url.host();
         bookmark.kind = tr("Bookmark");
         bookmark.keywords = {folder};
         bookmark.text = url.toString();
+        bookmark.link = bookmark.text;
         result.append(bookmark);
         return;
     }

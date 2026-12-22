@@ -4,6 +4,7 @@
 // the window in use, the keyboard mode and the panel of a workspace that opens. Daylayer sends the
 // layouts and settings with SetTiling(); nothing happens before that, and all of it ends when
 // Daylayer leaves the bus.
+import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -13,6 +14,8 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+import {Cells} from './grid.js';
 
 const TICK_MS = 16;
 const EDGE = 16; // How near an edge the pointer must be.
@@ -183,6 +186,8 @@ export class Tiler {
             return this._pick();
         case 'keys':
             return this._takeKeys();
+        case 'grid':
+            return this._draw(details ?? {});
         case 'layout':
             return this._try(details);
         case 'progress':
@@ -1007,6 +1012,123 @@ export class Tiler {
             Math.round(rect.y + Math.max(0, (rect.height - height) / 2)));
         mark(0);
         this._fadeIn(layer);
+    }
+
+    // The free grid (WRK-090): a press on one cell and a drag to another put the window there, or
+    // the arrows, Shift and the arrows, and Enter. {columns, rows, title, hint} from Daylayer.
+    _draw({columns = 12, rows = 8, title = '', hint = ''}) {
+        const window = this._windows().find(w => !w.minimized && w.showing_on_its_workspace());
+        if (!this._usable(window))
+            return false;
+        const cells = new Cells(Math.max(1, Math.min(24, Math.trunc(columns) || 12)),
+            Math.max(1, Math.min(16, Math.trunc(rows) || 8)));
+        const monitor = window.get_monitor();
+        const area = this._areaOf(monitor);
+        const frame = frameOf(window);
+        cells.around([(frame.x - area.x) / area.width, (frame.y - area.y) / area.height,
+            frame.width / area.width, frame.height / area.height]);
+
+        const arrows = new Map([[Clutter.KEY_Left, [-1, 0]], [Clutter.KEY_Right, [1, 0]],
+            [Clutter.KEY_Up, [0, -1]], [Clutter.KEY_Down, [0, 1]]]);
+        const place = () => {
+            const zone = cells.zone();
+            this._closeModal();
+            this._place(window, zone, monitor);
+        };
+        let mark = () => {};
+        const layer = this._openModal((symbol, shift) => {
+            if (symbol === Clutter.KEY_Return || symbol === Clutter.KEY_KP_Enter) {
+                place();
+            } else if (arrows.has(symbol)) {
+                cells.move(...arrows.get(symbol), shift);
+                mark();
+            }
+        });
+        if (!layer)
+            return false;
+        // The window may close while the grid is open.
+        const closing = window.connect('unmanaging', () => this._closeModal());
+        layer.connect('destroy', () => window.disconnect(closing));
+
+        const {accent, selected, text: ink, muted} = this._colors;
+        const side = px(34);
+        const gap = px(4);
+        const preview = new St.Widget({...this._rectOf(cells.zone(), monitor),
+            reactive: false, style: this._zoneStyle(true)});
+        layer.add_child(preview);
+        const panel = new St.BoxLayout({
+            orientation: Clutter.Orientation.VERTICAL, reactive: true,
+            accessible_role: Atk.Role.DIALOG, accessible_name: `${title}. ${hint}`,
+            style: `${this._panelStyle()} spacing: 10px;`,
+        });
+        panel.connect('button-press-event', () => Clutter.EVENT_STOP); // Beside the cells.
+        const size = text('', {size: 10, color: muted});
+        const head = new St.BoxLayout({style: 'spacing: 16px;'});
+        head.add_child(text(title, {color: ink, bold: true}));
+        head.add_child(size);
+        panel.add_child(head);
+        const board = new St.Widget({
+            reactive: true, width: cells.columns * (side + gap) - gap,
+            height: cells.rows * (side + gap) - gap,
+        });
+        const boxes = [];
+        for (let row = 0; row < cells.rows; row++) {
+            for (let column = 0; column < cells.columns; column++) {
+                const box = new St.Widget({
+                    x: column * (side + gap), y: row * (side + gap), width: side, height: side,
+                });
+                board.add_child(box);
+                boxes.push({box, column, row, on: null});
+            }
+        }
+        panel.add_child(board);
+        panel.add_child(text(hint, {size: 9, color: muted}));
+        layer.add_child(panel);
+        this._center(panel, monitor);
+
+        mark = () => {
+            for (const entry of boxes) {
+                const on = cells.has(entry.column, entry.row);
+                if (entry.on !== on) {
+                    entry.box.style =
+                        `background-color: ${on ? accent : selected}; border-radius: 5px;`;
+                }
+                entry.on = on;
+            }
+            const [left, top, last, low] = cells.box();
+            size.text = `${last - left + 1} × ${low - top + 1}`;
+            const rect = this._rectOf(cells.zone(), monitor);
+            preview.set_position(rect.x, rect.y);
+            preview.set_size(rect.width, rect.height);
+        };
+        const cellAt = event => {
+            const [x, y] = event.get_coords();
+            const [left, top] = board.get_transformed_position();
+            return [Math.floor((x - left) / (side + gap)), Math.floor((y - top) / (side + gap))];
+        };
+        let drawing = false;
+        board.connect('button-press-event', (_actor, event) => {
+            drawing = true;
+            cells.start(cellAt(event));
+            mark();
+            return Clutter.EVENT_STOP;
+        });
+        // On the layer, as the pointer may leave the cells while the button is down.
+        layer.connect('motion-event', (_actor, event) => {
+            if (drawing) {
+                cells.stretch(cellAt(event));
+                mark();
+            }
+            return Clutter.EVENT_STOP;
+        });
+        layer.connect('button-release-event', () => {
+            if (drawing)
+                place();
+            return Clutter.EVENT_STOP;
+        });
+        mark();
+        this._fadeIn(layer);
+        return true;
     }
 
     // The keyboard mode (WRK-076): `keys` from Daylayer, [{key, shown, text, id}], until Escape.

@@ -214,6 +214,14 @@ QList<PaletteItem> Lookup::translation(const QString& query) {
               swap,
               browser});
     ask.subtitle = sources::tr("From %1. Asks MyMemory (mymemory.translated.net)").arg(from);
+    if (preferences::translateOffline()) { // The window has Argos Translate, and what it misses.
+        ask.actions.first() = {
+            .title = sources::tr("Translate"), .icon = u"text"_s, .run = [this, asked] {
+                emit windowWanted(asked->text, asked->from, asked->to);
+                return QString();
+            }};
+        ask.subtitle = sources::tr("From %1, on this computer").arg(from);
+    }
     return {ask};
 }
 

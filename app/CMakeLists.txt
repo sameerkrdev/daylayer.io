@@ -25,6 +25,7 @@ set(shared_qml
     qml/ThemeCatalog.qml
     qml/controls/Card.qml
     qml/controls/Divider.qml
+    qml/controls/FieldList.qml
     qml/controls/FooterAction.qml
     qml/controls/Icon.qml
     qml/controls/IconTile.qml
@@ -55,6 +56,7 @@ set(shared_qml
     qml/palette/PaletteAnswer.qml
     qml/palette/ArgumentField.qml
     qml/palette/ArgumentFields.qml
+    qml/palette/ExtensionPage.qml
     qml/palette/PaletteActions.qml
     qml/palette/PaletteIcon.qml
     qml/palette/PalettePreview.qml
@@ -65,11 +67,14 @@ if(LINUX)
     # Daylayer's own capture UI (ADR 0007) and the settings window; their portal backends are
     # Linux-only for now.
     set(capture_qml
+        qml/ai/ChatTools.qml
         qml/ai/ChatWindow.qml
         qml/ai/ModelPicker.qml
+        qml/ai/SlashMenu.qml
         qml/ai/SummaryCard.qml
         qml/ai/ToolCards.qml
         qml/ai/ToolMentions.qml
+        qml/settings/AiHabits.qml
         qml/settings/AiMemory.qml
         qml/settings/AiModels.qml
         qml/capture/CaptureOverlay.qml
@@ -104,6 +109,7 @@ if(LINUX)
         qml/settings/AiToolSettings.qml
         qml/settings/AppsSettings.qml
         qml/settings/BackupPage.qml
+        qml/settings/BrowserSettings.qml
         qml/settings/CalculatorSettings.qml
         qml/settings/CalendarSettings.qml
         qml/settings/ClipboardSettings.qml
@@ -124,12 +130,18 @@ if(LINUX)
         qml/settings/ReaderSettings.qml
         qml/settings/RecordingPage.qml
         qml/settings/ScreenshotPage.qml
+        qml/settings/ServerSignIn.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
+        qml/settings/StoreEntry.qml
+        qml/settings/StorePage.qml
+        qml/settings/InstalledExtension.qml
         qml/settings/ShortcutsPage.qml
         qml/settings/SuggestedKeys.qml
         qml/settings/TerminalSettings.qml
         qml/settings/ThemeEditor.qml
+        qml/settings/DiagnosticsPage.qml
+        qml/settings/ThemeGallery.qml
         qml/settings/ThemePreview.qml
         qml/settings/ThemesPage.qml
         qml/settings/SitesCard.qml
@@ -147,24 +159,34 @@ if(LINUX)
         qml/studio/StudioWindow.qml
         qml/translate/TranslateWindow.qml
     )
-    set(capture_sources ai/ai.cpp ai/ai.h ai/ai_attachments.cpp ai/ai_memory.cpp ai/ai_models.cpp
+    set(capture_sources ai/ai.cpp ai/ai.h ai/ai_attachments.cpp ai/ai_chats.cpp
+        ai/ai_memory.cpp ai/ai_models.cpp ai/preset_library.cpp
+        ai/document_text.cpp ai/document_text.h
         ai/ai_parts.h ai/answer.cpp ai/answer.h ai/answer_html.cpp ai/answer_html.h
         ai/secrets.cpp ai/secrets.h
         ai/tools/ai_tools.cpp ai/tools/ai_tools.h ai/tools/automations.cpp ai/tools/automations.h
         ai/tools/built_in_tools.cpp ai/tools/built_in_tools.h
         ai/tools/mcp_connection.cpp ai/tools/mcp_connection.h
+        ai/tools/mcp_sign_in.cpp ai/tools/mcp_sign_in.h ai/tools/more_tools.cpp
         ai/tools/tool_run.cpp ai/tools/tool_run.h ai/tools/tool_server.cpp ai/tools/tool_server.h
         launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
+        extensions/extension_cli.cpp extensions/extension_cli.h
+        extensions/extension_process.cpp extensions/extension_process.h
+        extensions/extension_store.cpp extensions/extension_store.h
+        extensions/extension_texts.cpp extensions/extension_texts.h
+        extensions/extensions.cpp extensions/extensions.h extensions/sandbox.cpp extensions/sandbox.h
         dictation/dictation.cpp dictation/dictation.h
         dictation/dictation_history.cpp dictation/dictation_history.h
         dictation/media_pause.cpp dictation/media_pause.h
+        dictation/media_quiet.cpp dictation/media_quiet.h
         speech_models.cpp speech_models.h
         local_tools.cpp local_tools.h program_job.cpp program_job.h
         vision/picture_reader.cpp vision/picture_reader.h vision/text_index.cpp vision/text_index.h
         launcher/apps.cpp launcher/browser_history.cpp launcher/browser_history.h
-        launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
+        launcher/browser_link.cpp launcher/browser_link.h launcher/browser_rows.cpp
+        launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/clipboard_vault.cpp launcher/clipboard_vault.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
         launcher/currency.cpp launcher/currency.h launcher/devices.cpp
         launcher/desktop_extras.cpp launcher/desktop_extras.h
         launcher/emoji_uses.cpp launcher/emoji_uses.h
@@ -175,7 +197,7 @@ if(LINUX)
         launcher/launcher_local.cpp launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
         launcher/lookup.cpp launcher/lookup.h
         launcher/lists.cpp launcher/palette_item.h launcher/script_lines.cpp launcher/script_lines.h
-        launcher/notes_page.cpp
+        launcher/notes_page.cpp launcher/meeting_bar.cpp launcher/meeting_bar.h
         launcher/preview.cpp launcher/preview.h
         launcher/program_search.cpp launcher/program_search.h launcher/reminders.cpp launcher/reminders.h
         launcher/sources.h launcher/system_commands.cpp
@@ -183,6 +205,7 @@ if(LINUX)
         launcher/web.cpp launcher/web.h launcher/window_tools.cpp launcher/window_tools.h
         launcher/year_picture.cpp launcher/year_picture.h
         markup_painter.cpp
+        web_pictures.cpp web_pictures.h diagnostics.cpp diagnostics.h saved_pictures.cpp saved_pictures.h
         backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
         markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h network_proxy.cpp network_proxy.h output_files.h preferences.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
@@ -198,7 +221,7 @@ qt_add_qml_module(daylayer
 
 # The generated type registration includes launcher/desktop_extras.h by its bare name.
 target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}/launcher)
+    ${CMAKE_CURRENT_SOURCE_DIR}/launcher ${CMAKE_CURRENT_SOURCE_DIR}/extensions)
 # Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
 qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
     FILES ${PROJECT_SOURCE_DIR}/data/emoji/emoji.tsv)
@@ -233,6 +256,12 @@ list(FILTER manual_pages EXCLUDE REGEX "/SUMMARY\\.md$")
 qt_add_resources(daylayer manual PREFIX /daylayer/manual BASE ${PROJECT_SOURCE_DIR}/site
     FILES ${manual_pages})
 
+# What `daylayer extension new` starts from (AUT-040).
+file(GLOB sdk_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/sdk/python/daylayer.py
+    ${PROJECT_SOURCE_DIR}/sdk/node/daylayer.js ${PROJECT_SOURCE_DIR}/sdk/templates/*/*)
+qt_add_resources(daylayer sdk PREFIX /daylayer/sdk BASE ${PROJECT_SOURCE_DIR}/sdk
+    FILES ${sdk_files})
+
 # Figtree, the font of the interface; see data/fonts/LICENSE.Figtree.
 qt_add_resources(daylayer fonts PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/fonts
     FILES ${PROJECT_SOURCE_DIR}/data/fonts/Figtree.ttf)
@@ -249,6 +278,7 @@ target_compile_definitions(daylayer PRIVATE
     DAYLAYER_VERSION="${PROJECT_VERSION}"
     DAYLAYER_APP_ID="${DAYLAYER_APP_ID}"
     DAYLAYER_HELPER_DIR="${CMAKE_INSTALL_FULL_LIBEXECDIR}/daylayer"
+    DAYLAYER_BROWSER_DIR="${CMAKE_INSTALL_FULL_DATADIR}/daylayer/browser"
 )
 
 if(LINUX)
@@ -274,6 +304,9 @@ if(LINUX)
     # The optional companion (ADR 0004). Off until the user turns it on.
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/extensions/gnome-shell/
             DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions)
+    # The optional browser extension (ADR 0035). The user loads it in the browser.
+    install(DIRECTORY ${PROJECT_SOURCE_DIR}/extensions/browser/
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/daylayer/browser)
 endif()
 # The import scan links static QML plugins; distro Qt is shared, so there is nothing to link.
 set_target_properties(daylayer PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)

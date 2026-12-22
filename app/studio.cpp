@@ -7,6 +7,7 @@
 #include "output_files.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "saved_pictures.h"
 
 #include <QClipboard>
 #include <QGuiApplication>
@@ -370,6 +371,7 @@ QString Studio::save(const QVariantMap& style, const QVariantList& marks, const 
         emit failed(tr("Could not save %1: %2").arg(path, writer.errorString()));
         return {};
     }
+    saved_pictures::remember(path);
     return path;
 }
 

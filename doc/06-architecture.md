@@ -54,6 +54,7 @@ modules/{launcher,clipboard,capture,recorder,media,workspace,input,system,files,
 platform/{linux,macos,windows}/
 workers/{media,ocr,ai,downloader,clipboard}/
 extensions/gnome-shell/  # optional GNOME companion (ADR 0004)
+extensions/browser/      # optional browser extension (ADR 0035)
 ui/{tokens,components,icons}/
 tests/{unit,integration,platform,ui,fixtures}/
 packaging/          # deb, AppImage, Flatpak manifests later

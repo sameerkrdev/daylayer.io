@@ -1,6 +1,10 @@
 # QtTest runs test functions as member slots and needs the "_data" suffix for data functions.
+# QVERIFY and QCOMPARE branch inside, which counts as complexity, and end the test before a missing value
+# is read, which the check for optionals does not see.
 InheritParentConfig: true
 Checks: >
-  -readability-convert-member-functions-to-static
+  -bugprone-unchecked-optional-access,
+  -readability-convert-member-functions-to-static,
+  -readability-function-cognitive-complexity
 CheckOptions:
   - { key: readability-identifier-naming.MethodIgnoredRegexp, value: '.*_data' }

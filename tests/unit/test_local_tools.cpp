@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/answers/offline_translation.h"
 #include "core/dictation/dictation.h"
 #include "core/programs/install_hint.h"
 #include "core/vision/picture_text.h"
@@ -63,6 +64,23 @@ private slots:
         QVERIFY(installCommand(u"whisper-cli"_s, u"ID=arch\n"_s).isEmpty());
         QVERIFY(installCommand(u"zbarimg"_s, u"ID=nixos\n"_s).isEmpty());
         QVERIFY(installCommand(u"other"_s, ubuntu).isEmpty());
+        QCOMPARE(installCommand(u"pdftotext"_s, ubuntu), u"sudo apt install poppler-utils"_s);
+        QCOMPARE(installCommand(u"argos-translate"_s, {}), u"pipx install argostranslate"_s);
+    }
+    static void translatesHere() {
+        const QStringList pairs =
+            offlinePairs("translate-en_de\ntranslate-fr_en\nsomething else\ntranslate-en_zh\n");
+        QCOMPARE(pairs, QStringList({u"en>de"_s, u"fr>en"_s, u"en>zh"_s}));
+        QVERIFY(translatesOffline(pairs, u"en"_s, u"de"_s));
+        QVERIFY(translatesOffline(pairs, u"fr"_s, u"zh-CN"_s)); // Through English.
+        QVERIFY(!translatesOffline(pairs, u"de"_s, u"en"_s));
+        const QStringList command = offlineTranslation(u"en"_s, u"zh-CN"_s);
+        QVERIFY(command.contains(u"HTTPS_PROXY=http://127.0.0.1:9"_s));
+        QCOMPARE(command.last(5), QStringList({u"argos-translate"_s, u"--from-lang"_s, u"en"_s,
+                                               u"--to-lang"_s, u"zh"_s}));
+        QCOMPARE(offlineInstall(u"fr"_s, u"de"_s),
+                 u"argospm update && argospm install translate-fr_en && "
+                 "argospm install translate-en_de"_s);
     }
     void tidy_data() {
         QTest::addColumn<QString>("said");

@@ -11,7 +11,51 @@ Card {
 
     required property AiBackend backend
     readonly property AutomationsBackend automations: backend.automations
-    property var form: null // {id, model, kind, days, tools}
+    property var form: null // {id, model, kind, days, tools, chat}
+    // To start from. "@" names the tools they need, where those are on.
+    readonly property var examples: [
+        {
+            name: qsTr("My day"),
+            prompt: qsTr("@calendar @reminders Look at my events and reminders for today. List them in order, say where two are at the same time, and name up to three things to prepare."),
+            kind: "daily",
+            at: "08:00",
+            days: [1, 2, 3, 4, 5]
+        },
+        {
+            name: qsTr("What I wrote down"),
+            prompt: qsTr("@notes Read the notes I changed last. List what is still open in them, the oldest first, with the note's title."),
+            kind: "daily",
+            at: "17:00",
+            days: [5]
+        },
+        {
+            name: qsTr("Room to work"),
+            prompt: qsTr("@calendar Find the free times on the next five weekdays that are at least two hours long, and suggest one a day for quiet work."),
+            kind: "daily",
+            at: "16:00",
+            days: [7]
+        },
+        {
+            name: qsTr("One word a day"),
+            prompt: qsTr("Teach me one Spanish word: its meaning, how it is said, and two short sentences with it. Not one that is already in this chat."),
+            kind: "daily",
+            at: "12:30",
+            days: []
+        },
+        {
+            name: qsTr("News about a subject"),
+            prompt: qsTr("@web Search for what was published about Linux desktops this week. Give five results that differ from each other, one sentence each, with the address."),
+            kind: "daily",
+            at: "09:00",
+            days: [6]
+        },
+        {
+            name: qsTr("Before the month ends"),
+            prompt: qsTr("Remind me of what is due at the end of a month: invoices, receipts, a backup. Ask me about each in one short list."),
+            kind: "cron",
+            cron: "0 10 25 * *"
+        }
+    ]
     property bool choosing: false
     property string problem
     readonly property var dayNames: [1, 2, 3, 4, 5, 6, 7].map(day => Qt.locale().dayName(day % 7, Locale.ShortFormat))
@@ -24,6 +68,7 @@ Card {
         onceBox.text = entry.once ?? "";
         hoursBox.value = entry.hours ?? 1;
         atBox.text = entry.at || "09:00";
+        cronBox.text = entry.cron || "0 9 * * 1-5";
         problem = "";
         choosing = false;
         form = {
@@ -31,7 +76,8 @@ Card {
             model: entry.model ?? "",
             kind: entry.kind ?? "daily",
             days: Array.from(entry.days ?? []),
-            tools: Array.from(entry.tools ?? [])
+            tools: Array.from(entry.tools ?? []),
+            chat: entry.chat ?? ""
         };
     }
 
@@ -49,7 +95,8 @@ Card {
             prompt: promptBox.text,
             once: onceBox.text,
             hours: hoursBox.value,
-            at: atBox.text
+            at: atBox.text,
+            cron: cronBox.text
         }));
         if (problem === "")
             form = null;
@@ -62,7 +109,7 @@ Card {
         SettingRow {
             icon: "timer"
             title: qsTr("Automations")
-            description: qsTr("Prompts that run at set times while Daylayer runs. What was missed runs once when Daylayer is back. The answer is a new chat, and a notification tells you.")
+            description: qsTr("Prompts that run at set times while Daylayer runs. What was missed runs once when Daylayer is back. The answer is a new chat or goes on in one that you choose, and a notification tells you.")
 
             TextButton {
                 icon: "plus"
@@ -76,6 +123,30 @@ Card {
             width: parent.width
             spacing: Tokens.padSmall
 
+            Text {
+                visible: card.form?.id === ""
+                text: qsTr("Start from an example, or write your own:")
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+            }
+            Flow {
+                visible: card.form?.id === ""
+                width: parent.width
+                spacing: Tokens.space
+
+                Repeater {
+                    model: card.examples
+
+                    IconButton {
+                        required property var modelData
+
+                        text: modelData.name
+                        label: qsTr("Fill in the example: %1").arg(modelData.name)
+                        bordered: true
+                        onActivated: card.edit(modelData)
+                    }
+                }
+            }
             TextArea {
                 id: nameBox
 
@@ -92,11 +163,37 @@ Card {
                 label: qsTr("Prompt, such as: List my meetings today and what to prepare")
             }
             SettingRow {
+                icon: "callout"
+                title: qsTr("The answer")
+                description: (card.form?.chat ?? "") === "" ? qsTr("In a new chat each time.") : qsTr("At the end of this chat, with its model and all that is in it. While it is busy, the automation waits.")
+
+                PickList {
+                    title: qsTr("The chat it goes into")
+                    options: [
+                        {
+                            value: "",
+                            label: qsTr("A new chat")
+                        }
+                    ].concat((card.form !== null && card.backend.revision >= 0 ? card.backend.findChats("") : []).map(chat => ({
+                                value: chat.id,
+                                label: chat.title
+                            })))
+                    current: card.form?.chat ?? ""
+                    onChosen: value => {
+                        card.choosing = false;
+                        card.change({
+                            chat: value
+                        });
+                    }
+                }
+            }
+            SettingRow {
                 icon: "layers"
                 title: qsTr("Model")
-                description: card.backend.revision >= 0 ? qsTr("%1, each time it runs, with what its tools read.").arg(card.backend.whereOf(card.form?.model ?? "")) : ""
+                description: card.backend.revision >= 0 && card.form ? qsTr("%1, each time it runs, with what its tools read.").arg(card.automations.whereFor(card.form.model, card.form.chat)) : ""
 
                 TextButton {
+                    visible: (card.form?.chat ?? "") === ""
                     text: card.form?.model ? card.form.model : qsTr("As above")
                     label: qsTr("Model: %1. Change it").arg(text)
                     onClicked: card.choosing = !card.choosing
@@ -139,6 +236,10 @@ Card {
                         {
                             value: "once",
                             label: qsTr("Once")
+                        },
+                        {
+                            value: "cron",
+                            label: qsTr("Cron")
                         }
                     ]
                     current: card.form?.kind ?? "daily"
@@ -202,6 +303,30 @@ Card {
                 implicitWidth: 260
                 singleLine: true
                 label: qsTr("When, such as 2026-12-24 09:00")
+            }
+            Column {
+                visible: card.form?.kind === "cron"
+                x: 34
+                width: parent.width - x
+                spacing: Tokens.space
+
+                TextArea {
+                    id: cronBox
+
+                    width: 260
+                    singleLine: true
+                    monospace: true
+                    label: qsTr("Minute, hour, day, month, weekday")
+                }
+                Text {
+                    readonly property var times: parent.visible ? card.automations.nextTimes(cronBox.text) : []
+
+                    width: parent.width
+                    text: times.length > 0 ? qsTr("Next: %1").arg(times.join("  ·  ")) : qsTr("Five fields: minute, hour, day, month and weekday (0 or 7 is Sunday), with * for every, 1-5, 1,3 and */15. No names.")
+                    wrapMode: Text.WordWrap
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                }
             }
             SettingRow {
                 visible: card.stronger.length > 0

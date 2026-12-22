@@ -28,6 +28,8 @@ Card {
         argumentsBox.text = (server.arguments ?? []).join("\n");
         addressBox.text = server.address ?? "";
         headerBox.text = server.header ?? "";
+        clientBox.text = server.clientId ?? "";
+        instructionsBox.text = server.instructions ?? "";
         variablesBox.text = (server.variables ?? []).join(" ");
         values = {};
         problem = "";
@@ -54,6 +56,8 @@ Card {
             arguments: form.http ? [] : argumentsBox.text.split("\n").filter(line => line !== ""),
             address: form.http ? addressBox.text : "",
             header: headerBox.text,
+            clientId: clientBox.text,
+            instructions: instructionsBox.text,
             secrets: secrets
         });
         if (problem === "") {
@@ -69,7 +73,7 @@ Card {
         SettingRow {
             icon: "layers"
             title: qsTr("MCP servers")
-            description: qsTr("Programs and services that give the AI more tools. A program runs with your rights and can do all that you can: add only what you trust. Its tools are off at first, and each call asks. A sign-in in the browser (OAuth) is not supported.")
+            description: qsTr("Programs and services that give the AI more tools. A program runs with your rights and can do all that you can: add only what you trust. Its tools are off at first, and each call asks.")
 
             Row {
                 spacing: Tokens.padSmall
@@ -218,7 +222,15 @@ Card {
                 visible: card.form?.http === true
                 width: parent.width
                 singleLine: true
-                label: qsTr("A header for the key, such as Authorization; or nothing")
+                label: qsTr("A header for the key, such as Authorization; nothing for a sign-in in the browser")
+            }
+            TextArea {
+                id: clientBox
+
+                visible: card.form?.http === true && headerBox.text.trim() === ""
+                width: parent.width
+                singleLine: true
+                label: qsTr("Client ID, only if the sign-in asks for one")
             }
             Repeater {
                 // By text, so that the boxes stay while other things change.
@@ -239,6 +251,14 @@ Card {
                 wrapMode: Text.WordWrap
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
+            }
+            TextArea {
+                id: instructionsBox
+
+                width: parent.width
+                implicitHeight: 80
+                wraps: true
+                label: qsTr("Your instructions for its tools, such as: Only look at my own projects")
             }
             Row {
                 spacing: Tokens.padSmall
@@ -324,6 +344,13 @@ Card {
                             onToggled: value => card.tools.setServerOn(entry.modelData.id, value)
                         }
                     }
+                }
+                ServerSignIn {
+                    visible: entry.modelData.on && entry.modelData.canSignIn
+                    x: 34
+                    width: parent.width - x
+                    tools: card.tools
+                    server: entry.modelData
                 }
                 Column {
                     visible: card.open === entry.modelData.id

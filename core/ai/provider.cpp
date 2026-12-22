@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QVersionNumber>
 
 #include <algorithm>
 #include <bit>
@@ -152,6 +153,23 @@ bool isAllowedAddress(const QString& address) {
 QString serverOf(const QString& address) {
     return QUrl(address).toString(QUrl::RemovePath | QUrl::RemoveQuery | QUrl::RemoveFragment |
                                   QUrl::RemoveUserInfo);
+}
+
+bool isOldClaude(const QString& said) {
+    static const QRegularExpression kVersion(uR"(\b\d+\.\d+\.\d+)"_s);
+    const QRegularExpressionMatch match = kVersion.match(said);
+    return match.hasMatch() &&
+           QVersionNumber::fromString(match.captured()) < QVersionNumber::fromString(kOldestClaude);
+}
+
+QString npmPrefixIn(const QByteArray& npmrc, const QString& home) {
+    static const QRegularExpression kPrefix(uR"(^[ \t]*prefix[ \t]*=[ \t]*"?([^"\r\n]*))"_s,
+                                            QRegularExpression::MultilineOption);
+    QString prefix = kPrefix.match(QString::fromUtf8(npmrc)).captured(1).trimmed();
+    if (prefix.startsWith(u"~/")) {
+        prefix.replace(0, 1, home);
+    }
+    return prefix.replace(u"${HOME}"_s, home);
 }
 
 QUrl aiUrl(const AiProvider& provider, const QString& path) {

@@ -9,11 +9,12 @@ namespace daylayer::core {
 
 // When an automation runs (AI-135).
 struct Schedule {
-    QString kind = QStringLiteral("daily"); // "once", "hourly" or "daily".
+    QString kind = QStringLiteral("daily"); // "once", "hourly", "daily" or "cron".
     QDateTime once;                         // For "once".
     int hours = 1;                          // For "hourly": every so many, on the hour.
     QTime at;                               // For "daily".
     QList<int> days;                        // For "daily": 1 Monday to 7 Sunday; none is every day.
+    QString cron{};                         // For "cron": as cronIn() reads it.
 
     bool operator==(const Schedule&) const = default;
 };

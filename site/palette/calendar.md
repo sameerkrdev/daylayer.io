@@ -38,6 +38,7 @@ If you add guests, your calendar's server may send them an invitation once the e
 * The calendars and files to read.
 * How many minutes before the start a meeting is on top of the palette.
 * A notification with a **Join** button before each meeting. It is off at first.
+* **Next meeting in GNOME's top bar**, such as `Stand-up in 12 min`. A click opens **My schedule**. It is off at first, and its title can be hidden. It needs the [GNOME extension](../get-started/gnome-extension.md).
 * Only meetings with a call, and whether whole-day events are listed.
 
 {% hint style="info" %}

@@ -61,6 +61,11 @@ QList<PaletteItem> Launcher::widgets() {
             card = weatherCard();
         } else if (id == u"clock" && preferences::extensionOn(u"calculator"_s)) {
             card = clockCard();
+        } else if (id.startsWith(u"ext:") && preferences::extensionOn(u"extensions"_s)) {
+            card = m_installed.card(id);
+            if (card.title.isEmpty()) {
+                continue; // It is gone.
+            }
         } else {
             continue;
         }

@@ -15,8 +15,8 @@ namespace daylayer::core {
 [[nodiscard]] QByteArray linksToJson(const QList<PaletteStore::Entry>& links);
 
 // Snippets in any of: the JSON above (Raycast's or Daylayer's), one Alfred snippet file (the JSON
-// files inside an .alfredsnippets archive), or an Espanso match file (YAML). Empty when it is
-// none of them.
+// files inside an .alfredsnippets archive), an Espanso match file (YAML), a .textexpander file, or
+// a CSV file from TextExpander or aText (snippet_imports.h). Empty when it is none of them.
 [[nodiscard]] QList<PaletteStore::Entry> snippetsFromFile(const QByteArray& data);
 [[nodiscard]] QList<PaletteStore::Entry> linksFromJson(const QByteArray& data);
 

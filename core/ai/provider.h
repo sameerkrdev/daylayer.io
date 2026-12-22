@@ -60,6 +60,12 @@ struct AiOptions {
 [[nodiscard]] bool isAllowedAddress(const QString& address);
 // Scheme, host and port: what a stored key belongs to.
 [[nodiscard]] QString serverOf(const QString& address);
+// The first Claude Code with all options that Daylayer runs it with; --safe-mode is the newest.
+inline constexpr QLatin1StringView kOldestClaude("2.1.169");
+// Whether what `claude --version` says is older; a text without a version is not.
+[[nodiscard]] bool isOldClaude(const QString& said);
+// Where npm puts programs, by the user's .npmrc; empty when it does not say.
+[[nodiscard]] QString npmPrefixIn(const QByteArray& npmrc, const QString& home);
 // The address of a provider's `path`, such as "chat/completions".
 [[nodiscard]] QUrl aiUrl(const AiProvider& provider, const QString& path);
 // Ollama passes some models on to its own servers; their names end with "cloud".

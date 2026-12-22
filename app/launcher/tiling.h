@@ -122,7 +122,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void toPlace(int number);
     void focusOrSwap(core::Side side, bool swap);
     void cycleInZone(int step);
-    void showOrSay(const QString& what) const;
+    void showOrSay(const QString& what, const QJsonObject& details = {}) const;
     [[nodiscard]] QJsonObject config() const;
 
     void onWindowEvent(const QString& what, uint window, const QString& appId);

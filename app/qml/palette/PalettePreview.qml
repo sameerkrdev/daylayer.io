@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A look at a result: a picture, or the start of a text, with a line of details. `info` comes
-// from C++ (launcher/preview.h): {title, image, text, details, metadata, large, full}. Full ones
+// from C++ (launcher/preview.h): {title, image, text, details, metadata, large, full, link}. Full ones
 // are to read and scroll. Large ones fill the space with big letters or a picture with sharp
 // edges, such as a QR code. `metadata`, [{label, value}], shows as Raycast's Information rows.
 pragma ComponentBehavior: Bound
@@ -16,17 +16,30 @@ Rectangle {
     readonly property bool full: info.full === true
     readonly property bool covers: large || full // All of the palette.
     readonly property var metadata: info.metadata ?? []
+    // What the page of a link says about itself, once it is there and if the user wants that.
+    readonly property string link: info.link ?? ""
+    readonly property var page: link !== "" && Preferences.webPreviews && WebPictures.revision >= 0 ? WebPictures.page(link) : ({})
 
     function scroll(pages) {
         reader.contentY = Math.max(0, Math.min(reader.contentHeight - reader.height, reader.contentY + pages * reader.height));
     }
 
     onInfoChanged: reader.contentY = 0
+    onLinkChanged: if (ask.running)
+        ask.restart()
 
     color: Tokens.surface
     Accessible.role: Accessible.StaticText
     Accessible.name: qsTr("Preview: %1 %2").arg(info.title || "").arg(info.details || "")
 
+    // For a link that stays chosen, not for each on the way there.
+    Timer {
+        id: ask
+
+        interval: 600
+        running: root.visible && Preferences.webPreviews && root.link !== ""
+        onTriggered: WebPictures.wantPage(root.link)
+    }
     Rectangle {
         width: 1
         height: parent.height
@@ -38,7 +51,7 @@ Rectangle {
         x: Tokens.padLarge
         y: Tokens.padMedium
         width: parent.width - 2 * x
-        text: root.info.title || ""
+        text: root.page.title || root.info.title || ""
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
         color: Tokens.text
@@ -58,7 +71,7 @@ Rectangle {
         Image {
             visible: source.toString() !== ""
             anchors.fill: parent
-            source: root.info.image || ""
+            source: root.info.image || root.page.image || ""
             // Pictures are read at the size they are shown; a QR code is drawn larger than it is.
             sourceSize: root.large ? undefined : Qt.size(width, height)
             fillMode: Image.PreserveAspectFit
@@ -100,7 +113,7 @@ Rectangle {
             }
         }
         Text {
-            visible: !root.covers
+            visible: !root.covers && !root.page.image
             anchors.fill: parent
             text: root.covers ? "" : root.info.text || ""
             textFormat: Text.PlainText

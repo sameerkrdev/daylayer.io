@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/crypto/sealed.h"
 #include "launcher/clipboard_history.h"
 
 #include <QBuffer>
@@ -52,6 +53,7 @@ class TestClipboardHistory : public QObject {
     Q_OBJECT
 
     QTemporaryDir m_root;
+    const QByteArray m_key = daylayer::core::newSealKey();
 
 private slots:
     void initTestCase() {
@@ -69,6 +71,7 @@ private slots:
 
     void init() {
         QSettings().clear();
+        QDir(m_root.filePath(u"XDG_DATA_HOME/daylayer"_s)).removeRecursively();
         set("clipboardEnabled", true);
         set("paletteClipboard", true);
     }
@@ -117,25 +120,98 @@ private slots:
         QVERIFY(!QFile::exists(path));
     }
 
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void keptAfterARestartWhenAsked() {
         set("clipboardKeep", true);
-        QString picture;
         {
             ClipboardHistory history;
-            history.addText(QStringLiteral("kept"));
+            history.addText(u"before the key"_s);
+            QVERIFY(history.needsKey());
+            QVERIFY(!ClipboardHistory::hasVault()); // Nothing is written without it.
+            QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+            history.addText(u"kept-text"_s);
             history.addImage(png(Qt::blue));
-            picture = history.clips().first().image;
+            QVERIFY(history.isSaved());
         }
-        QVERIFY(picture.startsWith(m_root.filePath(QStringLiteral("XDG_DATA_HOME"))));
+        // Nothing of it can be read in the folder, names included.
+        const QDir vault(m_root.filePath(u"XDG_DATA_HOME/daylayer/clipboard"_s));
+        QCOMPARE(vault.entryList(QDir::Files).size(), 2);
+        for (const QFileInfo& info : vault.entryInfoList(QDir::Files)) {
+            QVERIFY(info.fileName().endsWith(u".sealed"_s));
+            QFile file(info.filePath());
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QByteArray bytes = file.readAll();
+            QVERIFY(!bytes.contains("kept-text"));
+            QVERIFY(!bytes.contains("PNG"));
+        }
+
         ClipboardHistory history;
-        QCOMPARE(texts(history), QStringList({QStringLiteral("picture"), QStringLiteral("kept")}));
+        QVERIFY(history.clips().isEmpty());
+        history.addText(u"copied meanwhile"_s);
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+        QCOMPARE(texts(history), QStringList({u"copied meanwhile"_s, u"picture"_s, u"kept-text"_s,
+                                              u"before the key"_s}));
+        const QString picture = history.clips().at(1).image;
+        QVERIFY(picture.startsWith(m_root.filePath(u"XDG_RUNTIME_DIR"_s)));
+        history.remove(picture);
+        QCOMPARE(vault.entryList(QDir::Files).size(), 1);
 
         // Not kept any more: the saved history is gone, the clips go on until Daylayer ends.
         set("clipboardKeep", false);
         history.update();
-        QVERIFY(!QFile::exists(picture));
-        QVERIFY(!QDir(QFileInfo(picture).path()).exists());
+        QVERIFY(!vault.exists());
+        QCOMPARE(history.clips().size(), 3);
+    }
+
+    void anotherKeyChangesNothing() {
+        set("clipboardKeep", true);
+        {
+            ClipboardHistory history;
+            QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+            history.addText(u"kept"_s);
+        }
+        {
+            ClipboardHistory history;
+            QCOMPARE(history.openVault(daylayer::core::newSealKey()),
+                     ClipboardHistory::Opened::Unreadable);
+            history.addText(u"in memory"_s);
+            QVERIFY(history.needsKey());
+        }
+        ClipboardHistory history;
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+        QCOMPARE(texts(history), QStringList({u"kept"_s}));
+        const QString aside = ClipboardHistory::putVaultAside();
+        QVERIFY(QFile::exists(aside + u"/history.sealed"_s));
+        QVERIFY(!ClipboardHistory::hasVault());
+        QVERIFY(QDir(aside).removeRecursively());
+    }
+
+    void encryptsAnOlderHistory() {
+        set("clipboardKeep", true);
+        set("clipboardDays", 0);
+        const QDir vault(m_root.filePath(u"XDG_DATA_HOME/daylayer/clipboard"_s));
+        QDir(vault).removeRecursively();
+        QVERIFY(QDir().mkpath(vault.path()));
+        const auto write = [&vault](const QString& name, const QByteArray& bytes) {
+            QFile file(vault.filePath(name));
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(bytes), bytes.size());
+        };
+        write(u"a.png"_s, png(Qt::cyan));
+        write(u"history.json"_s, "not JSON");
+        {
+            ClipboardHistory history;
+            QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::PlainLeft);
+            QVERIFY(QFile::exists(vault.filePath(u"a.png"_s))); // Left as it was.
+        }
+        write(u"history.json"_s, "[{\"copied\": \"2026-12-01T10:00:00\", \"image\": \"a.png\"},"
+                                 " {\"copied\": \"2026-12-01T09:00:00\", \"text\": \"old\"}]");
+        ClipboardHistory history;
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+        QCOMPARE(texts(history), QStringList({u"picture"_s, u"old"_s}));
         QVERIFY(QFile::exists(history.clips().first().image));
+        QVERIFY(vault.entryList({u"*.png"_s, u"*.json"_s}, QDir::Files).isEmpty());
+        QCOMPARE(vault.entryList({u"*.sealed"_s}, QDir::Files).size(), 2);
     }
 
     void turningItOffForgetsEverything() {
@@ -152,12 +228,14 @@ private slots:
         set("clipboardKeep", true);
         {
             ClipboardHistory history;
+            QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
             history.addFiles({u"/tmp/a.txt"_s, u"/tmp/b.txt"_s}, u"Files"_s);
             history.addText(u"secret"_s);
             history.setTitle(u"secret"_s, u"  My note "_s);
             history.addText(u"secret"_s); // Copied again: the name stays.
         }
-        const ClipboardHistory history;
+        ClipboardHistory history;
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
         const QList<Clip> clips = history.clips();
         QCOMPARE(clips.size(), 2);
         QCOMPARE(clips.at(0).title, u"My note"_s);

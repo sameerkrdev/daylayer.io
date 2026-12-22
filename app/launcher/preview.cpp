@@ -113,7 +113,9 @@ QVariantMap of(const PaletteItem& item) {
         return ofFile(item.file);
     }
     if (!item.text.isEmpty()) {
-        return {{u"title"_s, item.title}, {u"text"_s, item.text.left(kMaxText)}};
+        return {{u"title"_s, item.title},
+                {u"text"_s, item.text.left(kMaxText)},
+                {u"link"_s, item.link}};
     }
     return {{u"title"_s, item.title}, {u"text"_s, item.subtitle}};
 }

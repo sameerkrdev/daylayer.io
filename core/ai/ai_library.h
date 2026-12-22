@@ -21,6 +21,9 @@ struct AiCommand {
     QString output; // What becomes of the answer: "show", "copy" or "type".
     QString icon{}; // An Icon.qml name; empty for the usual one.
     QString tags{}; // Words to find it by (AI-097).
+    // As in AiOptions; empty leaves it to the model (AI-176).
+    QString effort{};
+    QString creativity{};
 
     bool operator==(const AiCommand&) const = default;
 };
@@ -33,6 +36,7 @@ struct AiPreset {
     QString model;
     QString icon{};
     QString tags{};
+    bool locked = false; // Its chats use `model` and no other (AI-175).
 
     bool operator==(const AiPreset&) const = default;
 };

@@ -39,6 +39,7 @@ namespace {
 constexpr std::chrono::seconds kServerWait{20}; // Before an answer goes on without a server.
 constexpr std::chrono::hours kQuestionWait{1};
 constexpr qsizetype kMostOffered = 100;
+constexpr qsizetype kMaxAnswer = 10'000; // Of the user, to a question of the model's.
 constexpr qsizetype kMostLogged = 500;
 constexpr qsizetype kMaxLogged = 1000; // Characters of the arguments.
 constexpr qint64 kMaxProjectFile = 60'000;
@@ -188,7 +189,8 @@ QList<AiTool> AiTools::offeredNow(const ToolChat& chat) const {
         all, [&mentioned](const AiTool& tool) { return mentioned.contains(tool.group); });
     for (const AiTool& tool : all) {
         const bool reads = tool.kind == ToolKind::Reads;
-        if (verdict(tool, true) == core::Verdict::Refuse ||
+        if (verdict(tool, true) == core::Verdict::Refuse || chat.off.contains(tool.group) ||
+            (tool.group == u"screen" && !chat.sees) ||
             (chosen && !mentioned.contains(tool.group) && tool.group != u"skills") ||
             (chat.automated && !reads && !chat.allowed.contains(tool.name))) {
             continue;
@@ -200,6 +202,20 @@ QList<AiTool> AiTools::offeredNow(const ToolChat& chat) const {
     return result;
 }
 
+bool AiTools::isFor(const ToolChat& chat, const QStringList& mentioned,
+                    const core::McpServer& server) const {
+    const QString group = core::shortName(server.name);
+    if (!isServerOn(server) || chat.off.contains(group)) {
+        return false;
+    }
+    if (chat.automated) {
+        return std::ranges::any_of(chat.allowed, [&group](const QString& tool) {
+            return tool.startsWith(u"mcp_"_s + group + u'_');
+        });
+    }
+    return mentioned.isEmpty() || mentioned.contains(group);
+}
+
 void AiTools::offer(const ToolChat& chat, QObject* context, const Offered& done) {
     // Starts the servers that are needed, and waits for them for a while.
     QStringList mentioned = core::mentionsIn(chat.text, known());
@@ -209,15 +225,7 @@ void AiTools::offer(const ToolChat& chat, QObject* context, const Offered& done)
     }
     QStringList waiting;
     for (const core::McpServer& server : m_settings.servers()) {
-        const QString group = core::shortName(server.name);
-        const bool wanted =
-            chat.automated
-                ? std::ranges::any_of(chat.allowed,
-                                      [&group](const QString& tool) {
-                                          return tool.startsWith(u"mcp_"_s + group + u'_');
-                                      })
-                : mentioned.isEmpty() || mentioned.contains(group);
-        if (!isServerOn(server) || !wanted) {
+        if (!isFor(chat, mentioned, server)) {
             continue;
         }
         McpConnection* one = connection(server.id);
@@ -291,7 +299,8 @@ void AiTools::askUser(Question question) {
     if (question.automated || QGuiApplication::focusWindow() == nullptr) {
         // Not what it asks: notifications show on a locked screen too.
         launch::notify(tr("The AI asks you for something"),
-                       tr("Open AI chat to allow or refuse it."));
+                       question.answered ? tr("Open AI chat to answer it.")
+                                         : tr("Open AI chat to allow or refuse it."));
     }
 }
 
@@ -309,7 +318,9 @@ QVariantMap AiTools::cardOf(const Question& question) const {
             {u"kind"_s, kindName(question.tool.kind)},
             {u"effect"_s, core::visibleText(question.effect)},
             {u"arguments"_s, arguments},
-            {u"canAlways"_s, question.canAlways}};
+            {u"canAlways"_s, question.canAlways},
+            {u"asks"_s, static_cast<bool>(question.answered)},
+            {u"options"_s, question.options}};
 }
 
 QVariantList AiTools::questions(const QString& chat) const {
@@ -334,6 +345,10 @@ void AiTools::reply(const QString& id, const QString& answer) {
         return;
     }
     showCard(question, true);
+    if (question.answered) {
+        question.answered(answer.trimmed().left(kMaxAnswer));
+        return;
+    }
     const bool always = answer == u"always" && question.canAlways;
     if (always) {
         ToolRule rule = m_settings.rule(question.tool.name);
@@ -454,6 +469,17 @@ QString AiTools::instructions(const ToolChat& chat, bool usesTools) const {
         }
         parts.append(list);
     }
+    QStringList tools = mentioned;
+    for (const core::Skill& skill : skills) {
+        tools.removeAll(skill.name);
+    }
+    for (const core::McpServer& server : m_settings.servers()) {
+        if (!server.instructions.isEmpty() && isFor(chat, tools, server)) {
+            parts.append(u"What the user says about the tools whose names start with \"mcp_%1_\":"
+                         "\n%2"_s.arg(core::shortName(server.name),
+                                      server.instructions.left(kMaxInstructions)));
+        }
+    }
     return parts.join(u"\n\n"_s);
 }
 
@@ -485,6 +511,26 @@ QString AiTools::projectText(const QString& id) const {
         }
     }
     return text.trimmed();
+}
+
+QString AiTools::projectName(const QString& id) const {
+    const auto project = std::ranges::find(m_settings.projects(), id, &core::AiProject::id);
+    return project == m_settings.projects().end() ? QString() : project->name;
+}
+
+core::AiMemory AiTools::projectMemory(const QString& id) const {
+    const auto project = std::ranges::find(m_settings.projects(), id, &core::AiProject::id);
+    return project == m_settings.projects().end() ? core::AiMemory() : project->memory;
+}
+
+void AiTools::setProjectMemory(const QString& id, const core::AiMemory& memory) {
+    const auto project = std::ranges::find(m_settings.projects(), id, &core::AiProject::id);
+    if (project != m_settings.projects().end()) {
+        core::AiProject changed = *project;
+        changed.memory = memory;
+        m_settings.setProject(changed);
+        change();
+    }
 }
 
 // Settings.
@@ -636,7 +682,32 @@ QVariantList AiTools::serverRows() const {
             {u"header"_s, server.header},
             {u"program"_s, server.program},
             {u"arguments"_s, server.arguments},
-            {u"address"_s, server.address}});
+            {u"address"_s, server.address},
+            {u"instructions"_s, server.instructions},
+            {u"clientId"_s, server.clientId},
+            {u"signedIn"_s, server.signedIn},
+            {u"canSignIn"_s, server.isHttp() && server.header.isEmpty()}});
+    }
+    return rows;
+}
+
+QVariantList AiTools::groups() const {
+    QVariantList rows;
+    if (!on()) {
+        return rows;
+    }
+    QStringList seen;
+    for (const AiTool& tool : m_builtIn.tools()) {
+        if (verdict(tool, true) != core::Verdict::Refuse && !seen.contains(tool.group)) {
+            seen.append(tool.group);
+            rows.append(QVariantMap{{u"group"_s, tool.group}, {u"name"_s, u'@' + tool.group}});
+        }
+    }
+    for (const core::McpServer& server : m_settings.servers()) {
+        if (server.on) {
+            rows.append(QVariantMap{{u"group"_s, core::shortName(server.name)},
+                                    {u"name"_s, core::visibleText(server.name)}});
+        }
     }
     return rows;
 }
@@ -652,6 +723,8 @@ McpConnection* AiTools::connection(const QString& id) {
     auto* made = new McpConnection(*server, this);
     m_connections.insert(id, made);
     connect(made, &McpConnection::changed, this, &AiTools::change);
+    connect(made, &McpConnection::renewed, this,
+            [this, id](const core::oauth::Grant& grant) { keepGrant(id, grant); });
     return made;
 }
 
@@ -715,6 +788,10 @@ QString AiTools::saveServer(core::McpServer server, const QHash<QString, QString
     if (!server.header.isEmpty()) {
         names = QStringList{server.header};
     }
+    if (old != m_settings.servers().end() && old->signedIn && !server.signedIn) {
+        secrets::remove(McpConnection::grantName(server.id), this,
+                        [this](const QString& problem) { report(problem); });
+    }
     const QString place = McpConnection::keyName(server.id);
     const auto save = [this, server, names, secrets, place](const QString& stored) {
         const QHash<QString, QString> before = McpConnection::secretsIn(stored);
@@ -723,11 +800,7 @@ QString AiTools::saveServer(core::McpServer server, const QHash<QString, QString
             const QString given = secrets.value(name);
             values.insert(name, given.isEmpty() ? before.value(name) : given);
         }
-        const auto done = [this](const QString& problem) {
-            if (!problem.isEmpty()) {
-                emit message(problem);
-            }
-        };
+        const auto done = [this](const QString& problem) { report(problem); };
         if (values.isEmpty()) {
             secrets::remove(place, this, done);
         } else {
@@ -754,11 +827,18 @@ QString AiTools::saveServer(const QVariantMap& entry) {
     server.id = entry.value(u"id"_s).toString();
     for (const core::McpServer& old : m_settings.servers()) {
         if (old.id == server.id) {
-            server.on = old.on;
+            server = old;
         }
     }
+    const QString before = server.address;
     server.name = entry.value(u"name"_s).toString().simplified();
     server.address = entry.value(u"address"_s).toString().trimmed();
+    server.instructions = entry.value(u"instructions"_s).toString().trimmed();
+    server.program.clear();
+    server.arguments.clear();
+    server.variables.clear();
+    server.header.clear();
+    server.clientId.clear();
     QHash<QString, QString> secrets;
     const QVariantMap given = entry.value(u"secrets"_s).toMap();
     for (auto it = given.cbegin(); it != given.cend(); ++it) {
@@ -766,23 +846,110 @@ QString AiTools::saveServer(const QVariantMap& entry) {
     }
     if (server.isHttp()) {
         server.header = entry.value(u"header"_s).toString().trimmed();
+        server.clientId = entry.value(u"clientId"_s).toString().trimmed();
     } else {
         server.program = entry.value(u"program"_s).toString().trimmed();
         server.arguments = entry.value(u"arguments"_s).toStringList();
         server.variables = given.keys();
     }
+    // A sign-in is for one address, and a header takes its place.
+    server.signedIn = server.signedIn && server.address == before && server.header.isEmpty();
     return saveServer(server, secrets);
 }
 
 void AiTools::removeServer(const QString& id) {
     drop(id);
     m_settings.removeServer(id);
-    secrets::remove(McpConnection::keyName(id), this, [this](const QString& problem) {
-        if (!problem.isEmpty()) {
-            emit message(problem);
+    for (const QString& place : {McpConnection::keyName(id), McpConnection::grantName(id)}) {
+        secrets::remove(place, this, [this](const QString& problem) { report(problem); });
+    }
+    change();
+}
+
+void AiTools::report(const QString& problem) {
+    if (!problem.isEmpty()) {
+        emit message(problem);
+    }
+}
+
+// Signing in (AI-190).
+
+QVariantMap AiTools::signIn() const {
+    return m_signIn.isNull() ? m_signInProblem : m_signIn->row();
+}
+
+void AiTools::startSignIn(const QString& id) {
+    cancelSignIn();
+    const auto server = std::ranges::find(m_settings.servers(), id, &core::McpServer::id);
+    if (!on() || server == m_settings.servers().end() || !server->isHttp() ||
+        !server->header.isEmpty()) {
+        return;
+    }
+    m_signIn = new McpSignIn(*server, this);
+    connect(m_signIn, &McpSignIn::changed, this, &AiTools::change);
+    connect(m_signIn, &McpSignIn::failed, this, [this, id](const QString& problem) {
+        m_signIn->deleteLater();
+        m_signIn.clear();
+        m_signInProblem = {{u"id"_s, id}, {u"step"_s, u"failed"_s}, {u"problem"_s, problem}};
+        change();
+    });
+    connect(m_signIn, &McpSignIn::done, this, [this, id](const core::oauth::Grant& grant) {
+        cancelSignIn();
+        const auto now = std::ranges::find(m_settings.servers(), id, &core::McpServer::id);
+        // It may have been edited or removed while the browser was open.
+        if (now != m_settings.servers().end() && now->address == grant.address &&
+            now->header.isEmpty()) {
+            keepGrant(id, grant);
         }
     });
     change();
+}
+
+void AiTools::agreeToSignIn() {
+    if (!m_signIn.isNull()) {
+        m_signIn->agree();
+    }
+}
+
+void AiTools::cancelSignIn() {
+    if (!m_signIn.isNull()) {
+        m_signIn->disconnect(this);
+        m_signIn->deleteLater();
+        m_signIn.clear();
+    }
+    m_signInProblem.clear();
+    change();
+}
+
+void AiTools::keepGrant(const QString& id, const core::oauth::Grant& grant) {
+    const auto server = std::ranges::find(m_settings.servers(), id, &core::McpServer::id);
+    const bool isNew = server != m_settings.servers().end() && !server->signedIn;
+    secrets::store(McpConnection::grantName(id), core::oauth::grantText(grant), this,
+                   [this, id, isNew](const QString& problem) {
+                       report(problem);
+                       if (problem.isEmpty() && isNew) {
+                           setSignedIn(id, true);
+                           startServer(id);
+                       }
+                   });
+}
+
+void AiTools::setSignedIn(const QString& id, bool signedIn) {
+    for (core::McpServer server : m_settings.servers()) {
+        if (server.id == id) {
+            server.signedIn = signedIn;
+            m_settings.setServer(server);
+            drop(id); // It was made without it.
+            change();
+            return;
+        }
+    }
+}
+
+void AiTools::signOut(const QString& id) {
+    setSignedIn(id, false);
+    secrets::remove(McpConnection::grantName(id), this,
+                    [this](const QString& problem) { report(problem); });
 }
 
 void AiTools::setServerOn(const QString& id, bool on) {
@@ -909,7 +1076,9 @@ QVariantList AiTools::projectRows() const {
         rows.append(QVariantMap{{u"id"_s, project.id},
                                 {u"name"_s, project.name},
                                 {u"instructions"_s, project.instructions},
-                                {u"files"_s, project.files}});
+                                {u"files"_s, project.files},
+                                {u"memory"_s, project.memory.facts.join(u'\n')},
+                                {u"memoryModel"_s, project.memory.model}});
     }
     return rows;
 }
@@ -922,7 +1091,8 @@ QString AiTools::saveProject(const QString& id, const QString& name, const QStri
     m_settings.setProject({.id = id.isEmpty() ? newId() : id,
                            .name = name.simplified(),
                            .instructions = instructions.left(kMaxInstructions),
-                           .files = files});
+                           .files = files,
+                           .memory = projectMemory(id)});
     change();
     return {};
 }

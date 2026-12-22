@@ -70,7 +70,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Primary action shown on top, sections below (Favorites, Configure, Deeplink, Manage) | Grouped sections | HAVE (CMD-132) | Favourites, Configure and Manage under headings |
 | Search for actions (type to filter) | Fuzzy filter inside panel | HAVE | `PaletteActions.qml`; tested offscreen |
 | Keys shown on the right of each action | Shortcut caps | HAVE | Key caps in `PaletteActions.qml` |
-| Sub-menus and inline views (e.g. hotkey recorder inside panel) | Nested menus | PARTIAL | Actions open palette pages ("Set a keyboard shortcut..." shows "Press the keys, then Enter"); no sub-menu inside the panel |
+| Sub-menus and inline views (e.g. hotkey recorder inside panel) | Nested menus | HAVE (CMD-151) | Open with, moving a window and setting a shortcut open in place in Ctrl+K; Right or Enter, Left or Esc. Not tested by hand |
 | Configure Command (set hotkey, set alias, delete them, open settings) | Ctrl+Shift+, | HAVE | CMD-097: "Open its settings", Ctrl+Shift+, |
 | Configure extension from panel | Opens extension settings | HAVE | CMD-097, the same action |
 | Destructive actions in red | Warns visually | HAVE | And they ask once more |
@@ -142,7 +142,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Selective import with category checklist | Pick categories | HAVE | CMD-081, with what each part changes |
 | Duplicate handling on import | Skip same link/keyword | PARTIAL | Snippets and quick links: a taken name is skipped and counted (`PaletteStore::importSnippets`) |
 | Automatic weekly backups and restore | Safety net | HAVE | CMD-082, off at first |
-| Import snippets from Espanso, TextExpander, aText, Alfred | Other tools | PARTIAL (CLP-053) | Espanso match files (plain matches; vars and forms left out) and Alfred's snippet JSON files (unzip the `.alfredsnippets` archive first). No TextExpander or aText |
+| Import snippets from Espanso, TextExpander, aText, Alfred | Other tools | HAVE (CLP-053, CLP-070) | Espanso's plain matches, Alfred's JSON files, TextExpander's `.textexpander` and CSV, aText's CSV. Not tried with real TextExpander or aText files. Not tested by hand |
 | Migrate from v1 | Raycast-only | N/A | |
 
 ### 7. Settings window (UI/UX)
@@ -210,7 +210,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Create quicklink: URL, file, folder, deeplink | Form | HAVE (CMD-018, CLP-060) | The same form as snippets, with the address checked |
 | `{argument}` with names, up to 3 | Search URLs | HAVE | `{query}` and named blanks (`core/palette/quick_link.h`), last blank takes the rest |
 | Argument default values and options lists | `default=`, `options=` | HAVE (CMD-030, CMD-113) | "Fill in its fields..." asks for each blank and lists its options |
-| Custom icon / favicon | Auto favicon | PARTIAL (CMD-110) | An emoji or a letter per link. No favicons: fetching one is a request to the site that the user did not start (rule 5) |
+| Custom icon / favicon | Auto favicon | HAVE (CMD-110, CMD-155) | An emoji or a letter, or the site's own icon once that is turned on (ADR 0032). Not tested by hand |
 | Open With a chosen app | Per link | HAVE (CMD-033) | "Open it with an app..." on a link, from the apps for its scheme |
 | Tags and tag filter | Organize | HAVE (CMD-031) | Asked when a link is made or edited; `#tag` on the Quick links page |
 | Pin quicklinks | Top of Search Quicklinks | HAVE (CMD-111) | First on the Quick links page |
@@ -218,10 +218,10 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Edit, duplicate, copy name/link | Actions | HAVE (CMD-031) | Ctrl+K on a link |
 | Hide in root search | Per link | HAVE (CMD-031) | "Leave out of the search"; the Quick links page still lists it |
 | Add from library (hundreds) | Ready-made | HAVE | 95 sites with `!` and own sites (`site/palette/web.md`) |
-| Autofill from browser tab or clipboard | On create | PARTIAL (CMD-034) | A copied address is filled in. The browser's tab needs a browser extension, which is planned, not built |
+| Autofill from browser tab or clipboard | On create | HAVE (CMD-034, CMD-182) | A copied address is filled in; **New quick link from the browser's tab** takes the tab's title and address, with the browser extension. Not tested in a browser |
 | Pass selected text as argument when run by hotkey | Setting | HAVE (CMD-034) | Always, no setting: a link with blanks opened from its row or shortcut takes the selected text, else the copied text |
 | Prefer existing browser tab | Focus open tab | N/A | Needs a browser extension or browser automation |
-| Show link previews | Preview pane | PARTIAL (CMD-112) | The preview shows the address, its blanks with their options, and tags. No picture of the page: that would load it |
+| Show link previews | Preview pane | PARTIAL (CMD-112, CMD-156) | The page's title and the picture it names, once turned on. No picture of the page itself, and none from another host. Not tested by hand |
 | Import/export JSON | Commands | HAVE (CMD-032) | |
 | Shared quicklinks | Teams | N/A | |
 
@@ -248,7 +248,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Pause history | | HAVE | Pause until pressed again or Daylayer ends |
 | Keep history for 1 day .. unlimited | Retention | HAVE | CLP-014: clips kept and days kept, 0 = no age limit |
 | Persist across restarts | Implicit | HAVE | "Keep it after a restart", off at first, 0700/0600 files |
-| Encrypted on disk | Encrypted DB | MISSING | Not possible without a new dependency. Daylayer links no cryptography library (Qt loads OpenSSL only for network connections, and offers no ciphers), nor one for the desktop's Secret Service, and we do not write our own. At first the history is in memory only (`/run/user`); "Keep it after a restart" saves it in files only the user can read. Full-disk encryption covers those |
+| Encrypted on disk | Encrypted DB | HAVE (CLP-072) | AES-256-GCM with the key in the desktop's keyring ([ADR 0031](adr/0031-encrypted-clipboard-history.md)). Not tested by hand |
 | Copy text from image (OCR) | On-device | HAVE (AI-001 to AI-004, CAP-020) | With Tesseract, if installed. From the screen, screenshots, the clipboard history, picture files and the image editor; tested with stand-ins, not with the real programs |
 | Text recognition of copied images for search | Fast/Accurate | HAVE (AI-005) | Off at first; one speed; tested with stand-ins, not with the real programs |
 | Copy text from QR code in an image | Decode | HAVE (AI-016) | QR codes and barcodes with zbarimg, if installed; a link is shown before it is opened; tested with stand-ins, not with the real programs |
@@ -256,7 +256,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Disabled applications (don't record) | Per app | HAVE | CLP-027: list of app names or ids; needs the companion; password-manager copies left out (CLP-015) |
 | Source app per entry | Shown | HAVE | CLP-041, CLP-042; needs the companion (new extension after a logout) |
 | Update history after action (move to top) | Setting | HAVE (CLP-066) | "Move a used clip to the top", off at first |
-| Show link previews / favicons | Setting | PARTIAL (CLP-065) | A link shows its page's title when the browser's bookmarks have it (Bookmarks on). Nothing is fetched |
+| Show link previews / favicons | Setting | PARTIAL (CLP-065, CMD-156) | The title from the bookmarks, or title and picture from the page once turned on. No icon in the history. Not tested by hand |
 | Paste sequentially, reset sequence, newline option | Paste older items one by one | HAVE (CLP-040, CLP-063) | One after another, or several together with a line end between them |
 | Share... action | Share sheet | N/A | GNOME has no share sheet or share portal |
 | Universal Clipboard | Apple devices | N/A | macOS only; KDE Connect / GSConnect is the Linux equivalent |
@@ -291,7 +291,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 |---|---|---|---|
 | Start focus session with goal and duration | Form | HAVE (SYS-051) | Typed: `50 write the report`; "no limit" or a goal alone has no end |
 | Block apps | Quit blocked apps | HAVE (SYS-036) | Apps listed in Focus settings are quit when focus starts and whenever they start (companion), and the palette does not start them |
-| Block websites | Block page | MISSING | Needs a browser extension: without one there is no way that needs no root, proxy or hidden hook (`doc/modules/sys.md`) |
+| Block websites | Block page | HAVE (CMD-183, CMD-184) | With Daylayer's browser extension: a list or all but the list, a block page, a pause after a wait. Not in private windows. Not tested in a browser |
 | Allow mode (block everything except) | Mode | HAVE (SYS-053) | |
 | Focus categories (built-in, custom) | Reusable groups | HAVE (SYS-052) | |
 | Floating focus bar / move to menu bar | Countdown | HAVE (SYS-056) | Floating bar only, not in the top bar |
@@ -356,19 +356,19 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Feature | Raycast | Daylayer | Evidence / notes |
 |---|---|---|---|
 | Built-in extensions turned on/off | Store and settings | HAVE | ADR 0012; 15 built-in features (`ExtensionCatalog.qml`, `HomePage.qml`) with search and On/Off filters |
-| Store of community extensions | Install thousands | PLANNED | ADR 0010 (proposed), CMD-026, AUT-018/019. Needs the extension protocol of ADR 0005 first, and a place to host it |
-| Store filters: installed, outdated, widgets, category | Navigation bar | PARTIAL | On/Off filters and two orders for the built-in ones; the rest needs the store |
+| Store of community extensions | Install thousands | PARTIAL (CMD-026, AUT-037, AUT-038) | Written, not tested by hand. The store is not open: it needs the public repository, an address and a key ([store/](../store/README.md)). Until then extensions come from a folder |
+| Store filters: installed, outdated, widgets, category | Navigation bar | PARTIAL (AUT-038) | All, installed, updates and a search. No categories |
 | Extension detail page (description, commands, screenshots) | Listing | HAVE | Feature pages with pictures, what to type, network use, settings (`FeaturePage.qml`) |
-| Automatic updates, check for updates, version history | Background updates | PLANNED | AUT-023, with the store. ADR 0010: updates on request, not in the background |
-| Create your own (SDK) | React/TS API | PLANNED | CMD-027, ADR 0005, after the core is stable. Scripts work today |
-| Disable / uninstall extension from sidebar right-click | Actions | PARTIAL | A switch per feature and per command. Built-in ones cannot be uninstalled; the rest needs the store |
-| Extension preferences (tokens, defaults) | Per extension | PARTIAL | Each built-in feature has its settings page; for others it needs the store |
+| Automatic updates, check for updates, version history | Background updates | PARTIAL (AUT-023, AUT-038) | Updates are listed when you open the store and installed on request, with new permissions. Not in the background (rule 5); no version history |
+| Create your own (SDK) | React/TS API | HAVE (CMD-027, AUT-030 to AUT-040) | Any language over JSON lines, with modules for Python and Node ([ADR 0033](adr/0033-extension-protocol.md)). Not tested by hand. Raycast's own extensions do not run |
+| Disable / uninstall extension from sidebar right-click | Actions | HAVE (AUT-038) | A switch per feature, command and extension; Uninstall on the store page |
+| Extension preferences (tokens, defaults) | Per extension | HAVE (AUT-034) | From the manifest; tokens in the keyring. Not tested by hand |
 
 ### 17. Translate
 
 | Feature | Raycast | Daylayer | Evidence / notes |
 |---|---|---|---|
-| Translate command with live source/target panes | Built-in, Pro | PARTIAL (CMD-114) | A window with both texts side by side. Not live: the text goes to MyMemory only when you press Ctrl+Enter (rule 5) |
+| Translate command with live source/target panes | Built-in, Pro | HAVE (CMD-114, CMD-158) | Both texts side by side. Live offline, or with MyMemory once turned on. Not tested by hand |
 | Detect language, word/char counts | In view | HAVE (CMD-116) | Guessed on this computer from the script and common words, and shown as a guess; characters and words of both texts |
 | Language pickers, swap languages | Actions | HAVE (CMD-114) | With a search, and Ctrl+Shift+S swaps |
 | Inline translation `hello in german` | Root search | HAVE (CMD-044) | Asks MyMemory (mymemory.translated.net, free, no key) on Enter only |
@@ -376,7 +376,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Default source and target languages | Settings | HAVE (CMD-044) | Web settings, "Translate from" and "Translate into" |
 | Use selected text as source on hotkey | Setting | HAVE (CMD-114) | The window starts with the selected text, also from its own shortcut. No setting |
 | Custom translate commands with fixed pairs | Commands | HAVE (CMD-115) | "Save this pair as a command" |
-| Local/offline translation | Not in Raycast | MISSING | Needs a translation engine and models of 20 to 300 MB per pair (Bergamot, Argos): a new dependency and a decision. Not in Raycast either |
+| Local/offline translation | Not in Raycast | HAVE (CMD-157) | With Argos Translate, which the user installs. Not tried with the real program. Not tested by hand |
 
 ### 18. Emoji and symbols
 
@@ -410,7 +410,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Accept / decline, block time, email attendees, copy availability | Actions | PARTIAL | Email (CMD-064) and copy free times (CMD-067); New event blocks time. No accept or decline: the calendar app does it |
 | Enabled calendars setting | Choose calendars | HAVE | CMD-060; also `.ics` files (CMD-061) |
 | Auto-join meetings, camera preview, auto-transcribe | Automation | PARTIAL | A reminder with Join (CMD-065, off at first). Daylayer never joins by itself; the others are not built |
-| Menu bar agenda | Next event in menu bar | MISSING | No tray (see settings) |
+| Menu bar agenda | Next event in menu bar | PARTIAL (NOT-081) | The next meeting in GNOME's top bar through the companion, without a menu. Not tested by hand |
 | Default calendar app | Setting | HAVE | The desktop's own default app for calendar files is used |
 
 ### 20. Calculator
@@ -462,10 +462,10 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | OCR text search with `text:` | Filter | HAVE (AI-005) | Off at first; tested with stand-ins, not with the real programs |
 | `name:` and `date:` filters | Filters | HAVE (CAP-052) | `date:today`, `date:yesterday`, `date:week`, `date:month`, `name:` |
 | Paste latest screenshot command | Command | PARTIAL (CAP-046) | It copies. A picture cannot be typed: an input method carries only text, and pressing Ctrl+V for the user is not allowed (rule 2) |
-| Column count | 3-6 | MISSING | Not worth it yet: the palette's grid has one size for all pages |
+| Column count | 3-6 | HAVE (CMD-150) | Three to six, in settings or with Ctrl and + or -. Not tested by hand |
 | Search scopes incl. other tools' folders | Folders | HAVE (FIL-084, CAP-047) | "Also list pictures and videos from" on the Screenshots page |
 | Include all media | Toggle | HAVE (FIL-084) | PNG, JPEG, WebP, GIF, MP4, WebM, MKV and MOV in the folders you add |
-| Storage duration with pinned kept | Retention | PARTIAL (FIL-085) | "Clean up old screenshots" moves those older than 7, 30, 90 or 365 days to the trash, after asking. Not on its own, and no pins, so nothing goes that you did not choose |
+| Storage duration with pinned kept | Retention | HAVE (FIL-085, CAP-060, CAP-061) | By itself after 7, 30 or 90 days once turned on, to the trash, with "Keep it". Not tested by hand |
 | Copy text from image | Action | PLANNED | CAP-020 |
 | Capture tool itself | Not a Raycast core feature | HAVE (extra) | Daylayer's own capture, editor, scrolling capture |
 
@@ -486,7 +486,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Switch to next/previous workspace | Commands | HAVE (WRK-009) | |
 | Minimise all on this display | Command | HAVE (WRK-044) | Also "Hide all other windows" |
 | Always on top, on all workspaces | Not core in Raycast | HAVE (extra) | WRK-011 |
-| Grid overlay to pick a region | macOS | PARTIAL (WRK-070, WRK-004) | Places of a layout you draw yourself, in a picker and while dragging. No free grid ([ADR 0028](adr/0028-tiling-in-the-companion.md)). Not tested by hand |
+| Grid overlay to pick a region | macOS | HAVE (WRK-090) | A grid of 12 by 8 cells, with the mouse or the keyboard ([ADR 0028](adr/0028-tiling-in-the-companion.md)). Not tested by hand |
 | Window gaps, screen gaps | Settings | HAVE (WRK-042) | One gap for both |
 | Left/Right half cycles sizes or moves between screens | Setting | HAVE (WRK-039) | Cycles 1/2, 2/3, 1/3; does not move to the next screen |
 | Presets from other window managers | Setting | HAVE (WRK-058) | Rectangle and Magnet, Spectacle, Windows |
@@ -495,7 +495,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Save current layout | Read windows on screen | HAVE (WRK-054, WRK-079) | The current desktop; also into a workspace that is there |
 | Other windows: minimise or close | Layout option | HAVE (WRK-056) | |
 | Duplicate built-in command as custom | Action | HAVE (WRK-052) | |
-| Deeplinks for custom window commands | URL | PARTIAL (CMD-145) | `daylayer run <id>` takes values for commands that ask for some; window commands ask for none |
+| Deeplinks for custom window commands | URL | HAVE (WRK-091) | `daylayer run window.set size=50%x100% place=right screen=2`. Not tested by hand |
 | Virtual desktop open/close/rename by number | Windows | N/A | GNOME manages workspaces itself; switch by number could be added through the companion |
 | Focus next/previous window of same app | Windows | HAVE (WRK-057) | |
 
@@ -514,7 +514,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Turn Caps Lock or a modifier into Hyper | Remap | HAVE (SYS-059) | Caps Lock only, through GNOME's `caps:hyper` option. Keys with Hyper need the companion; the portal has no name for it |
 | Include Shift, quick press action | Options | MISSING | Quick press (tap = Esc) needs key event timing, rule 2 |
 | ✦ glyph for Ctrl+Alt+Super shortcuts | Display | HAVE (CMD-146) | For Ctrl+Alt+Shift+Super and Hyper |
-| Diagnostics | Panel | MISSING | |
+| Diagnostics | Panel | HAVE (SYS-080) | Settings, Diagnostics. Not tested by hand |
 
 ### 25. Cloud Sync
 
@@ -550,8 +550,8 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 
 | Feature | Raycast | Daylayer | Evidence / notes |
 |---|---|---|---|
-| Companion browser extension for AI reading tabs | AI | N/A | AI scope, other agent |
-| Search open tabs, history | Through extension | PARTIAL (CMD-119) | History: yes, once turned on, read from a copy of the files of Chromium browsers and Firefox with the `sqlite3` program. Open tabs are planned: a browser shows them only to its own extension, which is not built |
+| Companion browser extension for AI reading tabs | AI | HAVE (AI-220 to AI-222) | The page in front, when the user asks. Loaded by hand, in no store yet. Not tested in a browser |
+| Search open tabs, history | Through extension | HAVE (CMD-119, CMD-181) | Open tabs with Daylayer's browser extension. History, once turned on, from a copy of the browsers' files with the `sqlite3` program. Tabs not tested in a browser |
 | Search bookmarks | Through extension | HAVE | Chromium-family only, off by default; Firefox MISSING |
 | Browser control | AI agent | N/A | AI scope |
 
@@ -620,7 +620,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Separate themes for light and dark | Setting | HAVE | CMD-084 |
 | Switch Theme command | Command | HAVE | CMD-084 |
 | Share/import themes as URL or JSON | Sharing | HAVE | CMD-086, as JSON or a file |
-| Community theme gallery | themes.ray.so | MISSING | |
+| Community theme gallery | themes.ray.so | PARTIAL (CMD-153) | A gallery of ready themes made for Daylayer. None from others. Not tested by hand |
 
 ### 32. Auto Quit
 
@@ -651,7 +651,7 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Feature | Raycast | Daylayer | Evidence / notes |
 |---|---|---|---|
 | Year in review (most used apps, commands) | Local, encrypted | HAVE (SYS-063) | Local, off at first, not encrypted: a file only the user can read |
-| Copy slide as image | Sharing | MISSING | Copies as text |
+| Copy slide as image | Sharing | HAVE (CMD-152, NOT-080) | A line of My year, or a part of a note. Not tested by hand |
 
 ## Raycast AI vs Daylayer: feature gaps
 
@@ -675,32 +675,32 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Feature | Raycast behaviour | Daylayer status | Without subscription? | Notes |
 |---|---|---|---|---|
 | Ask from root search with Tab | Type a question, press Tab, it is submitted to Quick AI in the same window | HAVE | Local, CLI | AI-047 |
-| Tab with empty search opens empty Quick AI | Fresh prompt | MISSING | Local, CLI | Trivial once there is an AI view |
+| Tab with empty search opens empty Quick AI | Fresh prompt | HAVE (AI-172) | Local, CLI | Goes on with the last chat for 5 minutes, by a setting |
 | Quick AI as fallback command | Unmatched text + Enter goes to Quick AI | HAVE | Local, CLI | The Ask row under any search |
 | Quick AI command with empty prompt | Run "Quick AI" from root search | HAVE | Local, CLI | The `ask` page |
 | Answer in the same window | Answer replaces the list in the launcher | HAVE | Local, CLI | Shown in the palette preview |
 | Streaming answer | Tokens appear as they arrive | HAVE | Local, CLI | AI-040 to AI-042 |
 | Markdown rendering of answers | Headings, lists, tables rendered | HAVE | n/a | No HTML, pictures as text |
-| Code blocks with language, copy button, line wrap toggle | Per-block copy, wrap toggle | PARTIAL | n/a | Copy button; lines always wrap |
-| Enter pastes into the previous app | Primary action paste; can switch to copy | PARTIAL | Local, CLI | Copies; an AI command can type after Enter (AI-052, ADR 0017) |
-| Primary action setting (paste / copy) | Settings > Quick AI > Primary Action | PARTIAL | n/a | Per AI command, not for questions |
+| Code blocks with language, copy button, line wrap toggle | Per-block copy, wrap toggle | HAVE (AI-179) | n/a | One switch on every code block |
+| Enter pastes into the previous app | Primary action paste; can switch to copy | HAVE (AI-170) | Local, CLI | Copies at first; a setting makes it type (companion) or go on in the chat |
+| Primary action setting (paste / copy) | Settings > Quick AI > Primary Action | HAVE (AI-170) | n/a | Copy, type in or chat; an AI command has its own |
 | Follow-ups (it is a conversation) | Keep typing after an answer | HAVE | Local, CLI | AI-047; the messages are sent again each time |
 | Regenerate (Ctrl+R) | Same model again | HAVE | Local, CLI | |
-| Regenerate with another model (Ctrl+Shift+R) | Pick model, rerun | PARTIAL | Local, CLI | In the chat window: choose a model, then Ctrl+R |
+| Regenerate with another model (Ctrl+Shift+R) | Pick model, rerun | HAVE (AI-171) | Local, CLI | Ctrl+Shift+R in the palette; in the chat window choose a model, then Ctrl+R |
 | New conversation (Ctrl+N) | Fresh Quick AI chat | HAVE | Local, CLI | |
-| Navigate recent Quick AI chats (Ctrl+[ / ]) | Step through history | PARTIAL | Local, CLI | In the chat window's list |
-| Dictate a message (Ctrl+M) | Mic into composer | PLANNED (AI-007) | Local | whisper.cpp worker per AI module plan |
+| Navigate recent Quick AI chats (Ctrl+[ / ]) | Step through history | HAVE (AI-171) | Local, CLI | Among all kept chats |
+| Dictate a message (Ctrl+M) | Mic into composer | HAVE (AI-166) | Local | With the dictation of AI-007 |
 | Attach context via `@` / Add Context menu | Focused window, selected text, area, screen | HAVE (AI-080, AI-082) | Local (vision model), CLI | Ctrl+U, or the "Ask AI about" commands; no `@` |
 | Collapsed long messages (Show more) | Messages over 10 lines fold | HAVE | n/a | Over 8 lines |
 | Ask User Question (multiple-choice card) | Model pauses and offers options | MISSING | Local (tool-capable model), CLI | Needs tool calling. Low priority |
 | Auto model with Lightweight/Balanced/Flagship | Raycast routes between its own models | N/A | | Routing between Raycast's paid models. A local "fast / smart model" pair setting is the closest idea |
-| Change model mid-conversation | Action Panel > Change Model | PARTIAL | Local, CLI | In the chat window (AI-048) |
+| Change model mid-conversation | Action Panel > Change Model | HAVE (AI-048, AI-171) | Local, CLI | Ctrl+Shift+M in the palette |
 | Default model per surface (Quick AI, Chat, Commands) | Three defaults, plus reasoning effort | HAVE (AI-094) | Local, CLI | Effort is per chat |
 | Reasoning effort dropdown | Per model that supports it | HAVE (AI-090) | CLI, Key | Per chat in the window: Ollama `think`, `reasoning_effort`, Claude `--effort` |
 | Manage Models (enable/disable, details, sort, group) | Model list with speed, intelligence, context | HAVE (AI-092) | Local, CLI, Key | Size, context, abilities, search and a switch; no sorting |
 | Continue in AI Chat (Ctrl+J) | Move the conversation with history and attachments | HAVE | Local, CLI | AI-047 |
-| Auto-new chat after inactivity | 5 min to never | MISSING | n/a | |
-| Hide Tab hint setting | Cosmetic | MISSING | n/a | |
+| Auto-new chat after inactivity | 5 min to never | HAVE (AI-160) | n/a | Always, 5 minutes to 1 day, or never |
+| Hide Tab hint setting | Cosmetic | HAVE (AI-172) | n/a |  |
 | Conversation history combined or separate | Quick AI + Chat history views | MISSING | n/a | |
 | Where-it-goes label on every row | (Raycast: not per row) | HAVE | | Daylayer is ahead here: "Stays on this computer" / "Sends it to Anthropic" |
 
@@ -714,39 +714,39 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Edit a previous message and rerun | Pencil icon, or Up in empty composer | HAVE | Local, CLI | Pen under the message; no Up key |
 | Regenerate, new chat | Ctrl+R, Ctrl+N | HAVE | Local, CLI | |
 | Zoom (Ctrl +/-/0) | Chat window zoom | HAVE (AI-088) | n/a | The text of the messages |
-| Dictate into composer | Mic button, Ctrl+M | PLANNED (AI-007) | Local | |
-| Steer or queue follow-ups while streaming | Queue (default) or steer into the current run | PARTIAL (AI-087) | Local, CLI | Queue; no steering |
+| Dictate into composer | Mic button, Ctrl+M | HAVE (AI-166) | Local |  |
+| Steer or queue follow-ups while streaming | Queue (default) or steer into the current run | HAVE (AI-087, AI-162) | Local, CLI | Queue, or Ctrl+Shift+Enter: the answer stops, what came stays, and the new words go. No model takes words while it writes |
 | Collapsed long messages | Show more / Collapse | HAVE | n/a | |
 | Find in chat (Ctrl+F) | Highlight matches | HAVE (AI-086) | n/a | Marks the message, not the word |
 | Ask User Question | Multiple-choice card | MISSING | Local (tools), CLI | |
-| Model picker in title bar and `/` menu | Search models, image-capable, reasoning | PARTIAL | Local, CLI, Key | Under the message box, with search; no `/` menu |
+| Model picker in title bar and `/` menu | Search models, image-capable, reasoning | HAVE (AI-048, AI-173) | Local, CLI, Key | Under the message box, with search, and `/` |
 | Creativity (temperature) | None to Maximum | HAVE (AI-091) | Local, Key | Not for Claude Code, which has no option for it |
 | Web search toggle | Model pulls live results | PARTIAL | CLI (provider search), Key | AI-136: a tool with a key for Brave, Tavily or a SearXNG address; each search asks. Built, not tried by hand |
 | Memory across chats | Remembers durable facts | HAVE (AI-054, AI-095) | Local, CLI | What the user adds, and what a model finds once that is turned on |
 | Long conversations auto-summarised | "Summarizing chat..." when the context fills | HAVE (AI-089) | Local, CLI | The summary shows at the top of the chat |
-| Oversized attachments saved to a file, model gets head + path | Automatic | MISSING | CLI | Only useful with file tools |
-| Attach files (docs, code, images) | `@` or attach button | PARTIAL (AI-080) | Local (vision model for images), CLI | Text files and pictures; no PDF or office files |
+| Oversized attachments saved to a file, model gets head + path | Automatic | PARTIAL (AI-165) | CLI | Cut, and the card and the model are told; not saved for tools to read |
+| Attach files (docs, code, images) | `@` or attach button | HAVE (AI-080, AI-163, AI-164) | Local (vision model for images), CLI | PDF with `pdftotext`, office files with `unzip`, if installed |
 | Attach notes | Raycast Notes | HAVE (AI-080) | Local, CLI | |
 | Attach clipboard history item | Pick a clip | HAVE (AI-080) | Local, CLI | |
-| Attach browser tab | Needs browser extension | MISSING | Local, CLI | Needs a browser extension Daylayer does not have; skip or plan later |
+| Attach browser tab | Needs browser extension | HAVE (AI-220) | Local, CLI | "+", The page in the browser: the tab in front. Another tab: **Open tabs**, then **Ask AI about the page**. Not tested in a browser |
 | Attach focused window / selected text / window / area / screen | Screen Awareness captures | HAVE (AI-082) | Local (vision), CLI | The window in front needs the companion; no picking of any window |
 | Attach calendar events (Mac) | Today and upcoming | HAVE (AI-080) | Local, CLI | Coming ones, without the link of the call |
-| Send to AI commands push into active chat | Reuse chat within inactivity window | MISSING | Local, CLI | |
-| Tool use (web search, image gen, terminal, AI Extensions, MCP) | Per-chat tool toggles | PARTIAL | Local (tool models), CLI | AI-110 to AI-137: own tools, MCP servers, web search, and a switch per chat. No pictures, no terminal. Built, not tried by hand |
+| Send to AI commands push into active chat | Reuse chat within inactivity window | HAVE (AI-174) | Local, CLI | The "Ask AI about ..." commands |
+| Tool use (web search, image gen, terminal, AI Extensions, MCP) | Per-chat tool toggles | PARTIAL | Local (tool models), CLI | AI-110 to AI-137: own tools, MCP servers and web search. AI-192: a switch per chat for each group and server; built 2026-12-22, not tried by hand. No pictures, no terminal |
 | Tool permissions: Ask / Auto / Always Allow, per chat | Approval cards, allow list | PARTIAL | Local, CLI | AI-113, AI-114: a card, and "always" for changes only. Not per chat, and no Auto on purpose ([ADR 0026](adr/0026-ai-tools-and-permissions.md)) |
 | Drag generated images out | Drag and drop | N/A | | Image generation runs on Raycast servers |
 | Presets in chat (Change Preset) | Instructions + model + tools | PARTIAL | Local, CLI | Instructions, model, icon; no tools (AI-049, AI-097) |
 | Skills, Projects, Automations in chat | See their sections | PARTIAL | | AI-133 to AI-135; see their sections |
 | Pin, rename, archive, delete chats | Sidebar actions | HAVE (AI-046, AI-086) | n/a | |
-| Mark as unread | Sidebar | PARTIAL (AI-086) | n/a | An answer nobody saw is marked; not by hand |
+| Mark as unread | Sidebar | HAVE (AI-086, AI-169) | n/a | Ctrl+Shift+D |
 | Recently Deleted (60 days), restore | Soft delete | HAVE (AI-086) | n/a | 30 days |
 | Delete all chats | Keeps pinned | PARTIAL | n/a | Pinned ones too, after a second press |
 | Copy chat as text | Whole conversation | HAVE | n/a | |
 | Branch chat | Continue in a new chat with history so far | HAVE (AI-086) | Local, CLI | Under each answer |
-| Move chat to project (drag) | Drag onto project | MISSING | n/a | |
+| Move chat to project (drag) | Drag onto project | HAVE (AI-167) | n/a |  |
 | Search chat titles and content | Sidebar search | HAVE | n/a | |
 | Ctrl+1..9 jump to chat | Hold Ctrl to see numbers | HAVE (AI-086) | n/a | No numbers shown |
-| Auto-archive after inactivity | Setting | MISSING | n/a | |
+| Auto-archive after inactivity | Setting | HAVE (AI-161) | n/a | When the chat window opens; never at first |
 | Always on top | Keep chat above other windows | HAVE (AI-088) | n/a | Through the companion (`chat-above`) after a logout; X11 without it |
 | Background notifications when a reply finishes | Done / needs confirmation / failed | HAVE (AI-088) | Local, CLI | |
 | Prevent sleep during AI runs | Setting | HAVE (AI-088) | Local, CLI | Always, no setting |
@@ -775,18 +775,18 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Dictation history (paste, copy, delete, regenerate) | Local history | PARTIAL | Local | Off at first; copy and delete, 200 texts. The sound is never kept, so no regenerate |
 | Get last transcription | Command | HAVE | n/a | "Past dictations"; the last one is kept in memory without a history |
 | Statistics (WPM, time saved, words) | On-device | HAVE (AI-153) | n/a | Words, minutes and words a minute, only while the history is on |
-| Microphone priority list, system default | Reorder, exclude | PARTIAL | n/a | One microphone or the system default |
+| Microphone priority list, system default | Reorder, exclude | HAVE (AI-202) | n/a | The first one in the list that is there. built 2026-12-22, not tried by hand |
 | Keep microphone warm | Experimental | MISSING | n/a | Not worth it early |
 | Language auto or fixed | Setting | HAVE | Local |  |
 | Output action paste / copy / both | Setting | PARTIAL | n/a | Type, or show in the palette to copy. GNOME lets no program in the background set the clipboard |
 | Finish/cancel keys | Enter/Esc or Ctrl+Enter/Ctrl+Esc | PARTIAL | n/a | The same keys finish; cancel is on the pill and in the palette. The pill never takes the keyboard |
 | Context-aware paste (leading space, capitalisation) | Experimental | N/A | n/a | The companion tells only where the cursor is, never the text before it (ADR 0015) |
 | Auto submit (always / keyword) | Presses Enter after paste | N/A | n/a | A line break typed for the user would send a message; synthetic keys are not allowed (rule 2) |
-| Sound effects, pause/lower/mute media while recording | Settings | PARTIAL (AI-152) | n/a | Pauses players over MPRIS and goes on afterwards; off at first. No sounds, no lowering |
+| Sound effects, pause/lower/mute media while recording | Settings | HAVE (AI-152, AI-200, AI-201) | n/a | Pauses players over MPRIS, or turns other sound down to a fifth; soft sounds at both ends. All off at first. Sounds and lowering: built 2026-12-22, not tried by hand |
 | Migrate from other dictation apps | Wispr Flow, Superwhisper... | N/A | | Mac/Windows apps. Linux equivalents (nerd-dictation, Speech Note) could be imported later |
 | Cloud transcription (ElevenLabs ZDR) | Server-side | N/A | | Daylayer goes local (whisper.cpp). Optional own-key STT could come later |
 | 2,000 free words, then Pro | Paywall | N/A | | No paywall |
-| `@dictation` AI extension | Ask about history | MISSING | | Needs tools |
+| `@dictation` AI extension | Ask about history | HAVE (AI-195) | Local | Only while the history is on. built 2026-12-22, not tried by hand |
 
 ### 4. Screen Awareness
 
@@ -798,7 +798,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Selection (passive, no clipboard) | From accessibility | HAVE (AI-080) | Local, CLI | The PRIMARY selection |
 | Focused control and its value | Field contents | MISSING | Local, CLI | Left out, as above |
 | Screenshot of the window | Image attached | HAVE (AI-082) | Local (vision), CLI | For models that cannot see, the text in it (AI-083) |
-| Browser page title, URL, content | Needs browser extension | MISSING | | No Daylayer browser extension. Title is in the window title |
+| Browser page title, URL, content | Needs browser extension | PARTIAL (AI-223) | | For dictation only the address chooses a style; the page's content is not used |
 | Selected files in the file manager | Finder only | MISSING | Local, CLI | Nautilus exposes selection only through its own extension API; skip |
 | Never captures its own windows | Excluded | HAVE (AI-082) | n/a | They are hidden first |
 | Attachment card showing what was captured | Capture type, included sources | HAVE (AI-081) | n/a | |
@@ -807,7 +807,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Send Element to AI | Pick a UI element under the pointer | MISSING | | AT-SPI hit test; low priority |
 | Send Window to AI (pick any window) | Screenshot + outline | MISSING | Local (vision), CLI | Portal window pick, or companion |
 | `@screen-awareness` AI extension (model decides to look) | Tool | MISSING | Local (tools), CLI | |
-| Primary action: Chat or Quick AI | Setting | MISSING | n/a | |
+| Primary action: Chat or Quick AI | Setting | HAVE (AI-172) | n/a | What Tab opens |
 | Capture only on request, nothing stored | Privacy | HAVE (principle) | | Matches Daylayer rules; keep it |
 
 ### 5. AI Commands and Quick Fix
@@ -818,7 +818,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Quick Fix (fix text in place with one hotkey) | Replace selection or whole field | HAVE (AI-085) | Local, CLI | The selected text only, with the user's model; typed back after Enter |
 | Prefer selection vs whole field | Setting | MISSING | n/a | |
 | Preserve formatting (Slack, Notion) | Experimental | N/A | | Rich text through input method is not possible |
-| Create AI Command form | Prompt, name, icon, model, creativity, reasoning, output, highlight changes, tags | PARTIAL | Local, CLI | Name, prompt, icon, tags, model, output (AI-051, AI-097); no creativity or effort |
+| Create AI Command form | Prompt, name, icon, model, creativity, reasoning, output, highlight changes, tags | HAVE (AI-051, AI-097, AI-176) | Local, CLI | Marked changes only for Quick Fix (AI-085) |
 | Placeholders `{selection}`, `{clipboard}`, `{argument name=...}`, date, focused app | Dynamic placeholders | HAVE | Local, CLI | Those of snippets; no focused app |
 | `@extension` inside a command prompt | Tool use in a command | MISSING | Local (tools), CLI | |
 | Output: open in window, or replace selection | Two behaviours | PARTIAL | | Shown, copied, or typed after Enter (AI-052) |
@@ -827,7 +827,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Default model for AI Commands | One place to change | HAVE (AI-094) | Local, CLI | |
 | Search AI Commands; edit, duplicate (Ctrl+D), delete | Manage list | HAVE | n/a | Settings and palette (AI-051) |
 | Duplicate a built-in to customise | Built-ins read-only | HAVE | n/a | |
-| Tags and filter | Organise | PARTIAL (AI-097) | n/a | Tags are found by the search; no filter |
+| Tags and filter | Organise | HAVE (AI-097, AI-178) | n/a | In Settings, and by the search |
 | Share command link | raycast.com link | N/A | | Needs Raycast's server; a JSON export covers it |
 | Import AI commands from JSON | File import | HAVE | n/a | AI-053; models are left out |
 | Each command as its own root-search item with alias/hotkey | Like any command | HAVE | | AI-050 |
@@ -841,7 +841,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Built-in tools: calculator, clipboard, files, notes, snippets, quicklinks, calendar, settings, applications, focus, weather, location, terminal, selected text, screen awareness, manual, memory | ~25 built-in | PARTIAL | Local, CLI | AI-118 to AI-127. Not there: apps, focus, weather, location, terminal, selected text, screen, memory. Built, not tried by hand |
 | `@manual` (ask the manual) | Answers from docs | HAVE | Local, CLI | AI-127: `site/` is built in and searched by words. Built, not tried by hand |
 | `@terminal` runs shell commands | Runs and reasons about commands | N/A | | Left out on purpose: no command from a model runs ([ADR 0026](adr/0026-ai-tools-and-permissions.md)) |
-| Store with AI-extension category | Filter by tools | PLANNED (ADR 0010) | | Community store is proposed |
+| Store with AI-extension category | Filter by tools | PARTIAL (AUT-038) | | The store page is built and closed until its repository and key exist; no AI category |
 | Permissions: Ask / Auto / Always Allow | Global + per chat | PARTIAL | | AI-113, AI-114: Daylayer's reading tools run without asking, the rest asks. No Auto |
 | Approval card: Allow / Always allow / Deny, show exact command | Keyboard: Enter, Ctrl+Enter, Esc | PARTIAL | | AI-113: by mouse, or Tab and Space. No Enter for yes, so that a key meant for the chat allows nothing. Built, not tried by hand |
 | Auto-review rules, global allow list | Settings > Tools | MISSING | | |
@@ -851,12 +851,12 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 
 | Feature | Raycast behaviour | Daylayer status | Without subscription? | Notes |
 |---|---|---|---|---|
-| Schedule a prompt: once, hourly, daily (days), custom cron | Runs while the app runs | PARTIAL | Local, CLI | AI-135: once, every few hours, or on days at a time. No cron expressions. Built, not tried by hand |
-| Result into a new chat or an existing chat | "Automated by" label | PARTIAL | | AI-135: a new chat with the name and date |
+| Schedule a prompt: once, hourly, daily (days), custom cron | Runs while the app runs | HAVE | Local, CLI | AI-135: once, every few hours, or on days at a time. AI-196: cron with five fields, with the next three times. built 2026-12-22, not tried by hand |
+| Result into a new chat or an existing chat | "Automated by" label | HAVE | | AI-135: a new chat with the name and date. AI-197: or one that the user chose, with its model, without a label. built 2026-12-22, not tried by hand |
 | Create with AI / `@automations` | Model drafts it, user confirms | MISSING | Local, CLI | Later |
-| Example library | Ready-made starters | MISSING | n/a | |
+| Example library | Ready-made starters | HAVE (AI-203) | n/a | Six of our own. built 2026-12-22, not tried by hand |
 | Missed runs fold into one run at next launch | Catch-up | HAVE | n/a | AI-135. Built, not tried by hand |
-| Busy chat: wait until idle | Queue | MISSING | n/a | |
+| Busy chat: wait until idle | Queue | HAVE (AI-197) | n/a | built 2026-12-22, not tried by hand |
 | Run now, enable/disable, delete | Manage list | HAVE | n/a | AI-135. Built, not tried by hand |
 | Notifications on finish / needs approval | Background notifications | HAVE | | AI-135: without any text of the answer. Built, not tried by hand |
 | Rule: AI only runs when the user starts it, automations are the opt-in exception | Privacy doc | HAVE | | [ADR 0027](adr/0027-automations-and-daylayer-as-server.md): the schedule is the user's request, and it does not run if the text would go elsewhere than agreed |
@@ -869,8 +869,8 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Built-in "Deep Research" preset | Ships | N/A | | Depends on web search; skip |
 | Switch preset in chat (Action Panel, `/` menu) | Change Preset | HAVE | | Under the message box |
 | New chat with preset; preset as root-search item with alias/hotkey | Launch directly | HAVE | | Reuses Daylayer alias/key system |
-| Model locked by preset | Picker locked | MISSING | | |
-| Import presets JSON; Preset Explorer | ray.so library | PARTIAL | | JSON import (AI-053); no library |
+| Model locked by preset | Picker locked | HAVE (AI-175) |  |  |
+| Import presets JSON; Preset Explorer | ray.so library | HAVE (AI-053, AI-177) |  | JSON import, and 14 presets of our own |
 
 ### 9. MCP (Model Context Protocol)
 
@@ -878,14 +878,14 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 |---|---|---|---|---|
 | Install MCP server (stdio or HTTP), form with command, args, env, URL, headers | Install form | HAVE | Local (tool models), CLI | AI-128, AI-129: one header per server. Not for Claude Code. Built, not tried by hand |
 | Import `mcpServers` JSON (Claude Desktop, Cursor) | Bulk import | HAVE | | AI-130: from a file or pasted, with a review; values go to the keyring. Built, not tried by hand |
-| OAuth (dynamic / static) for HTTP servers | Full flow | MISSING | | Left out: it needs a browser sign-in, a local address to come back to and token renewal. Some servers take a token in a header |
+| OAuth (dynamic / static) for HTTP servers | Full flow | HAVE (AI-190) | | In the user's browser, as MCP's specification of 2025-06-18 says ([ADR 0030](adr/0030-mcp-sign-in-and-more-tools.md)). built 2026-12-22, not tried by hand |
 | Manage servers: status Running/Stopped/Error, tool list, logs, start/stop/restart | Command | HAVE | | AI-131. Built, not tried by hand |
-| `@server` mention; "Ask <server>" root item | Scoped question | PARTIAL | | AI-117: "@server"; no item of its own in the palette |
-| Custom instructions per server | Free text | MISSING | | |
+| `@server` mention; "Ask <server>" root item | Scoped question | HAVE | | AI-117, AI-198. built 2026-12-22, not tried by hand |
+| Custom instructions per server | Free text | HAVE (AI-191) | | built 2026-12-22, not tried by hand |
 | MCP tool permissions | Same as extensions | HAVE | | AI-113: off at first, each call asks; "always" only for local ones that say they only read |
 | Extensions that bundle an MCP server | Auto-install | N/A for now | | Depends on the store (ADR 0010) |
 | Raycast as an MCP server for Claude Code, Codex, Cursor (localhost, token per app) | Shares notes, snippets, clipboard, commands | PARTIAL | CLI | AI-132: `daylayer mcp`, reading tools only. Its socket is there only while this is on. Built, not tried by hand |
-| Shared extensions switches, resources (snippets, quicklinks, notes), connected apps with revocable tokens | Settings | PARTIAL | | AI-132: a switch per tool; any program of the user's can ask |
+| Shared extensions switches, resources (snippets, quicklinks, notes), connected apps with revocable tokens | Settings | PARTIAL | | AI-132: a switch per tool; any program of the user's can ask. No token per program: one program of the user can read another's, so it would protect nothing ([ADR 0030](adr/0030-mcp-sign-in-and-more-tools.md)) |
 
 ### 10. Skills
 
@@ -902,9 +902,9 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Feature | Raycast behaviour | Daylayer status | Without subscription? | Notes |
 |---|---|---|---|---|
 | Group chats under a project with instructions | Sidebar section | HAVE | Local, CLI | AI-134: with text files too. Built, not tried by hand |
-| Project memory (summary every few hours) | Per project | MISSING | Local, CLI | Runs a model in the background: must be opt-in (rule 5 if a cloud model) |
+| Project memory (summary every few hours) | Per project | HAVE (AI-168) | Local, CLI | Off at first; by itself once a day with a local model only, else on a button |
 | Working directory, follows `AGENTS.md` | Default place for file/terminal work | MISSING | CLI | Only meaningful with tools; Claude CLI does this natively when run in that folder (Daylayer runs it in an empty folder on purpose) |
-| Project as a root-search item, deeplink | Opens in chat | MISSING | | Daylayer "projects" in AUT open folders in an editor; different thing |
+| Project as a root-search item, deeplink | Opens in chat | HAVE (AI-167) |  | Starts a chat in it |
 | Move, remove, delete keeps chats | Sidebar | HAVE | | AI-134. Built, not tried by hand |
 
 ### 12. Personalization
@@ -924,7 +924,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Monthly credits, top-ups, plans | Billing | N/A | | Daylayer sells no AI (decided) |
 | Cost meter in model picker | Credits per model | N/A | | Could show "local / your account / your key" instead (Daylayer already labels where text goes) |
 | `/usage`, per-response credits, low-credits pill | Usage panel | N/A | | |
-| Subscription usage windows (5-hour, weekly) for Claude/ChatGPT | Shown in `/usage`, menu bar | MISSING | CLI | Depends on what Claude Code / Codex expose; check. Low priority |
+| Subscription usage windows (5-hour, weekly) for Claude/ChatGPT | Shown in `/usage`, menu bar | MISSING | CLI | Looked at on 2026-12-22: Claude Code has no documented way to read them without a question to the model |
 | Usage in the menu bar | Mac only | MISSING | | A GNOME top-bar item would need the companion; low priority |
 | Token usage per model (Agents) | Local chart | MISSING | | Optional |
 
@@ -967,7 +967,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Feature | Raycast behaviour | Daylayer status | Without subscription? | Notes |
 |---|---|---|---|---|
 | Keys for Anthropic, Google, OpenAI, OpenRouter | One per provider, verify button | HAVE | Key | AI-041, AI-043; not tested with a real key |
-| Verify key, link to provider console, enable/disable, delete | Settings rows | PARTIAL | Key | Test sends one short question (AI-055); no link to the console |
+| Verify key, link to provider console, enable/disable, delete | Settings rows | PARTIAL | Key | Test sends one short question (AI-055); a button opens the key page (AI-180). No switch to turn one off |
 | Key icon next to models using your key | Picker marker | PARTIAL | | "Goes to ..." instead |
 
 ### 18. Bring Your Own Subscription (Claude Code / Codex)
@@ -977,7 +977,7 @@ Legend for "Without subscription?": **Local** = works with Ollama or another loc
 | Claude subscription through Claude Code | Sign in with `claude /login`, models in picker | HAVE | CLI | AI-042: streamed, model choice, chat, no tools |
 | ChatGPT subscription through Codex CLI | `codex login` | MISSING | CLI | Looked at again on 2026-12-22: its read-only sandbox still reads files and runs commands (ADR 0017) |
 | Account status row (connected, plan, signed out, not installed), refresh | Settings | PARTIAL | CLI | Installed or not, and a Test button |
-| Finds CLIs in PATH, `~/.local/bin`, npm global | Discovery | PARTIAL | CLI | PATH and `~/.local/bin` today; add npm global prefix and `~/.npm-global/bin` |
+| Finds CLIs in PATH, `~/.local/bin`, npm global | Discovery | HAVE (AI-199) | CLI | Also `~/.npm-global/bin` and the folder in `~/.npmrc`; not nvm. built 2026-12-22, not tried by hand |
 | Attachments, reasoning effort, prompt suggestions | Carried over | PARTIAL | CLI | Attachments and effort (AI-080, AI-090); no suggestions |
 | Tools (AI Extensions, MCP, Skills) with the app as tool host | Raycast hosts tools | MISSING | CLI | Claude Code stays without tools: no way was found to show that only Daylayer's own server is reachable. The other way round is written: `daylayer mcp` in the user's own Claude Code (AI-132) |
 | Web search through the provider | Provider's search | MISSING | CLI | As above: Claude Code stays without tools |

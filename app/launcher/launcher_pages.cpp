@@ -52,6 +52,10 @@ QString extensionOf(const QString& id) {
     static const QHash<QString, QString> table{
         {u"palette.translate"_s, u"web"_s},
         {u"page.browser-history"_s, u"web"_s},
+        {u"page.browser-tabs"_s, u"browser"_s},
+        {u"page.link-from-tab"_s, u"browser"_s},
+        {u"page.browser-ask"_s, u"browser"_s},
+        {u"page.browser-summary"_s, u"browser"_s},
         {u"page.old-captures"_s, u"screenshot"_s},
         {u"page.files"_s, u"files"_s},
         {u"page.inside-files"_s, u"files"_s},
@@ -479,6 +483,7 @@ QList<PaletteItem> Launcher::commands() {
                            .placeholder = tr("Search themes"),
                            .items = [this](const QString&) { return themeRows(); }});
     result += toolCommands();
+    result += browserCommands();
     result += calendarCommands();
     result.removeIf([](const PaletteItem& entry) {
         if (entry.id == u"page.captures") { // Belongs to both.
@@ -589,6 +594,8 @@ QString Launcher::featureOf(const QString& id) {
         {u"script:"_s, u"terminal"_s},
         {u"ssh:"_s, u"terminal"_s},
         {u"link:"_s, u"web"_s},
+        {u"ext:"_s, u"extensions"_s},
+        {u"app.store"_s, u"extensions"_s},
     };
     for (const auto& [prefix, feature] : kPrefixes) {
         if (id.startsWith(prefix)) {

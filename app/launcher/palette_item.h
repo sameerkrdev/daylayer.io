@@ -4,6 +4,7 @@
 #include <QList>
 #include <QString>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <cstdint>
 #include <functional>
@@ -29,6 +30,9 @@ struct PaletteAction {
     QString keys{}; // NOLINT(readability-redundant-member-init)
     // The heading it is under in the list of actions; empty for what belongs to the row itself.
     QString section{}; // NOLINT(readability-redundant-member-init)
+    // Actions of its own, such as the apps of "Open with" (CMD-151): they open in the list of
+    // actions, and `run` is not used. Made when they are opened, and again when one runs.
+    std::function<QList<PaletteAction>()> submenu{}; // NOLINT(readability-redundant-member-init)
 
     [[nodiscard]] bool asks() const { return after == After::Confirm || after == After::Delete; }
 };
@@ -49,14 +53,16 @@ struct PaletteItem {
     QString title;
     QString subtitle;
     QString kind; // What sort of thing it is, shown on the right.
-    // "icon:" and an Icon.qml name, "app:" and an icon theme name or file, or "text:" and a
-    // character.
+    // "icon:" and an Icon.qml name, "app:" and an icon theme name or file, "text:" and a
+    // character, or "site:" and the host of a website.
     QString icon;
     QStringList keywords;
     QString section; // The heading it is under, on a page that is not being searched.
     // What a preview shows: a file or folder, or a text. Both may be empty.
     QString file;
     QString text;
+    // The web page it opens, whose title and picture the preview may show (WebPictures).
+    QString link{};               // NOLINT(readability-redundant-member-init)
     QList<PaletteAction> actions; // The first runs on Enter.
     // Runs it with what was typed, for a script that takes an argument; see Launcher::otherUses().
     std::function<QString(const QString& typed)> runWith;
@@ -80,6 +86,13 @@ struct PalettePage {
     // Keys the page handles itself, such as "Ctrl+P": a message for the user when it took them.
     // The page is then asked for its items again.
     std::function<std::optional<QString>(const QString& keys)> onKeys{};
+    // A name for PaletteModel::replacePage(), for a page whose content comes later.
+    QString id{}; // NOLINT(readability-redundant-member-init)
+    // Drawn over the rows by ExtensionPage.qml, while its first row has the actions; and what
+    // happens there: "submit" with the values of its fields, "link" with an address. Gives a
+    // message, or nothing.
+    QVariantMap cover{}; // NOLINT(readability-redundant-member-init)
+    std::function<QString(const QString& event, const QVariant& value)> onCover{};
 };
 
 } // namespace daylayer::app

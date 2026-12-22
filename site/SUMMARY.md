@@ -16,6 +16,7 @@
 * [Find and start anything](palette/basics.md)
 * [Answers and calculations](palette/answers.md)
 * [Search the web and sites](palette/web.md)
+* [Your browser](palette/browser.md)
 * [Files](palette/files.md)
 * [Text and clipboard](palette/text.md)
 * [Windows](palette/windows.md)
@@ -47,14 +48,16 @@
 * [Share a script](build/share.md)
 * [Use the command line](build/command-line.md)
 
-## Extension store (planned)
+## Extensions
 
-* [How the store will work](store/README.md)
+* [Extensions and the store](store/README.md)
+* [Write an extension](store/start.md)
+* [Manifest](store/manifest.md)
+* [Protocol](store/protocol.md)
+* [Example extensions](store/examples.md)
 * [Publish an extension](store/publish.md)
 * [Store rules](store/rules.md)
 * [Review an extension](store/review.md)
-* [Manifest (draft)](store/manifest.md)
-* [Protocol (draft)](store/protocol.md)
 * [Extension security](store/security.md)
 
 ## Help

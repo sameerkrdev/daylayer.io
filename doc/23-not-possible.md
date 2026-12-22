@@ -2,8 +2,6 @@
 
 State: 2026-12-22. This is the short list of Raycast features that Daylayer cannot match, or matches only in part, with the reason and what to use instead. The full comparison, row by row, is [21-raycast-parity.md](21-raycast-parity.md).
 
-On this date AI chat, AI tools, the extension store and SDK, a browser extension, offline translation, encryption of the clipboard history and window tiling are being worked on separately. They are listed here only where the reason does not depend on that work.
-
 "Companion" is the optional GNOME extension ([ADR 0004](adr/0004-gnome-companion-extension.md)). "Rule" is a hard rule in [AGENTS.md](../AGENTS.md).
 
 ## GNOME or Wayland does not allow it
@@ -78,19 +76,19 @@ Nothing here is impossible. It is not built, or only in part.
 | Raycast feature | State |
 |---|---|
 | Accept or decline an invitation | The calendar app does it |
-| Next meeting in the panel | The icon has only a menu |
-| Focus: blocking websites | It needs the browser extension |
-| Widgets of extensions, wider cards | Cards of Daylayer's own, all of one width |
-| Parameters for window commands | `daylayer run` takes values only for commands that ask for some |
-| Snippets from TextExpander and aText; a library of snippets in the app | Import from Raycast, Espanso and Alfred; examples in the user guide |
+| Focus: blocking websites everywhere | With Daylayer's browser extension (CMD-183), not in private windows, and not in most Flatpak and Snap browsers |
+| The browser extension in a store | Loaded by hand for now; Firefox forgets an unsigned one when it closes |
+| Wider cards | All cards have one width; extensions can fill one (AUT-033) |
+| Raycast's own extensions | They need Raycast's API. Extensions for Daylayer are written with its own kit (AUT-040) |
+| Holding an extension to the hosts it names | bubblewrap gives the whole network or none ([ADR 0034](adr/0034-extension-sandbox.md)). The store page says so |
 | Contacts | None |
 | Coloured expressions in the search field | Qt's one-line field cannot colour parts of its text |
-| Columns of the screenshot grid | One size for all pages |
-| Removing old screenshots by itself | "Clean up old screenshots" after asking |
-| Copying a slide as a picture | As text |
-| Several microphones in order; one kept ready | One, or the system's |
-| Sounds while dictating, lowering the music instead of pausing it | It pauses (AI-152) |
+| One microphone kept ready | It starts with the dictation |
+| How much of a Claude Code plan is used | `/usage` in Claude Code itself; there is no documented way to read it without a question to the model |
+| A token for each program that uses `daylayer mcp` | A switch per tool and a log. A token would protect nothing: programs of the same user can read each other's ([ADR 0030](adr/0030-mcp-sign-in-and-more-tools.md)) |
 | Dictation style per website; the window's content as context | Per app (AI-151) |
 | Shortcut set per physical key | By the letter |
 | Extra certificate authority | Daylayer trusts what the system trusts |
-| Community gallery of themes | Themes are shared as files |
+| Themes from other people | Daylayer has a gallery of its own; others are shared as files |
+| Pictures in link previews that a site keeps on another host | Only the site itself is asked (ADR 0032) |
+| The meetings of the day under the top bar's text | A click opens My schedule |

@@ -25,7 +25,7 @@ It is its own program, made for Linux. The palette does many of the same things,
 
 <summary>Can I use Raycast extensions?</summary>
 
-No. Many Raycast **script commands** work, if they do not need macOS. Running extensions is an idea for later.
+No. Many Raycast **script commands** work, if they do not need macOS. Raycast's extensions need Raycast.
 
 </details>
 
@@ -33,7 +33,7 @@ No. Many Raycast **script commands** work, if they do not need macOS. Running ex
 
 <summary>Is there an extension store?</summary>
 
-Not yet. Read [the plan](../store/README.md).
+Its page is there, but the store is not open yet. You can [write an extension](../store/start.md) and load it from a folder.
 
 </details>
 

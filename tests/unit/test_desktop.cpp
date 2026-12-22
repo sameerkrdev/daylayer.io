@@ -5,6 +5,8 @@
 #include "core/desktop/proxy.h"
 #include "core/desktop/streams.h"
 #include "core/desktop/year_store.h"
+#include "core/system/diagnostics.h"
+#include "core/system/saved_pictures.h"
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -33,7 +35,9 @@ const char* const kDump = R"([
  {"id": 53, "type": "PipeWire:Interface:Node",
   "info": {"state": "idle", "props": {"media.class": "Stream/Output/Audio", "node.name": "quiet"}}},
  {"id": 54, "type": "PipeWire:Interface:Node",
-  "info": {"state": "running", "props": {"media.class": "Audio/Sink"}}}
+  "info": {"state": "running", "props": {"media.class": "Audio/Sink"}}},
+ {"id": 55, "type": "PipeWire:Interface:Node",
+  "info": {"props": {"media.class": "Audio/Source", "node.name": "alsa_input.headset"}}}
 ])";
 
 QList<qint64> parents(qint64 process) {
@@ -56,6 +60,7 @@ private slots:
         QVERIFY(!streams.at(1).playing);
         QCOMPARE(streams.at(2).app, u"quiet"_s);
         QVERIFY(streamsOf("nonsense").isEmpty());
+        QCOMPARE(soundSources(kDump), QStringList{u"alsa_input.headset"_s});
     }
 
     static void whoPlaysOrRecords() {
@@ -195,6 +200,39 @@ private slots:
                  (QList<Game>{{.name = u"Tom's game"_s,
                                .link = u"bottles:run/My%20Bottle/Tom%27s%20game"_s}}));
         QVERIFY(lutrisGames("no").isEmpty() && bottlesGames("- a\n").isEmpty());
+    }
+
+    static void diagnosticsHideTheUser() {
+        const QString text = diagnosticsText(
+            {{.section = u"System"_s, .name = u"Folder"_s, .value = u"/home/ann/x\ny on ANN"_s},
+             {.section = u"System"_s, .name = u"Desktop"_s, .value = u"Annotated"_s}},
+            {u"/home/ann"_s, u"ann"_s, QString()});
+        QVERIFY(text.contains(u"System"_s) && text.contains(u"Annotated"_s));
+        QVERIFY(!text.contains(u"/home/ann"_s) && !text.contains(u"ANN"_s));
+        QCOMPARE(systemName(u"ID=x\nPRETTY_NAME=\"Ubuntu 26.04 LTS\"\n"_s), u"Ubuntu 26.04 LTS"_s);
+        QVERIFY(systemName(u"ID=x"_s).isEmpty());
+    }
+
+    static void tidiesOnlyItsOwnPictures() {
+        constexpr qint64 kDay = kMinute * 60 * 24;
+        constexpr qint64 kNow = 100 * kDay;
+        const SavedPicture old{.path = u"/a/b.png"_s, .size = 10, .modified = kNow - (31 * kDay)};
+        const PictureNow same{.size = 10, .modified = old.modified, .plainFile = true};
+        QCOMPARE(savedPicturesFromJson(savedPicturesToJson({old})), QList<SavedPicture>{old});
+        QVERIFY(savedPicturesFromJson("no").isEmpty());
+        QCOMPARE(tidyPicture(old, same, kNow, 30), Tidy::Trash);
+        QCOMPARE(tidyPicture(old, same, kNow, 90), Tidy::Leave);
+        QCOMPARE(tidyPicture(old, same, kNow, 0), Tidy::Leave);
+        SavedPicture kept = old;
+        kept.kept = true;
+        QCOMPARE(tidyPicture(kept, same, kNow, 30), Tidy::Leave);
+        PictureNow changed = same;
+        changed.size = 11;
+        QCOMPARE(tidyPicture(old, changed, kNow, 30), Tidy::Forget);
+        PictureNow link = same;
+        link.plainFile = false;
+        QCOMPARE(tidyPicture(old, link, kNow, 30), Tidy::Forget);
+        QCOMPARE(tidyPicture(old, std::nullopt, kNow, 30), Tidy::Forget);
     }
 };
 

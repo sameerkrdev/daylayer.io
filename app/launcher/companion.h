@@ -75,16 +75,23 @@ public:
     // Settings and layouts for tiling inside GNOME (ADR 0028), none for an empty object. `done`
     // tells whether the extension knows how.
     void setTiling(const QJsonObject& config, const std::function<void(bool)>& done);
-    // Shows the layout "picker", the keyboard mode's "keys", a "layout" to try, or a workspace's
-    // "progress"; `done` gets false when it could not.
+    // Shows the layout "picker", the keyboard mode's "keys", the free "grid", a "layout" to try, or
+    // a workspace's "progress"; `done` gets false when it could not.
     void show(const QString& what, const QJsonObject& details,
               const std::function<void(bool)>& done = {});
+    // The words about the next meeting in the top bar (NOT-081); empty for none. `done` gets false
+    // when the extension is an older one.
+    void setMeeting(const QString& words, const std::function<void(bool)>& done);
     // To GNOME's desktop `index`, from 0; it makes more of them where it has fewer.
     static void toDesktop(uint id, int index);
     // Puts a window at `target`; "restore" takes it back.
     void moveTo(uint id, const QRect& frame, const QRect& target);
     // Whether front() reports the app in use.
     static void watchFront(bool on);
+    // Whether the extension that GNOME runs now has this D-Bus method: an older one goes on until
+    // the user logs out. `done` runs in `context`; false without the extension.
+    static void knows(const QString& method, QObject* context,
+                      const std::function<void(bool)>& done);
     // Quits, force-quits, hides or restarts the app of a .desktop file name (CMD-046, CMD-047).
     [[nodiscard]] static QString app(const QString& desktopId, const QString& what);
     // Quits these apps now and whenever they start, until it is called with none (SYS-036).

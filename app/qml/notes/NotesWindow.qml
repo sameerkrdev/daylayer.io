@@ -151,6 +151,12 @@ Window {
             keys: ""
         },
         {
+            id: "copy-slide",
+            title: qsTr("Copy the slide at the cursor as a picture"),
+            icon: "image",
+            keys: ""
+        },
+        {
             id: "export-md",
             title: qsTr("Save a copy in Downloads: Markdown"),
             icon: "folder",
@@ -274,7 +280,9 @@ Window {
             zoom(100);
             break;
         default:
-            if (part[0] === "copy")
+            if (id === "copy-slide")
+                backend.copySlide(editor.cursorPosition);
+            else if (part[0] === "copy")
                 backend.copyAs(part[1]);
             else if (part[0] === "export")
                 backend.exportAs(part[1]);

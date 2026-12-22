@@ -12,7 +12,7 @@ Card {
 
     required property AiBackend backend
     property var results: ({}) // The last test's result by provider id: {ok, text}.
-    property var form: null // The provider being edited: {id, note, local, hasKey}; null for none.
+    property var form: null // The provider being edited: {id, note, keyPage, hasKey}; null for none.
     property bool useVariable: false
     property string problem
 
@@ -26,6 +26,7 @@ Card {
         form = {
             id: provider.id || "",
             note: note,
+            keyPage: provider.keyPage || "",
             hasKey: provider.hasKey === true
         };
     }
@@ -107,6 +108,11 @@ Card {
                             text: qsTr("Test")
                             label: qsTr("Test %1").arg(entry.modelData.name)
                             onClicked: card.test(entry.modelData.id)
+                        }
+                        TextButton {
+                            visible: entry.modelData.id === "ollama" && !entry.modelData.installed
+                            text: qsTr("Open ollama.com")
+                            onClicked: card.backend.openLink("https://ollama.com/download")
                         }
                         IconButton {
                             visible: entry.modelData.own
@@ -266,6 +272,12 @@ Card {
                     current: card.useVariable ? "variable" : "keyring"
                     onChosen: value => card.useVariable = value === "variable"
                 }
+            }
+            TextButton {
+                visible: (card.form?.keyPage ?? "") !== ""
+                icon: "link"
+                text: qsTr("Get a key: opens %1 in your browser").arg((card.form?.keyPage ?? "").split("/")[2] ?? "")
+                onClicked: card.backend.openLink(card.form.keyPage)
             }
             TextArea {
                 id: variableBox

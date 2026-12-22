@@ -12,6 +12,7 @@
 #include "platform/linux/portal.h"
 #include "preferences.h"
 #include "preview.h"
+#include "saved_pictures.h"
 #include "sources.h"
 #include "text_page.h"
 #include "web.h"
@@ -72,8 +73,9 @@ QString forTyping(const QString& answer) {
 // Which extensions are on, to notice a change.
 QString extensionState() {
     QString state;
-    for (const QString& id : {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
-                              u"web"_s, u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s}) {
+    for (const QString& id :
+         {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s, u"web"_s,
+          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();
@@ -100,13 +102,18 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
       m_windowTools(m_tools), m_tiling(palette.engine(), m_tools, m_windowTools), m_focus(m_tools),
       m_frontWatch(m_companion), m_form(palette.engine(), store),
       m_translate(palette.engine(), m_companion),
-      m_preferences(palette.engine().singletonInstance<QObject*>("Daylayer", "Preferences")) {
+      m_preferences(palette.engine().singletonInstance<QObject*>("Daylayer", "Preferences")),
+      m_installed(palette) {
 
     connect(&m_fileIndex, &FileIndex::found, &m_model, &PaletteModel::refresh);
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::queryWanted, &m_palette, &Palette::search);
+    connect(&m_lookup, &Lookup::windowWanted, &m_translate,
+            [this](const QString& text, const QString& from, const QString& to) {
+                m_translate.open(text, from, to, true);
+            });
     connect(&m_currency, &Currency::queryWanted, &m_palette, &Palette::search);
     connect(&m_companion, &Companion::typeFailed, this, [this] {
         launch::notify(
@@ -120,7 +127,13 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
                               .notes = &m_notes,
                               .calendar = &m_calendar,
                               .reminders = &m_reminders,
-                              .companion = &m_companion});
+                              .companion = &m_companion,
+                              .focus = &m_focus,
+                              .dictations = &m_dictations,
+                              .look = [this](const QString& what, const ToolSources::Seen& done) {
+                                  m_ai.look(what, done);
+                              }});
+    connect(m_ai.tools(), &AiTools::changed, this, &Launcher::loadAi); // "Ask <server>".
     connect(&m_ai, &Ai::typeWanted, this, &Launcher::typeAnswer);
     connect(&m_ai, &Ai::changed, this, &Launcher::loadAi);
     setUpAttachments();
@@ -154,6 +167,8 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         }
     });
     connectTools();
+    connectBrowser();
+    connectExtensions();
     connect(&m_currency, &Currency::changed, &m_model, &PaletteModel::refresh);
     connect(&m_reminders, &Reminders::changed, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refreshWidgets);
@@ -184,7 +199,7 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         m_companion.canType([this](bool can) { m_canPaste = can; });
         m_browserHistory.clear();
         watchSnippets();
-        m_history.update();
+        m_vault.check();
         m_ai.readDefault();
         Companion::watchClipboard(preferences::paletteClipboard());
         extras::countOpened();
@@ -215,9 +230,15 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     addSources();
     QTimer::singleShot(0, this, &Launcher::loadGroups); // After the app has started.
     QTimer::singleShot(0, &m_calendar, &Calendar::refresh);
+    auto* tidy = new QTimer(this);
+    connect(tidy, &QTimer::timeout, this, [] { saved_pictures::tidy(); });
+    tidy->start(6h);
+    QTimer::singleShot(5min, this, [] { saved_pictures::tidy(); }); // After the login's rush.
 }
 
 void Launcher::connectClipboard() {
+    connect(&m_vault, &ClipboardVault::opened, &m_picker, &Picker::refresh);
+    QTimer::singleShot(0, &m_vault, &ClipboardVault::check);
     connect(&m_companion, &Companion::copied, this,
             [this](const QString& text, const QString& app, const QString& appId,
                    const QString& html, const QString& rtf) {
@@ -272,6 +293,21 @@ void Launcher::connectTools() {
             m_darkSchedule.update();
         });
     }
+}
+
+void Launcher::connectExtensions() {
+    connect(&m_installed, &Extensions::changed, this, &Launcher::loadExtensions);
+    connect(&m_installed, &Extensions::cardsChanged, &m_model, &PaletteModel::refreshWidgets);
+    connect(&m_palette, &Palette::aboutToShow, this, [this] {
+        if (on(u"extensions"_s) && on(u"widgets"_s)) {
+            m_installed.refreshCards(preferences::widgets().split(u' ', Qt::SkipEmptyParts));
+        }
+    });
+}
+
+void Launcher::loadExtensions() {
+    m_model.setGroup(tr("Extensions"), ifOn(u"extensions"_s, m_installed.commands()),
+                     PaletteModel::Home::SearchOnly);
 }
 
 void Launcher::loadWindowCommands() {
@@ -383,6 +419,7 @@ void Launcher::loadGroups() {
     loadLinks();
     loadTogether();
     loadAi();
+    loadExtensions();
     m_loaded.start();
     QStringList folders = sources::appFolders();
     folders << sources::scriptFolders();
@@ -722,17 +759,15 @@ PalettePage Launcher::fileSearchPage() {
 }
 
 PaletteAction Launcher::openWithAction(const QUrl& url) {
-    return {.title = tr("Open with..."),
-            .icon = u"grid"_s,
-            .run =
-                [this, url] {
-                    m_model.pushPage(
-                        {.title = tr("Open with"),
-                         .placeholder = tr("Search apps"),
-                         .items = [url](const QString&) { return sources::openWith(url); }});
-                    return QString();
-                },
-            .after = After::Stay};
+    return {.title = tr("Open with..."), .icon = u"grid"_s, .run = {}, .submenu = [url] {
+                QList<PaletteAction> apps;
+                for (const PaletteItem& app : sources::openWith(url)) {
+                    PaletteAction open = app.actions.constFirst();
+                    open.title = app.title;
+                    apps.append(open);
+                }
+                return apps;
+            }};
 }
 
 void Launcher::setPreference(const QString& name, const QVariant& value) {

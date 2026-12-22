@@ -29,16 +29,25 @@ The answer appears as it is written.
 | **Ctrl+J** | Goes on in the chat window |
 | **Ctrl+R** | Answers again |
 | **Ctrl+N** | A new question |
+| **Ctrl+Shift+M** | Changes the model |
+| **Ctrl+Shift+R** | Answers again with another model |
+| **Ctrl+[**, **Ctrl+]** | An older question, a newer one |
+| **Ctrl+M** | Dictates, when [dictation](dictation.md) is on |
+| **Ctrl+Shift+Enter** | Stops the answer and sends what you typed |
 | **Esc** | Stops the answer, then closes it |
+
+**Tab** on an empty search opens an empty question. For 5 minutes it goes on with your last chat, then it starts a new one. In Settings you choose that time, what **Enter** does with an answer (copy it, type it into your app, or go on in the chat window), and whether **Tab** opens the chat window instead.
 
 ## Attach something
 
-Press **Ctrl+U**, or drop a file on the chat window. You can attach a text file or picture, a note, something you copied, a calendar event, selected text, or a picture of the screen. The palette also has commands such as **Ask AI about an area of the screen**, which you can give keys.
+Press **Ctrl+U**, or drop a file on the chat window. You can attach a text file, a PDF, an office document or a picture, [the page in your browser](browser.md#ask-the-ai-about-a-page), a note, something you copied, a calendar event, selected text, or a picture of the screen. The palette also has commands such as **Ask AI about an area of the screen**, which you can give keys.
 
 Each thing waits as a card. Press the card to read what will be sent, or take it away. Nothing leaves your computer before you send the message.
 
 - Pictures are not saved with the chat. Pictures of the screen never show Daylayer's own windows.
 - Some models cannot see pictures. They get the text in the picture, if [Tesseract](https://github.com/tesseract-ocr/tesseract) is installed.
+- A PDF needs the program `pdftotext`, and Word, Excel, PowerPoint or OpenDocument files need `unzip`. Daylayer tells you when one is missing. A scanned PDF has no text: attach a picture of the page.
+- Long texts are cut at 200,000 characters, and the card says so.
 - Asking about the window in front needs the [GNOME extension](../get-started/gnome-extension.md).
 
 ## Quick Fix
@@ -56,18 +65,31 @@ Your chats are on the left. Search them, give them a name, pin, archive or delet
 | **Ctrl+F**, **Ctrl+Shift+F** | Finds in the chat, or among the chats |
 | **Ctrl+1** to **Ctrl+9** | Opens one of the first nine chats |
 | **Ctrl+R** | Answers again |
+| **Ctrl+U** | Attaches something |
+| **Ctrl+M** | Dictates into the message box |
+| **Ctrl+Shift+Enter** | Stops the answer and sends at once |
+| **Ctrl+Shift+D** | Marks the chat as unread and leaves it for later |
+| **/** | A model, a preset or an AI command |
 | **Ctrl++**, **Ctrl+-**, **Ctrl+0** | Larger, smaller or usual text |
 | **Esc** | Stops the answer |
 
-You can write the next message while an answer is still coming; it is sent afterwards. When a chat gets too long for the model, its older messages are summarised first, and you can read the summary at the top.
+You can write the next message while an answer is still coming. **Enter** sends it afterwards. **Ctrl+Shift+Enter** stops the answer, keeps what is there and sends your words at once, for example "shorter, and only for Ubuntu". When a chat gets too long for the model, its older messages are summarised first, and you can read the summary at the top.
 
 Chats are saved on this computer, in files that only you can read. Turn that off, or delete them all, in **Settings**, **AI answers**.
+
+Start `/` in an empty message box to choose without the mouse. For example, `/fix` and **Enter** fills the box with the prompt of **Fix spelling and grammar** and your selected text. Read it, then send it.
+
+## Projects
+
+A project keeps chats together, with instructions and text files. Make one in Settings, then drag a chat from the list onto it, or type its name in the palette to start a chat in it. It can also keep notes from its chats: turn that on in the project by choosing a model. It works like **Learn from your chats** below.
 
 ## AI commands
 
 Select text in any app, open the palette and choose a command such as **Fix spelling and grammar**. You see the text it will send and where, and **Enter** sends it. **Ctrl+T** lists all commands for the selected text.
 
-Make your own in Settings. `{selection}` stands for the selected text, `{clipboard}` for the copied text, and `{argument name="language"}` asks you first. Each command can have its own model and its own keys. The answer is shown, copied, or typed into the app you were in after you press **Enter** on it. Typing needs the [GNOME extension](../get-started/gnome-extension.md).
+Make your own in Settings. `{selection}` stands for the selected text, `{clipboard}` for the copied text, and `{argument name="language"}` asks you first. Each command can have its own model, creativity, thinking time and keys. The answer is shown, copied, or typed into the app you were in after you press **Enter** on it. Typing needs the [GNOME extension](../get-started/gnome-extension.md).
+
+**Presets** are instructions for a whole chat. Settings has ready-made ones to add, such as **Meeting notes** or **Linux terminal**. A preset can keep its chats to one model. Tags sort both lists.
 
 You can export your commands and presets as a file and import others. An imported command never brings a model with it, so it cannot decide where your text goes.
 
@@ -77,10 +99,10 @@ Settings has a text about you and a list of things to remember, which you fill i
 
 ## Keys for services
 
-Paste a key in Settings and it is kept in your desktop's keyring. Or give the name of an environment variable that holds it.
+When you add a service, **Get a key** opens its key page in your browser. Paste the key in Settings and it is kept in your desktop's keyring. Or give the name of an environment variable that holds it.
 
 {% hint style="info" %}
 
-New and not tested by hand yet. Attachments, Quick Fix and memory are the newest part. Ollama and the online services were tried only against a stand-in.
+New and not tested by hand yet. Documents, projects, the `/` menu and the settings for Enter and Tab are the newest part. Ollama and the online services were tried only against a stand-in.
 
 {% endhint %}

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Core links Qt Core only, never Qt GUI or QML (ADR 0003).
+# Core links Qt Core and libcrypto (ADR 0031) only, never Qt GUI or QML (ADR 0003).
 add_library(daylayer_core STATIC
     ai/ai_library.cpp
     ai/ai_library.h
@@ -9,19 +9,27 @@ add_library(daylayer_core STATIC
     ai/attachment.h
     ai/chat_context.cpp
     ai/chat_context.h
+    ai/chat_habits.cpp
+    ai/chat_habits.h
     ai/chat_store.cpp
     ai/chat_store.h
     ai/memory.cpp
     ai/memory.h
     ai/model_info.cpp
     ai/model_info.h
+    ai/office_text.cpp
+    ai/office_text.h
     ai/private_file.h
     ai/provider.cpp
     ai/provider.h
+    ai/tools/cron.cpp
+    ai/tools/cron.h
     ai/tools/manual.cpp
     ai/tools/manual.h
     ai/tools/mcp.cpp
     ai/tools/mcp.h
+    ai/tools/oauth.cpp
+    ai/tools/oauth.h
     ai/tools/schedule.cpp
     ai/tools/schedule.h
     ai/tools/skill.cpp
@@ -46,16 +54,24 @@ add_library(daylayer_core STATIC
     answers/dates.cpp
     answers/generators.cpp
     answers/money.cpp
+    answers/offline_translation.cpp
+    answers/offline_translation.h
     answers/translate.cpp
     answers/units.cpp
     backup/backup.cpp
     backup/backup.h
+    browser/browser_message.cpp
+    browser/browser_message.h
+    browser/browser_setup.cpp
+    browser/browser_setup.h
     calendar/calendar_source.cpp
     calendar/calendar_source.h
     calendar/ical.cpp
     calendar/ical.h
     calendar/planning.cpp
     calendar/planning.h
+    crypto/sealed.cpp
+    crypto/sealed.h
     desktop/desktop_settings.cpp
     desktop/desktop_settings.h
     desktop/games.cpp
@@ -70,6 +86,18 @@ add_library(daylayer_core STATIC
     desktop/year_store.h
     dictation/dictation.cpp
     dictation/dictation.h
+    dictation/quiet.cpp
+    dictation/quiet.h
+    extensions/field_reader.cpp
+    extensions/field_reader.h
+    extensions/manifest.cpp
+    extensions/manifest.h
+    extensions/package.cpp
+    extensions/package.h
+    extensions/protocol.cpp
+    extensions/protocol.h
+    extensions/store_index.cpp
+    extensions/store_index.h
     files/file_search.cpp
     files/file_search.h
     focus/focus.cpp
@@ -96,12 +124,20 @@ add_library(daylayer_core STATIC
     palette/snippet.h
     palette/snippet_files.cpp
     palette/snippet_files.h
+    palette/snippet_imports.cpp
+    palette/snippet_imports.h
+    palette/snippet_library.cpp
+    palette/snippet_library.h
     palette/suggest_keys.cpp
     palette/suggest_keys.h
     palette/trigger.cpp
     palette/trigger.h
     programs/install_hint.cpp
     programs/install_hint.h
+    system/diagnostics.cpp
+    system/diagnostics.h
+    system/saved_pictures.cpp
+    system/saved_pictures.h
     text/qr_code.cpp
     text/qr_code.h
     text/text_tools.cpp
@@ -110,6 +146,8 @@ add_library(daylayer_core STATIC
     theme/theme.h
     vision/picture_text.cpp
     vision/picture_text.h
+    web/site_rules.cpp
+    web/site_rules.h
     window/layout.cpp
     window/layout.h
     window/tiling.cpp
@@ -118,4 +156,4 @@ add_library(daylayer_core STATIC
     window/zones.h
 )
 target_include_directories(daylayer_core PUBLIC ${PROJECT_SOURCE_DIR})
-target_link_libraries(daylayer_core PUBLIC Qt6::Core PRIVATE daylayer_warnings)
+target_link_libraries(daylayer_core PUBLIC Qt6::Core PRIVATE daylayer_warnings OpenSSL::Crypto)

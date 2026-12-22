@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/calendar/planning.h"
 
+#include "core/answers/answers.h"
+
 #include <QRegularExpression>
 #include <QStringList>
 #include <QTimeZone>
@@ -210,6 +212,23 @@ QList<FreeTime> freeTimes(const QList<CalendarEvent>& events, const QDateTime& n
         add(end);
     }
     return result;
+}
+
+QString meetingWords(const QString& title, const QDateTime& start, const QDateTime& now) {
+    constexpr qsizetype kLongest = 32;
+    constexpr qint64 kMinute = 60;
+    QString name = title;
+    name.remove(QRegularExpression(u"\\p{Cf}"_s)); // Such as those that turn the direction round.
+    name = name.simplified();
+    if (name.size() > kLongest) {
+        name = name.first(kLongest - 1).trimmed() + u'…';
+    }
+    const qint64 left = now.secsTo(start);
+    if (left <= 0) {
+        return u"%1 now"_s.arg(name);
+    }
+    const qint64 minutes = (left + kMinute - 1) / kMinute; // As in the palette.
+    return u"%1 in %2"_s.arg(name, timeSpan(static_cast<double>(minutes * kMinute)));
 }
 
 } // namespace daylayer::core

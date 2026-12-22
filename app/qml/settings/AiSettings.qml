@@ -50,7 +50,10 @@ Column {
 
     spacing: Tokens.padMedium
     // Asks what runs on this computer only.
-    Component.onCompleted: backend.refreshModels()
+    Component.onCompleted: {
+        backend.refreshModels();
+        backend.lookForClaude();
+    }
 
     Connections {
         function onMessage(text: string) {
@@ -160,6 +163,9 @@ Column {
         backend: page.backend
     }
 
+    AiHabits {
+        width: parent.width
+    }
     Card {
         width: parent.width
 
@@ -244,9 +250,13 @@ Column {
         }
     }
 
-    AiMemory {
+    Card {
         width: parent.width
-        backend: page.backend
+
+        AiMemory {
+            width: parent.width
+            backend: page.backend
+        }
     }
     AiEntries {
         width: parent.width
@@ -275,7 +285,7 @@ Column {
     }
     AiProjects {
         width: parent.width
-        tools: page.backend.tools
+        backend: page.backend
     }
 
     Card {

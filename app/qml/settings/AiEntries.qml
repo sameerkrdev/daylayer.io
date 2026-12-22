@@ -11,11 +11,41 @@ Card {
 
     required property AiBackend backend
     property string kind: "command"
-    property var form: null // What is being edited: {id, model, output, icon}; null for none.
+    property var form: null // What is being edited: {id, model, output, icon, effort,
+    // creativity, locked}; null for none.
     property bool choosing: false
     property string problem
+    property string tag: "" // Only those that have it are listed.
+    property bool library: false // The ready-made presets show.
     readonly property bool commands: kind === "command"
     readonly property var entries: commands ? backend.commands : backend.presets
+    readonly property var tags: Array.from(new Set(tagsOf(entries.map(entry => entry.tags).join(" ")))).sort()
+    readonly property var levels: [
+        {
+            value: "",
+            label: qsTr("As usual")
+        },
+        {
+            value: "none",
+            label: qsTr("None")
+        },
+        {
+            value: "low",
+            label: qsTr("Low")
+        },
+        {
+            value: "medium",
+            label: qsTr("Medium")
+        },
+        {
+            value: "high",
+            label: qsTr("High")
+        }
+    ]
+
+    function tagsOf(words) {
+        return words.toLowerCase().split(/[\s,]+/).filter(word => word !== "");
+    }
 
     function edit(entry, copy) {
         nameBox.text = copy ? qsTr("%1 copy").arg(entry.name) : entry.name;
@@ -27,7 +57,10 @@ Card {
             id: copy ? "" : entry.id,
             model: entry.model,
             output: entry.output ?? "show",
-            icon: entry.icon ?? ""
+            icon: entry.icon ?? "",
+            effort: entry.effort ?? "",
+            creativity: entry.creativity ?? "",
+            locked: entry.locked ?? false
         };
     }
 
@@ -36,7 +69,12 @@ Card {
     }
 
     function save() {
-        problem = commands ? backend.saveCommand(form.id, nameBox.text, promptBox.text, form.model, form.output, form.icon, tagsBox.text) : backend.savePreset(form.id, nameBox.text, promptBox.text, form.model, form.icon, tagsBox.text);
+        const entry = Object.assign({}, form, {
+            name: nameBox.text,
+            prompt: promptBox.text,
+            tags: tagsBox.text
+        });
+        problem = commands ? backend.saveCommand(entry) : backend.savePreset(entry);
         if (problem === "")
             form = null;
     }
@@ -54,16 +92,47 @@ Card {
             title: card.commands ? qsTr("AI commands") : qsTr("Presets")
             description: card.commands ? qsTr("Prompts to run on your text. Each is in the palette by its name and can have its own keys, under Commands above.") : qsTr("Instructions for a chat, such as “Answer as a strict editor”, and maybe a model. Start one from the palette or choose it in the chat window.")
 
-            TextButton {
-                icon: "plus"
-                text: qsTr("New")
-                label: card.commands ? qsTr("New AI command") : qsTr("New preset")
-                onClicked: card.edit({
-                    id: "",
-                    name: "",
-                    prompt: "",
-                    model: ""
-                }, false)
+            Row {
+                spacing: Tokens.padSmall
+
+                TextButton {
+                    visible: !card.commands
+                    text: card.library ? qsTr("Hide ready-made") : qsTr("Ready-made")
+                    label: card.library ? qsTr("Hide the ready-made presets") : qsTr("Show ready-made presets to add")
+                    onClicked: card.library = !card.library
+                }
+                TextButton {
+                    icon: "plus"
+                    text: qsTr("New")
+                    label: card.commands ? qsTr("New AI command") : qsTr("New preset")
+                    onClicked: card.edit({
+                        id: "",
+                        name: "",
+                        prompt: "",
+                        model: ""
+                    }, false)
+                }
+            }
+        }
+        Repeater {
+            model: card.library ? card.backend.presetLibrary() : []
+
+            SettingRow {
+                id: ready
+
+                required property var modelData
+                readonly property bool added: card.entries.some(entry => entry.name === modelData.name)
+
+                icon: modelData.icon
+                title: modelData.name
+                description: modelData.prompt
+
+                TextButton {
+                    enabled: !ready.added
+                    text: ready.added ? qsTr("Added") : qsTr("Add")
+                    label: qsTr("Add %1 to your presets").arg(ready.modelData.name)
+                    onClicked: card.problem = card.backend.savePreset(ready.modelData)
+                }
             }
         }
         Column {
@@ -153,10 +222,52 @@ Card {
                 }
             }
             SettingRow {
+                visible: !card.commands && (card.form?.model ?? "") !== ""
+                icon: "layers"
+                title: qsTr("Only this model")
+                description: qsTr("Chats with this preset cannot change to another.")
+
+                Toggle {
+                    checked: card.form?.locked ?? false
+                    label: qsTr("Only this model")
+                    onToggled: value => card.change({
+                            locked: value
+                        })
+                }
+            }
+            SettingRow {
+                visible: card.commands
+                icon: "timer"
+                title: qsTr("How long it thinks first")
+                description: qsTr("For models that can. Others leave it out.")
+
+                Segmented {
+                    options: card.levels
+                    current: card.form?.effort ?? ""
+                    onChosen: value => card.change({
+                            effort: value
+                        })
+                }
+            }
+            SettingRow {
+                visible: card.commands
+                icon: "star"
+                title: qsTr("Creativity")
+                description: qsTr("None keeps to the likeliest words, high varies them.")
+
+                Segmented {
+                    options: card.levels
+                    current: card.form?.creativity ?? ""
+                    onChosen: value => card.change({
+                            creativity: value
+                        })
+                }
+            }
+            SettingRow {
                 visible: card.commands
                 icon: "clipboard"
                 title: qsTr("The answer")
-                description: (card.form?.output ?? "") === "type" ? qsTr("Shows first; Enter types it into the app you were in, where Daylayer's extension can. It is copied too.") : (card.form?.output === "copy" ? qsTr("Shows, and is copied when it is whole.") : qsTr("Shows; Enter copies it."))
+                description: (card.form?.output ?? "") === "type" ? qsTr("Shows first; Enter types it into the app you were in, where Daylayer's extension can. It is copied too.") : (card.form?.output === "copy" ? qsTr("Shows, and is copied when it is whole.") : qsTr("Shows; Enter does what you chose above, under Chats and answers."))
 
                 Segmented {
                     options: [
@@ -201,8 +312,26 @@ Card {
                 }
             }
         }
+        Segmented {
+            id: tagRow
+
+            // A tag that is gone lists everything.
+            current: card.tags.includes(card.tag) ? card.tag : ""
+            visible: card.tags.length > 0
+            wrapWidth: parent.width
+            options: [
+                {
+                    value: "",
+                    label: qsTr("All")
+                }
+            ].concat(card.tags.map(tag => ({
+                        value: tag,
+                        label: tag
+                    })))
+            onChosen: value => card.tag = value
+        }
         Repeater {
-            model: card.entries
+            model: tagRow.current === "" ? card.entries : card.entries.filter(entry => card.tagsOf(entry.tags).includes(tagRow.current))
 
             Item {
                 id: entry

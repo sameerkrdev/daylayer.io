@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/palette/snippet_files.h"
 
+#include "core/palette/snippet_imports.h"
+
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -199,7 +201,11 @@ QList<Entry> snippetsFromFile(const QByteArray& data) {
     QJsonParseError error{};
     const QJsonDocument json = QJsonDocument::fromJson(data, &error);
     if (error.error != QJsonParseError::NoError) {
-        return fromEspanso(QString::fromUtf8(data));
+        if (data.trimmed().startsWith("<")) {
+            return snippetsFromTextExpander(data.trimmed());
+        }
+        const QList<Entry> espanso = fromEspanso(QString::fromUtf8(data));
+        return espanso.isEmpty() ? snippetsFromCsv(data) : espanso;
     }
     if (json.isObject()) {
         const QJsonObject alfred = json.object().value(u"alfredsnippet"_s).toObject();

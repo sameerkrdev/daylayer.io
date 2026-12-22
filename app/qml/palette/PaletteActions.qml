@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The palette's list of what can be done with the chosen result, as Raycast's action panel: the
 // result's name on top, the main actions with their keys as caps, a line, then the rest, and a
-// search line at the foot: typing narrows the list. The palette keeps the keyboard and hands the
+// search line at the foot: typing narrows the list. An action with others under it (CMD-151) opens
+// them in its place: Right or Enter goes in, Left or Escape back. The palette keeps the keyboard and hands the
 // keys on to handleKey(). The notes window uses it too.
 pragma ComponentBehavior: Bound
 
@@ -18,6 +19,7 @@ Panel {
     property bool searchable: true // Shows the line with the filter.
     property bool ownKeys: false // Shows only the keys the actions bring, not Enter for the first.
     property real mostHeight: 400 // The room there is for the panel.
+    property bool nested: false // These are under another action: Left and Escape go back.
     property var listKeys: ({}) // With Ctrl; see Palette.qml.
     // The actions that fit the filter, each with its index in `actions`.
     readonly property var shown: actions.map((action, index) => Object.assign({
@@ -26,10 +28,12 @@ Panel {
     signal chosen(int index)
     // The keys of one of the actions.
     signal keysPressed(string keys)
+    signal wentBack
 
-    function open(list, name) {
+    function open(list, name, under) {
         if (list.length === 0)
             return;
+        nested = under === true;
         actions = list;
         title = name ?? "";
         filter = "";
@@ -47,6 +51,10 @@ Panel {
         }
         if (event.key === Qt.Key_Escape && filter !== "")
             filter = "";
+        else if (nested && (event.key === Qt.Key_Escape || event.key === Qt.Key_Left || (event.key === Qt.Key_Backspace && filter === "")))
+            wentBack();
+        else if (event.key === Qt.Key_Right && shown[current]?.more)
+            chosen(shown[current].index);
         else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || (event.key === Qt.Key_K && event.modifiers & Qt.ControlModifier && !step))
             visible = false;
         else if ((event.key === Qt.Key_Up || step === Qt.Key_Up) && count > 0)
@@ -100,11 +108,23 @@ Panel {
             leftPadding: Tokens.padSmall
             topPadding: Tokens.space
             bottomPadding: Tokens.padSmall
-            text: root.title
+            text: (root.nested ? "‹  " : "") + root.title
+            textFormat: Text.PlainText
             elide: Text.ElideRight
             color: Tokens.muted
             font.pointSize: Tokens.textHint
             font.weight: Font.Medium
+            Accessible.role: root.nested ? Accessible.Button : Accessible.StaticText
+            Accessible.name: root.nested ? qsTr("Back from %1").arg(root.title) : root.title
+            Accessible.onPressAction: if (root.nested)
+                root.wentBack()
+
+            MouseArea {
+                anchors.fill: parent
+                enabled: root.nested
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.wentBack()
+            }
         }
         ListView {
             width: parent.width
@@ -132,6 +152,7 @@ Panel {
                 height: 36 + (headed ? 26 : (parted ? 2 * Tokens.space + 1 : 0))
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
+                Accessible.description: modelData.more ? qsTr("Opens more actions") : ""
                 Accessible.selected: index === root.current
 
                 Text {
@@ -142,6 +163,7 @@ Panel {
                     verticalAlignment: Text.AlignBottom
                     bottomPadding: 3
                     text: action.headed ? action.modelData.section : ""
+                    textFormat: Text.PlainText
                     color: Tokens.muted
                     font.pointSize: Tokens.textHint
                     font.weight: Font.Medium
@@ -170,9 +192,10 @@ Panel {
                     }
                     Text {
                         x: 36
-                        width: parent.width - x - (keys.visible ? keys.width : 0) - 2 * Tokens.padSmall
+                        width: parent.width - x - (keys.visible ? keys.width : 0) - (opens.visible ? opens.width : 0) - 2 * Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
                         text: action.modelData.title
+                        textFormat: Text.PlainText
                         color: action.modelData.confirm ? Tokens.error : Tokens.text
                         elide: Text.ElideRight
                         font.pointSize: Tokens.textBody
@@ -183,9 +206,21 @@ Panel {
                         anchors.right: parent.right
                         anchors.rightMargin: Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: trigger !== ""
+                        visible: trigger !== "" && !opens.visible
                         trigger: (root.ownKeys ? null : ["↵", "Ctrl+↵", "Alt+↵"][action.modelData.index]) ?? action.modelData.keys ?? ""
                         capHeight: 18
+                    }
+                    Text {
+                        id: opens
+
+                        anchors.right: parent.right
+                        anchors.rightMargin: Tokens.padSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: action.modelData.more ?? false
+                        text: "›"
+                        color: Tokens.muted
+                        font.pointSize: Tokens.textBody * 1.3
+                        Accessible.ignored: true
                     }
                     MouseArea {
                         anchors.fill: parent

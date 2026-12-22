@@ -181,7 +181,10 @@ QVariantList Backup::parts() {
         {u"themes"_s, {tr("Themes"), tr("Yours, and which ones are in use")}},
         {u"scripts"_s,
          {tr("List of scripts"), tr("Their names only. Copy the scripts folder yourself")}},
-        {u"clipboard"_s, {tr("Clipboard history"), tr("Texts and file paths, not pictures")}},
+        {u"clipboard"_s,
+         {tr("Clipboard history"),
+          tr("Texts and file paths, not pictures. Set a passphrase, or anyone "
+             "with the file can read them")}},
         {u"personal"_s,
          {tr("What you did"), tr("Reminders, to-do list, pinned answers, what you use often")}}};
     QVariantList list;
@@ -477,8 +480,11 @@ QVariantMap Backup::restore(const QStringList& parts) {
                            u"/daylayer/backups"_s;
     const QString copy =
         outputPath(folder, QStandardPaths::GenericDataLocation, {}, u" before restoring.json"_s);
-    if (!writePrivate(copy, core::writeBackup(collect(partIds(true)), versionNow(),
-                                              QDateTime::currentDateTime()))) {
+    // Clips are only added to, and are never in a plain file that nobody asked for (ADR 0031).
+    QStringList saved = partIds(true);
+    saved.removeAll(u"clipboard"_s);
+    if (!writePrivate(
+            copy, core::writeBackup(collect(saved), versionNow(), QDateTime::currentDateTime()))) {
         return {{u"error"_s,
                  tr("Nothing was changed: the present state could not be saved to %1.").arg(copy)}};
     }

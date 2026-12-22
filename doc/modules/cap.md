@@ -1,6 +1,6 @@
 # CAP — Screenshot and image annotation studio
 
-**Status:** In progress (2026-12-10): area selection and markup overlay in the resident app, see [progress](../09-progress.md#capture-and-recording-prototype--2026-12-10). Hand-tested on GNOME 50: the overlay opens on Ctrl+Alt+S, area selection, pen. Other tools, the saved PNG and multiple monitors are not tested. Image editor with frame and export (CAP-003, CAP-013 to CAP-018), code screenshots (CAP-027) and a Frame button in the overlay, see [progress](../09-progress.md#image-editor--2026-12-11): checked offscreen only. Scrolling screenshots (CAP-025), see [progress](../09-progress.md#scrolling-screenshots--2026-12-17): checked in a headless GNOME 50, not by hand. Screenshot search (CAP-052) and the palette command "Copy the newest screenshot" (part of CAP-046; no global shortcut for it yet) added on 2026-12-22, unit tested where they have logic, not tested by hand. **References:** CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, PowerToys Text Extractor. See [competitors](../03-competitors.md) for source links.
+**Status:** CAP-060 to CAP-062 were built on 2026-12-22: unit tests pass, not tested by hand. In progress (2026-12-10): area selection and markup overlay in the resident app, see [progress](../09-progress.md#capture-and-recording-prototype--2026-12-10). Hand-tested on GNOME 50: the overlay opens on Ctrl+Alt+S, area selection, pen. Other tools, the saved PNG and multiple monitors are not tested. Image editor with frame and export (CAP-003, CAP-013 to CAP-018), code screenshots (CAP-027) and a Frame button in the overlay, see [progress](../09-progress.md#image-editor--2026-12-11): checked offscreen only. Scrolling screenshots (CAP-025), see [progress](../09-progress.md#scrolling-screenshots--2026-12-17): checked in a headless GNOME 50, not by hand. Screenshot search (CAP-052) and the palette command "Copy the newest screenshot" (part of CAP-046; no global shortcut for it yet) added on 2026-12-22, unit tested where they have logic, not tested by hand. **References:** CleanShot X, Gradia, Windows Snipping Tool, Flameshot, ShareX, PowerToys Text Extractor. See [competitors](../03-competitors.md) for source links.
 
 Fast capture and beautiful shareable screenshots, no cloud required.
 
@@ -60,6 +60,9 @@ Fast capture and beautiful shareable screenshots, no cloud required.
 | CAP-050 | P2 | bug report from a screenshot for GitHub, Linear or Slack, sent only by the user |
 | CAP-051 | P1 | screenshot search that forgives typing mistakes, marks matches on the picture and finds similar ones (needs CAP-035) |
 | CAP-052 | P1 | "Screenshots and recordings" page: a grid, newest first, `date:` and `name:` filters, copy the picture, open, show in folder, move to the Trash |
+| CAP-060 | P2 | screenshots older than 7, 30 or 90 days go to the trash by themselves; off at first |
+| CAP-061 | P2 | "Keep it" for a screenshot that never goes |
+| CAP-062 | P1 | only files that Daylayer saved and nobody changed since are tidied |
 
 ## User experience and implementation
 

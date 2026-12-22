@@ -23,6 +23,8 @@ struct ToolChat {
     bool outside = false;
     bool automated = false; // Nobody looks at it (ADR 0027).
     QStringList allowed;    // Then: tools that may do more than read.
+    QStringList off{};      // Groups that the user took from this chat (AI-192).
+    bool sees = false;      // Its model can look at pictures.
 };
 
 // Runs the tools that one answer asks for, one after the other, and gives the model what they
@@ -44,6 +46,8 @@ signals:
 private:
     void next();
     void make(const core::AiToolCall& call);
+    // Shows the user a question of the model's (AI-193).
+    void ask(const core::AiToolCall& call, const core::AiTool& tool, const PreparedCall& prepared);
     void run(const core::AiToolCall& call, const core::AiTool& tool, const PreparedCall& prepared,
              bool asked);
     void finish(const core::AiToolCall& call, const core::AiTool& tool, const QString& text);
@@ -56,6 +60,7 @@ private:
     QList<core::AiTool> m_offered;
     QList<core::AiToolCall> m_calls; // Still to make.
     QList<core::AiMessage> m_results;
+    QList<core::AiMessage> m_pictures; // What tools saw; after the results, as a user's message.
     QSet<QString> m_refused;
     QStringList m_steps;
     bool m_over = false; // The answer ended, or was stopped.

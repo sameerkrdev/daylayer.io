@@ -1,6 +1,6 @@
 # CMD — Command palette and launcher
 
-**Status:** in progress; CMD-130 to CMD-148 were written on 2026-12-22 and are not tested by hand; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. The calendar (CMD-029, CMD-060 to CMD-067) and the cards (CMD-070 to CMD-076) added the same day: the logic is unit tested, reading and adding were checked against a separate Evolution data server and the palette rendered offscreen; not tested by hand or with an online account. Settings, backup, themes, palette keys and scripts (CMD-080 to CMD-104) added on 2026-12-22: unit tested where they have logic and rendered offscreen, not tested by hand. CMD-110 to CMD-127 added the same day: unit tested where they have logic and rendered offscreen, not tested by hand, and the companion part (CMD-118) needs a logout. Not started: CMD-025 to CMD-027; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
+**Status:** in progress; CMD-150 to CMD-158 (no CMD-154) were built on 2026-12-22: unit tests pass, not tested by hand; CMD-180 to CMD-186 (browser extension) were built on 2026-12-22 and run in a headless Microsoft Edge with a profile of its own (connecting, tabs, blocking, closing a tab, turning off), not by hand and not in Firefox; CMD-130 to CMD-148 were written on 2026-12-22 and are not tested by hand; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. The calendar (CMD-029, CMD-060 to CMD-067) and the cards (CMD-070 to CMD-076) added the same day: the logic is unit tested, reading and adding were checked against a separate Evolution data server and the palette rendered offscreen; not tested by hand or with an online account. Settings, backup, themes, palette keys and scripts (CMD-080 to CMD-104) added on 2026-12-22: unit tested where they have logic and rendered offscreen, not tested by hand. CMD-110 to CMD-127 added the same day: unit tested where they have logic and rendered offscreen, not tested by hand, and the companion part (CMD-118) needs a logout. Not started: CMD-025 to CMD-027; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
 
 One searchable keyboard-first entry point for all modules.
 
@@ -106,7 +106,7 @@ One searchable keyboard-first entry point for all modules.
 | CMD-116 | P2 | The language of a text guessed on this computer |
 | CMD-117 | P1 | Decimal comma in the calculator, by language or setting, `1,234` staying a thousand |
 | CMD-118 | P1 | Paste an answer into the app that was used last (Ctrl+Enter, companion, [ADR 0024](../adr/0024-typing-answers-and-translations.md)) |
-| CMD-119 | P2 | Search the browsers' history, off at first; open tabs planned with a browser extension |
+| CMD-119 | P2 | Search the browsers' history, off at first; open tabs are CMD-181 |
 | CMD-120 | P2 | AppImages in the folders of CMD-093 |
 | CMD-122 | P2 | The last commands run with `>`, in memory |
 | CMD-123 | P2 | The next hours in the weather |
@@ -133,6 +133,21 @@ One searchable keyboard-first entry point for all modules.
 | CMD-146 | P2 | One sign, ✦, for Ctrl+Alt+Shift+Super and Hyper |
 | CMD-147 | P1 | Compact and inline scripts, the latter with a refresh time |
 | CMD-148 | P2 | Themes: a gradient for the palette |
+| CMD-150 | P2 | Three to six pictures in a row on pages with pictures; Ctrl and + or - |
+| CMD-151 | P1 | Actions under an action in Ctrl+K: Open with, moving a window, setting a shortcut |
+| CMD-152 | P2 | One line of My year as a picture |
+| CMD-153 | P2 | Theme gallery: ready themes with a preview, used with one press, no download |
+| CMD-155 | P2 | Icons of websites for quick links and bookmarks, off at first ([ADR 0032](../adr/0032-fetching-from-websites.md)) |
+| CMD-156 | P2 | Title and picture of a link's page, off at first (ADR 0032) |
+| CMD-157 | P1 | Offline translation with Argos Translate, if installed; never falls back to a website |
+| CMD-158 | P2 | Translation while typing: by itself offline, with its own switch for MyMemory |
+| CMD-180 | P1 | Link to a browser extension of Daylayer's ([ADR 0035](../adr/0035-browser-extension.md)): native messaging through `daylayer browser-host`, for Chrome, Chromium, Edge, Brave, Vivaldi and Firefox; off at first |
+| CMD-181 | P1 | Open tabs of all connected browsers in the palette, without private windows: go to, copy the address, close |
+| CMD-182 | P1 | New quick link filled in from the browser's tab (the rest of CMD-034) |
+| CMD-183 | P1 | Websites that rest in focus time: a list, or all but the list |
+| CMD-184 | P1 | A calm page in place of a resting website, which opens it for some minutes after a wait of ten seconds |
+| CMD-185 | P1 | Settings page "Browser": connect and disconnect, steps to load the extension, what each part may see |
+| CMD-186 | P2 | Packages of the extension for Chromium browsers and Firefox (`scripts/package-browser-extension.mjs`); published nowhere |
 
 ## User experience and implementation
 

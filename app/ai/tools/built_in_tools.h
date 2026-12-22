@@ -7,15 +7,18 @@
 #include "core/ai/tools/tool.h"
 #include "core/ai/tools/tool_settings.h"
 
+#include <QByteArray>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QThreadPool>
 
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace daylayer::core {
 class PaletteStore;
@@ -26,6 +29,8 @@ namespace daylayer::app {
 class Calendar;
 class ClipboardHistory;
 class Companion;
+class DictationHistory;
+class FocusTime;
 class Notes;
 class Reminders;
 
@@ -37,6 +42,12 @@ struct ToolSources {
     Calendar* calendar = nullptr;
     Reminders* reminders = nullptr;
     Companion* companion = nullptr;
+    FocusTime* focus = nullptr;
+    DictationHistory* dictations = nullptr;
+    // Takes a picture as "Ask AI about the screen" does: "area", "window" or "screen". `done` gets
+    // the picture, or why there is none.
+    using Seen = std::function<void(const QByteArray& picture, const QString& problem)>;
+    std::function<void(const QString& what, const Seen& done)> look{};
 };
 
 // A call that was read and checked, but not made yet. `effect` says what it will do, and run()
@@ -46,10 +57,15 @@ struct PreparedCall {
     QString problem; // Why it cannot be made; for the model.
     QString effect;
     std::function<void(const Done&)> run;
+    // For the model as well, once run() is done; none for most.
+    std::shared_ptr<QList<QByteArray>> pictures{};
+    // A question for the user in place of a run, and answers to choose from (AI-193).
+    QString question{};
+    QStringList options{};
 };
 
-// Daylayer's own tools (AI-118 to AI-127, AI-133, AI-136). None deletes, runs a program or closes
-// a window.
+// Daylayer's own tools (AI-118 to AI-127, AI-133, AI-136, AI-193 to AI-195). None deletes, runs a
+// command or closes a window; an app that is installed starts only when the user allows it.
 class BuiltInTools : public QObject {
     Q_OBJECT
 
@@ -89,6 +105,17 @@ private:
                    const PreparedCall::Done& done);
     [[nodiscard]] PreparedCall searchWeb(const QJsonObject& arguments);
     [[nodiscard]] PreparedCall readSkill(const QJsonObject& arguments) const;
+    // In more_tools.cpp.
+    void addMoreTools();
+    [[nodiscard]] static PreparedCall askUser(const QJsonObject& arguments);
+    [[nodiscard]] static PreparedCall listApps(const QJsonObject& arguments);
+    [[nodiscard]] PreparedCall openApp(const QJsonObject& arguments) const;
+    [[nodiscard]] PreparedCall focusState() const;
+    [[nodiscard]] PreparedCall startFocus(const QJsonObject& arguments) const;
+    [[nodiscard]] PreparedCall stopFocus() const;
+    [[nodiscard]] PreparedCall readDictations(const QJsonObject& arguments) const;
+    [[nodiscard]] static PreparedCall readSelection();
+    [[nodiscard]] PreparedCall lookAtScreen(const QJsonObject& arguments) const;
     void add(const core::AiTool& tool, const std::function<PreparedCall(const QJsonObject&)>& make);
 
     core::ToolSettings& m_settings;

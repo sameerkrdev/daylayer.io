@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dictation/dictation.h"
 
+#include "core/desktop/streams.h"
 #include "core/dictation/dictation.h"
+#include "core/dictation/quiet.h"
 #include "preferences.h"
 #include "program_job.h"
 #include "speech_models.h"
@@ -27,6 +29,7 @@ namespace {
 
 constexpr auto kLongest = 20min;
 constexpr auto kLook = 100ms;     // Between looks at how loud it is.
+constexpr auto kFindTime = 3s;    // For pw-dump.
 constexpr auto kStopTime = 3s;    // For pw-record to finish the file.
 constexpr auto kWritingTime = 1h; // For Whisper; a slow computer takes longer than the talk.
 constexpr qint64 kHeader = 44;    // Of a WAV file.
@@ -88,9 +91,40 @@ void Dictation::start(const Use& use) {
         emit failed(tr("Could not make a private folder for the sound."));
         return;
     }
+    m_use = use;
+    m_state = State::Recording;
+    m_level = 0;
+    m_loudest = 0;
+    ++m_run;
+    m_time.start();
+    const QStringList wanted = preferences::dictationMicrophones();
+    if (wanted.size() > 1 && !QStandardPaths::findExecutable(u"pw-dump"_s).isEmpty()) {
+        findMicrophone(wanted);
+    } else {
+        record(wanted.value(0));
+    }
+    emit changed();
+}
+
+void Dictation::findMicrophone(const QStringList& wanted) {
+    m_process = runProgram(
+        {.command = {u"pw-dump"_s}, .input = {}, .limit = kFindTime}, this,
+        [this, wanted](const ProgramResult& result) {
+            m_process.clear();
+            if (m_state != State::Recording) {
+                fail(tr("No words were heard.")); // Finished before it began.
+                return;
+            }
+            // Without an answer the first one, as if it were the only one.
+            record(result.ok ? core::firstMicrophone(wanted, core::soundSources(result.output))
+                             : wanted.constFirst());
+        });
+}
+
+void Dictation::record(const QString& microphone) {
     QStringList arguments{u"--rate"_s, u"16000"_s,    u"--channels"_s,
                           u"1"_s,      u"--format"_s, u"s16"_s};
-    if (const QString microphone = preferences::dictationMicrophone(); !microphone.isEmpty()) {
+    if (!microphone.isEmpty()) {
         arguments << u"--target"_s << microphone;
     }
     arguments << soundFile();
@@ -116,15 +150,8 @@ void Dictation::start(const Use& use) {
             fail(tr("The microphone could not be used."));
         }
     });
-    m_use = use;
-    m_state = State::Recording;
-    m_level = 0;
-    m_loudest = 0;
-    ++m_run;
-    m_time.start();
     m_listening.start();
     process->start(u"pw-record"_s, arguments, QIODevice::ReadOnly);
-    emit changed();
 }
 
 void Dictation::measure() {

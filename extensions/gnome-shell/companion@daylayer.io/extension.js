@@ -13,6 +13,7 @@ import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extension
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ScreenshotService} from 'resource:///org/gnome/shell/ui/screenshot.js';
 
+import {Meeting} from './meeting.js';
 import {Tiler, plain, screens} from './tiling.js';
 
 const DAYLAYER = 'io.daylayer.Daylayer';
@@ -64,6 +65,9 @@ const INTERFACE = `
     </method>
     <method name="SetTiling">
       <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="SetMeeting">
+      <arg type="s" name="words" direction="in"/>
     </method>
     <method name="Show">
       <arg type="s" name="what" direction="in"/>
@@ -371,6 +375,7 @@ export default class DaylayerCompanion extends Extension {
             tell: (signal, value) => this._tell(signal, value),
             windows,
         });
+        this._meeting = new Meeting(() => this._tellPressed('meeting'));
         this._object = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._object.export(Gio.DBus.session, PATH);
         this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME,
@@ -389,6 +394,7 @@ export default class DaylayerCompanion extends Extension {
                 this._watchFront(false);
                 this._tiler.set({});
                 this._tiler.show('progress', '');
+                this._meeting.set('');
             });
     }
 
@@ -396,6 +402,8 @@ export default class DaylayerCompanion extends Extension {
         Main.inputMethod.disconnectObject(this);
         this._tiler.destroy();
         this._tiler = null;
+        this._meeting.set('');
+        this._meeting = null;
         this._watchSnippets(null);
         this._stopPlacing();
         if (this._typing)
@@ -540,7 +548,12 @@ export default class DaylayerCompanion extends Extension {
         this._reply(invocation, null, () => this._tiler.set(JSON.parse(json)));
     }
 
-    // Shows the layout picker, the keyboard mode, a layout to try, or a workspace's progress.
+    // The words in the top bar about the next meeting; empty for none.
+    SetMeetingAsync([words], invocation) {
+        this._reply(invocation, null, () => this._meeting.set(words));
+    }
+
+    // Shows the layout picker, the keyboard mode, the free grid, a layout to try, or a workspace's progress.
     ShowAsync([what, json], invocation) {
         this._reply(invocation, '(b)', () => this._tiler.show(what, json));
     }
@@ -915,6 +928,12 @@ export default class DaylayerCompanion extends Extension {
         this._target = caret
             ? {window, canType: true, x: caret.x, y: caret.y, height: caret.height}
             : {window, canType: false, x: pointerX, y: pointerY, height: 0};
+        this._tellPressed(id);
+    }
+
+    _tellPressed(id) {
+        if (!this._daylayer)
+            return;
         // Lets Daylayer's window take the focus, as a press through the portal does.
         const token = global.create_app_launch_context(0, -1).get_startup_notify_id(null, []);
         Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'KeyPressed',

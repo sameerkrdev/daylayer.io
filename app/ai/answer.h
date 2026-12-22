@@ -59,6 +59,8 @@ public:
                                            const QNetworkReply& reply, const QByteArray& body);
     // Claude Code's program; empty when it is not installed.
     [[nodiscard]] static QString claude();
+    // That the version there is cannot be used, and what to do.
+    [[nodiscard]] static QString oldClaudeText();
 
 private:
     void useProxyFor(const QUrl& url);

@@ -37,6 +37,8 @@ Press **Ctrl+K** for all actions, and type to filter them. For an app, for examp
 | Restart | Quits it and starts it again. **Restart the app in front** does it for the app you were in |
 | Uninstall... | Removes the app, after asking |
 
+Some actions, such as **Open with...** and **Set a keyboard shortcut...**, have more under them, marked with ›. **Right** or **Enter** opens them, **Left** or **Esc** goes back.
+
 ## Groups
 
 A group starts several apps, files or links at once, for example everything you need for work. Press **Ctrl+K** on the first one, choose **Add to a group...** and type a name. Then search for that name.
@@ -85,4 +87,4 @@ For a smaller window, turn on **Compact palette** in **Settings**, **General**. 
 
 Do you keep apps in a folder of your own? Add it on the **Apps** page in **Settings**.
 
-To tell us about a problem, search for **Report a problem**. It opens the project's issue page in your browser and sends nothing itself.
+To tell us about a problem, copy the text of **Diagnostics** first: versions, your desktop and which programs are there, without your name or folders. Then search for **Report a problem**. It opens the project's issue page in your browser and sends nothing itself.
