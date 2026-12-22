@@ -180,7 +180,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QTimer m_later; // Files change several times at once.
     QTimer m_alarm;
     QString m_problem;
-    QString m_wanted; // An id, for the settings page.
+    QString m_wanted;     // An id, for the settings page.
     QStringList m_active; // GNOME's extensions that are on.
     QString m_player;     // Its name on the bus.
     bool m_followsPlayers = false;
