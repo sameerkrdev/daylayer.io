@@ -31,11 +31,11 @@ Card {
 
     Column {
         width: parent.width
-        spacing: Tokens.padSmall
+        spacing: Tokens.space
 
         Item {
             width: parent.width
-            height: 20
+            height: 24
 
             Text {
                 text: qsTr("Command")
@@ -43,13 +43,13 @@ Card {
                 font.pointSize: Tokens.textHint
             }
             Text {
-                x: parent.width - 40 - table.keysWidth - table.aliasWidth - 2 * Tokens.padMedium
+                x: parent.width - 40 - table.keysWidth - table.aliasWidth - 2 * Tokens.padMedium + Tokens.padSmall
                 text: qsTr("Short name")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
             Text {
-                x: parent.width - 40 - table.keysWidth - Tokens.padMedium
+                x: parent.width - 40 - table.keysWidth - Tokens.padMedium + Tokens.padSmall
                 text: qsTr("Keys")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
@@ -74,9 +74,14 @@ Card {
                 width: parent.width
                 spacing: Tokens.space
 
+                Divider {}
                 Item {
                     width: parent.width
-                    height: 36
+                    height: 38
+
+                    HoverHandler {
+                        id: rowHover
+                    }
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -95,7 +100,9 @@ Card {
                         anchors.verticalCenter: parent.verticalCenter
                         implicitWidth: table.aliasWidth
                         singleLine: true
-                        label: qsTr("None")
+                        label: qsTr("Add name")
+                        color: rowHover.hovered || editing ? Tokens.canvas : "transparent"
+                        border.color: editing ? Tokens.focus : (rowHover.hovered ? Tokens.border : "transparent")
                         text: row.modelData.alias
                         onEdited: text => table.backend.palette.setAlias(row.modelData.id, text)
                     }
@@ -106,11 +113,12 @@ Card {
                         anchors.verticalCenter: parent.verticalCenter
                         width: table.keysWidth
                         combination: true
+                        quiet: true
                         pairs: table.backend.ownsShortcuts // The portal knows only one step.
                         paletteModel: table.backend.palette
                         label: row.taken ? qsTr("Keys for %1, used by something else").arg(row.modelData.title) : qsTr("Keys for %1").arg(row.modelData.title)
                         key: row.modelData.keys
-                        border.color: row.taken && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
+                        border.color: activeFocus ? Tokens.focus : (row.taken ? Tokens.error : (lit ? Tokens.border : "transparent"))
                         onRecorded: keys => {
                             table.conflict = null; // An earlier question is over.
                             const clash = table.backend.keyClash(row.modelData.id, keys);
@@ -123,6 +131,19 @@ Card {
                                 table.use(row.modelData.id, keys);
                         }
                         onCaptured: table.use(row.modelData.id, "")
+
+                        IconButton {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 3
+                            anchors.verticalCenter: parent.verticalCenter
+                            z: 1
+                            visible: rowHover.hovered && row.modelData.keys !== "" && !keyField.activeFocus
+                            width: 24
+                            height: 24
+                            icon: "close"
+                            label: qsTr("Remove the keys of %1").arg(row.modelData.title)
+                            onActivated: table.use(row.modelData.id, "")
+                        }
                     }
                     Toggle {
                         // Without this one there is no way back to the settings.

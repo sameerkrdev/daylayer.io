@@ -199,8 +199,8 @@ Column {
                 title: qsTr("Translate from")
                 description: qsTr("For “hello in german” and “translate …”, when no language is named. Nothing is translated before you press Enter on Translate.")
 
-                Segmented {
-                    wrapWidth: 360
+                PickList {
+                    title: qsTr("Translate from")
                     options: page.languages
                     current: Preferences.translateFrom
                     onChosen: value => Preferences.translateFrom = value
@@ -212,8 +212,8 @@ Column {
                 title: qsTr("Translate into")
                 description: qsTr("Other languages work when you name them, such as “translate hola from spanish to greek”.")
 
-                Segmented {
-                    wrapWidth: 360
+                PickList {
+                    title: qsTr("Translate into")
                     options: page.languages
                     current: Preferences.translateTo
                     onChosen: value => Preferences.translateTo = value

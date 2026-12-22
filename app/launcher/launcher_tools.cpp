@@ -5,6 +5,7 @@
 #include "core/palette/leftovers.h"
 #include "launch.h"
 #include "launcher.h"
+#include "media/media.h"
 #include "output_files.h"
 #include "palette.h"
 #include "palette_model.h"
@@ -44,21 +45,6 @@ using After = PaletteAction::After;
 
 QString nameOf(const QString& path) {
     return QFileInfo(path).fileName();
-}
-
-// `folder`/`base`.`ending`, or with a number if that exists: nothing is written over.
-QString freePath(const QString& folder, const QString& base, const QString& ending) {
-    QString path = folder + u'/' + base + ending;
-    for (int number = 2; QFileInfo::exists(path); ++number) {
-        path = u"%1/%2 %3%4"_s.arg(folder, base).arg(number).arg(ending);
-    }
-    return path;
-}
-
-// The same place and name as `path`, with another ending.
-QString freePathBeside(const QString& path, const QString& ending) {
-    const QFileInfo info(path);
-    return freePath(info.path(), info.completeBaseName(), ending);
 }
 
 bool isOf(const QString& path, const QString& type) {
@@ -309,6 +295,25 @@ QList<PaletteItem> Launcher::fileTools(const QStringList& paths) {
                 return QString();
             },
             After::Stay);
+    }
+    const auto allAre = [&paths](const QStringList& kinds) {
+        return std::ranges::all_of(
+            paths, [&kinds](const QString& path) { return kinds.contains(Media::kindOf(path)); });
+    };
+    if (preferences::extensionOn(u"media"_s)) {
+        if (allAre({u"video"_s, u"image"_s, u"sound"_s})) {
+            result << row(tr("Add to the video editor"), u"film"_s, [this, paths] {
+                emit mediaWanted(u"editor"_s, paths);
+                return QString();
+            });
+        }
+        if (allAre({Media::kindOf(paths.constFirst())}) &&
+            !Media::kindOf(paths.constFirst()).isEmpty()) {
+            result << row(tr("Open in the media tools"), u"sliders"_s, [this, paths] {
+                emit mediaWanted(u"tools"_s, paths);
+                return QString();
+            });
+        }
     }
     if (together) {
         result << row(tr("Compress to a ZIP file"), u"layers"_s, [this, paths, folder] {

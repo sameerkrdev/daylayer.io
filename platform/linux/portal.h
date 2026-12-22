@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QDBusConnection>
+#include <QList>
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -52,6 +53,11 @@ private: // NOLINT(readability-redundant-access-specifiers)
 void chooseFile(QObject* context, const QString& title, bool directory,
                 const std::function<void(const QUrl&)>& done,
                 const std::function<void()>& closed = {});
+
+// The same for one file or more.
+void chooseFiles(QObject* context, const QString& title,
+                 const std::function<void(const QList<QUrl>&)>& done,
+                 const std::function<void()>& closed = {});
 
 // Asks where to save a file (FileChooser.SaveFile), which the desktop also asks before a file there
 // is replaced. `name` is offered, in the folder of `folder` when it is not empty.

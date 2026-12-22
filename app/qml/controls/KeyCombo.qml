@@ -49,7 +49,7 @@ Row {
         return result;
     }
 
-    spacing: 2
+    spacing: 3
     Accessible.role: Accessible.StaticText
     Accessible.name: keys.length > 0 ? stepsOf(trigger).map(step => keysOf(step).join(" + ")).join(qsTr(", then ")) : qsTr("No shortcut")
 
@@ -66,7 +66,7 @@ Row {
             width: between ? keyText.implicitWidth + 4 : Math.max(combo.capHeight, keyText.implicitWidth + Tokens.padSmall)
             height: combo.capHeight
             radius: 6
-            color: "transparent" // An outline only.
+            color: between ? "transparent" : Tokens.elevated
             border.width: between ? 0 : 1
             border.color: Tokens.border
 
@@ -75,8 +75,9 @@ Row {
 
                 anchors.centerIn: parent
                 text: keycap.modelData
-                color: Tokens.muted
+                color: keycap.between ? Tokens.muted : Tokens.text
                 font.pointSize: Tokens.textHint
+                font.weight: Font.Medium
             }
         }
     }

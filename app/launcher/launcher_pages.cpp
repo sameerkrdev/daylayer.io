@@ -86,7 +86,11 @@ QString extensionOf(const QString& id) {
         {u"page.monitor"_s, u"monitor"_s},
         {u"page.ports"_s, u"developer"_s},
         {u"page.services"_s, u"developer"_s},
-        {u"palette.pick-color"_s, u"developer"_s},
+        {u"palette.pick-color"_s, u"colorPicker"_s},
+        {u"mouse.find"_s, u"mouse"_s},
+        {u"mouse.ring"_s, u"mouse"_s},
+        {u"mouse.lines"_s, u"mouse"_s},
+        {u"mouse.next-screen"_s, u"mouse"_s},
         {u"page.clipboard"_s, u"clipboard"_s},
         {u"page.windows"_s, u"windows"_s},
         {u"page.new-window-command"_s, u"windows"_s},
@@ -110,7 +114,8 @@ QString extensionOf(const QString& id) {
         {u"page.export-snippets"_s, u"everyday"_s},
         {u"page.import-snippets"_s, u"everyday"_s},
         {u"page.reminders"_s, u"everyday"_s},
-        {u"page.awake"_s, u"everyday"_s},
+        {u"page.awake"_s, u"awake"_s},
+        {u"palette.awake"_s, u"awake"_s},
         {u"page.focus"_s, u"everyday"_s},
         {u"page.todo"_s, u"everyday"_s},
         {u"palette.notes"_s, u"everyday"_s},
@@ -454,6 +459,21 @@ QList<PaletteItem> Launcher::commands() {
         },
         After::Hide);
     result += desktopWidgetCommands();
+    result += mouseCommands();
+    result << command(
+        u"palette.awake"_s,
+        m_awake ? tr("Let the computer sleep again") : tr("Keep awake until I turn it off"),
+        u"theme"_s, {u"caffeine coffee no sleep screen on toggle always"_s},
+        [this] {
+            const bool was = m_awake.has_value();
+            const QString problem = was ? (letSleep(), QString()) : keepAwake({});
+            if (problem.isEmpty()) {
+                launch::notify(was ? tr("The computer may sleep again") : tr("Staying awake"),
+                               was ? QString() : tr("Until you turn it off or quit Daylayer."));
+            }
+            return problem;
+        },
+        After::Hide);
     result += translateCommands();
     result << command(
         u"palette.scripts"_s, tr("Open the scripts folder"), u"folder"_s,
@@ -501,6 +521,11 @@ QList<PaletteItem> Launcher::commands() {
         if (entry.id == u"page.captures") { // Belongs to both.
             return !preferences::screenshotEnabled() && !preferences::recordingEnabled();
         }
+        // These two were part of a larger feature before they got their own.
+        if ((entry.id == u"page.awake" && preferences::extensionOn(u"everyday"_s)) ||
+            (entry.id == u"palette.pick-color" && preferences::extensionOn(u"developer"_s))) {
+            return false;
+        }
         const QString extension = extensionOf(entry.id);
         return !extension.isEmpty() && !preferences::extensionOn(extension);
     });
@@ -543,6 +568,49 @@ QList<PaletteItem> Launcher::desktopWidgetCommands() {
                         m_desktop.setLocked(!locked);
                         return QString();
                     })};
+}
+
+QList<PaletteItem> Launcher::mouseCommands() {
+    const auto command = [](const QString& id, const QString& title, const QString& icon,
+                            const QString& keywords, const std::function<QString()>& run) {
+        PaletteItem result = item(id, title, u"icon:"_s + icon,
+                                  {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
+        result.keywords = {keywords};
+        result.kind = tr("Command");
+        return result;
+    };
+    const auto once = [this](const QString& what, const QString& otherwise) {
+        return [this, what, otherwise] {
+            if (!Companion::isRunning()) {
+                return m_desktopParts.missing();
+            }
+            m_companion.mouse(what, [otherwise](bool done) {
+                if (!done) {
+                    launch::notify(otherwise, {});
+                }
+            });
+            return QString();
+        };
+    };
+    const auto turn = [this](const char* name) {
+        return [this, name] {
+            if (!Companion::isRunning()) {
+                return m_desktopParts.missing();
+            }
+            m_preferences->setProperty(name, !m_preferences->property(name).toBool());
+            return QString();
+        };
+    };
+    const QString old = tr("Log out and in once, so that GNOME loads the new extension.");
+    return {command(u"mouse.find"_s, tr("Find my mouse"), u"search"_s,
+                    u"pointer cursor locate spotlight light"_s, once(u"find"_s, old)),
+            command(u"mouse.ring"_s, tr("Ring around the mouse, on or off"), u"marker"_s,
+                    u"pointer cursor highlight click presentation"_s, turn("mouseRing")),
+            command(u"mouse.lines"_s, tr("Lines through the mouse, on or off"), u"plus"_s,
+                    u"pointer cursor crosshair"_s, turn("mouseLines")),
+            command(u"mouse.next-screen"_s, tr("Mouse to the next screen"), u"monitor"_s,
+                    u"pointer cursor jump display warp"_s,
+                    once(u"next-screen"_s, tr("There is only one screen.")))};
 }
 
 PaletteItem Launcher::newScriptCommand() {
@@ -632,6 +700,9 @@ QString Launcher::featureOf(const QString& id) {
     if (id == u"capture.read-text") {
         return u"reader"_s;
     }
+    if (id == u"capture.measure") {
+        return u"ruler"_s;
+    }
     static const QList<std::pair<QString, QString>> kPrefixes{
         {u"system."_s, u"systemCommands"_s},
         {u"window."_s, u"windows"_s},
@@ -647,6 +718,7 @@ QString Launcher::featureOf(const QString& id) {
         {u"link:"_s, u"web"_s},
         {u"ext:"_s, u"extensions"_s},
         {u"desk."_s, u"desktopWidgets"_s},
+        {u"media."_s, u"media"_s},
         {u"app.store"_s, u"extensions"_s},
     };
     for (const auto& [prefix, feature] : kPrefixes) {

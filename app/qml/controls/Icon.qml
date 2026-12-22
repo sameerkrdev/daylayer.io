@@ -42,6 +42,8 @@ Canvas {
             image: "M4 5 L20 5 L20 19 L4 19 Z M4 16 L9 11 L13 15 L15 13 L20 18 O 15.5 9 1.5",
             undo: "M9 14 L4 9 L9 4 M4 9 L14 9 Q20 9 20 14 Q20 19 14 19 L10 19",
             pause: "M8 5 L8 19 M16 5 L16 19",
+            toStart: "M6 5 L6 19 M18 5 L9 12 L18 19 Z",
+            scissors: "O 6 6.5 2.5 O 6 17.5 2.5 M8 8 L20 18 M8 16 L20 6",
             play: "M7 4 L19 12 L7 20 Z",
             stop: "M6 6 L18 6 L18 18 L6 18 Z",
             redo: "M15 14 L20 9 L15 4 M20 9 L10 9 Q4 9 4 14 Q4 19 10 19 L14 19",

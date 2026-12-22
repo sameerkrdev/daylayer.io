@@ -60,7 +60,8 @@ class CaptureController : public QObject {
 public:
     // Text copies what is written in the area; no picture is saved (AI-001).
     // Ask gives the picture to the AI (AI-082) and nothing else; see lookFor().
-    enum class Mode : std::uint8_t { Screenshot, Record, Text, Ask };
+    // Measure is the screen ruler (CAP-030), with an overlay of its own.
+    enum class Mode : std::uint8_t { Screenshot, Record, Text, Ask, Measure };
 
     CaptureController(Palette& palette, Studio& studio, QString appId, QObject* parent = nullptr);
     ~CaptureController() override;
@@ -101,6 +102,14 @@ public:
     Q_INVOKABLE void chooseImage(int screen);
     // The frozen frame's colour at overlay point (x, y), as "#rrggbb".
     [[nodiscard]] Q_INVOKABLE QString colorAt(int screen, qreal x, qreal y) const;
+    // The ruler: the space around overlay point (x, y) where the colour stays the same, give or
+    // take `tolerance`, or the size of `area`: {x, y, width, height} in the overlay and
+    // {pixelWidth, pixelHeight} on the screen.
+    [[nodiscard]] Q_INVOKABLE QVariantMap spaceAt(int screen, qreal x, qreal y,
+                                                  int tolerance) const;
+    [[nodiscard]] Q_INVOKABLE QVariantMap sizeOf(int screen, const QRectF& area) const;
+    // Called from a click or a key, or GNOME refuses it.
+    Q_INVOKABLE static void copyText(const QString& text);
     // Puts the mouse pointer into the frozen frame at overlay point (x, y), once per capture.
     // True when the frame changed. The Screenshot portal has no option for the pointer.
     Q_INVOKABLE bool placePointer(int screen, qreal x, qreal y);

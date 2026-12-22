@@ -72,6 +72,13 @@ QJsonObject button(const QString& icon, const QString& label, const QString& nam
     return result;
 }
 
+// Opens the settings of the widget, for one that needs something chosen first.
+QJsonArray chooseButton() {
+    return {button({}, DesktopWidgets::tr("Choose"),
+                   DesktopWidgets::tr("Choose in the settings of this widget"), u"settings"_s,
+                   true)};
+}
+
 // A task of a Markdown list: its sign, its tick and its text.
 const QRegularExpression& taskPattern() {
     static const QRegularExpression pattern(uR"(^(\s*[-*+] \[)([ xX])(\] )(.*)$)"_s);
@@ -264,8 +271,8 @@ QJsonObject DesktopWidgets::weatherContent(const QJsonObject& settings) const {
     const QString place = settings.value(u"place").toString().trimmed();
     if (place.isEmpty()) {
         return {{u"title"_s, tr("Weather")},
-                {u"message"_s, tr("Choose a place in the settings of this widget. Its name is then "
-                                  "sent to open-meteo.com.")}};
+                {u"message"_s, tr("Choose a place. Its name is then sent to open-meteo.com.")},
+                {u"buttons"_s, chooseButton()}};
     }
     const QStringList lines = m_from.lookup->weatherNow(place);
     if (lines.isEmpty()) {
@@ -284,14 +291,15 @@ QJsonObject DesktopWidgets::todoContent(const QJsonObject& settings) const {
     const QString file = settings.value(u"list").toString();
     if (file.isEmpty()) {
         return {{u"title"_s, tr("To-do list")},
-                {u"message"_s, tr("Choose one of your notes with a task list, in the settings of "
-                                  "this widget.")}};
+                {u"message"_s, tr("Choose one of your notes with a task list.")},
+                {u"buttons"_s, chooseButton()}};
     }
     m_from.notes->flush();
     const std::optional<QString> text = m_lists.read(file);
     if (!text) {
         return {{u"title"_s, tr("To-do list")},
-                {u"message"_s, tr("The note with this list is gone or cannot be read.")}};
+                {u"message"_s, tr("The note with this list is gone or cannot be read.")},
+                {u"buttons"_s, chooseButton()}};
     }
     QJsonArray rows;
     qsizetype done = 0;
@@ -405,7 +413,7 @@ QJsonObject DesktopWidgets::clipboardContent(const QJsonObject& /*settings*/) co
 QJsonObject DesktopWidgets::shortcutsContent(const QJsonObject& settings) {
     const QStringList items = settings.value(u"items").toString().split(u'\n', Qt::SkipEmptyParts);
     if (items.isEmpty()) {
-        return {{u"message"_s, tr("Choose apps and folders in the settings of this widget.")}};
+        return {{u"message"_s, tr("Choose apps and folders.")}, {u"buttons"_s, chooseButton()}};
     }
     const QList<sources::InstalledEntry> apps = sources::desktopEntries();
     QJsonArray rows;
@@ -439,7 +447,7 @@ QJsonObject DesktopWidgets::quoteContent(const QJsonObject& settings) {
 QJsonObject DesktopWidgets::extensionContent(const QJsonObject& settings) const {
     const QString id = settings.value(u"card").toString();
     if (id.isEmpty()) {
-        return {{u"message"_s, tr("Choose a card in the settings of this widget.")}};
+        return {{u"message"_s, tr("Choose a card.")}, {u"buttons"_s, chooseButton()}};
     }
     m_from.extensions->refreshCards({id});
     const PaletteItem card = m_from.extensions->card(id);
@@ -572,10 +580,10 @@ void DesktopWidgets::readPicture(const Widget& widget) {
             : QDir(folder).entryList({u"*.jpg"_s, u"*.jpeg"_s, u"*.png"_s, u"*.webp"_s},
                                      QDir::Files, QDir::Name | QDir::IgnoreCase);
     if (files.isEmpty()) {
-        sendContent(
-            widget.id,
-            {{u"message"_s, folder.isEmpty() ? tr("Choose a folder in the settings of this widget.")
-                                             : tr("There are no pictures in this folder.")}});
+        sendContent(widget.id,
+                    {{u"message"_s, folder.isEmpty() ? tr("Choose a folder.")
+                                                     : tr("There are no pictures in this folder.")},
+                     {u"buttons"_s, chooseButton()}});
         return;
     }
     const qint64 minutes = std::max(widget.settings.value(u"minutes").toInt(30), 1);

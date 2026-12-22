@@ -495,6 +495,7 @@ void DesktopWidgets::onEvent(const QJsonObject& event) {
         return;
     }
     if (what == u"settings") {
+        m_wanted = event.value(u"id").toString();
         emit settingsWanted(event.value(u"token").toString());
         return;
     }

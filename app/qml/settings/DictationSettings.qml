@@ -238,8 +238,8 @@ Column {
                 title: qsTr("Language")
                 description: qsTr("Any lets Whisper find out. Choosing yours is faster and makes fewer mistakes.")
 
-                Segmented {
-                    wrapWidth: 360
+                PickList {
+                    title: qsTr("Language")
                     options: LocalTools.speechLanguages
                     current: Preferences.dictationLanguage
                     onChosen: value => Preferences.dictationLanguage = value

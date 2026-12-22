@@ -74,9 +74,10 @@ QString forTyping(const QString& answer) {
 // Which extensions are on, to notice a change.
 QString extensionState() {
     QString state;
-    for (const QString& id : {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
-                              u"web"_s, u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s,
-                              u"extensions"_s, u"look"_s, u"desktops"_s, u"gestures"_s}) {
+    for (const QString& id :
+         {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s, u"web"_s,
+          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s, u"look"_s,
+          u"desktops"_s, u"gestures"_s, u"developer"_s, u"mouse"_s, u"awake"_s, u"colorPicker"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();

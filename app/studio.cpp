@@ -270,17 +270,27 @@ QStringList Studio::formats() {
 
 void Studio::openFile() {
     platform::chooseFile(
-        this, tr("Open an image"), false,
-        [this](const QUrl& url) {
-            const QImage image(url.toLocalFile());
-            if (image.isNull()) {
-                emit failed(tr("%1 is not a picture Daylayer can open.").arg(url.fileName()));
-                activate();
-                return;
-            }
-            open(image, {});
-        },
+        this, tr("Open an image"), false, [this](const QUrl& url) { openPath(url.toLocalFile()); },
         [this] { activate(); });
+}
+
+void Studio::openPath(const QString& path) {
+    if (path.isEmpty()) {
+        // The picture that is open stays.
+        if (m_window != nullptr) {
+            activate();
+        } else {
+            openFile();
+        }
+        return;
+    }
+    const QImage image(path);
+    if (image.isNull()) {
+        emit failed(tr("%1 is not a picture Daylayer can open.").arg(QFileInfo(path).fileName()));
+        activate();
+        return;
+    }
+    open(image, {});
 }
 
 QVariantMap Studio::layout(const QVariantMap& style, const QSize& picture) {

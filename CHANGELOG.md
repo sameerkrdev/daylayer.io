@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Media tools and video editor** (off at first), in one window next to the image editor. 22 tools download, shrink, convert, trim, join, crop, resize, turn and speed up videos, clean up sound, and work on pictures and PDFs. The editor has a timeline with clips, texts, subtitles, pictures over the video, music, transitions and colours. What one part made goes on to the next. Needs FFmpeg; downloads need yt-dlp, PDFs Poppler and Ghostscript.
+- Video editor: a timeline with tracks. Clips show their pictures and sound waves, and can be dragged along and between tracks, with snapping. Tracks for texts, sound and videos or pictures over the video can be added and removed. Files can be dragged from the list to their place, and Ctrl with the wheel, or a pinch, zooms around the pointer. It says when the project is saved, which happens by itself. The pinch was not tested.
+- **Screen ruler** (off at first): measures the space around the pointer or an area you drag, in pixels. A click copies the size.
+- **Mouse tools** (off at first), with the GNOME extension: shake the mouse to find it, a ring that shows clicks, lines through the pointer, and a jump to the next screen. Tested with a made-up mouse only.
+- **Keep awake** and **Colour picker** are features of their own in Settings, with ready-made keys. Keep awake can be turned on and off with one key. Who had Everyday tools or Developer tools on keeps these commands.
 - Settings: a back button (also Alt+Left and the mouse's back button), a breadcrumb, and **Search** (Ctrl+F), which finds single settings on every page, goes to the one you choose and marks the words you typed.
 - Pages and lists glide on after a two-finger swipe, and a mouse wheel moves them more softly. Tested with a simulated touchpad only.
 - Shortcuts for desktops and gestures: both pages in Settings list their commands with a field for keys, and **Add them** sets ready-made ones that are free. They work with the Windows feature off too. Needs the GNOME extension.
@@ -170,6 +175,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
+- The three-finger switch between windows goes to the last window after a quick swipe, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.
+- The hidden top bar, once pushed out, stays until the pointer moves away from it. Tested with a made-up mouse only.
 - Scrolling a page no longer changes a slider that comes under the pointer; click the slider first.
 - The clipboard history, emoji and snippets no longer have a bar to change between them: each has its own shortcut or command. The kinds of clips have icons and the full width, Tab goes to the next kind (or group of emoji), and pausing is beside the search.
 - Tab in the palette asks the AI instead of opening the actions, which stay on Ctrl+K. With AI off, Tab still opens them.
@@ -182,7 +190,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Gestures: swiping down with no overview open no longer leaves GNOME's overview half open. Quick short swipes count, and so do swipes that the touchpad takes for a pinch, unless a pinch has an action.
-- Customise: the hidden top bar comes only when the pointer rests at the top edge for a moment, not when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
+- Desktop widgets: while you edit the widgets, a click on a sticky note writes in it instead of opening a menu (the menu is on a right-click or the Menu key).
+- Desktop widgets: one that needs something chosen first, such as a place or a folder, has a "Choose" button that opens its settings. The gallery is no longer behind the dock, and the text of a note starts at its top.
+- Customise: the hidden top bar comes and goes as the dock does, with the dock's own times: push the pointer against the top edge. A click on a browser tab or a close button at the edge goes to the window.
+- Customise: the hidden top bar no longer comes when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
 - AI answers: without a session bus, looking for a key no longer waits forever.
 - Customise: a top bar that hides by itself stays away in the overview too, and the bar keeps its colour, opacity and shape there.
 - Gestures: **Switch the window (Alt+Tab)** shows GNOME's own switcher, with the windows Alt+Tab has. Before, it was a plain row of icons without Daylayer's windows, and did nothing with fewer than two.

@@ -600,7 +600,7 @@ SYS-090 to SYS-099 and SYS-103 to SYS-105 ([the monitor](modules/sys.md#the-moni
 
 - Written: the monitor's window, its numbers in the top bar and its limits; twenty kinds of widgets, edit mode, and a settings page for each of the two.
 - Run: `node --test tests/companion/*.test.js` for places, dates and the Markdown of sticky notes, and a syntax check of the companion's files with Node.
-- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. **Not tested:** the other kinds of widgets, the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
+- **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50 the monitor opened, seven kinds of widgets were shown, the gallery opened, and a note was typed and kept when Daylayer stopped while typing. On 2026-12-23, in a private GNOME 50 with Ubuntu's desktop icons and dock and a made-up mouse: all twenty kinds were shown; a note was added in edit mode and written in; the calculator, the timer, dragging a clock and "Choose" on the pictures widget worked. **Not tested:** the lock screen, and anything by hand. No screen reader, no second screen and no laptop with an Intel or AMD card was tried.
 
 ## Extension kit and store — 2026-12-22
 
@@ -649,3 +649,27 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - The list of settings is read from the pages' own QML files (`core/ui/settings_index.cpp`), so a new setting is found without adding it anywhere. A title made up in code, with no text of its own in the file, is not found.
 - `app/smooth_scroll.cpp` sends every window the events of a page that glides on, which Qt on Linux leaves out. The speed is worked out in `core/ui/momentum.cpp`.
 - **Tested:** `test_settings_ui` and, in a private headless GNOME 50, searching, marking, going back and a made-up two-finger swipe. **Not tested:** a real touchpad, a touch screen, and the mouse's back button.
+
+## Screen ruler and mouse tools — 2026-12-22
+
+- Ruler (CAP-030, SYS-012): `RulerOverlay.qml` over the frozen screen of a screenshot; the space around the pointer is found in `core/capture/measure.h`.
+- Mouse tools (INP-009 to INP-011 and the jump of INP-022), under [ADR 0042](adr/0042-mouse-tools-in-the-companion.md): `mouse.js` and `mouselogic.js` in the companion, `MouseSettings.qml`, and commands in `Launcher::mouseCommands()`.
+- Keep awake (SYS-001) and the colour picker (SYS-002) got pages of their own, and `palette.awake` turns the first on and off.
+- **Tested:** `test_crop`, `tests/companion/mouse.test.js` and, in a private headless GNOME 50 with two screens and a made-up mouse, every mouse tool and the ruler. Keep awake was tested with a stand-in for GNOME's service. **Not tested:** a real mouse, a scaled screen, picking a colour.
+
+## Media app — 2026-12-23
+
+- Under [ADR 0043](adr/0043-one-media-app.md): `core/media/` (recipes, timeline, filter graph), `app/media/` (jobs, preview, editor, window), `app/qml/media/`. The image editor has the same tabs and sends its picture on. The palette offers a file to the tools and the editor.
+- **Tested:** `test_media` runs every video, sound and PDF recipe and the timeline on the real programs. In a private GNOME with a made-up mouse: play, cut, move, trim, reorder, delete, undo, export, a still picture to the image editor, and an export into a tool. The download arguments worked with a file on a local server.
+- **Not tested:** a real website, the sound of the preview by ear, dropping files, the file chooser, picture tools in the window, long or 4K videos.
+- **Not built:** recording a voice, shapes, moving pictures over a video, automatic subtitles, key frames.
+
+## Video timeline with tracks, and fixes — 2026-12-23
+
+- Timeline (REC, MED): `core/media/timeline.*` has tracks and videos over the video, and reads older projects. `app/media/clip_previews.*` makes the small pictures and the sound's peaks with FFmpeg, one file at a time with two threads. `VideoTimeline.qml` was written anew.
+- The preview's still pictures are made from what is in sight only (`onePictureAt()`). With the whole project FFmpeg sometimes hung, and each took about three times the work. A still inside a transition shows how the transition begins, not its middle.
+- Gestures (INP-103): `gesturelogic.js` waits with a slanted start and ends a cancelled swipe like any other; a swipe shorter than 300 ms goes to the last window (`gestures.js`).
+- Top bar: `look.js` keeps the bar while the pointer rests where it pushed. That the bar hid under a resting pointer was reported by the maintainer and could not be repeated in the private session.
+- Settings: `FeatureUses.qml`, `CommandTable.qml`, `KeyField.qml` and `PickList.qml`.
+- **Tested:** `test_media` with an export that has a video over the video, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and made-up swipes: dragging, snapping, tracks, files from the list, zoom, 12 quick swipes, and the top bar.
+- **Not tested:** a real touchpad, the pinch in the timeline, files dropped from another app, the sound of a video over the video by ear.

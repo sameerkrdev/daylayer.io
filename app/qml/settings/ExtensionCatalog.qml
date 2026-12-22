@@ -20,11 +20,11 @@ QtObject {
         },
         {
             name: qsTr("Capture"),
-            ids: ["screenshot", "recording", "reader"]
+            ids: ["screenshot", "recording", "reader", "ruler", "colorPicker", "media"]
         },
         {
             name: qsTr("Everyday"),
-            ids: ["clipboard", "calendar", "everyday", "notes", "dictation", "windows", "desktops", "gestures", "look", "monitor", "desktopWidgets"]
+            ids: ["clipboard", "calendar", "everyday", "notes", "dictation", "windows", "desktops", "gestures", "mouse", "awake", "look", "monitor", "desktopWidgets"]
         },
         {
             name: qsTr("Developer"),
@@ -161,6 +161,57 @@ QtObject {
             limits: [qsTr("Tested with stand-ins for Tesseract and zbarimg, not with the real programs yet.")]
         },
         {
+            id: "media",
+            tint: "#FF375F",
+            icon: "film",
+            name: qsTr("Media tools and video editor"),
+            description: qsTr("Download, convert, shrink and edit videos, sounds, pictures and PDFs in one place."),
+            system: false,
+            setting: "mediaEnabled",
+            needs: qsTr("FFmpeg for videos and sounds, yt-dlp for downloads, Poppler and Ghostscript for PDFs"),
+            online: qsTr("Only a download: yt-dlp opens the web address you paste."),
+            pictures: [],
+            uses: [[qsTr("Media tools"), qsTr("Make smaller, convert, trim, join, crop, rotate, change speed, GIF, MP3, clean up sound, PDFs"), "Media tools"], [qsTr("Video editor"), qsTr("Clips, text, subtitles, pictures over the video, music, transitions and colours on a timeline"), "Video editor"], [qsTr("Download a video"), qsTr("Paste a web address; as MP4 or MP3"), "Download a video"], [qsTr("A file, then Ctrl+K"), qsTr("Add to the video editor, or open in the media tools")]],
+            tips: [qsTr("What one tool made goes on to the next: “Add to the video”, “Edit the picture” and “Use in a tool” are below each result."), qsTr("Your files are never changed; each result is a new file.")],
+            keys: [["media.tools", "Ctrl+Alt+M"], ["media.editor", "Ctrl+Alt+E"]],
+            keysText: qsTr("Ctrl+Alt+M opens the tools, Ctrl+Alt+E the video editor."),
+            limits: [qsTr("Not every website works, and none with copy protection."), qsTr("Effects and many layers can make the preview stutter; the export is not affected.")]
+        },
+        {
+            id: "ruler",
+            tint: "#FF9F0A",
+            icon: "horizontal",
+            name: qsTr("Screen ruler"),
+            description: qsTr("Measure gaps, buttons and pictures on the screen in pixels."),
+            system: false,
+            setting: "rulerEnabled",
+            needs: "",
+            online: "",
+            pictures: [],
+            uses: [[qsTr("Measure the screen"), qsTr("The screen freezes. Move the pointer, and two lines measure the space around it"), "Measure the screen"], [qsTr("Drag"), qsTr("Measures an area. With Shift, a straight line")], [qsTr("Click or Enter"), qsTr("Copies the size")], [qsTr("Scroll"), qsTr("How different a colour may be before the line stops")]],
+            tips: [qsTr("The size is in the screen's own pixels, also when the desktop is scaled.")],
+            keys: [["capture.measure", "Ctrl+Alt+L"]],
+            keysText: qsTr("Ctrl+Alt+L measures the screen."),
+            limits: []
+        },
+        {
+            id: "colorPicker",
+            tint: "#FF375F",
+            icon: "picker",
+            name: qsTr("Colour picker"),
+            description: qsTr("Pick any colour on the screen and copy its code."),
+            system: false,
+            setting: "colorPickerEnabled",
+            needs: "",
+            online: "",
+            pictures: [],
+            uses: [[qsTr("Pick a colour from the screen"), qsTr("Click a colour. The palette opens with its codes: hex, RGB, HSL and more; Enter copies one"), "Pick a colour from the screen"], ["#356ac3", qsTr("Type a code to see the colour and its other codes")]],
+            tips: [qsTr("The codes come from the calculator, so leave Calculator and clock on.")],
+            keys: [["palette.pick-color", "Ctrl+Alt+P"]],
+            keysText: qsTr("Ctrl+Alt+P picks a colour."),
+            limits: []
+        },
+        {
             id: "dictation",
             tint: "#FF6482",
             icon: "microphone",
@@ -211,7 +262,7 @@ QtObject {
             tint: "#30B0C7",
             icon: "text",
             name: qsTr("Developer tools"),
-            description: qsTr("Ports, programs, services, Git projects, text tools and a colour picker."),
+            description: qsTr("Ports, programs, services, Git projects, text tools and selected text."),
             system: false,
             setting: "developerEnabled",
             needs: "",
@@ -285,6 +336,40 @@ QtObject {
             keys: [["window.workspace-previous", "Ctrl+Alt+PgUp"], ["window.workspace-next", "Ctrl+Alt+PgDown"], ["window.overview", "Ctrl+Alt+W"], ["window.apps", "Ctrl+Alt+A"], ["window.last-window", "Ctrl+Alt+B"], ["window.maximize", "Ctrl+Alt+Return"], ["window.fullscreen", "Ctrl+Alt+F"], ["window.minimize", "Ctrl+Alt+N"]],
             keysText: qsTr("Ctrl+Alt with Page Up and Page Down for the desktop before and after, W for the overview, A for the apps, B for the window used before, Return to maximise, F for full screen and N to minimise. Keys that are taken, and commands that have keys, stay as they are."),
             limits: [qsTr("It is new and was not tried on a touchpad yet. Going back, forward and through tabs is not possible: it would need made-up key presses.")]
+        },
+        {
+            id: "mouse",
+            tint: "#64D2FF",
+            icon: "select",
+            name: qsTr("Mouse tools"),
+            description: qsTr("Find the pointer, show your clicks, and jump to the next screen."),
+            system: false,
+            setting: "mouseEnabled",
+            needs: qsTr("The GNOME extension"),
+            online: "",
+            pictures: [],
+            uses: [[qsTr("Shake the mouse"), qsTr("The screen goes dark but for a light on the pointer")], [qsTr("Find my mouse"), qsTr("The same, from the palette or with keys"), "Find my mouse"], [qsTr("Ring around the mouse"), qsTr("Goes along and shows each click, for presentations and recordings"), "Ring around the mouse"], [qsTr("Lines through the mouse"), qsTr("A cross over the whole screen"), "Lines through the mouse"], [qsTr("Mouse to the next screen"), qsTr("Puts the pointer in the middle of it"), "Mouse to the next screen"]],
+            tips: [qsTr("Give each one keys under Commands on this page.")],
+            keys: [["mouse.find", "Ctrl+Alt+Z"], ["mouse.ring", "Ctrl+Alt+H"], ["mouse.lines", "Ctrl+Alt+X"], ["mouse.next-screen", "Ctrl+Alt+Y"]],
+            keysText: qsTr("Ctrl+Alt with Z to find the mouse, H for the ring, X for the lines and Y for the next screen. Keys that are taken, and commands that have keys, stay as they are."),
+            limits: [qsTr("Tested with a made-up mouse only.")]
+        },
+        {
+            id: "awake",
+            tint: "#FFD60A",
+            icon: "theme",
+            name: qsTr("Keep awake"),
+            description: qsTr("Keep the screen on and the computer awake, for a time or until you turn it off."),
+            system: false,
+            setting: "awakeEnabled",
+            needs: "",
+            online: "",
+            pictures: [],
+            uses: [[qsTr("Keep awake until I turn it off"), qsTr("Run it again to let the computer sleep"), "Keep awake"], [qsTr("Keep the computer awake"), qsTr("For 30 minutes, 1, 2 or 8 hours"), "Keep the computer awake"]],
+            tips: [qsTr("It ends when Daylayer quits. Closing the lid still puts a laptop to sleep.")],
+            keys: [["palette.awake", "Ctrl+Alt+Q"]],
+            keysText: qsTr("Ctrl+Alt+Q turns it on and off."),
+            limits: []
         },
         {
             id: "look",

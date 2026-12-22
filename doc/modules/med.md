@@ -1,6 +1,6 @@
 # MED — Image, video, audio and PDF toolkit
 
-**Status:** Started as palette file tools (convert and resize pictures, video to MP4, GIF or MP3, join PDFs); video and PDF not tested. **More references:** [UNFCK](https://unfck.site/). **References:** Jellykit, HandBrake, ShareX, ImageMagick-style tools. See [competitors](../03-competitors.md) for source links.
+**Status:** Tools for videos, sounds, pictures and PDFs were built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)); see [progress](../09-progress.md) for what was tested. Started as palette file tools (convert and resize pictures, video to MP4, GIF or MP3, join PDFs); video and PDF not tested. **More references:** [UNFCK](https://unfck.site/). **References:** Jellykit, HandBrake, ShareX, ImageMagick-style tools. See [competitors](../03-competitors.md) for source links.
 
 Small focused tools with common drag/drop batch queue and export.
 

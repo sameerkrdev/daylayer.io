@@ -588,6 +588,7 @@ Window {
                     look: lookSettings,
                     desktops: desktopsSettings,
                     gestures: gesturesSettings,
+                    mouse: mouseSettings,
                     monitor: monitorSettings,
                     desktopWidgets: desktopWidgetsSettings,
                     everyday: everydaySettings,
@@ -682,6 +683,10 @@ Window {
 
         DesktopWidgetsSettings {
             backend: root.backend
+            onShown: item => {
+                glide.place = item;
+                glideLater.restart();
+            }
         }
     }
     Component {
@@ -702,6 +707,13 @@ Window {
         id: desktopsSettings
 
         DesktopsSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: mouseSettings
+
+        MouseSettings {
             backend: root.backend
         }
     }

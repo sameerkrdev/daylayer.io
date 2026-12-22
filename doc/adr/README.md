@@ -44,3 +44,5 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0039](0039-widgets-on-the-desktop.md) | Widgets on the desktop, and the monitor's numbers in the top bar | Accepted |
 | [0040](0040-customising-the-desktop.md) | Customising the desktop | Accepted |
 | [0041](0041-pressing-paste.md) | Pressing paste for what the user picked | Accepted |
+| [0042](0042-mouse-tools-in-the-companion.md) | Mouse tools in the companion | Proposed |
+| [0043](0043-one-media-app.md) | One media app that runs FFmpeg and yt-dlp | Proposed |

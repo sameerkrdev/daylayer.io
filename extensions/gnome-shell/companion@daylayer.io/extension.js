@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023,
-// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039 and ADR 0040). It answers Daylayer, and nothing
+// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039, ADR 0040 and ADR 0042). It answers Daylayer, and nothing
 // else, over the session bus. It keeps no history and makes no network calls, and writes no file but
 // the marker in tiling.js.
 import Clutter from 'gi://Clutter';
@@ -33,6 +33,7 @@ async function part(file, name) {
 const Desktops = await part('./desktops.js', 'Desktops');
 const Gestures = await part('./gestures.js', 'Gestures');
 const Look = await part('./look.js', 'Look');
+const Mouse = await part('./mouse.js', 'Mouse');
 
 const DAYLAYER = 'io.daylayer.Daylayer';
 const NAME = 'io.daylayer.Companion';
@@ -92,6 +93,13 @@ const INTERFACE = `
     </method>
     <method name="SetGestures">
       <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="SetMouse">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="Mouse">
+      <arg type="s" name="what" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
     </method>
     <method name="TurnOff">
       <arg type="s" name="uuid" direction="in"/>
@@ -473,6 +481,7 @@ export default class DaylayerCompanion extends Extension {
                 this._tiler.show('progress', '');
                 this._desktops?.set({});
                 this._gestures?.set({});
+                this._mouse?.destroy();
                 this._meeting.set('');
                 this._look?.set({});
                 this._numbers.set('');
@@ -484,6 +493,8 @@ export default class DaylayerCompanion extends Extension {
         Main.inputMethod.disconnectObject(this);
         this._gestures?.destroy();
         this._gestures = null;
+        this._mouse?.destroy();
+        this._mouse = null;
         this._desktops?.destroy();
         this._desktops = null;
         this._tiler.destroy();
@@ -539,6 +550,7 @@ export default class DaylayerCompanion extends Extension {
         this._desktops = make('desktops', () => new Desktops(actions));
         this._gestures = make('gestures',
             () => new Gestures({tiler: this._tiler, actions}));
+        this._mouse = make('mouse', () => new Mouse());
     }
 
     // A fault in the widgets turns off the widgets and nothing else.
@@ -714,6 +726,20 @@ export default class DaylayerCompanion extends Extension {
                 throw new Error('This part does not work with this version of GNOME');
             this._gestures.set(JSON.parse(json));
         });
+    }
+
+    // Mouse tools, all of it in mouse.js; `{}` for none.
+    SetMouseAsync([json], invocation) {
+        this._reply(invocation, null, () => {
+            if (!this._mouse)
+                throw new Error('This part does not work with this version of GNOME');
+            this._mouse.set(JSON.parse(json));
+        });
+    }
+
+    // "find" or "next-screen", once.
+    MouseAsync([what], invocation) {
+        this._reply(invocation, '(b)', () => this._mouse?.run(what) ?? false);
     }
 
     // Turns off another extension that does the same job, when the user pressed the button for it

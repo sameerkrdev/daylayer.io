@@ -76,6 +76,8 @@ public:
     void open(const QImage& picture, const QString& activationToken);
     // Shows the editor in code mode (CAP-027); the window then sends the code with setCode().
     void openCode(const QString& activationToken);
+    // Shows the picture in a file; asks for one when `path` is empty.
+    void openPath(const QString& path);
 
     [[nodiscard]] QSize pictureSize() const { return m_picture.size(); }
     [[nodiscard]] int serial() const { return m_serial; }
@@ -109,6 +111,8 @@ public:
     Q_INVOKABLE void readText();
 
 signals:
+    // To the media app (its page "tools" or "editor"), with a picture that was saved, if any.
+    void mediaWanted(const QString& page, const QString& path);
     void pictureChanged();
     // What readText() found, unless it is only text.
     void pictureRead(const Reading& reading);

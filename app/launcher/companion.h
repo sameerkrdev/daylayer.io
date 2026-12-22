@@ -79,6 +79,8 @@ public:
     void setTiling(const QJsonObject& config, const std::function<void(bool)>& done);
     // The look of the top bar, the dock and blur (ADR 0040), GNOME's own for an empty object.
     // `done` as for setTiling().
+    // A mouse tool, once (ADR 0042): "find" or "next-screen".
+    void mouse(const QString& what, const std::function<void(bool)>& done);
     void setLook(const QJsonObject& config, const std::function<void(bool)>& done);
     // Shows the layout "picker", the keyboard mode's "keys", the free "grid", a "layout" to try, or
     // a workspace's "progress"; `done` gets false when it could not.

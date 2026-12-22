@@ -114,6 +114,12 @@ add_library(daylayer_core STATIC
     look/sun.h
     look/theme_scan.cpp
     look/theme_scan.h
+    media/media_info.cpp
+    media/media_info.h
+    media/timeline.cpp
+    media/timeline.h
+    media/tools.cpp
+    media/tools.h
     notes/note_code.cpp
     notes/note_code.h
     notes/note_find.cpp

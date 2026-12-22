@@ -4,6 +4,8 @@
 // check it (tests/companion).
 
 const START = 16; // Pixels until the direction counts, as for GNOME's own trackers.
+const CLEAR = 1.5; // A slanted start waits until one way is this much longer than the other,
+const SURE = 48; // or until it went so far.
 const START_PINCH = 0.12; // As log2 of the scale.
 const PINCH_LENGTH = 400; // Pixels that a pinch to half the size counts as.
 const RESTED_MS = 450; // Fingers that rest shorter make a tap.
@@ -82,8 +84,12 @@ export class GestureReader {
                 return '';
             return this._x < 0 ? 'pinch-in' : 'pinch-out';
         }
-        if (Math.hypot(this._x, this._y) < START)
+        const far = Math.hypot(this._x, this._y);
+        const [less, more] = [Math.abs(this._x), Math.abs(this._y)].sort((a, b) => a - b);
+        if (far < START)
             return '';
+        if (far < SURE && more < CLEAR * less)
+            return 'unclear';
         if (Math.abs(this._x) > Math.abs(this._y))
             return this._x < 0 ? 'left' : 'right';
         return this._y < 0 ? 'up' : 'down';
@@ -102,6 +108,8 @@ export class GestureReader {
             const kind = this._kind(type);
             if (!kind)
                 return false;
+            if (kind === 'unclear')
+                return true; // GNOME would decide now; it gets what follows if it is not ours.
             if (!this._has(`${fingers}-${kind}`)) {
                 this._left = true;
                 return false;
@@ -128,7 +136,9 @@ export class GestureReader {
         return /up|down/.test(this._id) ? this._x : this._y;
     }
 
-    _end({phase}) {
+    // Fingers that leave one after the other cancel the gesture, says the touchpad. As for GNOME's
+    // own swipes, that is an end like any other.
+    _end() {
         if (!this._id) {
             this._reset();
             return false;
@@ -137,7 +147,7 @@ export class GestureReader {
         const speed = first && last.time > first.time
             ? (last.along - first.along) / (last.time - first.time) : 0;
         this._reset();
-        this._on.end({speed, cancelled: phase === 'cancel'});
+        this._on.end({speed, cancelled: false});
         return true;
     }
 }

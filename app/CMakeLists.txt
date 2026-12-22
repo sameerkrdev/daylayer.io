@@ -85,6 +85,7 @@ if(LINUX)
         qml/capture/LayerList.qml
         qml/capture/LayerPicture.qml
         qml/capture/RecordingBar.qml
+        qml/capture/RulerOverlay.qml
         qml/capture/RecordingSetup.qml
         qml/capture/RecordingSources.qml
         qml/capture/ScrollingBar.qml
@@ -144,6 +145,7 @@ if(LINUX)
         qml/settings/GuidePage.qml
         qml/settings/HomePage.qml
         qml/settings/MissingProgram.qml
+        qml/settings/MouseSettings.qml
         qml/settings/NavItem.qml
         qml/settings/NotesSettings.qml
         qml/settings/Notice.qml
@@ -194,6 +196,14 @@ if(LINUX)
         qml/settings/WorkspaceCard.qml
         qml/windows/LayoutEditor.qml
         qml/windows/ZonePicture.qml
+        qml/media/ClipSettings.qml
+        qml/media/JobList.qml
+        qml/media/MediaSwitch.qml
+        qml/media/MediaTools.qml
+        qml/media/MediaWindow.qml
+        qml/media/ToolCatalog.qml
+        qml/media/VideoEditor.qml
+        qml/media/VideoTimeline.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
         qml/studio/StudioWindow.qml
@@ -214,6 +224,9 @@ if(LINUX)
         entry_form.cpp entry_form.h
         desktop/desktop_widgets.cpp desktop/desktop_widgets.h desktop/widget_contents.cpp
         desktop/widget_kinds.cpp desktop/widget_kinds.h
+        media/clip_previews.cpp media/clip_previews.h
+        media/media.cpp media/media.h media/media_jobs.cpp media/media_jobs.h
+        media/video_editor.cpp media/video_editor.h media/video_player.cpp media/video_player.h
         monitor/monitor.cpp monitor/monitor.h monitor/process_table.cpp monitor/process_table.h
         monitor/readings.cpp monitor/readings.h
         extensions/extension_cli.cpp extensions/extension_cli.h
@@ -270,7 +283,8 @@ qt_add_qml_module(daylayer
 # The generated type registration includes launcher/desktop_extras.h by its bare name.
 target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/launcher ${CMAKE_CURRENT_SOURCE_DIR}/extensions
-    ${CMAKE_CURRENT_SOURCE_DIR}/desktop ${CMAKE_CURRENT_SOURCE_DIR}/monitor)
+    ${CMAKE_CURRENT_SOURCE_DIR}/desktop ${CMAKE_CURRENT_SOURCE_DIR}/media
+    ${CMAKE_CURRENT_SOURCE_DIR}/monitor)
 # Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
 qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
     FILES ${PROJECT_SOURCE_DIR}/data/emoji/emoji.tsv)

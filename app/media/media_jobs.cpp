@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "media/media_jobs.h"
+
+#include <QCoreApplication>
+#include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QStandardPaths>
+#include <QThreadPool>
+#include <QTimer>
+
+#include <algorithm>
+
+namespace daylayer::app {
+
+using namespace Qt::StringLiterals;
+
+MediaJobs::~MediaJobs() {
+    // Half a file is of no use.
+    for (const Entry& entry : std::as_const(m_entries)) {
+        if (entry.state == u"running" && entry.process != nullptr) {
+            entry.process->disconnect(this);
+            entry.process->kill();
+            entry.process->waitForFinished(1000);
+            if (entry.made && QFileInfo(entry.job.target).isFile()) {
+                QFile::remove(entry.job.target);
+            }
+        }
+    }
+}
+
+int MediaJobs::add(const Job& job) {
+    m_entries << Entry{
+        .id = ++m_last, .job = job, .state = u"waiting"_s, .note = {}, .process = {}, .error = {}};
+    next();
+    return m_last;
+}
+
+bool MediaJobs::takes(const QString& path) const {
+    return std::ranges::any_of(m_entries, [&path](const Entry& entry) {
+        return entry.job.target == path && (entry.state == u"waiting" || entry.state == u"running");
+    });
+}
+
+MediaJobs::Entry* MediaJobs::find(int id) {
+    const auto found = std::ranges::find(m_entries, id, &Entry::id);
+    return found == m_entries.end() ? nullptr : &*found;
+}
+
+void MediaJobs::next() {
+    // One at a time of each program: FFmpeg uses the whole processor, but a download can go on.
+    QStringList busy;
+    for (const Entry& entry : std::as_const(m_entries)) {
+        if (entry.state == u"running") {
+            busy << entry.job.command.program;
+        }
+    }
+    for (Entry& entry : m_entries) {
+        if (entry.state == u"waiting" && !busy.contains(entry.job.command.program)) {
+            busy << entry.job.command.program;
+            entry.state = u"running"_s;
+            // Not from inside this loop: a program that is missing is over at once.
+            QTimer::singleShot(0, this, [this, id = entry.id] {
+                if (Entry* found = find(id); found != nullptr && found->state == u"running") {
+                    start(*found);
+                }
+            });
+        }
+    }
+    emit changed();
+}
+
+void MediaJobs::start(Entry& entry) {
+    const int id = entry.id;
+    if (QFileInfo(entry.job.target).isFile()) { // Made by someone else while this one waited.
+        finish(id, false, tr("There is already a file with this name."));
+        return;
+    }
+    entry.made = !entry.job.target.isEmpty();
+    if (entry.job.work) {
+        QThreadPool::globalInstance()->start([guard = QPointer(this), id, work = entry.job.work] {
+            const QString problem = work();
+            QMetaObject::invokeMethod(
+                qApp,
+                [guard, id, problem] {
+                    if (guard != nullptr) {
+                        guard->finish(id, problem.isEmpty(), problem);
+                    }
+                },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
+    const QString program = QStandardPaths::findExecutable(entry.job.command.program);
+    if (program.isEmpty()) {
+        finish(id, false, tr("%1 is not installed.").arg(entry.job.command.program));
+        return;
+    }
+    auto* process = new QProcess(this);
+    entry.process = process;
+    connect(process, &QProcess::readyReadStandardOutput, this, [this, process, id] {
+        while (process->canReadLine()) {
+            read(id, process->readLine());
+        }
+    });
+    connect(process, &QProcess::readyReadStandardError, this, [this, process, id] {
+        if (Entry* found = find(id)) {
+            constexpr qsizetype kMost = 4000;
+            // FFmpeg tells the cause first; yt-dlp warns first and tells the error last.
+            const QByteArray all = found->error + process->readAllStandardError();
+            found->error =
+                found->job.command.program == u"ffmpeg" ? all.left(kMost) : all.right(kMost);
+        }
+    });
+    connect(process, &QProcess::finished, this,
+            [this, process, id](int code, QProcess::ExitStatus status) {
+                process->deleteLater();
+                while (process->canReadLine()) {
+                    read(id, process->readLine());
+                }
+                const Entry* found = find(id);
+                const bool ffmpeg = found != nullptr && found->job.command.program == u"ffmpeg";
+                const QString error =
+                    found == nullptr ? QString() : QString::fromUtf8(found->error).trimmed();
+                finish(id, status == QProcess::NormalExit && code == 0,
+                       ffmpeg ? error.section(u'\n', 0, 1) : error.section(u'\n', -2));
+            });
+    connect(process, &QProcess::errorOccurred, this,
+            [this, process, id](QProcess::ProcessError error) {
+                if (error == QProcess::FailedToStart) { // No finished() follows.
+                    process->deleteLater();
+                    finish(id, false, process->errorString());
+                }
+            });
+    process->setStandardInputFile(QProcess::nullDevice());
+    process->start(program, entry.job.command.arguments);
+}
+
+void MediaJobs::read(int id, const QByteArray& line) {
+    Entry* entry = find(id);
+    if (entry == nullptr) {
+        return;
+    }
+    constexpr QByteArrayView kSaved("saved:");
+    if (line.startsWith(kSaved)) {
+        entry->job.target = QString::fromUtf8(line.sliced(kSaved.size())).trimmed();
+        entry->made = false; // It may have been there from an earlier download.
+        return;
+    }
+    double part = core::downloadPart(line);
+    if (part < 0 && entry->job.command.seconds > 0) {
+        part = core::progressSeconds(line) / entry->job.command.seconds;
+    }
+    if (part >= 0) {
+        entry->part = std::min(part, 1.0);
+        emit changed();
+    }
+}
+
+void MediaJobs::finish(int id, bool ok, const QString& note) {
+    Entry* entry = find(id);
+    if (entry == nullptr) {
+        return;
+    }
+    const bool stopped = entry->state == u"stopped";
+    // FFmpeg can say that all is well and have written nothing.
+    const QFileInfo made(entry->job.target);
+    const bool there = made.isDir() || (made.isFile() && made.size() > 0);
+    if (!stopped) {
+        entry->state = ok && there ? u"done"_s : u"failed"_s;
+        if (entry->state == u"failed") {
+            entry->note = note.isEmpty() ? tr("Nothing was made.") : note;
+        }
+    }
+    if (entry->state != u"done" && entry->made && made.isFile()) {
+        QFile::remove(entry->job.target);
+    }
+    entry->job.keeps.reset();
+    const auto done = entry->state == u"done" ? entry->job.done : nullptr;
+    const QString path = entry->job.target;
+    next();
+    if (done) {
+        done(path);
+    }
+}
+
+void MediaJobs::stop(int id) {
+    Entry* entry = find(id);
+    if (entry == nullptr || (entry->state != u"waiting" && entry->state != u"running")) {
+        return;
+    }
+    // A picture that is being made cannot be stopped; its file goes when it is done.
+    entry->state = u"stopped"_s;
+    if (entry->process != nullptr) {
+        constexpr int kPatienceMs = 3000;
+        entry->process->terminate();
+        QTimer::singleShot(kPatienceMs, entry->process, &QProcess::kill);
+    }
+    next();
+}
+
+void MediaJobs::clear() {
+    m_entries.removeIf([](const Entry& entry) {
+        return entry.state != u"waiting" && entry.state != u"running" && entry.process == nullptr;
+    });
+    emit changed();
+}
+
+QVariantList MediaJobs::list() const {
+    QVariantList result;
+    for (const Entry& entry : m_entries) {
+        result.prepend(QVariantMap{{u"id"_s, entry.id},
+                                   {u"title"_s, entry.job.title},
+                                   {u"state"_s, entry.state},
+                                   {u"part"_s, entry.part},
+                                   {u"path"_s, entry.job.target},
+                                   {u"note"_s, entry.note}});
+    }
+    return result;
+}
+
+} // namespace daylayer::app

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/capture/crop.h"
+#include "core/capture/measure.h"
 
 #include <QTest>
+
+#include <cstdint>
+#include <vector>
 
 using daylayer::core::PixelRect;
 using daylayer::core::toFramePixels;
@@ -16,6 +20,26 @@ class TestCrop : public QObject {
     Q_OBJECT
 
 private slots:
+    void rulerStopsWhereTheColourChanges() {
+        // 6 x 4 pixels, all 100 but for a line of 200 at x = 4 and a slightly different y = 0.
+        constexpr int kWidth = 6;
+        constexpr int kHeight = 4;
+        std::vector<std::uint8_t> pixels(std::size_t{kWidth} * kHeight * 4, 100);
+        for (std::size_t y = 0; y < kHeight; ++y) {
+            pixels[(((y * kWidth) + 4) * 4) + 1] = 200;
+        }
+        for (std::size_t x = 0; x < 4; ++x) {
+            pixels[x * 4] = 110;
+        }
+        const auto space = [&pixels](int x, int y, int tolerance) {
+            return daylayer::core::spaceAround(pixels, std::size_t{kWidth} * 4, kWidth, kHeight, x,
+                                               y, tolerance);
+        };
+        QVERIFY(same(space(1, 2, 5), {0, 1, 4, 3}));
+        QVERIFY(same(space(1, 2, 20), {0, 0, 4, 4}));
+        QVERIFY(same(space(5, 3, 0), {5, 0, 1, 4}));
+        QVERIFY(space(6, 0, 0).isEmpty());
+    }
     void identityAtScaleOne() {
         QVERIFY(same(toFramePixels({10, 20, 300, 200}, 1920, 1080, 1920, 1080, false),
                      {10, 20, 300, 200}));

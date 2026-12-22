@@ -27,6 +27,14 @@ Window {
         root.message = root.backend.copy(FrameStyle.style, markup.marks) ? qsTr("Copied to the clipboard.") : qsTr("Could not copy the image.");
     }
 
+    // Saves the picture and takes it to another part of the media app.
+    function send(page: string): void {
+        markup.commitText();
+        const path = root.backend.save(FrameStyle.style, markup.marks, Preferences.studioFormat);
+        if (path !== "")
+            root.backend.mediaWanted(page, path);
+    }
+
     function save() {
         markup.commitText();
         const path = root.backend.save(FrameStyle.style, markup.marks, Preferences.studioFormat);
@@ -75,14 +83,27 @@ Window {
         id: topBar
 
         width: parent.width
-        height: tools.implicitHeight + 2 * Tokens.padSmall
+        height: tools.y + tools.implicitHeight + Tokens.padSmall
         color: Tokens.surface
+
+        MediaSwitch {
+            id: tabs
+
+            visible: Preferences.mediaEnabled
+            x: Tokens.padMedium
+            y: Tokens.padSmall
+            current: "image"
+            onChosen: value => {
+                if (value !== "image")
+                    root.backend.mediaWanted(value, "");
+            }
+        }
 
         MarkupToolbar {
             id: tools
 
             x: Tokens.padMedium
-            y: Tokens.padSmall
+            y: tabs.visible ? tabs.y + tabs.height + Tokens.padSmall : Tokens.padSmall
             canvas: markup
             canAddImage: true
             onImageRequested: root.backend.chooseImage()
@@ -311,6 +332,23 @@ Window {
                         text: qsTr("Save")
                         label: qsTr("Save to the screenshot folder (Ctrl+S)")
                         onClicked: root.save()
+                    }
+                }
+                Row {
+                    visible: Preferences.mediaEnabled
+                    spacing: Tokens.padSmall
+
+                    TextButton {
+                        icon: "film"
+                        text: qsTr("Add to the video")
+                        label: qsTr("Save it and add it to the video editor")
+                        onClicked: root.send("editor")
+                    }
+                    TextButton {
+                        icon: "sliders"
+                        text: qsTr("Use in a tool")
+                        label: qsTr("Save it and open it in the media tools")
+                        onClicked: root.send("tools")
                     }
                 }
                 Text {

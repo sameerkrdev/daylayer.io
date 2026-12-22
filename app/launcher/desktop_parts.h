@@ -17,8 +17,9 @@ namespace daylayer::app {
 
 class Companion;
 
-// Desktops by mouse (ADR 0037) and touchpad gestures (ADR 0038): sends the user's settings to the
-// companion, which does the work inside GNOME. Without the companion nothing here happens.
+// Desktops by mouse (ADR 0037), touchpad gestures (ADR 0038) and mouse tools (ADR 0042): sends the
+// user's settings to the companion, which does the work inside GNOME. Without the companion nothing
+// here happens.
 class DesktopParts : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(DesktopBackend)
@@ -59,6 +60,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QJsonObject corners() const;
     [[nodiscard]] QJsonObject desktops() const;
     [[nodiscard]] QJsonObject gestures() const;
+    [[nodiscard]] QJsonObject mouse() const;
     void send(const QString& method, const QJsonObject& config);
 
     QQmlEngine& m_engine;

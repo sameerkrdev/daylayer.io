@@ -18,7 +18,28 @@ Column {
     property string open // The id of the widget whose settings are shown.
     property string said
 
+    // Brings a card into view.
+    signal shown(Item item)
+
+    function openWanted(): void {
+        const id = desk.takeWanted();
+        const at = ids.indexOf(id);
+        if (at < 0)
+            return;
+        open = id;
+        shown(cards.itemAt(at));
+    }
+
     spacing: Tokens.padMedium
+    Component.onCompleted: openWanted()
+
+    Connections {
+        target: page.desk
+
+        function onSettingsWanted() {
+            page.openWanted();
+        }
+    }
 
     Card {
         visible: page.desk.missing !== ""
@@ -131,6 +152,8 @@ Column {
         text: qsTr("Your widgets")
     }
     Repeater {
+        id: cards
+
         model: page.ids
 
         Card {
