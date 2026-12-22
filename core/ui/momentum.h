@@ -22,7 +22,7 @@ public:
 
 private:
     struct Move {
-        qint64 at;
+        qint64 at = 0;
         QPointF delta;
     };
     QList<Move> m_moves;
