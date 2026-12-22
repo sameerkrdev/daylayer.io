@@ -13,22 +13,31 @@ C++20/23 + Qt 6 Quick/QML, CMake + Ninja. Qt provides native rendering via its o
 | [CMake](https://cmake.org/) / [Ninja](https://ninja-build.org/) | Build | BSD-3-Clause / Apache-2.0 |
 | [Figtree](https://github.com/erikdkennedy/figtree) | The interface font, `data/fonts/Figtree.ttf`, built into the app; approved by the maintainer 2026-12-11 | SIL OFL 1.1; copy in `data/fonts/LICENSE.Figtree` |
 | [Unicode emoji data](https://unicode.org/Public/emoji/16.0/) and [CLDR](https://cldr.unicode.org/) English annotations | Emoji picker (CMD-012): `data/emoji/emoji.tsv`, made from both, built into the app | Unicode License V3; copy in `data/emoji/LICENSE.Unicode` |
+| [CLDR](https://cldr.unicode.org/) 48 annotations in 15 languages | Emoji search in other languages (CMD-127): `data/emoji/words/*.tsv`, made from `common/annotations/<language>.xml` (names and keywords of the emoji in `emoji.tsv`), built into the app | Unicode License V3, the same file |
+| `sqlite3` program (Debian package `sqlite3`) | Optional, found at run time: reads a copy of the browsers' history files (CMD-119). Without it the page says what to install | Public domain; not shipped |
 | [SQLite](https://sqlite.org/) / FTS5 | Local persistence/search | Public domain; check extensions |
 | [XDG Desktop Portal](https://flatpak.github.io/xdg-desktop-portal/docs/) | Permissioned OS IPC | System service, called over QtDBus; libportal not used (Ubuntu 26.04 ships 0.9.1, without GlobalShortcuts) |
+| [Evolution data server](https://gitlab.gnome.org/GNOME/evolution-data-server) | Calendars (CMD-060), optional | LGPL system service, called over QtDBus and not linked; without it only `.ics` files are read. `xdg-mime` (xdg-utils, MIT) finds the calendar app; without it New event only adds to a calendar |
 | [PipeWire](https://pipewire.org/) (libpipewire-0.3) | Screen/audio streams; linked by `daylayer-recorder` ([ADR 0007](adr/0007-capture-and-recording-engine.md)) | MIT core, audit selected components |
+| `pw-dump` and `wpctl` (PipeWire and WirePlumber tools) | Optional programs started at run time: the volume of each app (SYS-060), and whether an unused app plays or records before it is asked to close (SYS-058). Without them the page is missing and nothing is quit | MIT |
 | [wayland](https://wayland.freedesktop.org/) / [XCB](https://xcb.freedesktop.org/) | Supported protocol adapters | MIT-style; verify generated protocol code |
 | [FFmpeg](https://ffmpeg.org/legal.html) libavcodec/libavformat/libavutil/libswscale + ffprobe | Recording encode and mux in `daylayer-recorder` ([ADR 0007](adr/0007-capture-and-recording-engine.md)); conversion/probe | LGPL-2.1-or-later default; GPL/nonfree flags alter redistribution, review codecs/patents |
+| [GnuPG](https://gnupg.org/) (`gpg`, found at run time) | Optional: locks a backup with a passphrase (CMD-083, `app/encryption.cpp`). Not linked and not a build dependency; without it the setting says that it is missing | GPL-3.0-or-later; run as a separate program |
 | [libvips](https://www.libvips.org/) | Low-memory image processing | LGPL-2.1-or-later |
 | [OpenCV](https://opencv.org/) | Stitching/vision operations if necessary | Apache-2.0 for modern releases; audit contrib/codecs |
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Downloader subprocess | Unlicense source; distributed binaries may contain different dependency licenses; verify selected distribution |
-| [Tesseract](https://github.com/tesseract-ocr/tesseract) + Leptonica | OCR | Apache-2.0 / BSD-2-Clause (verify assets) |
-| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | Local speech recognition | MIT engine; separate model provenance/license |
+| [Tesseract](https://github.com/tesseract-ocr/tesseract) | Text in pictures ([ADR 0022](adr/0022-local-reading-and-dictation.md)): the `tesseract` program, optional, run if installed; not linked or bundled | Apache-2.0 |
+| [ZBar](https://github.com/mchehab/zbar) | QR codes and barcodes in pictures (ADR 0022): the `zbarimg` program, optional, run if installed; not linked or bundled | LGPL-2.1-or-later |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp), or [OpenAI Whisper](https://github.com/openai/whisper) | Dictation (ADR 0022): the `whisper-cli` or `whisper` program, optional, run if installed; not linked or bundled. The model is downloaded on request and checked | MIT, both programs and the models |
+| [PipeWire](https://pipewire.org/) `pw-record` | Dictation (ADR 0022): records the microphone; optional, run if installed | MIT |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | Optional local LLM/VLM | MIT engine; model licenses vary |
 | [ONNX Runtime](https://onnxruntime.ai/) | Image classifier, embeddings, segmentation | MIT; provider/model licensing separate; repo fetch failed in this research |
 | [Exiv2](https://exiv2.org/) | Optional metadata | GPL-2.0-or-later; prefer libvips/ExifTool subprocess if license policy requires |
 | [Poppler](https://poppler.freedesktop.org/) | Optional PDF preview/render | GPL-family, review integration; alternative OS preview |
 | [libarchive](https://www.libarchive.org/) | Archive inspection | BSD-2-Clause plus components |
 | [libsodium](https://libsodium.org/) | Optional encryption and signed manifest verification | ISC |
+| [Ollama](https://ollama.com), other servers with the OpenAI-compatible API, [Claude Code](https://claude.com/claude-code) | AI answers ([ADR 0017](adr/0017-ai-providers.md)); found at run time, never bundled or installed by Daylayer | Separate programs and services with their own terms; Ollama is MIT, models have their own licenses |
+| Secret Service over QtDBus | Keys for AI services | Desktop service (GNOME Keyring, KWallet), called directly; libsecret not used |
 | [libsecret](https://gnome.pages.gitlab.gnome.org/libsecret/) | Desktop credential store | LGPL-2.1-or-later, verify |
 | [NVML](https://developer.nvidia.com/management-library-nvml) | Optional NVIDIA stats via dynamic availability | Vendor API/driver terms; not a mandatory proprietary dependency in app distribution |
 | [GoogleTest](https://github.com/google/googletest) / Qt Test | Unit/UI test | BSD-3-Clause / Qt terms |

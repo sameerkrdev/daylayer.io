@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QDateTime>
+#include <QList>
+#include <QString>
+
+namespace daylayer::app {
+
+// What was dictated, newest first. Only the text, never the sound. Off until the user turns it on
+// (preferences::dictationHistory()); without it the last text alone is known, until Daylayer ends,
+// so that one that did not reach its app is not lost. Kept in one file only the user can read.
+class DictationHistory {
+public:
+    struct Entry {
+        QString text;
+        QDateTime when;
+    };
+
+    DictationHistory();
+    void add(const QString& text);
+    void remove(const Entry& entry);
+    void clear();
+    [[nodiscard]] const QList<Entry>& entries() const { return m_entries; }
+
+private:
+    void save() const;
+
+    QList<Entry> m_entries;
+};
+
+} // namespace daylayer::app

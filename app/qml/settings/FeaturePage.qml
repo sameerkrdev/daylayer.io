@@ -21,6 +21,7 @@ Column {
 
     spacing: Tokens.padMedium
     Component.onCompleted: refresh()
+    onEntryChanged: refresh()
 
     // The feature's tile, name and purpose in the middle, its switch at the top right.
     Item {

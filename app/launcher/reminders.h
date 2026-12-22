@@ -23,12 +23,13 @@ public:
     // Those still to come; Enter removes one.
     [[nodiscard]] QList<PaletteItem> list();
 
+    // Tells of those that are due, and waits for the next one.
+    void check();
+
 signals:
     void changed();
 
 private:
-    void check();
-
     core::PaletteStore& m_store;
     QTimer m_timer;
 };

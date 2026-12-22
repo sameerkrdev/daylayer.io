@@ -60,4 +60,4 @@ Rules:
 - Each helper follows one app's files or command line, which can change between versions. A helper that cannot read its app falls back to starting the app.
 - Browser tabs come back through the browser's own restore. Reading tab lists directly (Firefox's `sessionstore.jsonlz4`, Chromium's `Sessions` folder) is possible but not needed for step 1 or 2.
 - Programs that were running in a terminal start again from the beginning, not where they were.
-- Nothing is built or tested yet.
+- Nothing is built or tested yet. The window layouts of 2026-12-22 (WRK-053 to WRK-056) use what step 1 needs: a list of windows with app, argument, screen and place as parts of the screen (`core/window/layout.h`), matching of new windows, and placing through the companion. The session format can hold the same `LayoutWindow` entries.

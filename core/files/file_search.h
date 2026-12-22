@@ -76,9 +76,10 @@ private:
 [[nodiscard]] QString homeShortened(const QString& path, const QString& home);
 
 // For the screenshots page: "date:today", "date:yesterday", "date:week" (7 days) and
-// "date:month" (30 days) keep what was made then; other words must be in the name. "name:x" is x.
+// "date:month" (30 days) keep what was made then; "name:x" must be in the name, "text:x" in `text`,
+// what was read in the picture, and other words in one of them.
 [[nodiscard]] bool fitsCaptureQuery(const QString& query, const QString& name, const QDate& made,
-                                    const QDate& today);
+                                    const QDate& today, const QString& text = {});
 
 // What a preview lists about a file, as [{label, value}] for PalettePreview.qml.
 struct FileFacts {

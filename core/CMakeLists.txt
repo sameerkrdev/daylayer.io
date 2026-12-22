@@ -1,6 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Core links Qt Core only, never Qt GUI or QML (ADR 0003).
 add_library(daylayer_core STATIC
+    ai/ai_library.cpp
+    ai/ai_library.h
+    ai/answer_blocks.cpp
+    ai/answer_blocks.h
+    ai/chat_store.cpp
+    ai/chat_store.h
+    ai/private_file.h
+    ai/provider.cpp
+    ai/provider.h
     answers/answers.cpp
     answers/answers.h
     answers/calculator.cpp
@@ -11,12 +20,34 @@ add_library(daylayer_core STATIC
     answers/money.cpp
     answers/translate.cpp
     answers/units.cpp
+    backup/backup.cpp
+    backup/backup.h
+    calendar/calendar_source.cpp
+    calendar/calendar_source.h
     calendar/ical.cpp
     calendar/ical.h
+    calendar/planning.cpp
+    calendar/planning.h
+    desktop/desktop_settings.cpp
+    desktop/desktop_settings.h
+    desktop/idle_apps.cpp
+    desktop/idle_apps.h
+    desktop/streams.cpp
+    desktop/streams.h
+    desktop/year_store.cpp
+    desktop/year_store.h
+    dictation/dictation.cpp
+    dictation/dictation.h
     files/file_search.cpp
     files/file_search.h
+    focus/focus.cpp
+    focus/focus.h
     ipc/request.cpp
     ipc/request.h
+    notes/note_store.cpp
+    notes/note_store.h
+    notes/note_text.cpp
+    notes/note_text.h
     palette/desktop_entry.cpp
     palette/desktop_entry.h
     palette/fuzzy.cpp
@@ -27,16 +58,28 @@ add_library(daylayer_core STATIC
     palette/palette_store.h
     palette/reminder.cpp
     palette/reminder.h
+    palette/script_file.cpp
+    palette/script_file.h
     palette/snippet.cpp
     palette/snippet.h
     palette/snippet_files.cpp
     palette/snippet_files.h
+    palette/suggest_keys.cpp
+    palette/suggest_keys.h
     palette/trigger.cpp
     palette/trigger.h
+    programs/install_hint.cpp
+    programs/install_hint.h
     text/qr_code.cpp
     text/qr_code.h
     text/text_tools.cpp
     text/text_tools.h
+    theme/theme.cpp
+    theme/theme.h
+    vision/picture_text.cpp
+    vision/picture_text.h
+    window/layout.cpp
+    window/layout.h
     window/tiling.cpp
     window/tiling.h
 )

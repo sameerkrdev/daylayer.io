@@ -19,7 +19,29 @@ Ctrl+K on an app: quit, force quit, restart or hide it (with the GNOME extension
 
 ## Focus time
 
-**Focus time** turns off notifications for 25, 50 or 90 minutes, or a time you type. Apps listed in the Focus settings are blocked while it lasts: the GNOME extension quits them when focus starts and whenever they start, and the palette does not start them.
+See [Timers, focus, to-do and notes](time.md#focus-time).
+
+## Quit unused apps
+
+List apps in the Apps settings, or use Ctrl+K on an app, **Quit by itself when unused**. Daylayer asks them to close after three minutes without the keyboard, or the time you set: `Slack = 10`. This is the same as their close button, so an app with unsaved work asks you.
+
+An app is left alone while it plays or records sound, while it has a dialog open, or while its title marks unsaved work. It needs the GNOME extension and the program `pw-dump`, which comes with PipeWire. Without them nothing is quit.
+
+## Caps Lock as the Hyper key
+
+A switch in the settings, Shortcuts, turns Caps Lock into Hyper: an extra key for shortcuts such as Hyper+E, which no app uses. It changes GNOME's own keyboard option (`caps:hyper`). Turn it off, or run **Give Caps Lock its job back**, to put back what was there. Keys with Hyper need the GNOME extension.
+
+## Dark mode by the clock
+
+In the System commands settings, choose when dark mode begins and ends. Daylayer must be running. If you change the style yourself in between, that stays until the next change.
+
+## Fullscreen apps
+
+**Rest the keys in fullscreen apps**, in the same settings, gives Daylayer's keys to a game or film while it fills the screen. It needs the GNOME extension.
+
+## My year with Daylayer
+
+Turn on counting in the same settings. **My year with Daylayer** then shows what you used most and for how long you focused, and copies it as text. Only counts are kept, in one file on your computer that only you can read. **Clear** deletes it.
 
 ## Lists
 
@@ -29,6 +51,8 @@ Ctrl+K on an app: quit, force quit, restart or hide it (with the GNOME extension
 | **Eject drives** | Eject one removable drive, or all |
 | **Bluetooth devices** | Connect or disconnect |
 | **Sound devices** | Choose the speaker and microphone |
+| **Volume of apps** | Make one app louder, quieter or mute |
+| **Games** | Play Steam games and other installed games |
 | **Now playing** | Play, pause and skip |
 | **Running programs** | Find and stop a program |
 | **About this computer** | See memory, disk, battery and address |

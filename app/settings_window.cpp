@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_window.h"
 
+#include "core/palette/suggest_keys.h"
+#include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/web.h"
 #include "platform/linux/portal.h"
@@ -18,8 +20,10 @@
 #include <QStandardPaths>
 #include <QUrl>
 
+#include <algorithm>
 #include <limits>
 #include <utility>
+#include <vector>
 
 namespace daylayer::app {
 
@@ -37,11 +41,19 @@ QString quotedExec(const QString& path) {
 } // namespace
 
 SettingsWindow::SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
-                               core::PaletteStore& store, QObject* parent)
+                               Calendar& calendar, core::PaletteStore& store, Backup& backup,
+                               QObject* parent)
     : QObject(parent), m_engine(engine), m_appId(std::move(appId)), m_palette(palette),
-      m_store(store) {
-    // QML must not take it for its own.
+      m_calendar(calendar), m_store(store), m_backup(backup) {
+    // QML must not take them for its own.
     QQmlEngine::setObjectOwnership(&m_palette, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&m_calendar, QQmlEngine::CppOwnership);
+    QQmlEngine::setObjectOwnership(&m_backup, QQmlEngine::CppOwnership);
+    connect(&m_backup, &Backup::restored, this, &SettingsWindow::sitesChanged);
+}
+
+void SettingsWindow::showFeature(const QString& feature) {
+    show({}, feature.isEmpty() ? QStringLiteral("shortcuts") : feature);
 }
 
 void SettingsWindow::show(const QString& activationToken, const QString& page) {
@@ -107,10 +119,88 @@ QString SettingsWindow::autostartPath() const {
 QVariantList SettingsWindow::commandsOf(const QString& feature) const {
     QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max());
     list.removeIf([&feature](const QVariant& command) {
-        return Launcher::featureOf(command.toMap().value(QStringLiteral("id")).toString()) !=
-               feature;
+        const QString id = command.toMap().value(QStringLiteral("id")).toString();
+        // Not each app and script ("app:..."); the shortcuts page has those.
+        return id.contains(u':') || Launcher::featureOf(id) != feature;
     });
     return list;
+}
+
+QVariantList SettingsWindow::shortcutCommands(const QString& query, const QString& feature,
+                                              const QString& show) const {
+    const bool filtered = !feature.isEmpty() || show != u"all";
+    QVariantList list =
+        filtered ? m_palette.commands(query, std::numeric_limits<int>::max(), !feature.isEmpty())
+                 : m_palette.commands(query);
+    list.removeIf([&feature, &show](const QVariant& command) {
+        const QVariantMap map = command.toMap();
+        const bool hasKeys = !map.value(QStringLiteral("keys")).toString().isEmpty();
+        return (!feature.isEmpty() &&
+                Launcher::featureOf(map.value(QStringLiteral("id")).toString()) != feature) ||
+               (show == u"keys" && !hasKeys) || (show == u"none" && hasKeys);
+    });
+    constexpr qsizetype kMost = 100;
+    return filtered ? list.first(std::min(list.size(), kMost)) : list;
+}
+
+QVariantList SettingsWindow::suggestedKeys() const {
+    constexpr int kOften = 5;
+    constexpr qsizetype kMost = 5;
+    QStringList taken;
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        taken << preferences::shortcutKeys(shortcut);
+    }
+    for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
+        taken << shortcut.keys;
+    }
+    const QStringList dismissed = preferences::suggestionsDismissed().split(u'\n');
+    std::vector<std::pair<int, QVariantMap>> often;
+    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max(), true);
+    for (const QVariant& command : all) {
+        const QVariantMap map = command.toMap();
+        const QString id = map.value(QStringLiteral("id")).toString();
+        const int count = m_store.useCount(id);
+        if (count >= kOften && map.value(QStringLiteral("keys")).toString().isEmpty() &&
+            map.value(QStringLiteral("enabled")).toBool() && !dismissed.contains(id)) {
+            often.emplace_back(count, map);
+        }
+    }
+    std::ranges::stable_sort(often, std::ranges::greater(), &std::pair<int, QVariantMap>::first);
+    QVariantList list;
+    for (const auto& [count, map] : often) {
+        const QString title = map.value(QStringLiteral("title")).toString();
+        const QString keys = core::suggestKeys(title, taken);
+        if (!keys.isEmpty() && list.size() < kMost) {
+            taken << keys;
+            list.append(QVariantMap{{QStringLiteral("id"), map.value(QStringLiteral("id"))},
+                                    {QStringLiteral("title"), title},
+                                    {QStringLiteral("keys"), keys}});
+        }
+    }
+    return list;
+}
+
+QVariantMap SettingsWindow::builtInWith(const QString& keys) {
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        if (!keys.isEmpty() && preferences::shortcutKeys(shortcut) == keys) {
+            return {{QStringLiteral("id"), shortcut.id},
+                    {QStringLiteral("title"), shortcut.description}};
+        }
+    }
+    return {};
+}
+
+QString SettingsWindow::document(const QString& name) {
+    QFile file(QStringLiteral(":/daylayer/about/") + name);
+    return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+}
+
+void SettingsWindow::reportProblem() {
+    const QString problem = launch::open(
+        QUrl(QStringLiteral("https://github.com/sameerkrdev/daylayer.io/issues/new/choose")));
+    if (!problem.isEmpty()) {
+        emit failed(problem);
+    }
 }
 
 bool SettingsWindow::runAtLogin() const {
@@ -156,6 +246,21 @@ void SettingsWindow::chooseFolder(const QString& key) {
     platform::chooseFile(
         this, tr("Choose a folder"), true,
         [this, key](const QUrl& url) { emit folderChosen(key, url.toLocalFile()); },
+        [this] {
+            if (m_window != nullptr) {
+                m_window->requestActivate();
+            }
+        });
+}
+
+void SettingsWindow::addFile(const QString& key, const QString& others) {
+    platform::chooseFile(
+        this, tr("Choose a file"), false,
+        [this, key, others](const QUrl& url) {
+            const QString start = others.trimmed();
+            emit folderChosen(key, start.isEmpty() ? url.toLocalFile()
+                                                   : start + u'\n' + url.toLocalFile());
+        },
         [this] {
             if (m_window != nullptr) {
                 m_window->requestActivate();

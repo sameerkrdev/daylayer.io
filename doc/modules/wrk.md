@@ -1,6 +1,6 @@
 # WRK — Window and workspace manager
 
-**Status:** Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. On 2026-12-22 WRK-009 (switch to the next or previous workspace) and WRK-038 to WRK-045 were added: Daylayer works out each place itself (`core/window/tiling.cpp`, unit tested) and the companion only moves the window. They need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in, so they are **not tested by hand** or live. No window of its own. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands on GNOME with the optional companion (WRK-001, WRK-002, WRK-007, WRK-010, WRK-011, WRK-014, see [ADR 0009](../adr/0009-companion-windows-and-clipboard.md)); checked in a headless session, not by hand. On 2026-12-22 WRK-009 (switch to the next or previous workspace) and WRK-038 to WRK-045 were added: Daylayer works out each place itself (`core/window/tiling.cpp`, unit tested) and the companion only moves the window. They need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in, so they are **not tested by hand** or live. Also added on 2026-12-22: WRK-050 to WRK-059 (own window commands, layouts of several apps, windows of the same app, key presets). Their logic is unit tested (`core/window/layout.cpp`) and a private headless GNOME 50 session ran a layout of two apps on two screens and an own command as they should; **not tested by hand**. No window of its own. **References:** FancyZones, PowerToys Workspaces, Rectangle, Moom, AeroSpace, Loop, Kiwi, [Raycast](https://www.raycast.com/core-features/window-management). See [competitors](../03-competitors.md) for source links.
 
 Save app groups and layouts; automate window positioning only when supported. Save the session before logout and bring it back after login ([ADR 0016](../adr/0016-session-save-and-restore.md)).
 
@@ -53,6 +53,16 @@ Save app groups and layouts; automate window positioning only when supported. Sa
 | WRK-043 | P1 | Restore the size and place a window had before Daylayer tiled it (in memory, until Daylayer quits) |
 | WRK-044 | P1 | Minimise all windows on this screen, hide all other windows |
 | WRK-045 | P1 | Move a window to the previous screen |
+| WRK-050 | P1 | The user's own window commands: a size, a place and an offset in pixels or percent, `50% x 100% right +10 -5%`; `*` keeps a side as it is |
+| WRK-051 | P1 | An own command or a layout entry can name its screen, by number or connector (`screen 2`, `screen HDMI-1`) |
+| WRK-052 | P1 | Make an own command from a built-in one |
+| WRK-053 | P1 | Layouts: up to 32 windows of several apps with their places as parts of the screen, and what each opens (a link, a path or arguments); rename through a copy, change, delete |
+| WRK-054 | P1 | Save the windows on the current workspace as a layout |
+| WRK-055 | P1 | Run a layout: start the apps that are missing, wait up to 25 seconds for their windows, place them, and say which did not open or kept a size of their own |
+| WRK-056 | P1 | A layout can leave, minimise or close the other windows of the workspace |
+| WRK-057 | P1 | Next and previous window of the same app |
+| WRK-058 | P1 | Key presets that follow the default keys of Rectangle and Magnet, Spectacle and Windows. Shown first; set and removed only when the user confirms; keys that another Daylayer command has are left out |
+| WRK-059 | P1 | Restart the app in front, asking first |
 
 ## User experience and implementation
 

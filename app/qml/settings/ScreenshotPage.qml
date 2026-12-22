@@ -55,6 +55,19 @@ Column {
                 path: Preferences.screenshotFolder
                 fallback: qsTr("Pictures/Screenshots (default)")
             }
+            SettingRow {
+                icon: "folder"
+                title: qsTr("Also list pictures and videos from")
+                description: qsTr("For Screenshots and recordings in the palette. More folders, one per line, such as ~/Pictures/Phone.")
+            }
+            TextArea {
+                width: parent.width
+                implicitHeight: 60
+                monospace: true
+                label: qsTr("Also list pictures and videos from")
+                text: Preferences.capturesAlsoIn
+                onEdited: text => Preferences.capturesAlsoIn = text
+            }
         }
     }
 

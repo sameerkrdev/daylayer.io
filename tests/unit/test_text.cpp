@@ -204,6 +204,28 @@ private slots:
         QCOMPARE(chooseArgument(u"green"_s, options), u"green"_s);
     }
 
+    static void marksPlaceholders() {
+        const auto marked = [](const QString& text, bool link) {
+            QStringList result;
+            for (const auto& mark : daylayer::core::placeholderMarks(text, link)) {
+                result.append((mark.valid ? u"+"_s : u"-"_s) +
+                              text.sliced(mark.start, mark.length));
+            }
+            return result;
+        };
+        QCOMPARE(marked(u"Hi {argument name=\"a\"}, {date} {clipbord}"_s, false),
+                 QStringList({u"+{argument name=\"a\"}"_s, u"+{date}"_s, u"-{clipbord}"_s}));
+        QCOMPARE(marked(u"https://x.org/{repo}"_s, true), QStringList{u"+{repo}"_s});
+        QCOMPARE(marked(u"{date | uppercse}"_s, false), QStringList{u"-{date | uppercse}"_s});
+        QCOMPARE(marked(u"{\"a\": 1} if (x) { return; }"_s, false), QStringList());
+    }
+
+    static void fillsFieldsByName() {
+        const QString link = u"https://x.org/{b}/{argument name=\"a\" options=\"one, two\"}"_s;
+        QCOMPARE(daylayer::core::fillLinkFields(link, {{u"a"_s, u"two"_s}, {u"b"_s, u"c d"_s}}),
+                 u"https://x.org/c%20d/two"_s);
+    }
+
     static void fillsQuickLinks() {
         QCOMPARE(
             linkFields(u"https://github.com/{owner}/{repo}?q={clipboard}&r={owner}&d={date}"_s),
@@ -234,6 +256,7 @@ private slots:
         const QList<PaletteStore::Entry> links{{.name = u"gh"_s,
                                                 .value = u"https://github.com/{query}"_s,
                                                 .app = u"firefox.desktop"_s,
+                                                .icon = u"🐙"_s,
                                                 .hidden = true}};
         QCOMPARE(linksFromJson(linksToJson(links)), links);
         // Raycast's own export.

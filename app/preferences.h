@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QDir>
+#include <QFileInfo>
 #include <QList>
+#include <QLocale>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -65,12 +68,66 @@ inline bool filesWholeComputer() {
 inline QString filesAlsoSearch() {
     return value("filesAlsoSearch", QString()).toString();
 }
+// Mounted drives are searched too (FIL-082).
+inline bool filesDrives() {
+    return value("filesDrives", true).toBool();
+}
 inline bool filesHidden() {
     return value("filesHidden", true).toBool();
 }
-// How a folder being browsed is sorted: "name" or "modified" (newest first). Folders come first.
+// How a folder being browsed is sorted: "name", or "modified" or "created" (newest first).
+// Folders come first.
 inline QString filesSort() {
     return value("filesSort", QStringLiteral("name")).toString();
+}
+// The folders in a setting that has one per line: full paths, or ones that start with ~/. Those
+// that are not there are left out.
+inline QStringList foldersIn(const QString& lines) {
+    QStringList folders;
+    const QStringList all = lines.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString& line : all) {
+        const QString typed = line.trimmed();
+        const QString folder =
+            QDir::cleanPath(typed.startsWith(u'~') ? QDir::homePath() + typed.sliced(1) : typed);
+        if (folder.startsWith(u'/') && QFileInfo(folder).isDir()) {
+            folders.append(folder);
+        }
+    }
+    return folders;
+}
+// More folders with .desktop files and AppImages (CMD-093, CMD-120) and with scripts (CMD-101), one
+// per line.
+inline QString appsAlsoIn() {
+    return value("appsAlsoIn", QString()).toString();
+}
+inline QString scriptsAlsoIn() {
+    return value("scriptsAlsoIn", QString()).toString();
+}
+// How much a typed name may differ: "exact", "normal" or "loose" (CMD-094).
+inline QString paletteMatching() {
+    return value("paletteMatching", QStringLiteral("normal")).toString();
+}
+// Suggested keys the user does not want, by command id, one per line (CMD-088).
+inline QString suggestionsDismissed() {
+    return value("suggestionsDismissed", QString()).toString();
+}
+// Backups on a schedule (CMD-082): "off", "daily" or "weekly", where, and how many to keep.
+inline QString backupEvery() {
+    return value("backupEvery", QStringLiteral("off")).toString();
+}
+inline QString backupFolder() {
+    return value("backupFolder", QString()).toString();
+}
+inline int backupKeep() {
+    return value("backupKeep", 5).toInt();
+}
+// More folders whose pictures and videos the captures page lists, one per line (FIL-084).
+inline QString capturesAlsoIn() {
+    return value("capturesAlsoIn", QString()).toString();
+}
+// Whether the palette may read the browsers' history (CMD-119).
+inline bool paletteHistory() {
+    return value("paletteHistory", false).toBool();
 }
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
@@ -100,6 +157,48 @@ inline QString clipboardIgnoredApps() {
 inline QString clipboardPrimary() {
     return value("clipboardPrimary", QStringLiteral("paste")).toString();
 }
+// The calendar (CMD-060 to CMD-069). GNOME calendars that are left out, by id, and .ics files that
+// are read as well, one per line.
+inline QString calendarsOff() {
+    return value("calendarsOff", QString()).toString();
+}
+inline QString calendarFiles() {
+    return value("calendarFiles", QString()).toString();
+}
+// Minutes before its start that a meeting is on top of the empty palette; 0 for never.
+inline int calendarBefore() {
+    return value("calendarBefore", 10).toInt();
+}
+// Minutes before its start that a notification comes; 0 for none.
+inline int calendarRemind() {
+    return value("calendarRemind", 0).toInt();
+}
+// Whether the schedule lists events that last whole days.
+inline bool calendarWholeDays() {
+    return value("calendarWholeDays", true).toBool();
+}
+// Whether only events with a call are on top, on the card and in notifications.
+inline bool calendarOnlyCalls() {
+    return value("calendarOnlyCalls", false).toBool();
+}
+// The palette's cards in their order (CMD-070): next, media, focus, reminders, weather, clock.
+inline QString widgets() {
+    return value("widgets", QStringLiteral("next media focus")).toString();
+}
+inline QString widgetWeatherPlace() {
+    return value("widgetWeatherPlace", QString()).toString();
+}
+inline QString widgetClockPlace() {
+    return value("widgetClockPlace", QString()).toString();
+}
+// Whether a clip that is used goes to the top, as if it was copied again (CLP-066).
+inline bool clipboardToTop() {
+    return value("clipboardToTop", false).toBool();
+}
+// What Enter does with a snippet: "paste" or "copy" (CLP-067).
+inline QString snippetPrimary() {
+    return value("snippetPrimary", QStringLiteral("paste")).toString();
+}
 // Pixels around and between windows that the window commands tile (WRK-042).
 inline int windowsGap() {
     return value("windowsGap", 0).toInt();
@@ -113,21 +212,124 @@ inline bool windowsCycleHalves() {
 inline QString focusBlockedApps() {
     return value("focusBlockedApps", QString()).toString();
 }
+// "block" (the apps above) or "allow" (all but these, SYS-053).
+inline QString focusMode() {
+    return value("focusMode", QStringLiteral("block")).toString();
+}
+inline QString focusAllowedApps() {
+    return value("focusAllowedApps", QString()).toString();
+}
+// The user's own groups of apps, "Work: Firefox, Files" on each line (SYS-052).
+inline QString focusOwnCategories() {
+    return value("focusOwnCategories", QString()).toString();
+}
+inline int focusBreakMinutes() {
+    return value("focusBreakMinutes", 5).toInt();
+}
+// How long a blocked app may run when snoozed; 0 for never.
+inline int focusSnoozeMinutes() {
+    return value("focusSnoozeMinutes", 3).toInt();
+}
+// Whether apps that focus time quit are started again afterwards.
+inline bool focusRestoreApps() {
+    return value("focusRestoreApps", false).toBool();
+}
+inline bool focusBar() {
+    return value("focusBar", true).toBool();
+}
+// Apps asked to close after some minutes without the keyboard, one per line: a name, and
+// "= 10" for minutes of its own (SYS-058).
+inline QString autoQuitApps() {
+    return value("autoQuitApps", QString()).toString();
+}
+inline void setAutoQuitApps(const QString& apps) {
+    QSettings().setValue(QStringLiteral("preferences/autoQuitApps"), apps);
+}
+inline int autoQuitMinutes() {
+    return value("autoQuitMinutes", 3).toInt();
+}
+// The dark appearance between two times, "20:00" (SYS-061).
+inline bool darkSchedule() {
+    return value("darkSchedule", false).toBool();
+}
+inline QString darkFrom() {
+    return value("darkFrom", QStringLiteral("20:00")).toString();
+}
+inline QString darkUntil() {
+    return value("darkUntil", QStringLiteral("07:00")).toString();
+}
+// Daylayer's keys rest while an app fills the screen (SYS-062).
+inline bool gameMode() {
+    return value("gameMode", false).toBool();
+}
+// Whether uses are counted for "My year" (SYS-063).
+inline bool yearCounts() {
+    return value("yearCounts", false).toBool();
+}
 // "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
 inline QString paletteSearch() {
     return value("paletteSearchWith", QStringLiteral("browser")).toString();
 }
-// Who answers questions: "auto" (the first that is installed), "off", "claude" or "ollama".
+// Who answers questions: "auto" (the first that is installed), "off", or a model as ai/ai.h names
+// them, such as "claude", "ollama/llama3.2" or "<provider's id>/<model>".
 inline QString paletteAssistant() {
     return value("paletteAssistant", QStringLiteral("auto")).toString();
+}
+// Whether AI chats are saved on this computer.
+inline bool aiHistory() {
+    return value("aiHistory", true).toBool();
 }
 // The .desktop file of the browser that opens links; empty for the desktop's default.
 inline QString paletteBrowser() {
     return value("paletteBrowser", QString()).toString();
 }
+// Where the notes are; empty means "Daylayer Notes" in Documents.
+inline QString notesFolder() {
+    return value("notesFolder", QString()).toString();
+}
+// The languages to read pictures in, as Tesseract's codes, "eng+deu"; empty for the system's.
+inline QString readerLanguages() {
+    return value("readerLanguages", QString()).toString();
+}
+// Whether the text of screenshots and copied pictures is kept, to find them by it (AI-005).
+inline bool readerIndex() {
+    return extensionOn(QStringLiteral("reader")) && value("readerIndex", false).toBool();
+}
+// Dictation: a model of core::speechModels(), a language code or "auto", a microphone's PipeWire
+// name or nothing for the desktop's, the user's own words, one per line, whether the text is
+// tidied, "type" or "copy", and whether there is a history.
+inline QString dictationModel() {
+    return value("dictationModel", QStringLiteral("base")).toString();
+}
+inline QString dictationLanguage() {
+    return value("dictationLanguage", QStringLiteral("auto")).toString();
+}
+inline QString dictationMicrophone() {
+    return value("dictationMicrophone", QString()).toString();
+}
+inline QString dictationVocabulary() {
+    return value("dictationVocabulary", QString()).toString();
+}
+inline bool dictationTidy() {
+    return value("dictationTidy", true).toBool();
+}
+inline QString dictationOutput() {
+    return value("dictationOutput", QStringLiteral("type")).toString();
+}
+inline bool dictationHistory() {
+    return value("dictationHistory", false).toBool();
+}
 // CSS pixels to the rem, for "2 rem in px".
 inline int calculatorRemPixels() {
     return value("calculatorRemPixels", 16).toInt();
+}
+// Whether numbers have a decimal comma: "auto" (as the computer's language), "point" or "comma"
+// (CMD-117).
+inline bool calculatorComma() {
+    const QString choice = value("calculatorDecimal", QStringLiteral("auto")).toString();
+    return choice == QLatin1StringView("comma") ||
+           (choice != QLatin1StringView("point") &&
+            QLocale().decimalPoint() == QLatin1StringView(","));
 }
 // The languages translations go from and to when none is named (ISO 639-1 codes).
 inline QString translateFrom() {
@@ -176,7 +378,13 @@ inline QList<BuiltInShortcut> builtInShortcuts() {
              .keys = QStringLiteral("Ctrl+Alt+E")},
             {.id = QStringLiteral("clipboard"),
              .description = QStringLiteral("Show the clipboard history"),
-             .keys = QStringLiteral("Ctrl+Alt+V")}};
+             .keys = QStringLiteral("Ctrl+Alt+V")},
+            {.id = QStringLiteral("read-text"),
+             .description = QStringLiteral("Copy text from the screen"),
+             .keys = QStringLiteral("Ctrl+Alt+O")},
+            {.id = QStringLiteral("dictate"),
+             .description = QStringLiteral("Start or finish dictating"),
+             .keys = QStringLiteral("Ctrl+Alt+M")}};
 }
 // Keys such as "Ctrl+Alt+S", or empty for none.
 inline QString shortcutKeys(const BuiltInShortcut& shortcut) {

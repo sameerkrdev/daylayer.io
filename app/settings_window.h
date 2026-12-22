@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "ai/ai.h"
+#include "backup.h"
 #include "core/palette/palette_store.h"
+#include "launcher/calendar.h"
 #include "palette_model.h"
 
 #include <QObject>
@@ -33,16 +36,21 @@ class SettingsWindow : public QObject {
     // Installed browsers, for a Segmented: [{value, label}].
     Q_PROPERTY(QVariantList browsers READ browsers CONSTANT)
     Q_PROPERTY(daylayer::app::PaletteModel* palette READ palette CONSTANT)
+    Q_PROPERTY(daylayer::app::Calendar* calendar READ calendar CONSTANT)
+    Q_PROPERTY(daylayer::app::Ai* ai READ ai CONSTANT)
+    Q_PROPERTY(daylayer::app::Backup* backup READ backup CONSTANT)
     // The user's own sites to search: [{key, link}].
     Q_PROPERTY(QVariantList sites READ sites NOTIFY sitesChanged)
 
 public:
-    SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette,
-                   core::PaletteStore& store, QObject* parent = nullptr);
+    SettingsWindow(QQmlEngine& engine, QString appId, PaletteModel& palette, Calendar& calendar,
+                   core::PaletteStore& store, Backup& backup, QObject* parent = nullptr);
 
     // activationToken is an xdg-activation token from the caller, or empty. `page` is a page
     // name of SettingsWindow.qml, such as "extensions"; empty keeps the current one.
     void show(const QString& activationToken, const QString& page = {});
+    // The page of a feature; the Shortcuts page if it is empty.
+    void showFeature(const QString& feature);
 
     [[nodiscard]] QVariantMap shortcuts() const { return m_shortcuts; }
     [[nodiscard]] bool ownsShortcuts() const { return m_ownsShortcuts; }
@@ -55,6 +63,20 @@ public:
 
     // The palette's commands of one feature, as PaletteModel::commands() gives them.
     [[nodiscard]] Q_INVOKABLE QVariantList commandsOf(const QString& feature) const;
+
+    // The same for the shortcuts page: those that fit `query`, of one feature (empty for all),
+    // and `show`: "all", "keys" (that have some) or "none".
+    [[nodiscard]] Q_INVOKABLE QVariantList shortcutCommands(const QString& query,
+                                                            const QString& feature,
+                                                            const QString& show) const;
+    // Free keys for commands that are used often and have none: [{id, title, keys}].
+    [[nodiscard]] Q_INVOKABLE QVariantList suggestedKeys() const;
+    // Which of Daylayer's own shortcuts has these keys: {id, title}, or nothing.
+    [[nodiscard]] Q_INVOKABLE static QVariantMap builtInWith(const QString& keys);
+    // "CHANGELOG.md" or a licence, as it came with this version; see app/CMakeLists.txt.
+    [[nodiscard]] Q_INVOKABLE static QString document(const QString& name);
+    // Opens the project's issue page in the browser. Nothing is sent.
+    Q_INVOKABLE void reportProblem();
 
     // An XDG autostart entry for this app in the user's config folder.
     [[nodiscard]] bool runAtLogin() const;
@@ -69,10 +91,18 @@ public:
     // Opens the desktop's folder chooser; folderChosen() follows if the user picks one.
     Q_INVOKABLE void chooseFolder(const QString& key);
 
+    // Opens the file chooser; folderChosen() brings the file added to `others`, one per line.
+    Q_INVOKABLE void addFile(const QString& key, const QString& others);
+
     [[nodiscard]] static QString version();
     [[nodiscard]] static QVariantList browsers();
 
     [[nodiscard]] PaletteModel* palette() const { return &m_palette; }
+    [[nodiscard]] Calendar* calendar() const { return &m_calendar; }
+    // Before the window is first shown.
+    void setAi(Ai* ai) { m_ai = ai; }
+    [[nodiscard]] Ai* ai() const { return m_ai; }
+    [[nodiscard]] Backup* backup() const { return &m_backup; }
     [[nodiscard]] QVariantList sites() const;
     // `kind`: "parameter", "path" or "within" (see web::QueryKind). Returns a problem, or nothing.
     Q_INVOKABLE QString addSite(const QString& key, const QString& address, const QString& kind,
@@ -95,7 +125,10 @@ private:
     QQmlEngine& m_engine;
     QString m_appId;
     PaletteModel& m_palette;
+    Calendar& m_calendar;
+    Ai* m_ai = nullptr;
     core::PaletteStore& m_store;
+    Backup& m_backup;
     QPointer<QQuickWindow> m_window;
     QVariantMap m_shortcuts;
     bool m_ownsShortcuts = false;

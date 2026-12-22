@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Items read from files: SSH hosts, scripts, browser bookmarks, projects and recent files.
 #include "launch.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QDir>
@@ -11,6 +12,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
 #include <QXmlStreamReader>
 
@@ -33,28 +35,24 @@ QByteArray contentsOf(const QString& path, qint64 limit = kMaxFile) {
     return file.open(QIODevice::ReadOnly) ? file.read(limit) : QByteArray();
 }
 
-// A script may start with comments that say how to list it, as Raycast's script commands do:
-// "# @daylayer.title Deploy" or "# @raycast.title Deploy", and the same for description and icon.
-QString scriptField(const QString& head, const QString& field) {
-    const QRegularExpression pattern(u"^\\W*@(?:daylayer|raycast)\\."_s + field + u"\\s+(.+)$"_s,
-                                     QRegularExpression::MultilineOption);
-    return pattern.match(head).captured(1).trimmed();
-}
-
 struct Script {
     QString title;
     QString path;
-    QStringList prompts; // For its arguments.
+    QString directory; // Where it runs; empty for the usual place.
+    QList<core::ScriptArgument> arguments;
     bool silent = false;
 };
 
 QString runScript(const ScriptHost& host, const Script& script, const QStringList& arguments) {
+    if (!script.directory.isEmpty() && !QFileInfo(script.directory).isDir()) {
+        return tr("Its folder is not there: %1").arg(script.directory);
+    }
     const QStringList command = QStringList{script.path} + arguments;
     if (script.silent) {
-        return launch::start(command);
+        return launch::start(command, script.directory);
     }
     host.show(script.title, tr("Running..."));
-    launch::run({.command = command, .input = {}, .directory = {}}, host.context,
+    launch::run({.command = command, .input = {}, .directory = script.directory}, host.context,
                 [host, title = script.title](const QString& text, bool ok) {
                     const QString none = ok ? tr("Done.") : tr("It failed.");
                     host.show(title, text.isEmpty() ? none : text);
@@ -65,40 +63,64 @@ QString runScript(const ScriptHost& host, const Script& script, const QStringLis
 // Asks for the arguments one by one, then runs it.
 // NOLINTNEXTLINE(misc-no-recursion): as many times as there are arguments, three at most.
 QString askAndRun(const ScriptHost& host, const Script& script, const QStringList& arguments) {
-    if (arguments.size() == script.prompts.size()) {
+    if (arguments.size() == script.arguments.size()) {
         return runScript(host, script, arguments);
     }
-    host.ask(script.title, script.prompts.at(arguments.size()),
-             // NOLINTNEXTLINE(misc-no-recursion): see above.
-             [host, script, arguments](const QString& text) {
-                 return askAndRun(host, script, arguments + QStringList{text});
-             });
+    const core::ScriptArgument& argument = script.arguments.at(arguments.size());
+    host.ask(
+        script.title,
+        argument.prompt.isEmpty() ? tr("Type its argument, then press Enter") : argument.prompt,
+        // NOLINTNEXTLINE(misc-no-recursion): see above.
+        [host, script, arguments, choices = argument.choices](const QString& text) {
+            const auto chosen = std::ranges::find_if(choices, [&text](const auto& choice) {
+                return choice.first.compare(text, Qt::CaseInsensitive) == 0 ||
+                       choice.second == text;
+            });
+            if (choices.isEmpty() || chosen != choices.end()) {
+                return askAndRun(host, script,
+                                 arguments +
+                                     QStringList{choices.isEmpty() ? text : chosen->second});
+            }
+            const QString again = askAndRun(host, script, arguments);
+            return again.isEmpty() ? tr("Choose one from the list.") : again;
+        },
+        argument.choices);
     return {};
+}
+
+// What the icon line of a script means: an emoji, or a picture next to it. Addresses are not
+// loaded.
+QString scriptIcon(const QString& field, const QString& folder) {
+    constexpr qsizetype kMaxEmoji = 8;
+    constexpr qint64 kMaxPicture = qint64{1} << 20;
+    static const QStringList kinds{u"png"_s, u"svg"_s, u"jpg"_s, u"jpeg"_s, u"ico"_s};
+    const QFileInfo picture(core::scriptPath(field, folder, QDir::homePath()));
+    if (kinds.contains(picture.suffix().toLower()) && picture.isFile() &&
+        picture.size() <= kMaxPicture) {
+        return u"app:"_s + picture.filePath();
+    }
+    return !field.isEmpty() && field.size() <= kMaxEmoji ? u"text:"_s + field : u"icon:keyboard"_s;
 }
 
 PaletteItem scriptItem(const QFileInfo& file, const ScriptHost& host) {
     using After = PaletteAction::After;
+    using core::scriptField;
     constexpr qint64 kHeadSize = 4096;
     const QString head = QString::fromUtf8(contentsOf(file.filePath(), kHeadSize));
     const QString title = scriptField(head, u"title"_s);
-    const QString emoji = scriptField(head, u"icon"_s);
     const QString path = file.filePath();
     Script script{.title = title.isEmpty() ? file.completeBaseName() : title,
                   .path = path,
-                  .prompts = {},
+                  .directory = core::scriptPath(scriptField(head, u"currentDirectoryPath"_s),
+                                                file.path(), QDir::homePath()),
+                  .arguments = {},
                   .silent = scriptField(head, u"mode"_s) == u"silent"};
     for (const QString& field : {u"argument1"_s, u"argument2"_s, u"argument3"_s}) {
-        const QString argument = scriptField(head, field);
-        if (!argument.isEmpty()) {
-            const QString prompt = QJsonDocument::fromJson(argument.toUtf8())
-                                       .object()
-                                       .value(u"placeholder"_s)
-                                       .toString();
-            script.prompts << (prompt.isEmpty() ? tr("Type its argument, then press Enter")
-                                                : prompt);
+        if (const QString argument = scriptField(head, field); !argument.isEmpty()) {
+            script.arguments << core::scriptArgument(argument);
         }
     }
-    const bool stays = !script.silent || !script.prompts.isEmpty();
+    const bool stays = !script.silent || !script.arguments.isEmpty();
     After after = stays ? After::Stay : After::Hide;
     if (scriptField(head, u"needsConfirmation"_s) == u"true") {
         after = After::Confirm;
@@ -108,18 +130,21 @@ PaletteItem scriptItem(const QFileInfo& file, const ScriptHost& host) {
                     .icon = u"play"_s,
                     .run = [host, script] { return askAndRun(host, script, {}); },
                     .after = after});
-    actions.append({.title = tr("Run in a terminal"), .icon = u"keyboard"_s, .run = [path] {
-                        return launch::inTerminal({path}, true);
+    actions.append({.title = tr("Run in a terminal"),
+                    .icon = u"keyboard"_s,
+                    .run = [path, directory = script.directory] {
+                        return launch::inTerminal({path}, true, directory);
                     }});
     actions.append({.title = tr("Edit"), .icon = u"pen"_s, .run = [path] {
                         return launch::open(QUrl::fromLocalFile(path));
                     }});
-    // Icons that are not a character or two are files or links, which are not read.
-    constexpr qsizetype kMaxEmoji = 8;
     PaletteItem result = item(u"script:"_s + file.fileName(), script.title,
-                              !emoji.isEmpty() && emoji.size() <= kMaxEmoji ? u"text:"_s + emoji
-                                                                            : u"icon:keyboard"_s,
-                              actions);
+                              scriptIcon(scriptField(head, u"icon"_s), file.path()), actions);
+    if (!script.arguments.isEmpty()) {
+        result.runWith = [host, script](const QString& typed) {
+            return askAndRun(host, script, {typed});
+        };
+    }
     result.subtitle = scriptField(head, u"description"_s);
     result.kind = scriptField(head, u"packageName"_s);
     if (result.kind.isEmpty()) {
@@ -143,6 +168,7 @@ void addBookmarks(const QJsonObject& node, const QString& folder, QList<PaletteI
         bookmark.subtitle = url.host();
         bookmark.kind = tr("Bookmark");
         bookmark.keywords = {folder};
+        bookmark.text = url.toString();
         result.append(bookmark);
         return;
     }
@@ -186,14 +212,44 @@ QString scriptFolder() {
            u"/daylayer/scripts"_s;
 }
 
+QStringList scriptFolders() {
+    QStringList folders =
+        QStringList{scriptFolder()} + preferences::foldersIn(preferences::scriptsAlsoIn());
+    folders.removeDuplicates();
+    return folders;
+}
+
 QList<PaletteItem> scripts(const ScriptHost& host) {
     QList<PaletteItem> result;
-    const QFileInfoList files =
-        QDir(scriptFolder()).entryInfoList(QDir::Files | QDir::Executable, QDir::Name);
-    for (const QFileInfo& file : files) {
-        result.append(scriptItem(file, host));
+    QSet<QString> seen; // Of two with the same file name, the first folder's counts.
+    const QStringList folders = scriptFolders();
+    for (const QString& folder : folders) {
+        const QFileInfoList files =
+            QDir(folder).entryInfoList(QDir::Files | QDir::Executable, QDir::Name);
+        for (const QFileInfo& file : files) {
+            if (!seen.contains(file.fileName())) {
+                seen.insert(file.fileName());
+                result.append(scriptItem(file, host));
+            }
+        }
     }
     return result;
+}
+
+QString newScript(const QString& title, core::ScriptLanguage language) {
+    const QString folder = scriptFolder();
+    const QString path = folder + u'/' + core::scriptFileName(title, language);
+    QFile file(path);
+    if (QFileInfo::exists(path)) {
+        return tr("There is a script with this name already: %1").arg(path);
+    }
+    if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
+        file.write(core::scriptTemplate(title, language)) < 0 ||
+        !file.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)) {
+        return tr("Could not write %1.").arg(path);
+    }
+    file.close();
+    return launch::open(QUrl::fromLocalFile(path));
 }
 
 QList<PaletteItem> bookmarks() {

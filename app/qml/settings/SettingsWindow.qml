@@ -13,16 +13,56 @@ Window {
     id: root
 
     required property SettingsBackend backend
-    property string page: "home" // home, general, shortcuts, guide or a feature's id.
+    property string page: "home" // One of `pages`, or a feature's id.
     property string message: ""
     property bool touring: false
     property string navQuery: "" // The sidebar's search.
     readonly property var feature: ExtensionCatalog.find(page)
-    readonly property var titles: ({
-            general: qsTr("General"),
-            shortcuts: qsTr("Shortcuts"),
-            guide: qsTr("Guide")
-        })
+    // The pages that are not features. `words` are for the search.
+    readonly property var pages: [
+        {
+            page: "home",
+            icon: "grid",
+            label: qsTr("Home"),
+            words: ""
+        },
+        {
+            page: "general",
+            icon: "sliders",
+            label: qsTr("General"),
+            words: qsTr("light dark accent size escape compact login startup matching vim emacs")
+        },
+        {
+            page: "themes",
+            icon: "accent",
+            label: qsTr("Themes"),
+            words: qsTr("colours colors light dark contrast import export")
+        },
+        {
+            page: "shortcuts",
+            icon: "keyboard",
+            label: qsTr("Shortcuts"),
+            words: qsTr("keys hotkeys short names alias suggested")
+        },
+        {
+            page: "backup",
+            icon: "layers",
+            label: qsTr("Backup"),
+            words: qsTr("export import restore sync passphrase schedule")
+        },
+        {
+            page: "guide",
+            icon: "info",
+            label: qsTr("Guide"),
+            words: qsTr("help examples")
+        },
+        {
+            page: "about",
+            icon: "star",
+            label: qsTr("About"),
+            words: qsTr("version licence changelog new report a problem bug")
+        }
+    ]
 
     title: qsTr("Daylayer Settings")
     width: 1040
@@ -39,8 +79,23 @@ Window {
     // Whether a feature matches the sidebar's search: every word in its name, what it does or
     // its examples.
     function matches(entry, query) {
-        const text = [entry.name, entry.description].concat(entry.uses.map(u => u.slice(0, 2).join(" "))).join(" ").toLowerCase();
+        const words = entry.page !== undefined ? [entry.label, entry.words] : [entry.name, entry.description].concat(entry.uses.map(u => u.slice(0, 2).join(" ")));
+        const text = words.join(" ").toLowerCase();
         return query.toLowerCase().split(/\s+/).every(word => text.includes(word));
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: Preferences.settingsEscapeCloses && !root.touring
+        onActivated: root.close()
+    }
+    Shortcut {
+        sequence: "Ctrl+W"
+        onActivated: root.close()
+    }
+    Shortcut {
+        sequence: "Ctrl+F"
+        onActivated: navSearch.edit()
     }
 
     Connections {
@@ -103,9 +158,9 @@ Window {
                 label: qsTr("Search settings")
                 onEdited: text => root.navQuery = text.trim()
                 onAccepted: {
-                    const first = ExtensionCatalog.all.find(e => root.matches(e, root.navQuery));
+                    const first = root.pages.concat(ExtensionCatalog.all).find(e => root.matches(e, root.navQuery));
                     if (first)
-                        root.page = first.id;
+                        root.page = first.page ?? first.id;
                 }
             }
         }
@@ -126,28 +181,7 @@ Window {
                 spacing: 2
 
                 Repeater {
-                    model: root.navQuery === "" ? [
-                        {
-                            page: "home",
-                            icon: "grid",
-                            label: qsTr("Home")
-                        },
-                        {
-                            page: "general",
-                            icon: "sliders",
-                            label: qsTr("General")
-                        },
-                        {
-                            page: "shortcuts",
-                            icon: "keyboard",
-                            label: qsTr("Shortcuts")
-                        },
-                        {
-                            page: "guide",
-                            icon: "info",
-                            label: qsTr("Guide")
-                        }
-                    ] : []
+                    model: root.pages.filter(e => root.navQuery === "" || root.matches(e, root.navQuery))
 
                     NavItem {
                         required property var modelData
@@ -197,7 +231,7 @@ Window {
                     }
                 }
                 Text {
-                    visible: root.navQuery !== "" && !ExtensionCatalog.all.some(e => root.matches(e, root.navQuery))
+                    visible: root.navQuery !== "" && !root.pages.concat(ExtensionCatalog.all).some(e => root.matches(e, root.navQuery))
                     leftPadding: Tokens.padSmall
                     topPadding: Tokens.padMedium
                     text: qsTr("Nothing matches")
@@ -242,7 +276,7 @@ Window {
 
             Text {
                 visible: text !== ""
-                text: root.titles[root.page] ?? ""
+                text: root.page === "home" ? "" : root.pages.find(e => e.page === root.page)?.label ?? ""
                 color: Tokens.text
                 font.pointSize: Tokens.textTitle
                 font.bold: true
@@ -274,7 +308,10 @@ Window {
                 width: parent.width
                 sourceComponent: root.feature ? featurePage : (({
                             general: generalPage,
+                            themes: themesPage,
                             shortcuts: shortcutsPage,
+                            backup: backupPage,
+                            about: aboutPage,
                             guide: guidePage
                         })[root.page] ?? homePage)
             }
@@ -331,13 +368,21 @@ Window {
             entry: root.feature
             backend: root.backend
             settingsPage: ({
+                    apps: appsSettings,
+                    terminal: terminalSettings,
                     files: filesSettings,
+                    systemCommands: systemSettings,
                     clipboard: clipboardSettings,
                     web: webSettings,
                     ai: aiSettings,
                     calculator: calculatorSettings,
                     windows: windowsSettings,
-                    everyday: focusSettings,
+                    everyday: everydaySettings,
+                    calendar: calendarSettings,
+                    widgets: widgetsSettings,
+                    notes: notesSettings,
+                    reader: readerSettings,
+                    dictation: dictationSettings,
                     screenshot: screenshotPage,
                     recording: recordingPage
                 })[entry.id] ?? null
@@ -347,6 +392,44 @@ Window {
         id: shortcutsPage
 
         ShortcutsPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: themesPage
+
+        ThemesPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: backupPage
+
+        BackupPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: aboutPage
+
+        AboutPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: appsSettings
+
+        AppsSettings {}
+    }
+    Component {
+        id: systemSettings
+
+        SystemSettings {}
+    }
+    Component {
+        id: terminalSettings
+
+        TerminalSettings {
             backend: root.backend
         }
     }
@@ -366,14 +449,52 @@ Window {
         WindowsSettings {}
     }
     Component {
-        id: focusSettings
+        id: everydaySettings
 
-        FocusSettings {}
+        Column {
+            spacing: Tokens.padMedium
+
+            SnippetSettings {
+                width: parent.width
+            }
+            FocusSettings {
+                width: parent.width
+            }
+        }
+    }
+    Component {
+        id: calendarSettings
+
+        CalendarSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: widgetsSettings
+
+        WidgetsSettings {}
+    }
+    Component {
+        id: readerSettings
+
+        ReaderSettings {}
+    }
+    Component {
+        id: dictationSettings
+
+        DictationSettings {}
     }
     Component {
         id: clipboardSettings
 
         ClipboardSettings {}
+    }
+    Component {
+        id: notesSettings
+
+        NotesSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: webSettings
@@ -385,7 +506,9 @@ Window {
     Component {
         id: aiSettings
 
-        AiSettings {}
+        AiSettings {
+            backend: root.backend.ai
+        }
     }
     Component {
         id: screenshotPage

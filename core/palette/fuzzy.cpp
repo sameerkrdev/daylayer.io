@@ -15,6 +15,7 @@ constexpr int kWordStart = 75;
 constexpr int kInitials = 70;
 constexpr int kInside = 50;
 constexpr int kInOrder = 25;
+constexpr int kLater = 10;
 constexpr qsizetype kMinInOrder = 3; // Shorter terms would match nearly everything.
 
 bool startsWord(const QString& text, qsizetype at) {
@@ -33,7 +34,7 @@ int insideScore(const QString& term, const QString& text) {
     return best;
 }
 
-int looseScore(const QString& term, const QString& text) {
+int looseScore(const QString& term, const QString& text, bool anywhere) {
     QString initials;
     for (qsizetype i = 0; i < text.size(); ++i) {
         if (startsWord(text, i)) {
@@ -43,7 +44,8 @@ int looseScore(const QString& term, const QString& text) {
     if (term.size() > 1 && initials.startsWith(term, Qt::CaseInsensitive)) {
         return kInitials;
     }
-    if (term.size() < kMinInOrder || !text.startsWith(term.at(0), Qt::CaseInsensitive)) {
+    if (term.size() < (anywhere ? 2 : kMinInOrder) ||
+        (!anywhere && !text.startsWith(term.at(0), Qt::CaseInsensitive))) {
         return 0;
     }
     qsizetype at = 0;
@@ -54,7 +56,7 @@ int looseScore(const QString& term, const QString& text) {
         }
         ++at;
     }
-    return kInOrder;
+    return text.startsWith(term.at(0), Qt::CaseInsensitive) ? kInOrder : kLater;
 }
 
 int termScore(const QString& term, const QString& text, Match match) {
@@ -65,7 +67,8 @@ int termScore(const QString& term, const QString& text, Match match) {
         return kStart;
     }
     const int inside = insideScore(term, text);
-    return inside > 0 || match == Match::Strict ? inside : looseScore(term, text);
+    return inside > 0 || match == Match::Strict ? inside
+                                                : looseScore(term, text, match == Match::Loose);
 }
 
 } // namespace

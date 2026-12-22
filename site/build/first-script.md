@@ -5,6 +5,8 @@ icon: rocket
 
 # Create your first script
 
+The short way: search for **New script** in the palette, type a name, and choose Shell or Python. Daylayer makes a runnable script with every header line and opens it. The steps below do the same by hand.
+
 {% stepper %}
 
 {% step %}

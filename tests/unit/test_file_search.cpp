@@ -118,6 +118,7 @@ private slots:
         QCOMPARE(folderUp(u"/"_s, home), QString());
     }
 
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void captureFilters() {
         const QDate today(2026, 12, 22);
         QVERIFY(fitsCaptureQuery({}, u"Screenshot.png"_s, today, today));
@@ -128,6 +129,10 @@ private slots:
         QVERIFY(!fitsCaptureQuery(u"date:week"_s, u"a.png"_s, today.addDays(-7), today));
         QVERIFY(fitsCaptureQuery(u"name:Shot"_s, u"Screenshot.png"_s, today, today));
         QVERIFY(!fitsCaptureQuery(u"recording"_s, u"Screenshot.png"_s, today, today));
+        QVERIFY(fitsCaptureQuery(u"text:invoice"_s, u"a.png"_s, today, today, u"Invoice 12"_s));
+        QVERIFY(fitsCaptureQuery(u"invoice a.png"_s, u"a.png"_s, today, today, u"Invoice 12"_s));
+        QVERIFY(!fitsCaptureQuery(u"text:a.png"_s, u"a.png"_s, today, today, u"Invoice 12"_s));
+        QVERIFY(!fitsCaptureQuery(u"name:invoice"_s, u"a.png"_s, today, today, u"Invoice 12"_s));
     }
 
     void metadataRows() {

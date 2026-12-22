@@ -13,10 +13,13 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusReply>
+#include <QDBusServiceWatcher>
 #include <QDebug>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScreen>
 #include <QSet>
 #include <QUrl>
 
@@ -44,15 +47,39 @@ QDBusMessage companionCall(const QString& method) {
     return call;
 }
 
-// `window` 0 is the one used last.
+QRect rectOf(const QJsonValue& value) {
+    const QJsonObject o = value.toObject();
+    return {o.value(u"x"_s).toInt(), o.value(u"y"_s).toInt(), o.value(u"width"_s).toInt(),
+            o.value(u"height"_s).toInt()};
+}
+
 QString perform(uint window, const QString& what) {
-    if (!Companion::isRunning()) {
-        return tr("This needs Daylayer's GNOME extension. Search for “Switch windows”.");
+    return Companion::act(window, what);
+}
+
+Companion::Window readWindow(const QJsonObject& window) {
+    return {.id = static_cast<uint>(window.value(u"id"_s).toInteger()),
+            .title = window.value(u"title"_s).toString(),
+            .app = window.value(u"app"_s).toString(),
+            .appId = window.value(u"appId"_s).toString(),
+            .process = window.value(u"pid"_s).toInteger(),
+            .frame = rectOf(window.value(u"frame"_s)),
+            .screen = window.value(u"screen"_s).toInt(),
+            .here = window.value(u"here"_s).toBool(),
+            .minimized = window.value(u"minimized"_s).toBool(),
+            .maximized = window.value(u"maximized"_s).toBool(),
+            .dialog = window.value(u"dialog"_s).toBool(),
+            .belongs = window.value(u"belongs"_s).toBool()};
+}
+
+// The connector of the screen at `place`, as Qt knows it; otherwise its number.
+QString screenName(const QRect& place, qsizetype number) {
+    for (const QScreen* screen : QGuiApplication::screens()) {
+        if (screen->geometry().topLeft() == place.topLeft()) {
+            return screen->name();
+        }
     }
-    QDBusMessage call = companionCall(u"Do"_s);
-    call << window << what;
-    QDBusConnection::sessionBus().asyncCall(call);
-    return {};
+    return QString::number(number);
 }
 
 struct Operation {
@@ -189,14 +216,80 @@ Companion::Companion() {
                                           SLOT(onClipboardFiles(QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardText"_s, this,
                                           SLOT(onClipboardText(QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardRich"_s, this,
+                                          SLOT(onClipboardRich(QString, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"SnippetTyped"_s, this,
+                                          SLOT(onSnippetTyped(QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ClipboardImage"_s, this,
                                           SLOT(onClipboardImage(QByteArray)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"KeyPressed"_s, this,
                                           SLOT(onKeyPressed(QString, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"AppBlocked"_s, this,
+                                          SLOT(onAppBlocked(QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"Front"_s, this,
+                                          SLOT(onFront(QString, bool)));
+    auto* watcher = new QDBusServiceWatcher(kName, QDBusConnection::sessionBus(),
+                                            QDBusServiceWatcher::WatchForRegistration, this);
+    connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, &Companion::came);
+}
+
+QString Companion::oldExtension() {
+    return tr("Log out and in once, so that GNOME loads the new Daylayer extension.");
+}
+
+QString Companion::act(uint id, const QString& what) {
+    if (!isRunning()) {
+        return tr("This needs Daylayer's GNOME extension. Search for “Switch windows”.");
+    }
+    QDBusMessage call = companionCall(u"Do"_s);
+    call << id << what;
+    QDBusConnection::sessionBus().asyncCall(call);
+    return {};
+}
+
+void Companion::survey(const Survey& done) {
+    if (!isRunning()) {
+        done({}, {});
+        return;
+    }
+    using Next = std::function<void(const QJsonArray&)>;
+    const auto ask = [this](const QString& method, const Next& next) {
+        auto* watcher = new QDBusPendingCallWatcher(
+            QDBusConnection::sessionBus().asyncCall(companionCall(method)), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, next] {
+            watcher->deleteLater();
+            const QDBusPendingReply<QString> reply = *watcher;
+            next(QJsonDocument::fromJson((reply.isError() ? QString() : reply.value()).toUtf8())
+                     .array());
+        });
+    };
+    ask(u"ListWindows"_s, [ask, done](const QJsonArray& list) {
+        QList<Window> windows;
+        for (const QJsonValue window : list) {
+            windows.append(readWindow(window.toObject()));
+        }
+        ask(u"Screens"_s, [windows, done](const QJsonArray& all) {
+            QList<Screen> screens;
+            for (const QJsonValue screen : all) {
+                screens.append({.name = screenName(rectOf(screen[u"place"]), screens.size() + 1),
+                                .area = rectOf(screen[u"area"])});
+            }
+            done(windows, screens);
+        });
+    });
+}
+
+void Companion::watchFront(bool on) {
+    if (isRunning()) {
+        QDBusMessage call = companionCall(u"WatchFront"_s);
+        call << on;
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
 }
 
 void Companion::onClipboardText(const QString& text) {
-    emit copied(text, std::exchange(m_app, {}), std::exchange(m_appId, {}));
+    emit copied(text, std::exchange(m_app, {}), std::exchange(m_appId, {}),
+                std::exchange(m_html, {}), std::exchange(m_rtf, {}));
 }
 
 void Companion::onClipboardImage(const QByteArray& png) {
@@ -324,9 +417,7 @@ QString Companion::arrange(uint id, const QString& what) {
             if (olderExtensionKnows(what)) {
                 (void)perform(id, what);
             } else {
-                launch::notify(tr("Not moved"),
-                               tr("Log out and in once, so that GNOME loads the new Daylayer "
-                                  "extension."));
+                launch::notify(tr("Not moved"), oldExtension());
             }
             return;
         }
@@ -338,14 +429,9 @@ QString Companion::arrange(uint id, const QString& what) {
 // Moves the window that Frame() answered about, in `json`, where `what` says.
 void Companion::place(const QString& what, const QString& json) {
     const QJsonObject window = QJsonDocument::fromJson(json.toUtf8()).object();
-    const auto rect = [](const QJsonValue& value) {
-        const QJsonObject o = value.toObject();
-        return QRect(o.value(u"x"_s).toInt(), o.value(u"y"_s).toInt(), o.value(u"width"_s).toInt(),
-                     o.value(u"height"_s).toInt());
-    };
     const auto windowId = static_cast<uint>(window.value(u"id"_s).toInteger());
-    const QRect frame = rect(window.value(u"frame"_s));
-    const QRect area = rect(window.value(u"area"_s));
+    const QRect frame = rectOf(window.value(u"frame"_s));
+    const QRect area = rectOf(window.value(u"area"_s));
     if (windowId == 0 || !area.isValid()) {
         return;
     }
@@ -369,16 +455,19 @@ void Companion::place(const QString& what, const QString& json) {
         target = core::windowFrame(what, frame, area, preferences::windowsGap(),
                                    preferences::windowsCycleHalves());
     }
-    if (!target) {
-        return;
+    if (target) {
+        moveTo(windowId, frame, *target);
     }
+}
+
+void Companion::moveTo(uint id, const QRect& frame, const QRect& target) {
     // The size to restore is the one before Daylayer first moved it, or the user did since.
-    Tiled& tiled = m_tiled[windowId];
+    Tiled& tiled = m_tiled[id];
     if (tiled.placed != frame) {
         tiled.before = frame;
     }
-    tiled.placed = *target;
-    moveResize(windowId, frame, *target);
+    tiled.placed = target;
+    moveResize(id, frame, target);
 }
 
 void Companion::moveResize(uint id, const QRect& frame, const QRect& target) {
@@ -399,9 +488,26 @@ QString Companion::app(const QString& desktopId, const QString& what) {
     call << desktopId << what;
     const QDBusReply<bool> reply = QDBusConnection::sessionBus().call(call, QDBus::Block, kWaitMs);
     if (!reply.isValid()) {
-        return tr("Log out and in once, so that GNOME loads the new Daylayer extension.");
+        return oldExtension();
     }
     return reply.value() ? QString() : tr("It is not running.");
+}
+
+void Companion::keepNotesAbove(const std::function<void()>& tooOld) {
+    if (!isRunning()) {
+        return;
+    }
+    QDBusMessage call = companionCall(u"Do"_s);
+    call << 0U << u"notes-above"_s;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, tooOld] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher;
+        if (!reply.isError() && !reply.value()) {
+            tooOld();
+        }
+    });
 }
 
 void Companion::blockApps(const QStringList& desktopIds) {
@@ -457,17 +563,65 @@ bool Companion::placeAtCursor() {
     return reply.isValid() && reply.value();
 }
 
-void Companion::type(const QString& text) {
-    QDBusMessage call = companionCall(u"Type"_s);
+void Companion::type(const QString& text, const std::function<void()>& failed) {
+    typeThrough(u"Type"_s, text, failed);
+}
+
+void Companion::replaceKeyword(const QString& text) {
+    typeThrough(u"Replace"_s, text, {});
+}
+
+void Companion::typeThrough(const QString& method, const QString& text,
+                            const std::function<void()>& failed) {
+    QDBusMessage call = companionCall(method);
     call << text;
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, failed] {
         watcher->deleteLater();
         const QDBusPendingReply<bool> reply = *watcher;
-        if (!reply.isValid() || !reply.value()) {
+        if (reply.isValid() && reply.value()) {
+            return;
+        }
+        if (failed) {
+            failed();
+        } else {
             emit typeFailed();
         }
+    });
+}
+
+void Companion::canType(const std::function<void(bool)>& done) {
+    if (!isRunning()) {
+        done(false);
+        return;
+    }
+    auto* watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::sessionBus().asyncCall(companionCall(u"CanType"_s)), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher;
+        done(reply.isValid() && reply.value());
+    });
+}
+
+void Companion::watchKeywords(const Expansion& expansion, const std::function<void(bool)>& done) {
+    if (!isRunning()) {
+        done(false);
+        return;
+    }
+    QDBusMessage call = companionCall(u"WatchSnippets"_s);
+    call << QString::fromUtf8(
+        QJsonDocument(QJsonObject{{u"keywords"_s, QJsonArray::fromStringList(expansion.keywords)},
+                                  {u"apps"_s, QJsonArray::fromStringList(expansion.apps)},
+                                  {u"afterSpace"_s, expansion.afterSpace},
+                                  {u"insideWords"_s, expansion.insideWords}})
+            .toJson(QJsonDocument::Compact));
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        done(!watcher->isError());
     });
 }
 

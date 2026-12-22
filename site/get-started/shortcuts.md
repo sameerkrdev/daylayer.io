@@ -35,9 +35,11 @@ With the [Daylayer GNOME extension](gnome-extension.md) on, GNOME does not ask: 
 
 {% hint style="info" %}
 
-Two commands cannot share the same keys. The last one you set keeps them.
+Two commands cannot share the same keys. Settings asks before it takes keys from another command. In the palette, the last one you set keeps them.
 
 {% endhint %}
+
+**Shortcuts** can show only the commands with keys, only those without, or those of one feature. When you use a command often and it has no keys, Daylayer suggests some at the top of the page. **Add** uses them, **Dismiss** does not ask again.
 
 ## Set a short name
 

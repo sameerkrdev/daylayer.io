@@ -208,7 +208,7 @@ QString folderUp(const QString& typed, const QString& home) {
 }
 
 bool fitsCaptureQuery(const QString& query, const QString& name, const QDate& made,
-                      const QDate& today) {
+                      const QDate& today, const QString& text) {
     constexpr int kWeek = 7;
     constexpr int kMonth = 30;
     for (QString word : query.split(u' ', Qt::SkipEmptyParts)) {
@@ -224,10 +224,13 @@ bool fitsCaptureQuery(const QString& query, const QString& name, const QDate& ma
             }
             continue;
         }
-        if (word.startsWith(u"name:"_s, Qt::CaseInsensitive)) {
+        const bool nameOnly = word.startsWith(u"name:"_s, Qt::CaseInsensitive);
+        const bool textOnly = word.startsWith(u"text:"_s, Qt::CaseInsensitive);
+        if (nameOnly || textOnly) {
             word = word.sliced(5);
         }
-        if (!name.contains(word, Qt::CaseInsensitive)) {
+        if ((textOnly || !name.contains(word, Qt::CaseInsensitive)) &&
+            (nameOnly || !text.contains(word, Qt::CaseInsensitive))) {
             return false;
         }
     }

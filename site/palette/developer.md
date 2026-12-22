@@ -7,7 +7,7 @@ icon: code
 
 | Type or search | What you get |
 |---|---|
-| `> git status` | Runs a command. No shell syntax such as pipes |
+| `> git status` | Runs a command. No shell syntax such as pipes. `>` alone lists the last ones, until Daylayer ends |
 | **Projects** | Your Git projects; open one in an editor or terminal |
 | **Network ports in use** | What listens on port 3000, and a way to stop it |
 | **Docker containers** | Logs, start, stop, restart |

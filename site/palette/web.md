@@ -69,3 +69,28 @@ Press **Add**, then type `!` and your letters in the palette.
 To find a site's search address, search for `test` on it and look at the address bar. Replace `test` with `{query}`.
 
 {% endhint %}
+
+## Translate
+
+`hello in german` in the palette translates a few words. For longer texts, search for **Translate**. A window opens with your text on the left and its translation on the right. If you selected some text first, it is there already.
+
+* Press **Ctrl+Enter** to translate, and again to paste the translation into the app you came from. Without the [GNOME extension](../get-started/gnome-extension.md) it is copied.
+* Choose the languages above each text. **Guess the language** looks at the letters and common words, on your computer.
+* **Ctrl+Shift+S** swaps the languages, **Ctrl+Shift+C** copies the translation.
+* **Save this pair as a command** makes, for example, **Translate English to French**. Give it its own keys in **Settings**, **Shortcuts**.
+
+The text goes to MyMemory (mymemory.translated.net), a free service, when you press **Ctrl+Enter** and never while you type. Do not send it secrets. It takes about 5000 letters a day.
+
+## Search the pages you visited
+
+Turn on **Browser history** in **Settings**, **Web**. Then search for **Browser history** and type part of a title or address. It finds pages from Chrome, Chromium, Brave, Edge, Vivaldi and Firefox.
+
+It needs the `sqlite3` program: `sudo apt install sqlite3`. Daylayer reads a copy of the browsers' files when you open the page, deletes the copy at once, and forgets the pages when you open the palette again.
+
+Open tabs are not there yet: browsers show them only to a browser extension.
+
+{% hint style="info" %}
+
+The translation window and the browser history are not tested by hand yet.
+
+{% endhint %}

@@ -42,6 +42,18 @@ Column {
             }
             SettingRow {
                 visible: Preferences.paletteFiles
+                icon: "layers"
+                title: qsTr("Mounted drives")
+                description: qsTr("USB drives and other disks. For a folder on the network, add its path under Also search.")
+
+                Toggle {
+                    checked: Preferences.filesDrives
+                    label: qsTr("Mounted drives")
+                    onToggled: value => Preferences.filesDrives = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteFiles
                 icon: "search"
                 title: qsTr("Hidden files")
                 description: qsTr("Also find files and folders whose name starts with a dot, such as .config. They come after the others.")
@@ -59,6 +71,7 @@ Column {
                 description: qsTr("When you browse a folder by typing ~/ or /. Folders come first.")
 
                 Segmented {
+                    wrapWidth: 300
                     options: [
                         {
                             value: "name",
@@ -67,6 +80,10 @@ Column {
                         {
                             value: "modified",
                             label: qsTr("Date changed")
+                        },
+                        {
+                            value: "created",
+                            label: qsTr("Date created")
                         }
                     ]
                     current: Preferences.filesSort
@@ -114,6 +131,32 @@ Column {
                 label: qsTr("Also leave out")
                 text: Preferences.filesAlsoLeftOut
                 onEdited: text => Preferences.filesAlsoLeftOut = text
+            }
+            SettingRow {
+                visible: Preferences.paletteFiles
+                icon: "undo"
+                title: qsTr("Start again")
+                description: resetButton.sure ? qsTr("Your folders and the names you left out above go. Press again if you are sure.") : qsTr("Sets everything on this page as it was at first. The ignore files stay.")
+
+                TextButton {
+                    id: resetButton
+
+                    property bool sure: false
+
+                    text: sure ? qsTr("Sure?") : qsTr("Reset")
+                    onClicked: {
+                        if (sure) {
+                            Preferences.filesWholeComputer = false;
+                            Preferences.filesDrives = true;
+                            Preferences.filesHidden = true;
+                            Preferences.filesSort = "name";
+                            Preferences.filesAlsoSearch = "";
+                            Preferences.filesLeaveOutUsual = true;
+                            Preferences.filesAlsoLeftOut = "";
+                        }
+                        sure = !sure;
+                    }
+                }
             }
         }
     }

@@ -10,17 +10,24 @@ Window {
     id: root
 
     required property PaletteModel paletteModel
+    property var ai: null // The AiBackend, where there is one.
     property string statusText: ""
-    property string lastQuery: ""
+    // Past searches of this session, newest first; Up on the empty field goes back through them.
+    property var searches: []
+    property int searchAt: -1 // The one in the field, or -1.
     // The action that waits for a second Enter, or -1.
     property int confirming: -1
     property string confirmTitle
     // Compact, as Raycast's: only the search bar until something is typed or Down is pressed.
     property bool expanded: false
-    readonly property bool compact: Preferences.paletteCompact && !expanded && input.text === "" && !paletteModel.onPage && !preview.covers && statusText === "" && confirming < 0 && !panel.visible
+    readonly property bool compact: Preferences.paletteCompact && !expanded && input.text === "" && !paletteModel.onPage && !preview.covers && !answer.shown && statusText === "" && confirming < 0 && !panel.visible
     property bool previewing: false
     readonly property int current: paletteModel.grid ? grid.currentIndex : list.currentIndex
     readonly property var currentRow: paletteModel.grid ? grid.currentItem : list.currentItem
+    // What the actions belong to: a card of the widget row while one is chosen, or the row.
+    readonly property bool onWidget: widgetRow.current >= 0
+    readonly property string chosenTitle: onWidget ? (widgetRow.chosen?.title ?? "") : (currentRow?.title ?? "")
+    readonly property string enterText: onWidget ? (widgetRow.chosen?.enterText ?? "") : (currentRow?.enterText ?? "")
     readonly property int headerHeight: 64
     readonly property int footerHeight: 52
     readonly property int edge: 18 // Room around the panel for its soft edge.
@@ -32,7 +39,7 @@ Window {
             example: "12% of 80"
         },
         {
-            text: qsTr("Ctrl+K shows everything the chosen row can do")
+            text: qsTr("%1 shows everything the chosen row can do").arg(root.actionKeys)
         },
         {
             text: qsTr("Convert units and money, such as 10 km in miles"),
@@ -53,7 +60,10 @@ Window {
             example: "time in tokyo"
         },
         {
-            text: qsTr("Give a command its own keys: choose it, then Ctrl+K")
+            text: qsTr("Give a command its own keys: choose it, then %1").arg(root.actionKeys)
+        },
+        {
+            text: qsTr("One set of keys for your own commands is easy to remember, such as Ctrl+Alt+Shift and a letter")
         },
         {
             text: qsTr("Everything Daylayer can do is in Settings, Guide"),
@@ -61,14 +71,41 @@ Window {
         }
     ]
     property var tip: null // The tip shown this time.
+    // Keys that go through the list next to the arrows, as the user chose: Emacs or Vim style.
+    readonly property var listKeys: ({
+            emacs: {
+                [Qt.Key_N]: Qt.Key_Down,
+                [Qt.Key_P]: Qt.Key_Up
+            },
+            vim: {
+                [Qt.Key_J]: Qt.Key_Down,
+                [Qt.Key_K]: Qt.Key_Up,
+                [Qt.Key_L]: paletteModel.grid ? Qt.Key_Right : 0,
+                [Qt.Key_H]: paletteModel.grid ? Qt.Key_Left : 0
+            }
+        })[Preferences.paletteListKeys] ?? ({})
+    // Vim's keys take Ctrl+K.
+    readonly property string actionKeys: Preferences.paletteListKeys === "vim" ? "Ctrl+Shift+K" : "Ctrl+K"
     // Whether Tab can turn the search into a question for the AI.
-    readonly property bool canAsk: Preferences.aiEnabled && !paletteModel.onPage && input.text !== "" && !input.text.toLowerCase().startsWith("ask ")
+    readonly property bool canAsk: Preferences.aiEnabled && !answer.shown && !paletteModel.onPage && input.text !== "" && !input.text.toLowerCase().startsWith("ask ")
 
     // A button in the foot, as in Raycast: what it does, then its keys as caps.
 
     // Types `query`, for C++.
     function search(query: string): void {
         input.text = query;
+    }
+
+    // Shows the answer in an AI chat, for C++. `output` is what becomes of it.
+    function showAnswer(chat: string, output: string): void {
+        answer.open(chat, output);
+        input.clear();
+    }
+
+    function closeAnswer() {
+        answer.close();
+        input.clear();
+        root.paletteModel.setQuery("");
     }
 
     function select(index) {
@@ -78,11 +115,16 @@ Window {
             list.currentIndex = index;
     }
 
+    function chosenActions() {
+        return root.onWidget ? root.paletteModel.widgetActions(widgetRow.current) : root.paletteModel.actions(root.current);
+    }
+
     function run(action) {
-        const all = root.paletteModel.actions(root.current);
+        const all = root.chosenActions();
         if (action >= all.length)
             return;
-        if (all[action].confirm && root.confirming !== action) {
+        const asks = all[action].confirm && (Preferences.confirmDeleting || !all[action].deletes);
+        if (asks && root.confirming !== action) {
             panel.visible = false;
             root.confirmTitle = all[action].title;
             root.confirming = action;
@@ -90,9 +132,9 @@ Window {
         }
         root.forget();
         panel.visible = false;
-        if (!root.paletteModel.onPage)
-            root.lastQuery = input.text;
-        const result = root.paletteModel.run(root.current, action);
+        if (!root.paletteModel.onPage && input.text.trim() !== "")
+            root.searches = [input.text].concat(root.searches.filter(text => text !== input.text)).slice(0, 20);
+        const result = root.onWidget ? root.paletteModel.runWidget(widgetRow.current, action) : root.paletteModel.run(root.current, action);
         root.statusText = result.message || "";
         if (result.hide)
             root.hide();
@@ -109,8 +151,21 @@ Window {
             preview.info = root.paletteModel.preview(root.current);
     }
 
+    // Runs the action of the chosen row that has these keys. False when there is none.
+    function runByKeys(keys) {
+        const index = keys === "" ? -1 : root.paletteModel.actions(root.current).findIndex(action => action.keys === keys);
+        if (index >= 0)
+            root.run(index);
+        return index >= 0;
+    }
+
+    function page(step) {
+        const count = root.paletteModel.grid ? grid.count : list.count;
+        root.select(Math.max(0, Math.min(count - 1, root.current + step * Preferences.paletteRows)));
+    }
+
     function openActions() {
-        panel.open(root.paletteModel.actions(root.current), root.currentRow ? root.currentRow.title : "");
+        panel.open(root.chosenActions(), root.chosenTitle);
     }
 
     function move(key) {
@@ -123,8 +178,12 @@ Window {
                 grid.moveCurrentIndexLeft();
             else
                 grid.moveCurrentIndexRight();
-        } else if (key === Qt.Key_Up && list.currentIndex <= 0 && input.text === "" && !root.paletteModel.onPage && root.lastQuery !== "") {
-            input.text = root.lastQuery;
+        } else if (key === Qt.Key_Up && list.currentIndex <= 0 && widgetRow.visible && !root.onWidget) {
+            widgetRow.current = 0;
+        } else if (key === Qt.Key_Up && list.currentIndex <= 0 && !root.paletteModel.onPage && input.text === (root.searches[root.searchAt] ?? "") && root.searchAt + 1 < root.searches.length) {
+            const older = root.searchAt + 1;
+            input.text = root.searches[older];
+            root.searchAt = older;
         } else if (key === Qt.Key_Up) {
             list.decrementCurrentIndex();
         } else {
@@ -132,13 +191,42 @@ Window {
         }
     }
 
+    function moveOrExpand(key) {
+        if (root.compact && key === Qt.Key_Down)
+            root.expanded = true;
+        else
+            root.move(key);
+    }
+
+    // The keys as an action has them: with Shift some keyboards give "<" for the comma.
+    function actionKeysOf(event, keys) {
+        const shifted = event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier);
+        return shifted && [Qt.Key_Comma, Qt.Key_Less, Qt.Key_Semicolon].includes(event.key) ? "Ctrl+Shift+," : keys;
+    }
+
     function handleControlKey(event) {
+        const shift = event.modifiers & Qt.ShiftModifier;
+        const step = shift ? 0 : root.listKeys[event.key];
+        if (step) {
+            root.moveOrExpand(step);
+            return true;
+        }
+        // Ctrl+? is Ctrl+Shift+/ on some keyboards.
+        if (event.key === Qt.Key_Question || (shift && event.key === Qt.Key_Slash)) {
+            root.paletteModel.runCommand("app.guide");
+            return true;
+        }
+        if (Preferences.palettePageKeys === "brackets" && !shift && (event.key === Qt.Key_BracketLeft || event.key === Qt.Key_BracketRight)) {
+            root.page(event.key === Qt.Key_BracketLeft ? -1 : 1);
+            return true;
+        }
         switch (event.key) {
         case Qt.Key_K:
             root.openActions();
             return true;
         case Qt.Key_F:
-            root.paletteModel.toggleFavorite(root.current);
+            if (!root.onWidget)
+                root.paletteModel.toggleFavorite(root.current);
             return true;
         case Qt.Key_Space:
             root.previewing = !root.previewing;
@@ -146,18 +234,14 @@ Window {
         case Qt.Key_T:
             root.paletteModel.runCommand("page.text");
             return true;
-        case Qt.Key_N:
-            root.move(Qt.Key_Down);
-            return true;
-        case Qt.Key_P:
-            root.move(Qt.Key_Up);
-            return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
             root.run(1);
             return true;
         case Qt.Key_Up:
         case Qt.Key_Down:
+            if (root.onWidget)
+                return widgetRow.handleKey(event);
             root.select(root.paletteModel.sectionStart(root.current, event.key === Qt.Key_Down ? 1 : -1));
             return true;
         case Qt.Key_Comma:
@@ -212,6 +296,46 @@ Window {
         return true;
     }
 
+    // While an AI's answer covers the results. The rest goes into the search field: a follow-up.
+    function handleAnswerKey(event) {
+        const control = (event.modifiers & Qt.ControlModifier) !== 0;
+        const scrolls = {
+            [Qt.Key_Up]: -0.2,
+            [Qt.Key_Down]: 0.2,
+            [Qt.Key_PageUp]: -0.9,
+            [Qt.Key_PageDown]: 0.9
+        };
+        if (event.key in scrolls) {
+            answer.scroll(scrolls[event.key]);
+        } else if (event.key === Qt.Key_Escape) {
+            if (answer.busy)
+                root.ai.stop(answer.chatId);
+            else
+                root.closeAnswer();
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            if (input.text.trim() !== "" && !answer.busy) {
+                root.ai.send(answer.chatId, input.text);
+                input.clear();
+            } else if (input.text.trim() === "" && answer.take()) {
+                root.hide();
+            }
+        } else if (control && event.key === Qt.Key_J) {
+            answer.goOn();
+            root.hide();
+        } else if (control && event.key === Qt.Key_R) {
+            root.ai.regenerate(answer.chatId);
+        } else if (control && event.key === Qt.Key_N) {
+            root.closeAnswer();
+            input.text = "ask ";
+        } else if (control && event.key === Qt.Key_C && input.selectedText === "") {
+            root.ai.copy(answer.lastAnswer());
+            root.statusText = qsTr("Copied");
+        } else {
+            return event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
+        }
+        return true;
+    }
+
     function handleKey(event) {
         if (root.confirming >= 0) {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -222,6 +346,8 @@ Window {
         }
         if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
             root.forget();
+        if (answer.shown)
+            return root.handleAnswerKey(event);
         if (preview.covers)
             return root.handlePreviewKey(event);
         const keys = root.paletteModel.keysText(event.key, event.modifiers);
@@ -230,7 +356,7 @@ Window {
             return true;
         }
         if (panel.visible)
-            return panel.handleKey(event);
+            return panel.handleKey(event, root.actionKeysOf(event, keys));
         const result = keys === "" ? {} : root.paletteModel.runKeys(event.key, event.modifiers);
         if (result.found) {
             root.statusText = result.message || "";
@@ -238,6 +364,9 @@ Window {
                 root.hide();
             return true;
         }
+        // After the user's own keys, which come first.
+        if (root.runByKeys(root.actionKeysOf(event, keys)))
+            return true;
         if (event.modifiers & Qt.ControlModifier)
             return root.handleControlKey(event);
         if (event.modifiers & Qt.AltModifier && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
@@ -249,13 +378,16 @@ Window {
             root.run(0);
             return true;
         }
+        if (root.onWidget && widgetRow.handleKey(event))
+            return true;
+        if (event.modifiers & Qt.AltModifier && Preferences.palettePageKeys === "arrows" && (event.key === Qt.Key_Up || event.key === Qt.Key_Down)) {
+            root.page(event.key === Qt.Key_Up ? -1 : 1);
+            return true;
+        }
         switch (event.key) {
         case Qt.Key_Up:
         case Qt.Key_Down:
-            if (root.compact && event.key === Qt.Key_Down)
-                root.expanded = true;
-            else
-                root.move(event.key);
+            root.moveOrExpand(event.key);
             return true;
         case Qt.Key_Left:
         case Qt.Key_Right:
@@ -264,10 +396,10 @@ Window {
             root.move(event.key);
             return true;
         case Qt.Key_PageUp:
-            root.select(Math.max(0, root.current - Preferences.paletteRows));
+            root.page(-1);
             return true;
         case Qt.Key_PageDown:
-            root.select(Math.min(list.count - 1, root.current + Preferences.paletteRows));
+            root.page(1);
             return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
@@ -286,7 +418,9 @@ Window {
             }
         case Qt.Key_Escape:
             // The search first, then the page, then the palette.
-            if (input.text !== "")
+            if (Preferences.paletteEscape === "close")
+                root.hide();
+            else if (input.text !== "")
                 input.clear();
             else if (root.paletteModel.onPage)
                 root.paletteModel.popPage();
@@ -310,11 +444,14 @@ Window {
     visible: false
 
     onVisibleChanged: {
+        answer.close();
         if (!visible)
             return;
         panel.visible = false;
         previewing = false;
         expanded = false;
+        widgetRow.current = -1;
+        searchAt = -1;
         preview.info = {};
         forget();
         paletteModel.reset();
@@ -349,7 +486,12 @@ Window {
             Qt.callLater(root.updatePreview);
         }
 
+        function onRowWanted(row) {
+            root.select(row);
+        }
+
         function onPageChanged() {
+            widgetRow.current = -1;
             if (root.visible) {
                 input.clear();
                 root.select(0);
@@ -436,11 +578,15 @@ Window {
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 Accessible.role: Accessible.EditableText
-                Accessible.name: root.paletteModel.placeholder
-                Accessible.description: qsTr("Up and Down choose a result, Enter runs it, Control K shows more actions, Tab asks the AI, Escape clears the search and then closes.")
+                Accessible.name: answer.shown ? qsTr("Ask a follow-up") : root.paletteModel.placeholder
+                Accessible.description: qsTr("Up and Down choose a result, Enter runs it, %1 shows more actions, Tab asks the AI, Escape clears the search and then closes.").arg(root.actionKeys)
 
                 onTextChanged: {
                     root.forget();
+                    root.searchAt = -1;
+                    widgetRow.current = -1;
+                    if (answer.shown)
+                        return;
                     root.paletteModel.setQuery(text);
                     root.select(0);
                     list.positionViewAtBeginning();
@@ -453,11 +599,59 @@ Window {
                     anchors.fill: parent
                     verticalAlignment: Text.AlignVCenter
                     visible: input.text.length === 0
-                    text: root.paletteModel.placeholder
+                    text: input.Accessible.name
                     color: Tokens.muted
                     elide: Text.ElideRight
                     font: input.font
                     Accessible.ignored: true
+                }
+            }
+            // In the compact bar: the favourites, in the order that Alt+1 to 9 run them.
+            Row {
+                visible: root.compact && Preferences.paletteCompactFavorites
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.padLarge
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Tokens.space
+
+                Repeater {
+                    model: root.compact && root.visible && list.count > 0 ? root.paletteModel.favorites().slice(0, 9) : []
+
+                    Rectangle {
+                        id: favorite
+
+                        required property int index
+                        required property var modelData
+
+                        width: 34
+                        height: 34
+                        radius: Tokens.radiusControl
+                        color: favoriteMouse.containsMouse ? Tokens.elevated : "transparent"
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("%1 (Alt+%2)").arg(modelData.title).arg(index + 1)
+                        Accessible.onPressAction: runFavorite()
+
+                        function runFavorite() {
+                            root.select(index);
+                            root.run(0);
+                        }
+
+                        PaletteIcon {
+                            anchors.centerIn: parent
+                            width: 22
+                            height: 22
+                            source: favorite.modelData.icon
+                            iconColor: Tokens.text
+                        }
+                        MouseArea {
+                            id: favoriteMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: favorite.runFavorite()
+                        }
+                    }
                 }
             }
             // On the right: the page's name, or "Ask AI" with its key, as Raycast's "Quick AI ⇥".
@@ -484,14 +678,26 @@ Window {
             }
         }
 
+        WidgetRow {
+            id: widgetRow
+
+            visible: cards.length > 0 && !root.compact && input.text === "" && !root.paletteModel.onPage && !preview.covers && !answer.shown
+            x: Tokens.padSmall
+            y: root.headerHeight
+            width: parent.width - 2 * x
+            cards: root.paletteModel.widgets
+            onActivated: root.run(0)
+            onMenuWanted: root.openActions()
+        }
+
         Item {
             id: results
 
             visible: !root.compact
 
-            y: root.headerHeight
+            y: root.headerHeight + (widgetRow.visible ? widgetRow.height + Tokens.space : 0)
             width: root.previewing ? Math.round(parent.width * 0.38) : parent.width
-            height: parent.height - root.headerHeight - root.footerHeight
+            height: parent.height - y - root.footerHeight
 
             ListView {
                 id: list
@@ -538,7 +744,7 @@ Window {
                     required property string enterText
                     required property string keys
 
-                    readonly property bool chosen: ListView.isCurrentItem
+                    readonly property bool chosen: ListView.isCurrentItem && !root.onWidget
 
                     width: ListView.view.width
                     height: Tokens.paletteRowHeight
@@ -631,8 +837,12 @@ Window {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         // Only when the mouse moves: results that change under it stay unchosen.
-                        onPositionChanged: list.currentIndex = row.index
+                        onPositionChanged: {
+                            widgetRow.current = -1;
+                            list.currentIndex = row.index;
+                        }
                         onClicked: mouse => {
+                            widgetRow.current = -1;
                             list.currentIndex = row.index;
                             if (mouse.button === Qt.RightButton)
                                 root.openActions();
@@ -776,6 +986,17 @@ Window {
             height: results.height
         }
 
+        PaletteAnswer {
+            id: answer
+
+            visible: shown
+            y: root.headerHeight
+            width: parent.width
+            height: results.height
+            backend: root.ai
+            onCopied: root.statusText = qsTr("Copied")
+        }
+
         // Footer, as Raycast's two floating pills: on the left where you are, a short message or
         // a tip; on the right what Enter does and the actions, with their keys.
         Item {
@@ -835,7 +1056,7 @@ Window {
                         // Up to the right pill: both margins, both pads, the icon and its gap.
                         width: Math.min(implicitWidth, keys.x - 3 * Tokens.padSmall - 2 * Tokens.padMedium - 16)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: footer.shortStatus ? root.statusText : (tipRow.visible ? root.tip.text : (root.paletteModel.grid && root.currentRow ? root.currentRow.title : (root.paletteModel.onPage ? root.paletteModel.pageTitle : qsTr("Daylayer"))))
+                        text: footer.shortStatus ? root.statusText : answer.shown ? answer.where : (tipRow.visible ? root.tip.text : (root.paletteModel.grid && root.currentRow ? root.currentRow.title : (root.paletteModel.onPage ? root.paletteModel.pageTitle : qsTr("Daylayer"))))
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: footer.shortStatus || tipMouse.containsMouse ? Tokens.text : Tokens.muted
@@ -863,7 +1084,7 @@ Window {
             Item {
                 id: tipRow
 
-                visible: root.tip !== null && input.text === "" && !root.paletteModel.onPage && !footer.shortStatus
+                visible: root.tip !== null && input.text === "" && !answer.shown && !root.paletteModel.onPage && !footer.shortStatus
             }
 
             Pill {
@@ -881,15 +1102,53 @@ Window {
                     spacing: Tokens.space
 
                     FooterAction {
-                        visible: root.currentRow !== null && root.currentRow.enterText !== ""
-                        text: visible ? root.currentRow.enterText : ""
+                        visible: answer.shown && (answer.busy || input.text === "")
+                        text: answer.busy ? qsTr("Stop") : (answer.types ? qsTr("Paste") : qsTr("Copy"))
+                        keys: answer.busy ? "Esc" : "↵"
+                        onActivated: {
+                            if (answer.busy)
+                                root.ai.stop(answer.chatId);
+                            else if (answer.take())
+                                root.hide();
+                        }
+                    }
+                    FooterAction {
+                        visible: answer.shown && !answer.busy && input.text !== ""
+                        text: qsTr("Ask")
+                        keys: "↵"
+                        onActivated: {
+                            root.ai.send(answer.chatId, input.text);
+                            input.clear();
+                        }
+                    }
+                    FooterAction {
+                        visible: answer.shown && !answer.busy
+                        text: qsTr("Again")
+                        quiet: true
+                        keys: "Ctrl+R"
+                        onActivated: root.ai.regenerate(answer.chatId)
+                    }
+                    FooterAction {
+                        visible: answer.shown
+                        text: qsTr("Continue in chat")
+                        quiet: true
+                        keys: "Ctrl+J"
+                        onActivated: {
+                            answer.goOn();
+                            root.hide();
+                        }
+                    }
+                    FooterAction {
+                        visible: !answer.shown && root.enterText !== ""
+                        text: root.enterText
                         keys: "↵"
                         onActivated: root.run(0)
                     }
                     FooterAction {
+                        visible: !answer.shown
                         text: qsTr("Actions")
                         quiet: true
-                        keys: "Ctrl+K"
+                        keys: root.actionKeys
                         onActivated: root.openActions()
                     }
                 }
@@ -899,11 +1158,17 @@ Window {
         PaletteActions {
             id: panel
 
+            listKeys: root.listKeys
+            mostHeight: body.height - Tokens.padSmall
             anchors.right: parent.right
             anchors.rightMargin: Tokens.padSmall
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Tokens.padSmall
             onChosen: index => root.run(index)
+            onKeysPressed: keys => {
+                visible = false;
+                root.runByKeys(keys);
+            }
         }
 
         // Asks before what cannot be undone. The keyboard stays with the search box.
@@ -949,7 +1214,7 @@ Window {
                     Text {
                         width: question.width
                         visible: text !== ""
-                        text: root.currentRow ? root.currentRow.title : ""
+                        text: root.chosenTitle
                         textFormat: Text.PlainText
                         elide: Text.ElideMiddle
                         horizontalAlignment: Text.AlignHCenter

@@ -16,15 +16,15 @@ QtObject {
     readonly property var groups: [
         {
             name: qsTr("Palette"),
-            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "ai"]
+            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "ai", "widgets"]
         },
         {
             name: qsTr("Capture"),
-            ids: ["screenshot", "recording"]
+            ids: ["screenshot", "recording", "reader"]
         },
         {
             name: qsTr("Everyday"),
-            ids: ["clipboard", "everyday", "windows"]
+            ids: ["clipboard", "calendar", "everyday", "notes", "dictation", "windows"]
         },
         {
             name: qsTr("Developer"),
@@ -44,8 +44,8 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [["vsc", qsTr("Visual Studio Code: names do not have to be exact"), "vsc"], [qsTr("An app, then Ctrl+K"), qsTr("Open with arguments, quit, force quit, restart, hide, copy its name or path, add to favourites, set an alias or keys, add to a group, uninstall")], [qsTr("An app, then Find leftover files"), qsTr("Its settings and cache folders, to move to the trash")]],
-            tips: [qsTr("What you use most comes first."), qsTr("A group starts several apps, files or links at once. Press Ctrl+K on the first one and choose Add to a group.")],
+            uses: [["vsc", qsTr("Visual Studio Code: names do not have to be exact"), "vsc"], [qsTr("An app, then Ctrl+K"), qsTr("Open with arguments, quit, force quit, restart, hide, copy its name or path, add to favourites, set an alias or keys, add to a group, uninstall")], [qsTr("An app, then Find leftover files"), qsTr("Its settings and cache folders, to move to the trash")], [qsTr("An app, then Quit by itself when unused"), qsTr("Asks it to close after some minutes without use")]],
+            tips: [qsTr("What you use most comes first."), qsTr("AppImages and other apps outside the usual folders: add their folder below."), qsTr("A group starts several apps, files or links at once. Press Ctrl+K on the first one and choose Add to a group.")],
             limits: []
         },
         {
@@ -89,9 +89,9 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [[qsTr("lock, sleep, restart, dark mode, mute…"), qsTr("Does it; the ones you cannot take back ask first"), "dark mode"], [qsTr("volume 50, camera, airplane, hidden files"), qsTr("Set the volume, turn off the camera or the radios, show hidden files"), "volume"], [qsTr("Eject drives"), qsTr("Eject one removable drive or all"), "Eject drives"], [qsTr("Wi-Fi networks"), qsTr("Join or leave a network"), "Wi-Fi networks"], [qsTr("Bluetooth devices"), qsTr("Connect or disconnect"), "Bluetooth devices"], [qsTr("Sound devices"), qsTr("Choose the speaker and microphone"), "Sound devices"], [qsTr("Now playing"), qsTr("Play, pause and skip"), "Now playing"], [qsTr("About this computer"), qsTr("Memory, disk, battery and address"), "About this computer"]],
+            uses: [[qsTr("lock, sleep, restart, dark mode, mute…"), qsTr("Does it; the ones you cannot take back ask first"), "dark mode"], [qsTr("volume 50, camera, airplane, hidden files"), qsTr("Set the volume, turn off the camera or the radios, show hidden files"), "volume"], [qsTr("Eject drives"), qsTr("Eject one removable drive or all"), "Eject drives"], [qsTr("Wi-Fi networks"), qsTr("Join or leave a network"), "Wi-Fi networks"], [qsTr("Bluetooth devices"), qsTr("Connect or disconnect"), "Bluetooth devices"], [qsTr("Sound devices"), qsTr("Choose the speaker and microphone"), "Sound devices"], [qsTr("Volume of apps"), qsTr("Louder, quieter or mute for one app"), "Volume of apps"], [qsTr("Games"), qsTr("Steam and other installed games"), "Games"], [qsTr("My year with Daylayer"), qsTr("What you used most, if you turn counting on below"), "My year"], [qsTr("Now playing"), qsTr("Play, pause and skip"), "Now playing"], [qsTr("About this computer"), qsTr("Memory, disk, battery and address"), "About this computer"]],
             tips: [],
-            limits: [qsTr("Listing is tested. Connecting, switching and stopping are not tested yet.")]
+            limits: [qsTr("Listing is tested. Connecting, switching and stopping are not tested yet. Nor are resting keys in a real game and starting Steam games.")]
         },
         {
             id: "calculator",
@@ -105,7 +105,7 @@ QtObject {
             online: "",
             pictures: ["palette-answer.png"],
             uses: [["12% of 80 + 10", "19.6", "12% of 80 + 10"], ["10 km in miles", qsTr("Another unit. Ctrl+K swaps the units"), "10 km in miles"], ["255 to base 7", qsTr("Another number base"), "255 to base 7"], ["1.75 as fraction", qsTr("A fraction"), "1.75 as fraction"], ["15% tip on 80 split 2", qsTr("Tip, discount, VAT, interest"), "15% tip on 80 split 2"], ["oklch(0.6 0.15 250)", qsTr("A colour in nine formats"), "oklch(0.6 0.15 250)"], ["contrast #777 on #fff", qsTr("WCAG contrast"), "contrast #777 on #fff"], ["time in tokyo", qsTr("The time elsewhere"), "time in tokyo"], ["diff paris", qsTr("How far ahead or behind"), "diff paris"], ["what week is it", qsTr("The week number"), "what week is it"], ["9:00 to 17:30", qsTr("Hours between two times"), "9:00 to 17:30"], ["days until 25 dec", qsTr("A number of days"), "days until 25 dec"], ["unix 1700000000", qsTr("A date"), "unix 1700000000"]],
-            tips: [qsTr("Enter copies the answer. Ctrl+K copies it with the question or puts it in the search bar."), qsTr("Calculator history lists your past answers. Pin the ones to keep.")],
+            tips: [qsTr("Enter copies the answer; Ctrl+Enter types it into the app you came from, with the GNOME extension. Ctrl+K has more."), qsTr("Calculator history lists your past answers. Pin the ones to keep.")],
             limits: []
         },
         {
@@ -139,6 +139,38 @@ QtObject {
             uses: [[qsTr("The recording keys (Ctrl+Alt+R at first)"), qsTr("Choose what to record and press Start. The same keys stop it")], [qsTr("Record the screen"), qsTr("The same, from the palette"), "Record the screen"]],
             tips: [qsTr("Videos are MP4 files in Videos/Screencasts. Sound only is an M4A file."), qsTr("Webcam, microphone and the computer's sound are off until you turn each one on."), qsTr("Pictures such as a logo can go on the video, for one recording.")],
             limits: [qsTr("Tested with stand-in devices; a real webcam and microphone are not tested.")]
+        },
+        {
+            id: "reader",
+            tint: "#00A3A3",
+            icon: "text",
+            name: qsTr("Text from pictures"),
+            description: qsTr("Copy text, QR codes and barcodes from the screen and from pictures."),
+            system: false,
+            setting: "readerEnabled",
+            shortcut: "read-text",
+            needs: qsTr("Tesseract for text, zbarimg for codes. Both are free and run on this computer"),
+            online: "",
+            pictures: [],
+            uses: [[qsTr("The text keys (Ctrl+Alt+O at first)"), qsTr("The screen freezes. Drag over the text; it is on your clipboard when the screen comes back")], [qsTr("Copy text from the screen"), qsTr("The same, from the palette"), "Copy text from the screen"], [qsTr("A picture, then Ctrl+K"), qsTr("Copy the text in it: in Screenshots and recordings, in the clipboard history, and under File tools for a picture file")], [qsTr("Copy text, in the image editor"), qsTr("Copies the text in the open picture")], ["text:invoice", qsTr("Finds screenshots and copied pictures by their text, once you turn that on below")]],
+            tips: [qsTr("No picture is saved when you copy text from the screen."), qsTr("A link in a code is shown first. Daylayer opens it only when you choose that.")],
+            limits: [qsTr("Tested with stand-ins for Tesseract and zbarimg, not with the real programs yet.")]
+        },
+        {
+            id: "dictation",
+            tint: "#FF6482",
+            icon: "microphone",
+            name: qsTr("Dictation"),
+            description: qsTr("Speak, and Daylayer types it. Your voice stays on this computer."),
+            system: false,
+            setting: "dictationEnabled",
+            shortcut: "dictate",
+            needs: qsTr("Whisper (whisper-cli or whisper) and a speech model. The GNOME extension, to type into other apps"),
+            online: qsTr("Only to download a speech model, when you press Download below. What you say never leaves this computer."),
+            pictures: [],
+            uses: [[qsTr("The dictation keys (Ctrl+Alt+M at first)"), qsTr("Press once and speak, press again to finish. The text goes into the app you were in")], [qsTr("Dictate, or finish dictating"), qsTr("The same, from the palette"), "Dictate"], [qsTr("Dictate a note"), qsTr("Adds a line to Daylayer notes.md, in Documents"), "Dictate a note"], [qsTr("Past dictations"), qsTr("The last text, or your history if you keep one"), "Past dictations"]],
+            tips: [qsTr("The cross on the pill cancels and forgets what was said."), qsTr("It stops by itself after 20 minutes."), qsTr("Holding a key to talk, or pressing one twice, is not possible: Daylayer does not listen to your keyboard.")],
+            limits: [qsTr("Tested with stand-ins for the microphone and Whisper, not with a real voice yet.")]
         },
         {
             id: "docker",
@@ -197,7 +229,7 @@ QtObject {
             needs: qsTr("The GNOME extension, to have everything you copy"),
             online: "",
             pictures: [],
-            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("A small window with the history, at your text cursor. Enter types a text clip in, with the GNOME extension; otherwise it copies")], [qsTr("Clipboard history"), qsTr("The same, from the palette"), "Clipboard history"], ["Ctrl+P", qsTr("Pins the chosen clip; the star does too")], ["Delete", qsTr("Removes it; the bin does too")], ["Ctrl+K", qsTr("More for the chosen clip: copy, name it, edit then paste, save as a snippet, paste one after another, delete the last minutes, hour or day")], ["Ctrl+Enter", qsTr("Copies in place of typing in, or the other way round when Enter copies (a setting)")], ["Ctrl+1 … Ctrl+9", qsTr("Picks one of the first nine")]],
+            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("A small window with the history, at your text cursor. Enter types a text clip in, with the GNOME extension; otherwise it copies")], [qsTr("Clipboard history"), qsTr("The same, from the palette"), "Clipboard history"], ["Ctrl+P", qsTr("Pins the chosen clip; the star does too")], ["Delete", qsTr("Removes it; the bin does too")], ["Ctrl+K", qsTr("More for the chosen clip: copy, name it, edit then paste, save as a snippet, paste one after another, delete the last minutes, hour or day")], ["Shift+Enter", qsTr("Gathers several clips; Enter then pastes them together, one per line")], ["Ctrl+Enter", qsTr("Copies, with the formatting it was copied with, in place of typing in; or the other way round when Enter copies (a setting)")], ["Ctrl+1 … Ctrl+9", qsTr("Picks one of the first nine")]],
             tips: [qsTr("Pinned clips stay until you unpin them, past the number of clips and days."), qsTr("Passwords that a password manager copies are left out."), qsTr("Turning the history off forgets everything in it.")],
             limits: [qsTr("Pictures with the GNOME extension were not tested yet.")]
         },
@@ -206,13 +238,13 @@ QtObject {
             tint: "#A2845E",
             icon: "monitor",
             name: qsTr("Windows"),
-            description: qsTr("Switch, move and tile windows."),
+            description: qsTr("Switch, move and tile windows, and put whole layouts in place."),
             system: false,
             setting: "windowsEnabled",
             needs: qsTr("The GNOME extension"),
             online: "",
             pictures: [],
-            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other workspaces and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
+            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other workspaces and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("New window command"), qsTr("Your own size and place, such as 50% x 100% right"), "New window command"], [qsTr("Save the windows on screen as a layout"), qsTr("Opens those apps and puts them back in place later"), "layout"], [qsTr("Next window of the same app"), qsTr("Goes through its windows"), "Next window"], [qsTr("Window keys of another app"), qsTr("The keys of Rectangle, Magnet, Spectacle or Windows, set only when you say so"), "Window keys"], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
             tips: [qsTr("A window command works on the window that you used last. Give the ones you use most a shortcut.")],
             limits: []
         },
@@ -227,7 +259,7 @@ QtObject {
             needs: "",
             online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words, MyMemory (mymemory.translated.net) for translations, which gets the text."),
             pictures: ["palette-sites.png"],
-            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["hello in german", qsTr("A translation. Set the usual languages below"), "hello in german"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"]],
+            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["hello in german", qsTr("A translation. Set the usual languages below"), "hello in german"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Translate"), qsTr("A window with the text and its translation side by side. Save a pair of languages as a command of its own"), "Translate"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on below"), "Browser history"], [qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"]],
             tips: [],
             limits: []
         },
@@ -236,15 +268,45 @@ QtObject {
             tint: "#BF5AF2",
             icon: "emoji",
             name: qsTr("AI answers"),
-            description: qsTr("Ask your own Claude command line or Ollama."),
+            description: qsTr("Ask an AI, chat with it and let it work on your text. No subscription is needed: free models run on your computer."),
             system: false,
             setting: "aiEnabled",
-            needs: qsTr("Ollama, or Claude Code with your own account"),
-            online: qsTr("Ollama: nowhere, the model runs on your computer. Claude: your text goes to Anthropic, only when you press Enter."),
+            needs: qsTr("One of: Ollama, another server on your computer such as LM Studio, Claude Code with your own account, or a service with your own key. Some of those have a free tier."),
+            online: qsTr("Only when you ask, and only to the model you chose. Each row and chat says where your text goes. With a model on your computer it goes nowhere."),
             pictures: [],
-            uses: [[qsTr("ask and your question"), qsTr("One answer"), "ask "], [qsTr("Selected text, then Ctrl+T"), qsTr("Fix spelling, summarise, explain, translate, shorten, write a reply")]],
-            tips: [qsTr("Claude is started without any tools, so it cannot read files or run commands.")],
-            limits: [qsTr("One question is one answer; there is no chat yet. Ollama is not tested yet.")]
+            uses: [[qsTr("ask and your question"), qsTr("The answer as it is written. Type on for a follow-up, Ctrl+J goes on in the chat window"), "ask "], [qsTr("AI chat"), qsTr("A window with your chats, which you can search, name and pin"), "AI chat"], [qsTr("An AI command, such as Fix spelling and grammar"), qsTr("Shows the selected or copied text it will send and where, then the answer"), "Fix spelling"], [qsTr("Selected text, then Ctrl+T"), qsTr("All AI commands that work on a text")]],
+            tips: [qsTr("The AI has no tools: it cannot read files, see your screen or run commands."), qsTr("Make your own AI commands below, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
+            limits: [qsTr("Ollama and the online services were tried only against a stand-in, not the real ones.")]
+        },
+        {
+            id: "calendar",
+            tint: "#FF3B30",
+            icon: "calendar",
+            name: qsTr("Calendar"),
+            description: qsTr("Your schedule, the next meeting and its call, new events and free times."),
+            system: false,
+            setting: "calendarEnabled",
+            needs: qsTr("Calendars in GNOME (Settings, Online Accounts) or an .ics file"),
+            online: "",
+            pictures: [],
+            uses: [[qsTr("My schedule"), qsTr("The next meeting, then every day with events; type a title, a place or a person"), "My schedule"], [qsTr("Enter on a meeting"), qsTr("Joins its call from an hour before the start; earlier it shows the details")], [qsTr("A meeting, then Ctrl+K"), qsTr("Join, copy the link or the details, open in the calendar app, email everyone invited")], [qsTr("Shortly before a meeting"), qsTr("It is on top of the empty palette; Enter joins")], [qsTr("New event"), qsTr("Type “Lunch with Sam tomorrow 13:00”. It opens in your calendar app, or goes into a calendar after you confirm"), "New event"], [qsTr("Copy my free times"), qsTr("Free hours of the next five weekdays, to paste in a message"), "Copy my free times"]],
+            tips: [qsTr("Meet, Zoom, Teams, Webex, Jitsi and other calls are found in an event's link, place or notes."), qsTr("Daylayer never joins by itself. It reads your calendars only while this is on, and keeps nothing on disk.")],
+            limits: [qsTr("Checked against a test calendar, not yet by hand with an online account or GNOME Calendar.")]
+        },
+        {
+            id: "widgets",
+            tint: "#64D2FF",
+            icon: "layers",
+            name: qsTr("Cards"),
+            description: qsTr("A row of up to four small cards above the empty palette: next event, music, focus time and more."),
+            system: false,
+            setting: "widgetsEnabled",
+            needs: qsTr("The feature that a card belongs to: Calendar, System commands, Everyday tools, Web or Calculator"),
+            online: qsTr("Only the weather card: it sends the place you name to open-meteo.com when the palette opens, at most every half hour. The other cards never."),
+            pictures: [],
+            uses: [["↑", qsTr("From the first result, goes up to the cards")], ["← →", qsTr("The card before or after")], [qsTr("Enter, or Space for music"), qsTr("What the card does: join, play or pause, open its page")], ["Ctrl+K", qsTr("Everything the card can do, such as the next song")]],
+            tips: [qsTr("The cards go while you type, and stay hidden in the compact palette until you press Down.")],
+            limits: [qsTr("Checked in tests without a screen, not yet by hand.")]
         },
         {
             id: "everyday",
@@ -258,9 +320,24 @@ QtObject {
             needs: "",
             online: "",
             pictures: ["palette-emoji.png"],
-            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette"), "Emoji and symbols"], ["timer 10 min tea", qsTr("A notification in ten minutes"), "timer 10 min tea"], ["remind me at 17:30 to call", qsTr("A notification at that time"), "remind me at 17:30 to call"], ["todo buy milk", qsTr("A line in To-do list"), "todo buy milk"], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents"), "note an idea"], [qsTr("Focus time"), qsTr("Notifications off for 25, 50 or 90 minutes"), "Focus time"], [qsTr("New snippet"), qsTr("Text you use often"), "New snippet"], [qsTr("Snippets"), qsTr("The snippets tab of the same window; Enter types one in"), "Snippets"], [qsTr("The hand at the top right"), qsTr("A skin tone for every emoji that takes one")], [qsTr("An emoji, then Ctrl+K"), qsTr("Another skin tone for this one, pin it, your own search words, copy its name or code point")], [qsTr("The clock group"), qsTr("Pinned and most used emoji first")]],
+            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette"), "Emoji and symbols"], ["timer 10 min tea", qsTr("A notification in ten minutes"), "timer 10 min tea"], ["remind me at 17:30 to call", qsTr("A notification at that time"), "remind me at 17:30 to call"], ["todo buy milk", qsTr("A line in To-do list"), "todo buy milk"], ["note an idea", qsTr("A line in Daylayer notes.md, in Documents"), "note an idea"], [qsTr("Focus time"), qsTr("Notifications off and chosen apps closed, with a timer bar. Type 50 write the report, until 16:30, or 4x25 for rounds with breaks"), "Focus time"], [qsTr("New snippet"), qsTr("Text you use often"), "New snippet"], [qsTr("Snippets"), qsTr("The snippets tab of the same window; Enter types one in"), "Snippets"], [qsTr("A snippet's keyword, in any app"), qsTr("Puts the snippet in, once you turn it on below; needs the GNOME extension")], [qsTr("Shift+Enter"), qsTr("Gathers several emoji; Enter then puts all of them in")], [qsTr("The hand at the top right"), qsTr("A skin tone for every emoji that takes one")], [qsTr("An emoji, then Ctrl+K"), qsTr("Another skin tone for this one, pin it, your own search words, copy its name or code point")], [qsTr("Ctrl+Plus, Ctrl+Minus"), qsTr("Larger or smaller emoji")], [qsTr("The clock group"), qsTr("Pinned and most used emoji first")]],
             tips: [qsTr("Reminders come back after a restart, while Daylayer runs.")],
             limits: []
+        },
+        {
+            id: "notes",
+            tint: "#FFB300",
+            icon: "note",
+            name: qsTr("Notes"),
+            description: qsTr("Many notes in one small window, as Markdown files in a folder of yours."),
+            system: false,
+            setting: "notesEnabled",
+            needs: qsTr("The GNOME extension, to stay over other windows"),
+            online: "",
+            pictures: [],
+            uses: [[qsTr("Show or hide notes"), qsTr("Opens the window with the last note. Give it keys below to have it at hand"), "Show or hide notes"], [qsTr("New note"), qsTr("An empty note. It is saved as you type"), "New note"], [qsTr("Today's note"), qsTr("One note for each day"), "Today's note"], [qsTr("Search notes"), qsTr("Words in the title or the text"), "Search notes"], [qsTr("Selected text, then Add to a note"), qsTr("Puts the selected or copied text at the end of a note"), "Add to a note"], ["Ctrl+P", qsTr("All notes: search, pin, delete")], ["Ctrl+1 … Ctrl+9", qsTr("Opens a pinned note. Ctrl+Shift+P pins one")], ["/", qsTr("Headings, lists, tasks, quotes, code, links and pictures")], ["Ctrl+B, Ctrl+I, Ctrl+L", qsTr("Bold, italic, a link. Ctrl+K lists the others with their keys")], ["Ctrl+Enter", qsTr("Ticks a task, or makes the line one")], ["Alt+Up, Alt+Down", qsTr("Moves the line")]],
+            tips: [qsTr("Notes are ordinary .md files, so other editors and your own backup or sync can use them."), qsTr("If another program changes a note while you type in it, both versions are kept."), qsTr("Without the GNOME extension, press Alt+Space in the window and choose Always on Top.")],
+            limits: [qsTr("Notes were not tested by hand yet.")]
         }
     ]
 

@@ -6,11 +6,15 @@ All files here belong to the `Daylayer` QML module (see [app/CMakeLists.txt](../
 |---|---|---|
 | `controls/` | Small building blocks with no feature logic: buttons, switches, cards, rows, icons, toolbars' surface | Every window |
 | `markup/` | The markup editor: `MarkupCanvas` (marks, selection, text editing), `MarkupToolbar` (tools, undo, clear), `StyleBar` and `MarkupTools` (the list of tools and their keys, also used by Settings) | Screenshot overlay, recording toolbar, image editor |
-| `capture/` | Screenshot overlay and recording toolbar windows, and the recording options (`RecordingSources`, `VideoOptions`, `WebcamOptions`, `SoundOptions`) that Settings also shows | `CaptureController`, settings |
+| `capture/` | Screenshot overlay and recording toolbar windows, and the recording options (`RecordingSources`, `VideoOptions`, `WebcamOptions`, `SoundOptions`) that Settings also shows, and `DictationPill` | `CaptureController`, settings |
 | `studio/` | The image editor (pictures and code screenshots), and the frame parts shared with the screenshot overlay: `FrameStyle` (presets and the current style) and `FrameSettings` (its controls) | `Studio` (C++), screenshot overlay |
 | `settings/` | Settings window, one file per page, and the cards only settings use | `SettingsWindow` (C++) |
-| `palette/` | The command palette | `Palette` (C++) |
-| top level | Module-wide singletons such as `Preferences` | Every window |
+| `palette/` | The command palette, with the AI's answer (`PaletteAnswer`). The notes window shares its `PaletteActions` | `Palette` (C++) |
+| `ai/` | The AI chat window, and what it shares: `ChatView` and `ChatMessage` (the messages, also in the palette) and `ModelPicker` (also in Settings) | `Ai` (C++), palette, settings |
+| `notes/` | The notes window | `Notes` (C++) |
+| `forms/` | The form for a snippet or a quick link | `EntryForm` (C++) |
+| `translate/` | The translation window | `TranslateWindow` (C++) |
+| top level | Module-wide singletons: `Preferences` and `ThemeCatalog` (colour themes; `Tokens` takes its colours from the chosen one) | Every window |
 
 ## Rules
 

@@ -1,6 +1,6 @@
 # FIL — File utilities and smart organizer
 
-**Status:** Not started, apart from the palette's file search: FIL-066 to FIL-075 added on 2026-12-22, unit tested where they have logic, not tested by hand. FIL-074 needs the palette window to pass Tab to `PaletteModel::pathStep`. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. File Florist. See [competitors](../03-competitors.md) for source links.
+**Status:** Not started, apart from the palette's file search: FIL-066 to FIL-075 added on 2026-12-22, unit tested where they have logic, not tested by hand; FIL-080 to FIL-085 the same day, built, not tested by hand. FIL-074 needs the palette window to pass Tab to `PaletteModel::pathStep`. **References:** PowerRename, Peek, Windows Explorer add-ons, Finder Quick Look, Clevershot. File Florist. See [competitors](../03-competitors.md) for source links.
 
 **Daylayer Smart Files**: safe file preview, content-aware naming, search, classification, organization and reversible operations. See [Smart Files detailed plan](../16-smart-files.md).
 
@@ -83,6 +83,12 @@
 | FIL-073 | P1 | Sort a browsed folder by name or by date changed, folders first |
 | FIL-074 | P1 | Tab goes into the chosen folder and Shift+Tab up while a path is typed |
 | FIL-075 | P1 | Save a file or folder as a quick link |
+| FIL-080 | P2 | Sort a browsed folder by date created, and change the order with Ctrl+K while browsing |
+| FIL-081 | P2 | Show or leave out hidden files with Ctrl+K while browsing |
+| FIL-082 | P2 | Mounted drives in the search on or off |
+| FIL-083 | P2 | Reset the file search settings |
+| FIL-084 | P2 | More folders for "Screenshots and recordings", and more kinds of pictures and videos |
+| FIL-085 | P2 | Move screenshots and recordings older than 7, 30, 90 or 365 days to the trash, after asking |
 
 ## User experience and implementation
 

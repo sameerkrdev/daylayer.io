@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// General: appearance, the command palette, run at login and about.
+// General: appearance, the command palette, windows and run at login.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -58,7 +58,7 @@ Column {
             SettingRow {
                 icon: "accent"
                 title: qsTr("Accent colour")
-                description: qsTr("Used for buttons, selection and focus.")
+                description: qsTr("Used for buttons, selection and focus. A theme can bring its own instead.")
 
                 Row {
                     spacing: Tokens.padSmall
@@ -101,6 +101,31 @@ Column {
                     }
                 }
             }
+            Divider {}
+            SettingRow {
+                icon: "text"
+                title: qsTr("Size")
+                description: qsTr("Of text and the palette. The desktop's own text size counts too.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "1",
+                            label: qsTr("Normal")
+                        },
+                        {
+                            value: "1.15",
+                            label: qsTr("Large")
+                        },
+                        {
+                            value: "1.3",
+                            label: qsTr("Larger")
+                        }
+                    ]
+                    current: String(Preferences.interfaceSize)
+                    onChosen: value => Preferences.interfaceSize = Number(value)
+                }
+            }
         }
     }
 
@@ -140,6 +165,21 @@ Column {
                     onToggled: value => Preferences.paletteCompact = value
                 }
             }
+            Divider {
+                visible: Preferences.paletteCompact
+            }
+            SettingRow {
+                visible: Preferences.paletteCompact
+                icon: "star"
+                title: qsTr("Favourites in the compact bar")
+                description: qsTr("Shows them as icons at the right. Alt+1 to 9 run them.")
+
+                Toggle {
+                    checked: Preferences.paletteCompactFavorites
+                    label: qsTr("Favourites in the compact bar")
+                    onToggled: value => Preferences.paletteCompactFavorites = value
+                }
+            }
             Divider {}
             SettingRow {
                 icon: "close"
@@ -164,11 +204,139 @@ Column {
                     onToggled: value => Preferences.paletteTips = value
                 }
             }
+            Divider {}
+            SettingRow {
+                icon: "search"
+                title: qsTr("Matching")
+                description: qsTr("How close to a name your letters have to be. Loose finds more, with more that you did not mean.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "exact",
+                            label: qsTr("Exact")
+                        },
+                        {
+                            value: "normal",
+                            label: qsTr("Normal")
+                        },
+                        {
+                            value: "loose",
+                            label: qsTr("Loose")
+                        }
+                    ]
+                    current: Preferences.paletteMatching
+                    onChosen: value => Preferences.paletteMatching = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "keyboard"
+                title: qsTr("Keys that go through the list")
+                description: qsTr("Next to the arrows. With J and K, the actions open with Ctrl+Shift+K.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "emacs",
+                            label: qsTr("Ctrl+N, P")
+                        },
+                        {
+                            value: "vim",
+                            label: qsTr("Ctrl+J, K")
+                        },
+                        {
+                            value: "none",
+                            label: qsTr("None")
+                        }
+                    ]
+                    current: Preferences.paletteListKeys
+                    onChosen: value => Preferences.paletteListKeys = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "keyboard"
+                title: qsTr("Keys that go a page up or down")
+                description: qsTr("Next to Page Up and Page Down.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "arrows",
+                            label: qsTr("Alt+↑, ↓")
+                        },
+                        {
+                            value: "brackets",
+                            label: qsTr("Ctrl+[, ]")
+                        }
+                    ]
+                    current: Preferences.palettePageKeys
+                    onChosen: value => Preferences.palettePageKeys = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "back"
+                title: qsTr("Escape in the palette")
+                description: qsTr("Step by step clears the search, then goes back, then closes.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "steps",
+                            label: qsTr("Step by step")
+                        },
+                        {
+                            value: "close",
+                            label: qsTr("Closes at once")
+                        }
+                    ]
+                    current: Preferences.paletteEscape
+                    onChosen: value => Preferences.paletteEscape = value
+                }
+            }
         }
     }
     ShortcutCard {
         backend: page.backend
         shortcut: "toggle-palette"
+    }
+
+    SectionHeader {
+        text: qsTr("Windows and warnings")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "back"
+                title: qsTr("Escape closes this window")
+                description: qsTr("The settings window. Ctrl+W always does.")
+
+                Toggle {
+                    checked: Preferences.settingsEscapeCloses
+                    label: qsTr("Escape closes this window")
+                    onToggled: value => Preferences.settingsEscapeCloses = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "trash"
+                title: qsTr("Ask before deleting")
+                description: qsTr("Before the palette deletes or moves something to the trash. Quitting programs and emptying the trash always ask.")
+
+                Toggle {
+                    checked: Preferences.confirmDeleting
+                    label: qsTr("Ask before deleting")
+                    onToggled: value => Preferences.confirmDeleting = value
+                }
+            }
+        }
     }
 
     SectionHeader {
@@ -187,19 +355,6 @@ Column {
                 label: qsTr("Run at login")
                 onToggled: value => page.backend.runAtLogin = value
             }
-        }
-    }
-
-    SectionHeader {
-        text: qsTr("About")
-    }
-    Card {
-        width: parent.width
-
-        SettingRow {
-            icon: "info"
-            title: qsTr("Daylayer %1").arg(page.backend.version)
-            description: qsTr("Free and open-source software under GPL-3.0-or-later. Local-first: no account, no telemetry.")
         }
     }
 }

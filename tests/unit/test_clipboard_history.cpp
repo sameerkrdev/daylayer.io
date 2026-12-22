@@ -15,6 +15,7 @@ using daylayer::app::appIgnored;
 using daylayer::app::Clip;
 using daylayer::app::ClipboardHistory;
 using daylayer::app::colourOf;
+using daylayer::app::isEmail;
 using daylayer::app::isLink;
 using daylayer::app::sizeText;
 using namespace Qt::StringLiterals;
@@ -196,6 +197,27 @@ private slots:
         ClipboardHistory history;
         history.addImage(png(Qt::yellow));
         QVERIFY(sizeText(history.clips().first()).startsWith(u"4 × 4, "_s));
+    }
+
+    void keepsFormatting() {
+        ClipboardHistory history;
+        history.addText(u"bold"_s, {}, u"<b>bold</b>"_s, u"{\\rtf1 bold}"_s);
+        history.addText(u"other"_s);
+        QCOMPARE(history.clips().last().html, u"<b>bold</b>"_s);
+        QCOMPARE(history.clips().last().rtf, u"{\\rtf1 bold}"_s);
+        history.addText(u"bold"_s); // Copied again as plain text.
+        QCOMPARE(history.clips().first().html, u"<b>bold</b>"_s);
+        history.moveToTop(u"other"_s);
+        QCOMPARE(history.clips().first().text, u"other"_s);
+        QCOMPARE(history.clips().size(), 2);
+    }
+
+    static void tellsEmailsApart() {
+        QVERIFY(isEmail(u" name.x+y@example.co.uk "_s));
+        for (const QString& text :
+             {u"a@b"_s, u"mail me: a@example.com"_s, u"@example.com"_s, QString()}) {
+            QVERIFY2(!isEmail(text), qPrintable(text));
+        }
     }
 
     static void leavesOutChosenApps() {

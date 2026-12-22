@@ -117,14 +117,38 @@ QString eject(const QString& path) {
 
 } // namespace
 
+PaletteItem player(const QString& service, const QVariantMap& properties) {
+    const auto metadata = qdbus_cast<QVariantMap>(properties.value(u"Metadata"_s));
+    const auto control = [&service](const QString& title, const QString& icon,
+                                    const QString& method) {
+        return PaletteAction{
+            .title = title, .icon = icon, .run = [service, method] {
+                QDBusConnection::sessionBus().asyncCall(
+                    QDBusMessage::createMethodCall(service, u"/org/mpris/MediaPlayer2"_s,
+                                                   u"org.mpris.MediaPlayer2.Player"_s, method));
+                return QString();
+            }};
+    };
+    const QString track = metadata.value(u"xesam:title"_s).toString();
+    const QString program = service.section(u'.', 3, 3); // org.mpris.MediaPlayer2.<program>
+    PaletteItem row =
+        item({}, track.isEmpty() ? program : track, u"icon:sound"_s,
+             {control(tr("Play or pause"), u"play"_s, u"PlayPause"_s),
+              control(tr("Next"), u"play"_s, u"Next"_s),
+              control(tr("Previous"), u"back"_s, u"Previous"_s),
+              control(tr("Stop"), u"close"_s, u"Stop"_s), copyAction(tr("Copy the title"), track)});
+    row.subtitle = metadata.value(u"xesam:artist"_s).toStringList().join(u", ");
+    row.kind = u"%1, %2"_s.arg(program, properties.value(u"PlaybackStatus"_s).toString());
+    return row;
+}
+
 QList<PaletteItem> players() {
     const QDBusConnection bus = QDBusConnection::sessionBus();
     QList<PaletteItem> result;
     const QStringList names =
         bus.isConnected() ? bus.interface()->registeredServiceNames().value() : QStringList();
-    const QString prefix = u"org.mpris.MediaPlayer2."_s;
     for (const QString& name : names) {
-        if (!name.startsWith(prefix)) {
+        if (!name.startsWith(u"org.mpris.MediaPlayer2.")) {
             continue;
         }
         QDBusMessage question = QDBusMessage::createMethodCall(
@@ -132,27 +156,7 @@ QList<PaletteItem> players() {
         question << u"org.mpris.MediaPlayer2.Player"_s;
         constexpr int kTimeoutMs = 500;
         const QDBusReply<QVariantMap> reply = bus.call(question, QDBus::Block, kTimeoutMs);
-        const auto metadata = qdbus_cast<QVariantMap>(reply.value().value(u"Metadata"_s));
-        const auto control = [bus, name](const QString& title, const QString& icon,
-                                         const QString& method) {
-            return PaletteAction{.title = title, .icon = icon, .run = [bus, name, method] {
-                                     bus.asyncCall(QDBusMessage::createMethodCall(
-                                         name, u"/org/mpris/MediaPlayer2"_s,
-                                         u"org.mpris.MediaPlayer2.Player"_s, method));
-                                     return QString();
-                                 }};
-        };
-        const QString track = metadata.value(u"xesam:title"_s).toString();
-        const QString program = name.sliced(prefix.size()).section(u'.', 0, 0);
-        PaletteItem row = item({}, track.isEmpty() ? program : track, u"icon:sound"_s,
-                               {control(tr("Play or pause"), u"play"_s, u"PlayPause"_s),
-                                control(tr("Next"), u"play"_s, u"Next"_s),
-                                control(tr("Previous"), u"back"_s, u"Previous"_s),
-                                control(tr("Stop"), u"close"_s, u"Stop"_s),
-                                copyAction(tr("Copy the title"), track)});
-        row.subtitle = metadata.value(u"xesam:artist"_s).toStringList().join(u", ");
-        row.kind = u"%1, %2"_s.arg(program, reply.value().value(u"PlaybackStatus"_s).toString());
-        result.append(row);
+        result.append(player(name, reply.value()));
     }
     if (result.isEmpty()) {
         result.append(item({}, tr("Nothing is playing."), u"icon:info"_s, {}));

@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QString>
@@ -20,8 +21,9 @@ public:
         QString value{};
         QString keyword{};   // Snippets: a short word that finds it first (CLP-049).
         QStringList tags{};  // Snippets and quick links (CLP-051, CMD-031).
-        bool pinned = false; // Snippets: listed first (CLP-050).
+        bool pinned = false; // Listed first (CLP-050, CMD-111).
         QString app{};       // Quick links: the .desktop file that opens it; empty for the default.
+        QString icon{};      // Quick links: a character, such as an emoji (CMD-110).
         bool hidden = false; // Quick links: only on the Quick links page, not in the search.
 
         bool operator==(const Entry&) const = default;
@@ -33,11 +35,18 @@ public:
     void forgetUse(const QString& id);
     // Extra ranking points, 0 to 30: many and recent uses give more.
     [[nodiscard]] int useScore(const QString& id, const QDateTime& now) const;
+    // How often it was used.
+    [[nodiscard]] int useCount(const QString& id) const { return m_uses.value(id).count; }
     // The last used commands, newest first.
     [[nodiscard]] QStringList recent() const;
 
     [[nodiscard]] const QStringList& favorites() const { return m_favorites; }
     void setFavorite(const QString& id, bool favorite);
+    // Puts the favourite `id` where the favourite `place` is.
+    void moveFavorite(const QString& id, const QString& place);
+    // Scripts offered for any text that is typed (CMD-102).
+    [[nodiscard]] const QStringList& fallbacks() const { return m_fallbacks; }
+    void setFallback(const QString& id, bool fallback);
     // Key combinations for commands, such as "Ctrl+Alt+E". One combination belongs to one command;
     // an empty one removes it.
     struct Shortcut {
@@ -91,19 +100,24 @@ public:
     [[nodiscard]] const QMap<QString, QStringList>& groups() const { return m_groups; }
     void setGroup(const QString& name, const QStringList& ids);
 
+    // Everything above, as the file has it, for backups; and all of it replaced at once.
+    [[nodiscard]] QJsonObject data() const;
+    void restore(const QJsonObject& data);
+
 private:
     struct Use {
         int count = 0;
         QDateTime last;
     };
 
-    void load();
+    void read(const QJsonObject& root);
     void save() const;
 
     QString m_path;
     QHash<QString, Use> m_uses;
     QStringList m_favorites;
     QStringList m_hidden;
+    QStringList m_fallbacks;
     QHash<QString, QString> m_aliases;
     QList<Entry> m_links;
     QList<Entry> m_snippets;

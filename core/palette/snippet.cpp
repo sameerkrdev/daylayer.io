@@ -210,6 +210,18 @@ std::optional<QString> modified(QString value, const QStringList& modifiers, boo
     return value;
 }
 
+// Where the brace that `text` has at `start` closes, or -1.
+qsizetype closingBrace(const QString& text, qsizetype start) {
+    int open = 0;
+    for (qsizetype end = start; end < text.size(); ++end) {
+        open += int{text.at(end) == u'{'} - int{text.at(end) == u'}'};
+        if (open == 0) {
+            return end;
+        }
+    }
+    return -1;
+}
+
 // valueOf() and expand() call each other, at most kMaxDepth snippets deep.
 // NOLINTBEGIN(misc-no-recursion)
 QString expand(const QString& text, const SnippetContext& context, int depth);
@@ -264,14 +276,8 @@ QString expand(const QString& text, const SnippetContext& context, int depth) {
             result += text.at(i);
             continue;
         }
-        qsizetype end = i + 1;
-        for (int open = 1; end < text.size(); ++end) {
-            open += int{text.at(end) == u'{'} - int{text.at(end) == u'}'};
-            if (open == 0) {
-                break;
-            }
-        }
-        if (end >= text.size()) { // No closing brace: the rest is text.
+        const qsizetype end = closingBrace(text, i);
+        if (end < 0) { // No closing brace: the rest is text.
             result += text.sliced(i);
             break;
         }
@@ -314,6 +320,39 @@ QList<SnippetArgument> snippetArguments(const QString& text, bool shorthand) {
         if (std::ranges::find(result, argument.name, &SnippetArgument::name) == result.end()) {
             result.append(argument);
         }
+    }
+    return result;
+}
+
+QList<PlaceholderMark> placeholderMarks(const QString& text, bool shorthand) {
+    // A lone word, maybe with name="value" or modifiers after it; "{ return x; }" is code.
+    static const QRegularExpression likeOne(u"^[A-Za-z][\\w+-]*(?:\\s*\\||\\s+\\w+\\s*=|\\s*$)"_s);
+    // Any snippet may exist by the time this one is used.
+    const SnippetContext probe{
+        .now = QDateTime::currentDateTime(),
+        .snippet = [](const QString& name) { return name.isEmpty() ? QString() : u"x"_s; }};
+    QList<PlaceholderMark> result;
+    for (qsizetype start = text.indexOf(u'{'); start >= 0; start = text.indexOf(u'{', start + 1)) {
+        const qsizetype end = closingBrace(text, start);
+        if (end < 0) {
+            continue;
+        }
+        const QString content = text.sliced(start + 1, end - start - 1);
+        const std::optional<Placeholder> placeholder = parse(content);
+        const bool known = placeholder && (isKnown(placeholder->name) ||
+                                           timeValue(*placeholder, probe.now).has_value());
+        if (!known && !likeOne.match(content).hasMatch()) {
+            continue;
+        }
+        bool valid = placeholder.has_value();
+        if (valid && !known) {
+            valid = shorthand && placeholder->rest.isEmpty();
+        } else if (valid && !content.contains(u'{')) { // What is inside may be anything.
+            valid = valueOf(*placeholder, probe, 0).has_value();
+        }
+        valid = valid && modified({}, placeholder->modifiers, false).has_value();
+        result.append({.start = start, .length = end - start + 1, .valid = valid});
+        start = end;
     }
     return result;
 }

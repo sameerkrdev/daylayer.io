@@ -16,6 +16,7 @@ struct PaletteAction {
         Hide,    // The palette closes, unless the action left a message.
         Stay,    // The palette stays open.
         Confirm, // Like Hide, but asks once more before it runs.
+        Delete,  // Like Confirm, unless the user turned that question off for deleting.
     };
 
     QString title;
@@ -23,6 +24,10 @@ struct PaletteAction {
     // Returns a message for the user, or nothing.
     std::function<QString()> run;
     After after = After::Hide;
+    // Keys that run it while its row is chosen, such as "Ctrl+Shift+D".
+    QString keys{}; // NOLINT(readability-redundant-member-init)
+
+    [[nodiscard]] bool asks() const { return after == After::Confirm || after == After::Delete; }
 };
 
 // One row of the palette.
@@ -35,10 +40,13 @@ struct PaletteItem {
     // character.
     QString icon;
     QStringList keywords;
+    QString section; // The heading it is under, on a page that is not being searched.
     // What a preview shows: a file or folder, or a text. Both may be empty.
     QString file;
     QString text;
     QList<PaletteAction> actions; // The first runs on Enter.
+    // Runs it with what was typed, for a script that takes an argument; see Launcher::otherUses().
+    std::function<QString(const QString& typed)> runWith;
 };
 
 // A list that takes the place of the palette's own, such as the emoji picker.

@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/calendar/calendar_source.h"
 #include "core/calendar/ical.h"
+#include "core/calendar/planning.h"
 
 #include <QTest>
 #include <QTimeZone>
 
 using daylayer::core::CalendarEvent;
+using daylayer::core::CalendarSource;
+using daylayer::core::calendarSource;
 using daylayer::core::eventsIn;
+using daylayer::core::eventText;
+using daylayer::core::freeTimes;
 using daylayer::core::meetingLinkIn;
+using daylayer::core::NewEvent;
+using daylayer::core::parseNewEvent;
 
 using namespace Qt::StringLiterals;
 
@@ -131,6 +139,109 @@ private slots:
                  u"https://teams.microsoft.com/l/meetup-join/19%3a1"_s);
         QVERIFY(meetingLinkIn(u"https://evil-zoom.us.example.com/j/1 http://meet.google.com/x"_s)
                     .isEmpty());
+    }
+
+    static void readsAttendees() {
+        const QList<CalendarEvent> found = eventsIn(
+            calendarWith(
+                u"DTSTART:20261222T043000Z\r\nATTENDEE;CN=\"A: B\":mailto:a@example.com\r\n"
+                "ATTENDEE;CUTYPE=ROOM:mailto:room@example.com\r\n"
+                "ATTENDEE:mailto:x@example.com?bcc=evil@example.com\r\n"
+                "ATTENDEE:MAILTO:A@example.com\r\nDESCRIPTION:Bring\\nnotes"_s),
+            at(12, 22, 0), at(12, 23, 0));
+        QCOMPARE(found.first().attendees, QStringList{u"a@example.com"_s});
+        QCOMPARE(found.first().notes, u"Bring\nnotes"_s);
+    }
+
+    static void readsCalendarSources() {
+        const auto source = calendarSource(
+            u"abc"_s, u"[Data Source]\nDisplayName=Work\nDisplayName[de]=Arbeit\nEnabled=true\n\n"
+                      "[Calendar]\nBackendName=caldav\nColor=#62a0ea\nSelected=false\n"_s);
+        QVERIFY(source.has_value());
+        const CalendarSource work = source.value_or(CalendarSource{});
+        QCOMPARE(work.name, u"Work"_s);
+        QCOMPARE(work.color, u"#62a0ea"_s);
+        QVERIFY(!work.shown);
+        QVERIFY(work.writable);
+        const auto birthdays =
+            calendarSource(u"b"_s, u"[Data Source]\n[Calendar]\nBackendName=contacts"_s);
+        QVERIFY(birthdays && birthdays->shown && !birthdays->writable);
+        QVERIFY(!calendarSource(u"c"_s, u"[Data Source]\nEnabled=false\n[Calendar]"_s));
+        QVERIFY(!calendarSource(u"d"_s, u"[Data Source]\n[Address Book]"_s));
+    }
+
+    static void readsNewEvents_data() {
+        QTest::addColumn<QString>("text");
+        QTest::addColumn<QString>("expected"); // Title, start and end; empty for no event.
+        // Now is Tuesday 2026-12-22, 12:00.
+        QTest::newRow("tomorrow") << u"Lunch with Sam tomorrow 13:00"_s
+                                  << u"Lunch with Sam|2026-12-23 13:00|2026-12-23 14:00"_s;
+        QTest::newRow("weekday") << u"review on friday at 3pm for 30 min"_s
+                                 << u"review|2026-12-25 15:00|2026-12-25 15:30"_s;
+        QTest::newRow("same weekday")
+            << u"sync tuesday 9:00"_s << u"sync|2026-12-29 09:00|2026-12-29 10:00"_s;
+        QTest::newRow("range") << u"call 14:00-14:45"_s
+                               << u"call|2026-12-22 14:00|2026-12-22 14:45"_s;
+        QTest::newRow("past midnight")
+            << u"party 31 dec 10pm to 1am"_s << u"party|2026-12-31 22:00|2027-01-01 01:00"_s;
+        QTest::newRow("gone today")
+            << u"standup at 9"_s << u"standup|2026-12-23 09:00|2026-12-23 10:00"_s;
+        QTest::newRow("whole day")
+            << u"holiday 5 jan"_s << u"holiday|2027-01-05 00:00|2027-01-06 00:00"_s;
+        QTest::newRow("title keeps numbers") << u"Plan 9 demo 2026-12-24 at 10"_s
+                                             << u"Plan 9 demo|2026-12-24 10:00|2026-12-24 11:00"_s;
+        QTest::newRow("no time") << u"lunch with 2 friends"_s << QString();
+        QTest::newRow("no title") << u"tomorrow at 10"_s << QString();
+        QTest::newRow("no such time") << u"lunch at 25:00"_s << QString();
+    }
+    static void readsNewEvents() {
+        QFETCH(const QString, text);
+        QFETCH(const QString, expected);
+        const auto event = parseNewEvent(text, QDateTime(QDate(2026, 12, 22), QTime(12, 0)));
+        const QString format = u"yyyy-MM-dd HH:mm"_s;
+        QString found;
+        if (event) {
+            found = event->title + u'|' + event->start.toString(format) + u'|' +
+                    event->end.toString(format);
+        }
+        QCOMPARE(found, expected);
+    }
+
+    static void writesWhatItReads() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
+        const auto parsed = parseNewEvent(u"Tea; cake, and\\or END:VEVENT 15:00"_s, now);
+        QVERIFY(parsed.has_value());
+        const NewEvent event = parsed.value_or(NewEvent{});
+        const QList<CalendarEvent> found =
+            eventsIn(eventText(event, u"id-1"_s, now), now, now.addDays(1));
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().summary, event.title);
+        QCOMPARE(found.first().uid, u"id-1"_s);
+        QCOMPARE(found.first().start, event.start);
+        QCOMPARE(found.first().end, event.end);
+    }
+
+    static void findsFreeTimes() {
+        const auto on = [](int day, int hour, int minute = 0) {
+            return QDateTime(QDate(2026, 12, day), QTime(hour, minute));
+        };
+        const auto busy = [](const QDateTime& start, const QDateTime& end) {
+            CalendarEvent event;
+            event.start = start;
+            event.end = end;
+            return event;
+        };
+        // Friday from noon, then Monday: the weekend does not count.
+        const auto free =
+            freeTimes({busy(on(25, 11), on(25, 13)), busy(on(25, 13, 20), on(25, 14)),
+                       busy(on(28, 10), on(28, 11)), busy(on(28, 10, 30), on(28, 12))},
+                      on(25, 12), 2, QTime(9, 0), QTime(18, 0));
+        QStringList found;
+        for (const auto& one : free) {
+            found << one.start.toString(u"dd HH:mm"_s) + one.end.toString(u"-HH:mm"_s);
+        }
+        QCOMPARE(found,
+                 QStringList({u"25 14:00-18:00"_s, u"28 09:00-10:00"_s, u"28 12:00-18:00"_s}));
     }
 };
 

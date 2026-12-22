@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QElapsedTimer>
+#include <QObject>
+#include <QPointer>
+#include <QString>
+#include <QTimer>
+
+#include <cstdint>
+#include <functional>
+
+class QProcess;
+
+namespace daylayer::app {
+
+// Speech to text on this computer (AI-007, AI-026, ADR 0022): pw-record writes what the microphone
+// hears to a file in memory (/run/user) that only the user can read, Whisper writes it down, simple
+// rules tidy it, and the file is deleted. The recording ends by itself after 20 minutes. The owner
+// shows the state (changed()) and does something with the text.
+class Dictation : public QObject {
+    Q_OBJECT
+
+public:
+    enum class State : std::uint8_t { Idle, Recording, Transcribing };
+    using Use = std::function<void(const QString& text)>;
+    // Where an AI model can rewrite what was dictated, such as in another style: it gets the
+    // tidied text and calls `done` once with what to use, or with the text as it was if it fails.
+    using Rewriter =
+        std::function<void(const QString& text, const std::function<void(const QString&)>& done)>;
+
+    explicit Dictation(QObject* parent = nullptr);
+    ~Dictation() override;
+    Q_DISABLE_COPY_MOVE(Dictation)
+
+    // What keeps it from working: "pw-record", "whisper-cli" or "model"; empty when nothing does.
+    [[nodiscard]] static QString missing();
+    void setRewriter(const Rewriter& rewriter) { m_rewriter = rewriter; }
+
+    // Listens; `use` gets the text in the end, unless it is cancelled or fails.
+    void start(const Use& use);
+    // Stops listening and writes it down.
+    void finish();
+    // Stops, and throws away what was heard.
+    void cancel();
+
+    [[nodiscard]] State state() const { return m_state; }
+    [[nodiscard]] double level() const { return m_level; } // 0 to 1.
+    [[nodiscard]] int seconds() const;
+
+signals:
+    void changed();
+    void failed(const QString& problem);
+
+private:
+    void listen();
+    void measure(); // How loud the last tenth of a second was.
+    void transcribe();
+    void written(const QString& text);
+    // Back to idle, without the file.
+    void end();
+    void fail(const QString& problem);
+
+    State m_state = State::Idle;
+    Use m_use;
+    Rewriter m_rewriter;
+    QPointer<QProcess> m_process; // pw-record, then Whisper.
+    QTimer m_listening;
+    QElapsedTimer m_time;
+    double m_level = 0;
+    double m_loudest = 0;
+    int m_run = 0; // Which dictation this is, for a rewriter that answers late.
+};
+
+} // namespace daylayer::app

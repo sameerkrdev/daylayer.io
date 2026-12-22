@@ -7,7 +7,7 @@ icon: folder
 
 Type part of a name. Press **Ctrl+Space** for a preview.
 
-* `~/` or `/` starts browsing folders. **Tab** goes into the chosen folder, **Shift+Tab** goes up.
+* `~/` or `/` starts browsing folders. **Tab** goes into the chosen folder, **Shift+Tab** goes up. **Ctrl+K** there sorts by name, date changed or date created, and shows hidden files.
 * **Search files** looks for names only. **Ctrl+P** picks a type: folders, files, documents, images, videos, audio, archives or code. Type `.pdf` or `ext:pdf` to keep one ending.
 * **Search inside files** looks for words in documents. It uses GNOME's own index.
 * **Recent files** lists what you opened lately.
@@ -18,7 +18,7 @@ The preview lists a file's name, folder, kind, size, dates and, for pictures, th
 
 ## Leave files out
 
-In **Settings**, **Files** you can turn hidden files off, add folders to search, and leave out names, paths or endings such as `*.log`.
+In **Settings**, **Files** you can turn hidden files and mounted drives off, add folders to search (a network folder too), and leave out names, paths or endings such as `*.log`. **Start again** resets all of it.
 
 Ignore files work as `.gitignore` does:
 

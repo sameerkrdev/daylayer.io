@@ -2,7 +2,7 @@
 // The palette's list of what can be done with the chosen result, as Raycast's action panel: the
 // result's name on top, the main actions with their keys as caps, a line, then the rest, and a
 // search line at the foot: typing narrows the list. The palette keeps the keyboard and hands the
-// keys on to handleKey().
+// keys on to handleKey(). The notes window uses it too.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -15,11 +15,17 @@ Panel {
     property int current: 0 // In `shown`.
     property string title // The result the actions are for.
     property string filter
+    property bool searchable: true // Shows the line with the filter.
+    property bool ownKeys: false // Shows only the keys the actions bring, not Enter for the first.
+    property real mostHeight: 400 // The room there is for the panel.
+    property var listKeys: ({}) // With Ctrl; see Palette.qml.
     // The actions that fit the filter, each with its index in `actions`.
     readonly property var shown: actions.map((action, index) => Object.assign({
             index
         }, action)).filter(action => action.title.toLowerCase().includes(filter.toLowerCase()))
     signal chosen(int index)
+    // The keys of one of the actions.
+    signal keysPressed(string keys)
 
     function open(list, name) {
         if (list.length === 0)
@@ -31,15 +37,21 @@ Panel {
         visible = true;
     }
 
-    function handleKey(event) {
+    function handleKey(event, keys) {
         const count = shown.length;
+        const control = event.modifiers & Qt.ControlModifier && !(event.modifiers & Qt.ShiftModifier);
+        const step = control ? listKeys[event.key] : 0;
+        if (keys && actions.some(action => action.keys === keys)) {
+            keysPressed(keys);
+            return true;
+        }
         if (event.key === Qt.Key_Escape && filter !== "")
             filter = "";
-        else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || (event.key === Qt.Key_K && event.modifiers & Qt.ControlModifier))
+        else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab || (event.key === Qt.Key_K && event.modifiers & Qt.ControlModifier && !step))
             visible = false;
-        else if (event.key === Qt.Key_Up && count > 0)
+        else if ((event.key === Qt.Key_Up || step === Qt.Key_Up) && count > 0)
             current = (current + count - 1) % count;
-        else if (event.key === Qt.Key_Down && count > 0)
+        else if ((event.key === Qt.Key_Down || step === Qt.Key_Down) && count > 0)
             current = (current + 1) % count;
         else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && count > 0)
             chosen(shown[current].index);
@@ -94,19 +106,27 @@ Panel {
             font.pointSize: Tokens.textHint
             font.weight: Font.Medium
         }
-        Repeater {
+        ListView {
+            width: parent.width
+            // Scrolls when the palette is too low for all of them.
+            height: Math.min(contentHeight, root.mostHeight - (root.searchable ? 90 : 0))
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            highlightFollowsCurrentItem: false
+            currentIndex: root.current
+            onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
             model: root.shown
 
             // A line above the third action parts the main ones from the rest.
-            Item {
+            delegate: Item {
                 id: action
 
                 required property int index
                 required property var modelData
 
-                readonly property bool parted: index > 0 && modelData.index === 2 && root.filter === ""
+                readonly property bool parted: index > 0 && modelData.index === 2 && root.searchable && root.filter === ""
 
-                width: parent.width
+                width: ListView.view.width
                 height: parted ? 36 + 2 * Tokens.space + 1 : 36
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
@@ -147,8 +167,8 @@ Panel {
                         anchors.right: parent.right
                         anchors.rightMargin: Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
-                        visible: action.modelData.index < 3
-                        trigger: ["↵", "Ctrl+↵", "Alt+↵"][action.modelData.index] ?? ""
+                        visible: trigger !== ""
+                        trigger: (root.ownKeys ? null : ["↵", "Ctrl+↵", "Alt+↵"][action.modelData.index]) ?? action.modelData.keys ?? ""
                         capHeight: 18
                     }
                     MouseArea {
@@ -171,11 +191,13 @@ Panel {
         }
         // The search line, as Raycast's "Search for actions…".
         Rectangle {
+            visible: root.searchable
             width: parent.width
             height: 1
             color: Tokens.border
         }
         Text {
+            visible: root.searchable
             width: parent.width
             leftPadding: Tokens.padSmall
             topPadding: Tokens.padSmall

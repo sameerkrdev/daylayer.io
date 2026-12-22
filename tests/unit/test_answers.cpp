@@ -6,6 +6,7 @@
 #include <QTimeZone>
 
 using namespace daylayer::core;
+using namespace Qt::StringLiterals;
 
 namespace {
 
@@ -252,6 +253,64 @@ private slots:
             QVERIFY2(asked(text).isEmpty(), text);
         }
         QCOMPARE(languageName(QStringLiteral("zh-CN")), QStringLiteral("Chinese"));
+    }
+
+    static void guessesLanguages() {
+        QCOMPARE(guessLanguage(u"Wie geht es dir und was machst du?"_s), u"de"_s);
+        QCOMPARE(guessLanguage(u"where is the station"_s), u"en"_s);
+        QCOMPARE(guessLanguage(u"おはよう日本"_s), u"ja"_s);
+        QCOMPARE(guessLanguage(u"Привіт, як справи"_s), u"uk"_s);
+        QCOMPARE(guessLanguage(u"xyzzy 42"_s), QString());
+    }
+
+    static void cutsTextToTranslate() {
+        const QString sentence = u"Größe zählt nicht. "_s;
+        const QString text = sentence.repeated(60) + u"\n\nEnde"_s;
+        const QStringList parts = translationParts(text);
+        QVERIFY(parts.size() > 1);
+        QCOMPARE(parts.join(QString()), text);
+        for (const QString& part : parts) {
+            QVERIFY(part.toUtf8().size() <= 500);
+        }
+        QVERIFY(translationParts(QString(9000, u'x')).isEmpty()); // More than ten.
+        const QString emoji = u"😀"_s.repeated(300);
+        QCOMPARE(translationParts(emoji).join(QString()), emoji);
+        QVERIFY(translationUrl(u"1 + 1 & 2"_s, u"en"_s, u"de"_s)
+                    .toString(QUrl::FullyEncoded)
+                    .endsWith(u"q=1%20%2B%201%20%26%202&langpair=en%7Cde"));
+    }
+
+    static void readsTranslations() {
+        QCOMPARE(
+            translationIn(R"({"responseStatus":200,"responseData":{"translatedText":"hallo"}})")
+                .text,
+            u"hallo"_s);
+        const Translated wrong =
+            translationIn(R"({"responseStatus":"403","responseDetails":"NO QUERY"})");
+        QVERIFY(wrong.text.isEmpty());
+        QCOMPARE(wrong.problem, u"NO QUERY"_s);
+        QVERIFY(translationIn("not json").text.isEmpty());
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void readsDecimalCommas() {
+        QCOMPARE(withDecimalPoint(u"1,5 + 2,25"_s), u"1.5 + 2.25"_s);
+        QCOMPARE(withDecimalPoint(u"1.234,5"_s), u"1234.5"_s);
+        QCOMPARE(withDecimalPoint(u"1,234"_s), u"1,234"_s); // Thousands, everywhere.
+        QCOMPARE(withDecimalPoint(u"1.234"_s), u"1.234"_s);
+        QCOMPARE(withDecimalPoint(u"min(1,5)"_s), u"min(1,5)"_s);
+        QCOMPARE(withDecimalPoint(u"min(1,5;2)"_s), u"min(1.5,2)"_s);
+        const AnswerSettings comma{.decimalComma = true};
+        const Answer answer =
+            answersTo(u"1000,5 * 2"_s, QDateTime::currentDateTime(), comma).value(0);
+        QCOMPARE(answer.text, u"2.001"_s);
+        QCOMPARE(answer.copy, u"2001"_s);
+        const Answer half =
+            answersTo(u"1234,5 / 1"_s, QDateTime::currentDateTime(), comma).value(0);
+        QCOMPARE(half.text, u"1.234,5"_s);
+        QCOMPARE(half.copy, u"1234,5"_s);
+        QCOMPARE(ungrouped(half.text, true), half.copy);
+        QCOMPARE(answersTo(u"1,234 + 1"_s, QDateTime::currentDateTime()).value(0).copy, u"1235"_s);
     }
 
     void formatsNumbers() {

@@ -1,6 +1,6 @@
 # CMD — Command palette and launcher
 
-**Status:** in progress; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. Not started: CMD-025 to CMD-027 and CMD-029; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
+**Status:** in progress; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. The calendar (CMD-029, CMD-060 to CMD-067) and the cards (CMD-070 to CMD-076) added the same day: the logic is unit tested, reading and adding were checked against a separate Evolution data server and the palette rendered offscreen; not tested by hand or with an online account. Settings, backup, themes, palette keys and scripts (CMD-080 to CMD-104) added on 2026-12-22: unit tested where they have logic and rendered offscreen, not tested by hand. CMD-110 to CMD-127 added the same day: unit tested where they have logic and rendered offscreen, not tested by hand, and the companion part (CMD-118) needs a logout. Not started: CMD-025 to CMD-027; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
 
 One searchable keyboard-first entry point for all modules.
 
@@ -57,6 +57,63 @@ One searchable keyboard-first entry point for all modules.
 | CMD-047 | P1 | Restart an app from its row: quit it and start it again once it has quit (companion) |
 | CMD-048 | P1 | Copy an app's name or the path of its `.desktop` file |
 | CMD-049 | P1 | Leftover files of an app: its folders in `~/.config`, `~/.cache`, `~/.local/share`, `~/.local/state` and `~/.var/app` with the exact name of its id or program, each or all moved to the trash after asking |
+| CMD-060 | P2 | Calendars GNOME already has, read through Evolution's data server, each with a switch |
+| CMD-061 | P2 | Local `.ics` files as calendars, read only |
+| CMD-062 | P2 | My schedule: the next meeting on top, then 60 days by day; search by title, place or person |
+| CMD-063 | P2 | The next meeting on top of the empty palette shortly before it starts, with Enter to join |
+| CMD-064 | P2 | Event actions: join, details, copy the link or details, open in the calendar app, email everyone invited |
+| CMD-065 | P2 | A notification before a meeting, with Join; off at first |
+| CMD-066 | P2 | New event from one line, handed to the calendar app or added to a calendar after a confirmation |
+| CMD-067 | P2 | Copy my free times: the free hours of the next five weekdays |
+| CMD-070 | P2 | Cards: a row of up to four above the empty palette, by keyboard and mouse, chosen and ordered in settings; off at first |
+| CMD-071 | P2 | Card: next event |
+| CMD-072 | P2 | Card: now playing (MPRIS), with play, pause, next and previous |
+| CMD-073 | P2 | Card: focus time left |
+| CMD-074 | P2 | Card: next timer or reminder |
+| CMD-075 | P2 | Card: weather for a place the user names |
+| CMD-076 | P2 | Card: the time in another city |
+| CMD-080 | P1 | Backup: export everything to one file, by part; private parts only when ticked, with a warning; scripts by name only |
+| CMD-081 | P1 | Restore: choose the parts, see what each would change first, a copy of the present state before it, undo from that copy |
+| CMD-082 | P2 | Backups on a schedule to a chosen folder, keeping the last N of this computer; no private parts |
+| CMD-083 | P2 | Lock a backup with a passphrase through GnuPG, when it is installed |
+| CMD-084 | P2 | Colour themes, one for the light and one for the dark look, with built-in ones; Switch theme in the palette |
+| CMD-085 | P2 | Theme editor with a live preview and a warning for contrast under 4.5:1 |
+| CMD-086 | P2 | Import a theme from a file or JSON, strictly checked; export and copy as JSON |
+| CMD-087 | P1 | Shortcuts page: filter by feature, with keys, without keys |
+| CMD-088 | P2 | Suggested keys for commands used often |
+| CMD-089 | P2 | Interface size: normal, large, larger |
+| CMD-090 | P2 | About page: version, changelog, licences |
+| CMD-091 | P2 | Keys as settings: Escape in the palette and the settings window, page keys, Emacs or Vim style list keys |
+| CMD-092 | P2 | Turn off the question before deleting; quitting and emptying the trash still ask |
+| CMD-093 | P2 | More folders to look for apps in |
+| CMD-094 | P2 | Search sensitivity: exact, normal, loose |
+| CMD-095 | P1 | Reorder favourites (Ctrl+Shift+Up and Down) |
+| CMD-096 | P1 | Hide a command from its actions (Ctrl+Shift+D) |
+| CMD-097 | P1 | Open a command's settings from its actions (Ctrl+Shift+,) |
+| CMD-098 | P2 | Report a problem: opens the project's issue page, sends nothing |
+| CMD-099 | P2 | Favourites as icons in the compact palette |
+| CMD-100 | P1 | New script from a template |
+| CMD-101 | P2 | Scripts: working folder, picture icons, dropdown arguments, more folders |
+| CMD-102 | P2 | Scripts as fallback commands for any typed text |
+| CMD-103 | P2 | Settings pages as palette commands (Themes, Keyboard shortcuts, Guide, Back up or restore, About) |
+| CMD-104 | P2 | Past searches with Up on the empty field, in memory only |
+| CMD-110 | P2 | Quick links: an emoji or letter as icon |
+| CMD-111 | P2 | Quick links: pin to the top of the Quick links page |
+| CMD-112 | P2 | Quick links: preview with the address, blanks, options and tags |
+| CMD-113 | P1 | Quick links: "Fill in its fields..." asks for each blank, with its options as a list |
+| CMD-114 | P1 | Translation window: two texts side by side, language pickers, swap, counts, copy and paste; goes online on Ctrl+Enter only |
+| CMD-115 | P2 | Pairs of languages saved as commands ("Translate English to French") |
+| CMD-116 | P2 | The language of a text guessed on this computer |
+| CMD-117 | P1 | Decimal comma in the calculator, by language or setting, `1,234` staying a thousand |
+| CMD-118 | P1 | Paste an answer into the app that was used last (Ctrl+Enter, companion, [ADR 0024](../adr/0024-typing-answers-and-translations.md)) |
+| CMD-119 | P2 | Search the browsers' history, off at first; open tabs planned with a browser extension |
+| CMD-120 | P2 | AppImages in the folders of CMD-093 |
+| CMD-122 | P2 | The last commands run with `>`, in memory |
+| CMD-123 | P2 | The next hours in the weather |
+| CMD-124 | P2 | A tip that suggests one set of keys for your own commands |
+| CMD-125 | P2 | Emoji size, 6 to 12 columns |
+| CMD-126 | P2 | Several emoji at once (Shift+Enter) |
+| CMD-127 | P2 | Emoji found by their names in the computer's languages (15 languages from CLDR) |
 
 ## User experience and implementation
 
@@ -90,9 +147,19 @@ Use the shared palette, keyboard bindings, jobs, artifacts and settings rather t
 - **Shortcuts:** Settings, Shortcuts, or Ctrl+K on a command. A combination works at once while the palette is open. For everywhere, Daylayer asks the GlobalShortcuts portal again with the longer list; GNOME shows its own dialog. Not tested on a real desktop.
 - **Short names:** the same places.
 
+## Calendar and cards
+
+- **Reading:** `app/launcher/calendar.cpp` asks `org.gnome.evolution.dataserver.Sources5` for the calendars the user shows in GNOME and `Calendar8` for their events, from 31 days back to 60 days ahead. It reads when the palette opens (at most once a minute), and every five minutes while reminders are on. With the feature off it reads nothing and forgets what it had. Events stay in memory.
+- **Writing:** only **New event** writes, and only after the palette's own confirmation. Nothing else is changed or deleted.
+- **Calls:** `core::meetingLinkIn` accepts `https` links of known services only. A link opens after a key press or a click, never by itself.
+- **Limits:** an occurrence that was moved out of the 60 days still shows at its old time. Accepting and declining invitations, joining automatically and a menu bar agenda are not built.
+- **Cards** (`app/launcher/widgets.cpp`, `app/qml/palette/WidgetRow.qml`): each belongs to a feature and is left out while that is off. They update when the palette opens and every ten seconds while it is open. The row is off at first: most of its cards belong to features that are off at first too, and it takes the height of two results.
+
 ## Network use
 
-The palette goes online only after the user chooses a row that says so: currency rates (ecb.europa.eu), crypto prices (api.coinbase.com, no account), weather (open-meteo.com), a word's meaning (dictionaryapi.dev), a translation (MyMemory, api.mymemory.translated.net, no key; the text goes there). Pinned calculator answers are saved in `daylayer.conf`; the rest of the calculator history stays in memory. Asking Claude sends the question, or the selected text, to Anthropic through the user's own `claude` program, started without tools. Web searches hand an address to the browser. To search with "the browser's own" engine, Daylayer reads that setting from a Chromium browser's profile; it reads nothing else there, and only when a search is started.
+The weather card is the one exception to the rule below: once the user turns it on and names a place, it asks open-meteo.com when the palette opens, at most every half hour.
+
+The palette goes online only after the user chooses a row that says so: currency rates (ecb.europa.eu), crypto prices (api.coinbase.com, no account), weather (open-meteo.com), a word's meaning (dictionaryapi.dev), a translation (MyMemory, api.mymemory.translated.net, no key; the text goes there). Pinned calculator answers are saved in `daylayer.conf`; the rest of the calculator history stays in memory. Asking Claude sends the question, or the selected text, to Anthropic through the user's own `claude` program, started without tools. Web searches hand an address to the browser. To search with "the browser's own" engine, Daylayer reads that setting from a Chromium browser's profile; it reads nothing else there, and only when a search is started, unless Bookmarks or Browser history is on. Browser history (CMD-119) reads a copy of the browsers' files in `/run/user/<id>`, which goes at once, with the `sqlite3` program; the pages stay in memory until the palette opens again.
 
 Limits: an app or browser that Daylayer starts itself (a browser other than the default, or "Open with...") may show "is ready" instead of coming to the front, because GNOME gives it no activation token. Selected text is read when the page opens, if the desktop offers it.
 

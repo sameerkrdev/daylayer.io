@@ -81,6 +81,17 @@ Column {
                     onToggled: value => Preferences.paletteBookmarks = value
                 }
             }
+            SettingRow {
+                icon: "link"
+                title: qsTr("Browser history")
+                description: qsTr("Adds the command Browser history, which searches the pages you visited in Chrome, Chromium, Brave, Edge, Vivaldi and Firefox. It reads a copy of the browsers' files each time you open it, and forgets them after. Needs the sqlite3 program.")
+
+                Toggle {
+                    checked: Preferences.paletteHistory
+                    label: qsTr("Browser history")
+                    onToggled: value => Preferences.paletteHistory = value
+                }
+            }
             Divider {}
             SettingRow {
                 icon: "link"

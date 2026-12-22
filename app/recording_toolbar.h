@@ -30,6 +30,10 @@ namespace daylayer::app {
 //
 // It is also the bar of a scrolling screenshot (ScrollingBar.qml), with "scroll" as the options'
 // "source". They then also have "automatic" and "lost", and videoSize is the picture's size.
+// And it is the bar of focus time (FocusBar.qml), with "focus" as the source.
+//
+// And it is dictation's pill (DictationPill.qml), with "dictate" as the source, and "level" (0 to
+// 1) and "seconds" in the options. It also writes "cancel".
 
 struct ToolbarState {
     bool recording = false;
@@ -64,6 +68,7 @@ public:
 signals:
     void stopRequested();
     void pauseRequested(bool paused);
+    void cancelRequested(); // Dictation only.
     void recorderCommand(const QByteArray& command);
 
 private:
@@ -133,6 +138,7 @@ private:
     void checkWorkspace();
     void apply(const QJsonObject& message);
     void showWindow();
+    void showWithoutFocus();
 
     QSocketNotifier m_notifier;
     QByteArray m_input;

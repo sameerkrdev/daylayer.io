@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/palette/desktop_entry.h"
 #include "launch.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFile>
+#include <QFileInfo>
 #include <QLocale>
 #include <QMimeDatabase>
 #include <QRegularExpression>
@@ -53,10 +55,33 @@ PaletteItem appItem(const QString& id, const core::DesktopEntry& entry) {
     return result;
 }
 
+// An app in one file, which has no .desktop file (CMD-120).
+PaletteItem appImageItem(const QFileInfo& image) {
+    const QString path = image.filePath();
+    PaletteItem result = item(
+        u"app:"_s + path, image.completeBaseName(), u"icon:grid"_s,
+        {{.title = tr("Open"),
+          .icon = u"play"_s,
+          .run =
+              [path] {
+                  return QFileInfo(path).isExecutable()
+                             ? launch::start({path}, QDir::homePath())
+                             : tr("It may not run yet. Show it in the folder, and allow it to run "
+                                  "as a program in its Properties.");
+              }},
+         {.title = tr("Show the app's file"),
+          .icon = u"folder"_s,
+          .run = [path] { return launch::showInFolder(path); }},
+         copyAction(tr("Copy the path"), path)});
+    result.kind = tr("App");
+    return result;
+}
+
 } // namespace
 
 QStringList appFolders() {
-    return QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
+    return QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation) +
+           preferences::foldersIn(preferences::appsAlsoIn());
 }
 
 QList<InstalledEntry> desktopEntries() {
@@ -66,8 +91,13 @@ QList<InstalledEntry> desktopEntries() {
         qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(u':', Qt::SkipEmptyParts);
     QList<InstalledEntry> result;
     QSet<QString> seen; // The user's own file for an app hides the system's.
+    const QStringList usual =
+        QStandardPaths::standardLocations(QStandardPaths::ApplicationsLocation);
     for (const QString& folder : appFolders()) {
-        QDirIterator files(folder, {u"*.desktop"_s}, QDir::Files, QDirIterator::Subdirectories);
+        // Not deep in a folder the user added, which may be large.
+        QDirIterator files(folder, {u"*.desktop"_s}, QDir::Files,
+                           usual.contains(folder) ? QDirIterator::Subdirectories
+                                                  : QDirIterator::NoIteratorFlags);
         while (files.hasNext()) {
             const QString path = files.next();
             const QString id = QDir(folder).relativeFilePath(path).replace(u'/', u'-');
@@ -176,6 +206,12 @@ Apps installedApps() {
             app.kind = tr("Settings");
             app.keywords << u"settings"_s;
             result.settings.append(app);
+        }
+    }
+    for (const QString& folder : preferences::foldersIn(preferences::appsAlsoIn())) {
+        const QFileInfoList images = QDir(folder).entryInfoList({u"*.AppImage"_s}, QDir::Files);
+        for (const QFileInfo& image : images) {
+            result.apps.append(appImageItem(image));
         }
     }
     std::ranges::sort(result.apps, [](const PaletteItem& a, const PaletteItem& b) {

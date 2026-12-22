@@ -14,6 +14,7 @@ Local-first means content stays on device unless the user intentionally invokes 
 | File rename/move/destruction | Preview, conflict/symlink checks, no overwrite default, journal + undo, trash rather than delete, confirmation for irreversible operations |
 | IPC from other users or rogue processes | Per-user socket permissions, peer credential validation, schema validation, action-level checks; same-user boundary is not a full sandbox |
 | Plugins/scripts with broad permissions | No arbitrary plugins in P0; capability manifest, explicit consent, process isolation, bounded filesystem/network, disable/uninstall; do not claim sandbox until tested |
+| AI provider keys and chats ([ADR 0017](adr/0017-ai-providers.md)) | Keys in the Secret Service or an environment variable, never in settings, logs or arguments; https except to this computer, no redirects; the destination shown before sending; chats in files only the user can read, saving can be turned off; answers load nothing |
 | AI hallucinations or prompt injection | Treat model output as untrusted data; no automatic command execution or file changes, validate proposed actions, require review for risky steps |
 | Supply-chain/model compromise | Signed updates, hashes and model manifest provenance, SBOM, vulnerability scans, opt-in network and rollback path |
 

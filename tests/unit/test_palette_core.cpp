@@ -2,6 +2,8 @@
 #include "core/palette/desktop_entry.h"
 #include "core/palette/fuzzy.h"
 #include "core/palette/palette_store.h"
+#include "core/palette/script_file.h"
+#include "core/palette/suggest_keys.h"
 #include "core/palette/trigger.h"
 
 #include <QFile>
@@ -30,6 +32,77 @@ private slots:
         QCOMPARE(score("fire xyz", "Firefox"), 0);
         QCOMPARE(score(" ", "Firefox"), 0);
         QCOMPARE(matchScore("frfx", "Firefox", Match::Strict), 0);
+        QCOMPARE(score("rfx", "Firefox"), 0);
+        QVERIFY(matchScore("rfx", "Firefox", Match::Loose) > 0);
+        QVERIFY(matchScore("frfx", "Firefox", Match::Loose) >
+                matchScore("rfx", "Firefox", Match::Loose));
+        QCOMPARE(matchScore("xyz", "Firefox", Match::Loose), 0);
+    }
+
+    void suggestsFreeKeys() {
+        QCOMPARE(suggestKeys("Clipboard history", {}), QString("Ctrl+Alt+C"));
+        QCOMPARE(suggestKeys("Clipboard history", {"Ctrl+Alt+C"}), QString("Ctrl+Alt+H"));
+        QCOMPARE(suggestKeys("Clip", {"Ctrl+Alt+C"}), QString("Ctrl+Alt+L"));
+        QCOMPARE(suggestKeys("T", {}), QString()); // GNOME's terminal.
+        QCOMPARE(suggestKeys("\u0964 12", {}), QString());
+    }
+
+    void readsScriptHeads() {
+        const QString head = "#!/bin/sh\n# @raycast.title  Deploy it \n// @daylayer.mode silent\n";
+        QCOMPARE(scriptField(head, "title"), QString("Deploy it"));
+        QCOMPARE(scriptField(head, "mode"), QString("silent"));
+        QCOMPARE(scriptField(head, "icon"), QString());
+        const ScriptArgument plain = scriptArgument(R"({"type": "text", "placeholder": "Name"})");
+        QCOMPARE(plain.prompt, QString("Name"));
+        QVERIFY(plain.choices.isEmpty());
+        const ScriptArgument list = scriptArgument(
+            R"({"type": "dropdown", "data": [{"title": "Test", "value": "t"}, {"value": "p"}, {}]})");
+        QCOMPARE(list.choices.size(), 2);
+        QCOMPARE(list.choices.at(0).second, QString("t"));
+        QCOMPARE(list.choices.at(1).first, QString("p"));
+    }
+
+    void resolvesScriptPaths() {
+        QCOMPARE(scriptPath("~/work", "/s", "/home/a"), QString("/home/a/work"));
+        QCOMPARE(scriptPath("~", "/s", "/home/a"), QString("/home/a"));
+        QCOMPARE(scriptPath("icons/a.png", "/s", "/home/a"), QString("/s/icons/a.png"));
+        QCOMPARE(scriptPath("..", "/s/t", "/home/a"), QString("/s"));
+        QCOMPARE(scriptPath("/srv", "/s", "/home/a"), QString("/srv"));
+        QCOMPARE(scriptPath("https://example.org/a.png", "/s", "/home/a"), QString());
+        QCOMPARE(scriptPath("", "/s", "/home/a"), QString());
+    }
+
+    void writesScriptsToStartFrom() {
+        QCOMPARE(scriptFileName("Say hello!", ScriptLanguage::Shell), QString("say-hello.sh"));
+        QCOMPARE(scriptFileName("../..", ScriptLanguage::Python), QString("script.py"));
+        const QString text =
+            QString::fromUtf8(scriptTemplate("Say\nrm -rf", ScriptLanguage::Shell));
+        QVERIFY(text.startsWith("#!/bin/sh\n"));
+        QCOMPARE(scriptField(text, "title"), QString("Say rm -rf"));
+        QCOMPARE(scriptField(text, "mode"), QString("fullOutput"));
+        QCOMPARE(scriptField(text, "argument1"), QString()); // Only an example yet.
+    }
+
+    void movesFavoritesAndRestores() {
+        const QTemporaryDir dir;
+        PaletteStore store(dir.filePath("palette.json"));
+        for (const char* id : {"a", "b", "c"}) {
+            store.setFavorite(id, true);
+        }
+        store.moveFavorite("c", "a");
+        QCOMPARE(store.favorites(), QStringList({"c", "a", "b"}));
+        store.moveFavorite("c", "missing");
+        QCOMPARE(store.favorites(), QStringList({"c", "a", "b"}));
+        store.setAlias("a", "x");
+        store.setFallback("script:a.sh", true);
+        const QJsonObject before = store.data();
+        store.setAlias("b", "y");
+        store.setFallback("script:a.sh", false);
+        store.restore(before);
+        QCOMPARE(store.data(), before);
+        QCOMPARE(store.alias("b"), QString());
+        QCOMPARE(PaletteStore(dir.filePath("palette.json")).fallbacks(),
+                 QStringList{"script:a.sh"});
     }
 
     void readsDesktopEntries() {
@@ -132,6 +205,7 @@ private slots:
         QCOMPARE(gnomeAccelerator("Meta+Shift+Space"), QString("<Super><Shift>space"));
         QCOMPARE(gnomeAccelerator("Ctrl++"), QString("<Control>plus"));
         QCOMPARE(gnomeAccelerator("F5"), QString("F5"));
+        QCOMPARE(gnomeAccelerator("Hyper+E"), QString("<Hyper>e"));
     }
 
     void startsOverOnADamagedFile() {

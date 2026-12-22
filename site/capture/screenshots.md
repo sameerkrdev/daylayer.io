@@ -50,6 +50,10 @@ Open **Screenshots and recordings** in the palette. Your captures show in a grid
 
 **Enter** copies the picture. **Ctrl+K** opens it, shows it in its folder or moves it to the trash. **Copy the newest screenshot** copies the last one without opening the list.
 
+To see pictures and videos from other folders there too, add them in **Settings**, **Screenshot**, **Also list pictures and videos from**.
+
+**Clean up old screenshots** moves the ones older than 7, 30, 90 or 365 days to the trash, after asking. It leaves the folders you added alone.
+
 Searching the text inside screenshots is not there yet. The list and the filters are not tested by hand yet.
 
 ## Good to know

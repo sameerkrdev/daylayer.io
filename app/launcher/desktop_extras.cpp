@@ -1,0 +1,373 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "desktop_extras.h"
+
+#include "core/desktop/desktop_settings.h"
+#include "core/desktop/streams.h"
+#include "core/desktop/year_store.h"
+#include "launch.h"
+#include "palette_model.h"
+#include "preferences.h"
+#include "sources.h"
+
+#include <QDir>
+#include <QFile>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QUrl>
+
+#include <algorithm>
+#include <chrono>
+#include <utility>
+
+namespace daylayer::app {
+
+using namespace Qt::StringLiterals;
+
+namespace {
+
+using sources::item;
+using After = PaletteAction::After;
+
+constexpr int kYearRows = 5;
+const QString kInputs = u"org.gnome.desktop.input-sources"_s;
+const QString kOptions = u"xkb-options"_s;
+const QString kOptionsBefore = u"keyboard/optionsBeforeHyper"_s;
+
+// Texts of the palette, translated there.
+QString text(const char* source) {
+    return sources::tr(source);
+}
+
+std::optional<QStringList> keyboardOptions() {
+    bool ok = false;
+    const QString written = launch::output({u"gsettings"_s, u"get"_s, kInputs, kOptions}, ok);
+    return ok ? std::optional(core::textList(written)) : std::nullopt;
+}
+
+core::YearStore yearStore() {
+    return core::YearStore(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+                           u"/daylayer/year.json"_s);
+}
+
+// The volume of apps.
+
+// Runs a command and shows the volumes anew.
+QString change(const ToolHost& host, const QStringList& command) {
+    bool done = false;
+    const QString said = launch::output(command, done);
+    host.model->refresh();
+    return done ? QString() : said;
+}
+
+QStringList volumeCommand(const QString& stream, const QString& level) {
+    return {u"wpctl"_s, u"set-volume"_s, u"-l"_s, u"1"_s, stream, level};
+}
+
+QString askVolume(const ToolHost& host, const QString& stream, const QString& app) {
+    host.ask(text("Volume of %1").arg(app), text("A number from 0 to 100"),
+             [&host, stream](const QString& typed) {
+                 bool number = false;
+                 const int percent = QString(typed).remove(u'%').trimmed().toInt(&number);
+                 constexpr int kMost = 100;
+                 return number && percent >= 0 && percent <= kMost
+                            ? change(host, volumeCommand(stream, QString::number(percent) + u'%'))
+                            : text("Type a number from 0 to 100.");
+             },
+             {});
+    return {};
+}
+
+QList<PaletteItem> volumeRows(const ToolHost& host) {
+    bool ok = false;
+    const QString dump = launch::output({u"pw-dump"_s}, ok);
+    QList<PaletteItem> result;
+    for (const core::Stream& stream : core::streamsOf(ok ? dump.toUtf8() : QByteArray())) {
+        if (!stream.playing) {
+            continue;
+        }
+        const QString id = QString::number(stream.id);
+        const auto action = [&host](const QString& title, const QString& icon,
+                                    const QStringList& command) {
+            return PaletteAction{.title = title,
+                                 .icon = icon,
+                                 .run = [&host, command] { return change(host, command); },
+                                 .after = After::Stay};
+        };
+        const PaletteAction exact{
+            .title = text("Set its volume..."),
+            .icon = u"sliders"_s,
+            .run = [&host, id, app = stream.app] { return askVolume(host, id, app); },
+            .after = After::Stay};
+        PaletteItem row =
+            item({}, stream.app, stream.muted ? u"icon:soundOff"_s : u"icon:sound"_s,
+                 {action(stream.muted ? text("Turn its sound on") : text("Mute it"), u"soundOff"_s,
+                         {u"wpctl"_s, u"set-mute"_s, id, u"toggle"_s}),
+                  action(text("Louder"), u"plus"_s, volumeCommand(id, u"10%+"_s)),
+                  action(text("Quieter"), u"minus"_s, volumeCommand(id, u"10%-"_s)), exact});
+        row.subtitle = stream.title;
+        row.kind = stream.muted ? text("Muted") : u"%1 %"_s.arg(stream.volume);
+        result << row;
+    }
+    if (result.isEmpty()) {
+        result << item({}, ok ? text("No app plays sound now.") : dump, u"icon:info"_s, {});
+    }
+    return result;
+}
+
+// Games.
+
+// Steam's own library folders. shortcut: only the library in the home folder; read
+// libraryfolders.vdf when people keep games on other drives.
+QList<PaletteItem> steamGames() {
+    QList<PaletteItem> result;
+    QStringList seen;
+    for (const QString& root : {u"/.local/share/Steam/steamapps"_s, u"/.steam/steam/steamapps"_s,
+                                u"/.var/app/com.valvesoftware.Steam/data/Steam/steamapps"_s,
+                                u"/snap/steam/common/.local/share/Steam/steamapps"_s}) {
+        const QDir folder(QDir::homePath() + root);
+        for (const QString& name : folder.entryList({u"appmanifest_*.acf"_s}, QDir::Files)) {
+            QFile file(folder.filePath(name));
+            constexpr qint64 kMost = 200'000;
+            const core::SteamGame game = file.open(QIODevice::ReadOnly)
+                                             ? core::steamGame(QString::fromUtf8(file.read(kMost)))
+                                             : core::SteamGame();
+            if (game.id.isEmpty() || seen.contains(game.id)) {
+                continue;
+            }
+            seen << game.id;
+            const QUrl link(u"steam://rungameid/"_s + game.id);
+            PaletteItem row = item({}, game.name, u"app:steam"_s,
+                                   {{.title = text("Play"), .icon = u"play"_s, .run = [link] {
+                                         return launch::open(link);
+                                     }}});
+            row.kind = u"Steam"_s;
+            result << row;
+        }
+    }
+    return result;
+}
+
+QList<PaletteItem> gameRows() {
+    QList<PaletteItem> result = steamGames();
+    for (const sources::InstalledEntry& app : sources::desktopEntries()) {
+        const bool listed = std::ranges::count(result, app.entry.name, &PaletteItem::title) > 0;
+        if (!app.entry.noDisplay && !listed &&
+            app.entry.categories.contains(u"Game"_s, Qt::CaseInsensitive)) {
+            result << item({}, app.entry.name, u"app:"_s + app.entry.icon,
+                           {{.title = text("Play"), .icon = u"play"_s, .run = [id = app.id] {
+                                 return launch::start(sources::appCommand(u"app:"_s + id));
+                             }}});
+        }
+    }
+    std::ranges::sort(result, [](const PaletteItem& a, const PaletteItem& b) {
+        return a.title.compare(b.title, Qt::CaseInsensitive) < 0;
+    });
+    if (result.isEmpty()) {
+        result << item({}, text("No games were found."), u"icon:info"_s, {});
+    }
+    return result;
+}
+
+// The year.
+
+QList<PaletteItem> yearRows(const ToolHost& host) {
+    const int number = QDate::currentDate().year();
+    const core::YearStore::Year year = yearStore().year(number);
+    if (!preferences::yearCounts() && year.opened == 0) {
+        return {item({},
+                     text("Counting is off. Turn it on in Settings, General, to see your year."),
+                     u"icon:info"_s, {})};
+    }
+    QStringList lines;
+    QList<PaletteItem> result;
+    const auto add = [&](const QString& title, const QString& subtitle, const QString& icon) {
+        PaletteItem row = item({}, title, u"icon:"_s + icon, {});
+        row.subtitle = subtitle;
+        lines << (subtitle.isEmpty() ? title : u"%1 (%2)"_s.arg(title, subtitle));
+        result << row;
+    };
+    int commands = 0;
+    for (const core::YearStore::Used& used : year.used) {
+        commands += used.count;
+    }
+    add(text("Daylayer opened %1 times").arg(year.opened), text("on %1 days").arg(year.days),
+        u"star"_s);
+    add(text("%1 commands and apps started").arg(commands), {}, u"play"_s);
+    if (year.focusSessions > 0) {
+        add(text("%1 hours of focus time").arg(year.focusMinutes / 60.0, 0, 'f', 1),
+            text("in %1 sessions").arg(year.focusSessions), u"timer"_s);
+    }
+    for (const bool apps : {true, false}) {
+        int place = 0;
+        for (const core::YearStore::Used& used : year.used) {
+            if (used.id.startsWith(u"app:") == apps && place < kYearRows) {
+                ++place;
+                add(u"%1. %2"_s.arg(place).arg(used.title),
+                    (apps ? text("app, %1 times") : text("command, %1 times")).arg(used.count),
+                    apps ? u"grid"_s : u"keyboard"_s);
+            }
+        }
+    }
+    const QString all = text("My %1 with Daylayer").arg(number) + u'\n' + lines.join(u'\n');
+    for (PaletteItem& row : result) {
+        row.actions = {sources::copyAction(text("Copy the summary"), all)};
+    }
+    result << item({}, text("Forget all counts"), u"icon:trash"_s,
+                   {{.title = text("Forget them"),
+                     .icon = u"trash"_s,
+                     .run =
+                         [&host] {
+                             const QString said = DesktopExtras::clearYear();
+                             host.model->refresh();
+                             return said;
+                         },
+                     .after = After::Confirm}});
+    return result;
+}
+
+PaletteItem hyperCommand(bool on) {
+    PaletteItem result = item(
+        on ? u"system.hyper-on"_s : u"system.hyper-off"_s,
+        on ? text("Use Caps Lock as the Hyper key") : text("Give Caps Lock its job back"),
+        u"icon:keyboard"_s, {{.title = text("Run"), .icon = u"play"_s, .run = [on] {
+                                  DesktopExtras extras;
+                                  extras.setHyper(on);
+                                  return DesktopExtras::hyper() == on
+                                             ? QString()
+                                             : text("GNOME did not change its keyboard options.");
+                              }}});
+    result.kind = text("System");
+    result.keywords = {u"modifier capslock remap keyboard"_s};
+    return result;
+}
+
+} // namespace
+
+DesktopExtras::DesktopExtras(QObject* parent) : QObject(parent) {
+    using namespace std::chrono_literals;
+    m_later.setSingleShot(true);
+    m_later.setInterval(1s); // QML's Settings writes after half a second.
+    connect(&m_later, &QTimer::timeout, this, &DesktopExtras::settingsChanged);
+}
+
+bool DesktopExtras::hasHyper() {
+    return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(u"GNOME") &&
+           !QStandardPaths::findExecutable(u"gsettings"_s).isEmpty();
+}
+
+bool DesktopExtras::hyper() {
+    return hasHyper() && core::hasHyper(keyboardOptions().value_or(QStringList()));
+}
+
+void DesktopExtras::setHyper(bool on) {
+    const std::optional<QStringList> options = keyboardOptions();
+    if (!options || core::hasHyper(*options) == on) {
+        emit hyperChanged();
+        return;
+    }
+    QSettings settings;
+    if (on) {
+        settings.setValue(kOptionsBefore, *options);
+    }
+    const QStringList changed =
+        on ? core::withHyper(*options)
+           : core::withoutHyper(*options, settings.value(kOptionsBefore).toStringList());
+    bool ok = false;
+    const QString said = launch::output(
+        {u"gsettings"_s, u"set"_s, kInputs, kOptions, core::writtenList(changed)}, ok);
+    if (!ok) {
+        qWarning().noquote() << said;
+    }
+    emit hyperChanged();
+}
+
+QString DesktopExtras::clearYear() {
+    return yearStore().clear() ? tr("All counts are gone.")
+                               : tr("The counts could not be deleted.");
+}
+
+void extras::countOpened() {
+    if (preferences::yearCounts()) {
+        yearStore().opened(QDate::currentDate());
+    }
+}
+
+void extras::countUsed(const QString& id, const QString& title) {
+    if (preferences::yearCounts()) {
+        yearStore().used(id, title, QDate::currentDate());
+    }
+}
+
+void extras::countFocus(int minutes) {
+    if (preferences::yearCounts() && minutes > 0) {
+        yearStore().focused(minutes, QDate::currentDate());
+    }
+}
+
+QList<PaletteItem> extras::commands(const ToolHost& host) {
+    const auto has = [](const QString& program) {
+        return !QStandardPaths::findExecutable(program).isEmpty();
+    };
+    QList<PaletteItem> result;
+    if (has(u"wpctl"_s) && has(u"pw-dump"_s)) {
+        result << host.pageCommand(u"app-volume"_s, u"sound"_s,
+                                   {u"mixer per app louder quieter mute audio"_s},
+                                   {.title = text("Volume of apps"),
+                                    .placeholder = text("Search apps that play sound"),
+                                    .items = [&host](const QString&) { return volumeRows(host); }});
+    }
+    result << host.pageCommand(u"games"_s, u"play"_s, {u"steam play library launcher"_s},
+                               {.title = text("Games"),
+                                .placeholder = text("Search games"),
+                                .items = [](const QString&) { return gameRows(); }});
+    result << host.pageCommand(u"year"_s, u"star"_s,
+                               {u"wrapped statistics summary most used review"_s},
+                               {.title = text("My year with Daylayer"),
+                                .placeholder = text("Search"),
+                                .items = [&host](const QString&) { return yearRows(host); }});
+    if (DesktopExtras::hasHyper()) {
+        result << hyperCommand(true) << hyperCommand(false);
+    }
+    return result;
+}
+
+DarkSchedule::DarkSchedule() {
+    m_next.setSingleShot(true);
+    connect(&m_next, &QTimer::timeout, this, &DarkSchedule::check);
+    QTimer::singleShot(0, this, &DarkSchedule::check);
+}
+
+void DarkSchedule::update() {
+    const QString now = u"%1 %2 %3"_s.arg(preferences::darkSchedule())
+                            .arg(preferences::darkFrom(), preferences::darkUntil());
+    if (now != std::exchange(m_settings, now)) {
+        m_last = -1; // Otherwise what the user chose meanwhile stays.
+    }
+    check();
+}
+
+void DarkSchedule::check() {
+    m_next.stop();
+    const QTime from = QTime::fromString(preferences::darkFrom(), u"H:mm"_s);
+    const QTime until = QTime::fromString(preferences::darkUntil(), u"H:mm"_s);
+    if (!preferences::darkSchedule() || !from.isValid() || !until.isValid() || from == until) {
+        return;
+    }
+    const QDateTime now = QDateTime::currentDateTime();
+    const int dark = core::isDark(now.time(), from, until) ? 1 : 0;
+    if (dark != m_last && preferences::extensionOn(u"systemCommands"_s)) {
+        const QString problem =
+            launch::start({u"gsettings"_s, u"set"_s, u"org.gnome.desktop.interface"_s,
+                           u"color-scheme"_s, dark == 1 ? u"prefer-dark"_s : u"default"_s});
+        if (!problem.isEmpty()) {
+            qWarning().noquote() << problem;
+        }
+        m_last = dark;
+    }
+    // Timers stand still while the computer sleeps, so it looks now and then.
+    constexpr qint64 kMostWait = qint64{15} * 60 * 1000;
+    const qint64 wait = now.msecsTo(core::nextChange(now, from, until));
+    m_next.start(static_cast<int>(std::clamp<qint64>(wait + 500, 1000, kMostWait)));
+}
+
+} // namespace daylayer::app

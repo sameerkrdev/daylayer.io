@@ -5,6 +5,7 @@
 #include "platform/linux/screenshot_portal.h"
 #include "recording_toolbar.h"
 #include "scroll_capture.h"
+#include "vision/picture_reader.h"
 
 #include <QDBusUnixFileDescriptor>
 #include <QImage>
@@ -56,7 +57,8 @@ class CaptureController : public QObject {
     QML_UNCREATABLE("Created in C++")
 
 public:
-    enum class Mode : std::uint8_t { Screenshot, Record };
+    // Text copies what is written in the area; no picture is saved (AI-001).
+    enum class Mode : std::uint8_t { Screenshot, Record, Text };
 
     CaptureController(Palette& palette, Studio& studio, QString appId, QObject* parent = nullptr);
     ~CaptureController() override;
@@ -76,6 +78,9 @@ public:
     Q_INVOKABLE bool finishScreenshot(int screen, const QRectF& selection,
                                       const QVariantList& marks, const QVariantList& outline,
                                       const QVariantMap& frame);
+    // Copies the text in the area and closes the overlay, which stays open while it is read:
+    // GNOME takes nothing for the clipboard from a program without the keyboard.
+    Q_INVOKABLE void readText(int screen, const QRectF& selection);
     // Like finishScreenshot(), but opens the result in the image editor to frame and export it.
     Q_INVOKABLE void openInEditor(int screen, const QRectF& selection, const QVariantList& marks,
                                   const QVariantList& outline);
@@ -98,6 +103,8 @@ public:
 
 signals:
     void imageChosen(int screen, const QUrl& url);
+    // What readText() found, unless it is only text.
+    void pictureRead(const Reading& reading);
 
 private:
     void finishScrolling(const QImage& picture);
@@ -138,6 +145,7 @@ private:
     bool m_busy = false;
     bool m_granting = false;
     bool m_pointerPlaced = false;
+    int m_reading = 0; // Goes up when a reading starts or the overlay closes.
     platform::ScreenshotPortal m_screenshot;
     FrozenFrames* m_frames = nullptr; // Owned by the QML engine.
     QList<QPointer<QQuickWindow>> m_overlays;

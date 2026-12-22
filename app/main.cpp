@@ -4,6 +4,7 @@
 #include "core/palette/trigger.h"
 
 #ifdef Q_OS_LINUX
+#include "backup.h"
 #include "capture_controller.h"
 #include "launcher/launcher.h"
 #include "launcher/sources.h"
@@ -37,6 +38,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <tuple>
 
 namespace {
 
@@ -127,6 +129,12 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                               studio.openCode({});
                           });
     }
+    if (preferences::extensionOn(QStringLiteral("reader"))) {
+        result << command(QStringLiteral("capture.read-text"),
+                          QStringLiteral("Copy text from the screen"), QStringLiteral("text"),
+                          {QStringLiteral("ocr extract recognise read qr code barcode scan")},
+                          [&capture] { capture.begin(Mode::Text, {}); });
+    }
     if (preferences::recordingEnabled()) {
         result << command(QStringLiteral("capture.record"), QStringLiteral("Record the screen"),
                           QStringLiteral("record"), {QStringLiteral("video stop recording")},
@@ -145,6 +153,38 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           palette.hide();
                           settings.show({}, QStringLiteral("home"));
                       });
+    result << command(QStringLiteral("app.widgets"), QStringLiteral("Choose the palette's cards"),
+                      QStringLiteral("grid"), {QStringLiteral("widgets manage cards row")},
+                      [&palette, &settings] {
+                          palette.hide();
+                          settings.show({}, QStringLiteral("widgets"));
+                      });
+    // Settings pages of their own.
+    for (const auto& [page, title, icon, keywords] :
+         {std::tuple{QStringLiteral("themes"), QStringLiteral("Themes"), QStringLiteral("theme"),
+                     QStringLiteral("colours colors editor appearance")},
+          std::tuple{QStringLiteral("shortcuts"), QStringLiteral("Keyboard shortcuts"),
+                     QStringLiteral("keyboard"), QStringLiteral("keys hotkeys alias short names")},
+          std::tuple{QStringLiteral("guide"), QStringLiteral("Guide"), QStringLiteral("info"),
+                     QStringLiteral("help examples what can daylayer do")},
+          std::tuple{QStringLiteral("backup"), QStringLiteral("Back up or restore"),
+                     QStringLiteral("layers"), QStringLiteral("export import settings sync")},
+          std::tuple{QStringLiteral("about"), QStringLiteral("About Daylayer"),
+                     QStringLiteral("info"), QStringLiteral("version changelog licence news")}}) {
+        result << command(QStringLiteral("app.") + page, title, icon, {keywords},
+                          [&palette, &settings, page] {
+                              palette.hide();
+                              settings.show({}, page);
+                          });
+    }
+    PaletteItem report = command(
+        QStringLiteral("app.report"), QStringLiteral("Report a problem"), QStringLiteral("bell"),
+        {QStringLiteral("bug feedback issue feature request github")}, [&palette, &settings] {
+            palette.hide();
+            settings.reportProblem();
+        });
+    report.subtitle = QStringLiteral("Opens the project's issue page in your browser");
+    result << report;
     result << command(QStringLiteral("app.quit"), QStringLiteral("Quit Daylayer"),
                       QStringLiteral("power"), {QStringLiteral("exit close")},
                       [] { QCoreApplication::quit(); });
@@ -170,6 +210,12 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
         if (preferences::extensionOn(id == u"emoji" ? QStringLiteral("everyday") : id)) {
             launcher.openPicker(id, token);
         }
+    } else if (id == u"read-text") {
+        if (preferences::extensionOn(QStringLiteral("reader"))) {
+            capture.begin(CaptureController::Mode::Text, token);
+        }
+    } else if (id == u"dictate") {
+        launcher.dictate(token);
     } else {
         return false;
     }
@@ -214,7 +260,10 @@ portalList(const QList<daylayer::core::PaletteStore::Shortcut>& shortcuts) {
     for (const auto& shortcut : shortcuts) {
         all.append({.id = shortcut.id,
                     .description = shortcut.title,
-                    .preferredTrigger = daylayer::core::portalTrigger(shortcut.keys)});
+                    // The portal has no name for Hyper: the desktop asks for other keys.
+                    .preferredTrigger = shortcut.keys.contains(QStringLiteral("Hyper"))
+                                            ? QString()
+                                            : daylayer::core::portalTrigger(shortcut.keys)});
     }
     return all;
 }
@@ -259,12 +308,15 @@ void setUpShortcuts(const ShortcutParts& keys) {
     startWait->setSingleShot(true);
     startWait->start(kCompanionWait);
     auto ran = std::make_shared<bool>(false);
-    const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, bindThroughPortal,
-                                startWait, ran] {
+    const daylayer::app::FrontWatch& front = keys.launcher->frontWatch();
+    const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, &front,
+                                bindThroughPortal, startWait, ran] {
         if (Companion::isRunning()) {
             *ran = true;
             shortcuts.stop();
-            companion.grabKeys(shortcutList(store));
+            // None while an app fills the screen, if the user wants that (SYS-062).
+            companion.grabKeys(front.keysRest() ? QList<daylayer::core::PaletteStore::Shortcut>()
+                                                : shortcutList(store));
         } else if (!Companion::isTurnedOn() || (!*ran && !startWait->isActive())) {
             bindThroughPortal();
         } else {
@@ -272,6 +324,7 @@ void setUpShortcuts(const ShortcutParts& keys) {
         }
     };
     QObject::connect(startWait, &QTimer::timeout, bindShortcuts);
+    QObject::connect(&front, &daylayer::app::FrontWatch::keysRestChanged, bindShortcuts);
     QObject::connect(&shortcuts, &GlobalShortcuts::activated, activate);
     QObject::connect(&companion, &Companion::keyPressed, activate);
     QObject::connect(&shortcuts, &GlobalShortcuts::ready, [&settings](const QVariantMap& triggers) {
@@ -303,6 +356,26 @@ void setUpShortcuts(const ShortcutParts& keys) {
     QObject::connect(keys.companionWatcher, &QDBusServiceWatcher::serviceOwnerChanged,
                      bindShortcuts);
     bindShortcuts();
+}
+
+// Runs a command from a shortcut or from `daylayer run`.
+void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher, const QString& id,
+             const QString& token) {
+    if (launcher.openOwnWindow(id, token)) {
+        return;
+    }
+    if (id.startsWith(u"notes.")) {
+        launcher.notes().run(id, token); // A window of its own, which needs the token.
+        return;
+    }
+    // Pages open in the palette.
+    const bool page = id.startsWith(u"page.");
+    if (page) {
+        palette.show(token);
+    }
+    if (!palette.model().runById(id) && !page) {
+        palette.show(token);
+    }
 }
 #endif
 
@@ -389,6 +462,7 @@ int main(int argc, char* argv[]) {
     }
 #ifdef Q_OS_LINUX
     daylayer::app::Launcher launcher(palette, store);
+    palette.setAi(&launcher.ai());
 #endif
     QObject::connect(&server, &InstanceServer::toggleRequested, &palette,
                      &daylayer::app::Palette::toggle);
@@ -411,8 +485,19 @@ int main(int argc, char* argv[]) {
     QDBusConnection::sessionBus().registerService(QStringLiteral(DAYLAYER_APP_ID));
     Studio studio(palette.engine());
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
+    daylayer::app::Backup backup(palette.engine(), store, palette.model(), launcher);
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
-                            store);
+                            launcher.calendar(), store, backup);
+    settings.setAi(&launcher.ai());
+    QObject::connect(&backup, &daylayer::app::Backup::restored, &launcher, [&palette, &launcher] {
+        launcher.readAgain();
+        emit palette.model().shortcutsChanged();
+    });
+    QObject::connect(&palette.model(), &daylayer::app::PaletteModel::settingsWanted, &settings,
+                     [&settings](const QString& id) {
+                         const QString feature = daylayer::app::Launcher::featureOf(id);
+                         settings.showFeature(feature);
+                     });
     const auto listCommands = [&] {
         palette.model().setGroup(QStringLiteral("Daylayer"),
                                  moduleCommands(palette, capture, studio, settings),
@@ -423,18 +508,7 @@ int main(int argc, char* argv[]) {
     listCommands();
     QObject::connect(&palette, &Palette::aboutToShow, listCommands);
     const auto runCommand = [&palette, &launcher](const QString& id, const QString& token) {
-        if (id == u"page.emoji" || id == u"page.clipboard" || id == u"page.snippets") {
-            launcher.openPicker(id.sliced(5), token); // Its own window, from when it was a page.
-            return;
-        }
-        // Pages open in the palette.
-        const bool page = id.startsWith(u"page.");
-        if (page) {
-            palette.show(token);
-        }
-        if (!palette.model().runById(id) && !page) {
-            palette.show(token);
-        }
+        runById(palette, launcher, id, token);
     };
     QObject::connect(&server, &InstanceServer::runRequested, runCommand);
     QObject::connect(&settings, &SettingsWindow::paletteWanted, &palette,
@@ -442,6 +516,14 @@ int main(int argc, char* argv[]) {
                          palette.show({});
                          palette.search(text);
                      });
+    QObject::connect(&launcher, &daylayer::app::Launcher::settingsWanted, &settings,
+                     [&settings](const QString& feature) { settings.show({}, feature); });
+    const auto showReading = [&palette, &launcher](const daylayer::app::Reading& reading) {
+        palette.show({});
+        launcher.showReading(QStringLiteral("Text in the picture"), reading);
+    };
+    QObject::connect(&capture, &CaptureController::pictureRead, showReading);
+    QObject::connect(&studio, &Studio::pictureRead, showReading);
     QObject::connect(&server, &InstanceServer::openRequested, &settings,
                      [&settings](const QString& token) { settings.show(token); });
 

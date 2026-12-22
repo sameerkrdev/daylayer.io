@@ -16,7 +16,9 @@
 #include <QRegularExpression>
 #include <QUrlQuery>
 
+#include <algorithm>
 #include <chrono>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -57,6 +59,28 @@ QString skyOf(int code) {
 
 QString degrees(const QJsonValue& value) {
     return QString::number(qRound(value.toDouble())) + u"°C"_s;
+}
+
+// Every third hour of the next twelve, and the greatest chance of rain in them; empty when the
+// service said nothing (CMD-123).
+std::pair<QString, QString> nextHours(const QJsonObject& hourly) {
+    constexpr qsizetype kStep = 3;
+    const QJsonArray times = hourly.value(u"time"_s).toArray();
+    const QJsonArray warmth = hourly.value(u"temperature_2m"_s).toArray();
+    const QJsonArray rain = hourly.value(u"precipitation_probability"_s).toArray();
+    QStringList parts;
+    int most = 0;
+    for (qsizetype hour = 0; hour < std::min(times.size(), warmth.size()); ++hour) {
+        most = std::max(most, qRound(rain.at(hour).toDouble()));
+        if (hour > 0 && hour % kStep == 0) {
+            parts.append(u"%1 %2"_s.arg(times.at(hour).toString().section(u'T', 1),
+                                        degrees(warmth.at(hour))));
+        }
+    }
+    return parts.isEmpty()
+               ? std::pair<QString, QString>()
+               : std::pair(parts.join(u",  "_s),
+                           sources::tr("The next hours, chance of rain up to %1%").arg(most));
 }
 
 } // namespace
@@ -106,6 +130,24 @@ QList<PaletteItem> Lookup::answers(const QString& query) {
     ask.subtitle =
         weather ? sources::tr("Asks open-meteo.com") : sources::tr("Asks dictionaryapi.dev");
     return {ask};
+}
+
+QStringList Lookup::weatherNow(const QString& place) {
+    const QString key = u"weather:"_s + place.toLower();
+    const QList<Line> lines = m_found.value(key);
+    const bool known = lines.size() > 1; // One line says that nothing was found.
+    const auto wait = known ? 30min : 2min;
+    QElapsedTimer& asked = m_asked[key];
+    if (!asked.isValid() || asked.durationElapsed() > wait) {
+        asked.start();
+        findWeather(key, place);
+    }
+    if (lines.isEmpty()) {
+        return {};
+    }
+    // "1°C to 7°C, rain" is today's; the card has room for the span only.
+    return known ? QStringList{lines.constFirst().first, lines.at(1).first.section(u',', 0, 0)}
+                 : QStringList{lines.constFirst().first};
 }
 
 QList<PaletteItem> Lookup::translation(const QString& query) {
@@ -169,23 +211,16 @@ QList<PaletteItem> Lookup::translation(const QString& query) {
 
 void Lookup::translate(const QString& key, const QString& text, const QString& from,
                        const QString& to) {
-    QUrl url(u"https://api.mymemory.translated.net/get"_s);
-    url.setQuery(QUrlQuery{{u"q"_s, text}, {u"langpair"_s, from + u'|' + to}});
-    get(url, [this, key](const QByteArray& reply) {
-        const QJsonObject all = QJsonDocument::fromJson(reply).object();
-        const QString translated =
-            all.value(u"responseData"_s).toObject().value(u"translatedText"_s).toString();
-        constexpr int kOk = 200;
-        if (all.value(u"responseStatus"_s).toInt() != kOk || translated.isEmpty()) {
+    get(core::translationUrl(text, from, to), [this, key](const QByteArray& reply) {
+        const core::Translated translated = core::translationIn(reply);
+        if (translated.text.isEmpty()) {
             m_found.insert(key, {{sources::tr("MyMemory gave no translation. Press Enter on "
                                               "Open in Google Translate instead."),
-                                  all.value(u"responseDetails"_s).toString()}});
+                                  translated.problem}});
             emit changed();
             return;
         }
-        // shortcut: MyMemory may send HTML entities such as &#39; as they are; decode them if
-        // users see them.
-        finish(key, {{translated, {}}});
+        finish(key, {{translated.text, {}}});
     });
 }
 
@@ -228,6 +263,8 @@ void Lookup::findWeather(const QString& key, const QString& place) {
             {u"longitude"_s, QString::number(where.value(u"longitude"_s).toDouble())},
             {u"current"_s, u"temperature_2m,apparent_temperature,weather_code,wind_speed_10m"_s},
             {u"daily"_s, u"weather_code,temperature_2m_max,temperature_2m_min"_s},
+            {u"hourly"_s, u"temperature_2m,precipitation_probability"_s},
+            {u"forecast_hours"_s, u"13"_s},
             {u"timezone"_s, u"auto"_s},
             {u"forecast_days"_s, u"5"_s}});
         const QString name =
@@ -242,6 +279,10 @@ void Lookup::findWeather(const QString& key, const QString& place) {
                               sources::tr("%1. Feels like %2, wind %3 km/h")
                                   .arg(name, degrees(now.value(u"apparent_temperature"_s)))
                                   .arg(qRound(now.value(u"wind_speed_10m"_s).toDouble()))});
+            }
+            if (const Line hours = nextHours(all.value(u"hourly"_s).toObject());
+                !hours.first.isEmpty()) {
+                lines.append(hours);
             }
             const QJsonObject days = all.value(u"daily"_s).toObject();
             const QJsonArray dates = days.value(u"time"_s).toArray();

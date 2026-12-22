@@ -1,6 +1,6 @@
 # NOT — Notepad, notebooks, tasks and widgets
 
-**Status:** Not started, apart from palette commands: "note" adds to one Markdown file, "todo" keeps a list, and reminders (NOT-001 in part, NOT-025). **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky, [Raycast Notes](https://www.raycast.com/core-features/notes). See [competitors](../03-competitors.md) for source links.
+**Status:** Started. The Notes extension (off at first, 2026-12-22) has NOT-050 to NOT-067: many Markdown notes in one window. Its text and file logic is unit tested and the window was rendered offscreen; not tested by hand, and staying over other windows needs the updated GNOME companion, which was not run. Also palette commands: "note" adds to one Markdown file, "todo" keeps a list, and reminders (NOT-025). The rest is not started. **References:** Windows Notepad, Notion, Todoist, Sticky Notes by johanan, Conky, [Raycast Notes](https://www.raycast.com/core-features/notes). See [competitors](../03-competitors.md) for source links.
 
 Fast plain-text editor and lightweight structured local productivity system.
 
@@ -37,7 +37,7 @@ Fast plain-text editor and lightweight structured local productivity system.
 | NOT-027 | P1 | daily agenda |
 | NOT-028 | P1 | task filters and completion |
 | NOT-029 | P1 | calendar view |
-| NOT-030 | P1 | Pomodoro timer |
+| NOT-030 | P1 | Pomodoro timer. Built on 2026-12-22 as rounds and breaks of focus time (SYS-054); not tested by hand |
 | NOT-031 | P1 | notes revision history |
 | NOT-032 | P1 | custom widget board with clock/CPU/GPU/RAM/network |
 | NOT-033 | P1 | resize and position where supported |
@@ -50,6 +50,33 @@ Fast plain-text editor and lightweight structured local productivity system.
 | NOT-040 | P2 | note-to-workflow links |
 | NOT-041 | P2 | optional user-controlled backup/sync |
 | NOT-042 | P2 | no full Notion database/collaboration parity promised |
+| NOT-050 | P0 | one notes window that a command or its keys show and hide; it remembers its size and the last note, and stays over other windows where the desktop allows |
+| NOT-051 | P0 | notes as Markdown files in a folder the user can choose; saved while typing, atomically; files changed elsewhere are read again and a conflict keeps both versions |
+| NOT-052 | P0 | list of all notes, search in titles and texts |
+| NOT-053 | P0 | pin up to nine notes, Ctrl+1 to Ctrl+9 open them |
+| NOT-054 | P0 | delete to the desktop's trash |
+| NOT-055 | P0 | Markdown styled while it is typed |
+| NOT-056 | P0 | keys and a bar for headings, bold, italic, strikethrough, code, quotes, lists, tasks and links |
+| NOT-057 | P1 | "/" menu with the formats |
+| NOT-058 | P1 | lists go on with Enter, Tab moves items in and out, Alt+Up and Alt+Down move lines |
+| NOT-059 | P0 | Ctrl+Enter ticks tasks |
+| NOT-060 | P1 | word and character count |
+| NOT-061 | P1 | text zoom |
+| NOT-062 | P1 | copy and export as Markdown, HTML or plain text |
+| NOT-063 | P0 | palette commands: show or hide, new note, search notes |
+| NOT-064 | P1 | add selected or copied text to a note from the palette |
+| NOT-065 | P1 | pictures of a note that are local files |
+| NOT-066 | P1 | today's note |
+| NOT-067 | P1 | back and forward between notes |
+
+## Notes window
+
+- **Folder.** `Daylayer Notes` in the user's Documents folder, not the XDG data folder: notes are the user's own documents, so file managers, backups, sync programs and other editors should find them, and they should stay when Daylayer is removed. Every `.md` file directly in the folder is a note, up to 4 MiB and in UTF-8; others are left out.
+- **Names.** A new note is a file named after its date once it has text. It gets its first line as name when the user leaves it, once. Titles in lists are always the first line.
+- **Saving.** At most a second after typing, on leaving the note, on closing and on quitting, with `QSaveFile`. Before each save the file is compared with what Daylayer last read. If it differs, it is copied to `<name> (conflict <date>).md` first; if that fails, nothing is written. A change in the few milliseconds between comparing and writing is not seen.
+- **Editing.** Plain text in a `TextEdit`, styled by a `QSyntaxHighlighter` (`app/note_highlighter.cpp`). `core/notes/note_text.cpp` has the Markdown rules; it covers what the bar offers, not all of CommonMark. Tables are not styled.
+- **Over other windows.** GNOME Wayland lets only its Shell extensions do that: the companion's `notes-above`. X11 takes Qt's flag. Elsewhere on Wayland, and without the companion, the user chooses it in the window's menu.
+- **Pictures** show in a row under the text: PNG, JPEG, GIF, WebP and BMP files on this computer. Web pictures are never fetched.
 
 ## User experience and implementation
 

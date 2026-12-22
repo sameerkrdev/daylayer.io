@@ -42,6 +42,32 @@ Run **Left half** again and the window becomes two thirds wide, then one third, 
 
 On a window in **Switch windows**, Ctrl+K moves, tiles, minimises or closes that window without switching to it.
 
+**Next window of the same app** and **Previous window of the same app** go through the windows of the app you are in. **Restart the app in front** asks first.
+
+## Your own commands
+
+**New window command...** asks for a name and a place. Ctrl+K on a built-in command, **Make my own from this...**, starts from that one.
+
+| Type | The window gets |
+|---|---|
+| `50% x 100% right` | Half the screen, at the right |
+| `1280x720 center` | That size in pixels, in the middle |
+| `* x 100%` | The full height; `*` keeps the width |
+| `60%x80% top +0 +5%` | A place moved right and down by that much |
+| `50%x50% left screen 2` | A place on your second screen; a name such as `HDMI-1` works too |
+
+## Layouts
+
+A layout is a set of apps with a place for each window. **Save the windows on screen as a layout...** takes the windows of the workspace you see. **New window layout...** starts empty.
+
+Search for the layout's name to run it. Daylayer starts the apps that are missing, waits up to 25 seconds for their windows and puts them in place. It tells you which did not open. Some apps keep a size of their own.
+
+Ctrl+K on a layout, **Change...**, lets you change each window's place, choose what it opens (a link, a file, a folder or program arguments), add apps, and choose what happens to the other windows: they stay, are minimised, or are asked to close.
+
+## Keys of another window manager
+
+**Window keys of another app** shows the default keys of Rectangle and Magnet, Spectacle or Windows. Nothing is set until you choose **Use these keys** and confirm. Keys that another Daylayer command has are left out. GNOME uses some of the Windows keys itself. **Take these keys away again** removes them.
+
 Give the ones you use most [a shortcut](../get-started/shortcuts.md).
 
 {% hint style="info" %}

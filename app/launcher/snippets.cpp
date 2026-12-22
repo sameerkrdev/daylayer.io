@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Snippets and quick links in the palette: making, editing, importing and exporting them (CLP,
-// CMD-018). The picker lists and types snippets; editing happens here, one question at a time.
+// CMD-018). The picker lists and types snippets; EntryForm is where
+// they are written.
 #include "core/palette/quick_link.h"
 #include "core/palette/snippet_files.h"
 #include "launch.h"
@@ -18,6 +19,9 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 
+#include <algorithm>
+#include <utility>
+
 namespace daylayer::app {
 
 using namespace Qt::StringLiterals;
@@ -31,21 +35,6 @@ using Suggestions = QList<std::pair<QString, QString>>;
 
 constexpr qint64 kMaxImport = 5'000'000; // Bytes per file.
 constexpr qsizetype kMaxArgument = 2000; // Of selected or copied text put into a link.
-
-// What is there now, to keep with Enter.
-Suggestions keep(const QString& value) {
-    return value.isEmpty() ? Suggestions() : Suggestions{{sources::tr("Keep"), value}};
-}
-
-QStringList tagsOf(const QString& typed) {
-    QStringList tags;
-    for (const QString& tag : typed.split(u',')) {
-        if (const QString clean = tag.trimmed().remove(u'#'); !clean.isEmpty()) {
-            tags.append(clean);
-        }
-    }
-    return tags;
-}
 
 QStringList tagWords(const QStringList& tags) {
     QStringList words;
@@ -144,103 +133,31 @@ void Launcher::ask(const QString& title, const QString& prompt,
     m_model.pushPage({.title = title, .placeholder = prompt, .items = items, .filtered = false});
 }
 
-void Launcher::editSnippet(const QString& old) {
+void Launcher::editSnippet(const QString& old, const QString& value) {
     const QList<Entry>& snippets = m_store.snippets();
     const auto found = std::ranges::find(snippets, old, &Entry::name);
-    const Entry current = found == snippets.end() ? Entry() : *found;
-    const QString title = current.name.isEmpty() ? tr("New snippet") : tr("Edit snippet");
-    Suggestions texts = keep(current.value);
-    if (const QString copied = QGuiApplication::clipboard()->text();
-        !copied.trimmed().isEmpty() && copied != current.value) {
-        texts.append({tr("Use the copied text"), copied});
+    m_palette.hide();
+    if (found == snippets.end()) {
+        m_form.open(false, {}, {.value = value});
+    } else {
+        m_form.open(false, old, *found);
     }
-    const auto save = [this, old](const Entry& entry) {
-        m_store.replaceSnippet(old, entry);
-        m_picker.refresh();
-        return tr("Saved. Find it under Snippets.");
-    };
-    // Each question keeps what the ones before it got.
-    // NOLINTBEGIN(cppcoreguidelines-misleading-capture-default-by-value)
-    ask(
-        title, tr("Type a name, then press Enter"),
-        [=, this](const QString& name) {
-            ask(
-                title,
-                tr("Type or paste its text, then press Enter. For more than one line, copy the "
-                   "text "
-                   "first and choose it here."),
-                [=, this](const QString& text) {
-                    ask(
-                        title, tr("Type a keyword that finds it first, such as ;sig"),
-                        [=, this](const QString& keyword) {
-                            ask(
-                                title, tr("Type tags, separated by commas"),
-                                [=](const QString& tags) {
-                                    Entry entry = current;
-                                    entry.name = name;
-                                    entry.value = text;
-                                    entry.keyword = keyword.trimmed();
-                                    entry.tags = tagsOf(tags);
-                                    return save(entry);
-                                },
-                                keep(current.tags.join(u", "_s)) +
-                                    Suggestions{{tr("No tags"), {}}});
-                            return QString();
-                        },
-                        keep(current.keyword) + Suggestions{{tr("No keyword"), {}}});
-                    return QString();
-                },
-                texts);
-            return QString();
-        },
-        keep(current.name));
 }
 
-void Launcher::editLink(const QString& old) {
+void Launcher::editLink(const QString& old, const Entry& start) {
     const QList<Entry>& links = m_store.links();
     const auto found = std::ranges::find(links, old, &Entry::name);
-    const Entry current = found == links.end() ? Entry() : *found;
-    const QString title = current.name.isEmpty() ? tr("New quick link") : tr("Edit quick link");
-    Suggestions addresses = keep(current.value);
-    // The copied address, as Raycast fills in the browser's.
-    if (const QString copied = QGuiApplication::clipboard()->text().trimmed();
-        copied != current.value && !web::address(copied).isEmpty()) {
-        addresses.append({tr("Use the copied address"), copied});
+    Entry entry = found == links.end() ? start : *found;
+    if (entry.value.isEmpty()) {
+        // The copied address, as Raycast fills in the browser's; while the palette can read it.
+        const QString copied = QGuiApplication::clipboard()->text().trimmed();
+        if (!web::address(copied).isEmpty()) {
+            entry.value = copied;
+        }
     }
-    ask(
-        title, tr("Type a name, then press Enter"),
-        [=, this](const QString& name) {
-            ask(
-                title,
-                tr("Paste its address, then press Enter. {query} stands for what you type; names "
-                   "such as {owner} and {repo} take a word each; {argument name=\"lang\" "
-                   "default=\"en\"} has a default."),
-                [=, this](const QString& value) {
-                    const QUrl url = web::address(core::fillLink(value, u"x x x x x x"_s));
-                    if (!url.isValid() || url.isEmpty()) {
-                        return tr("That is not a web address.");
-                    }
-                    ask(
-                        title, tr("Type tags, separated by commas"),
-                        [=, this](const QString& tags) {
-                            Entry entry = current;
-                            entry.name = name;
-                            entry.value =
-                                (value.contains(u"://") ? QString() : u"https://"_s) + value;
-                            entry.tags = tagsOf(tags);
-                            m_store.replaceLink(old, entry);
-                            loadLinks();
-                            return tr("Saved. Type its name to use it.");
-                        },
-                        keep(current.tags.join(u", "_s)) + Suggestions{{tr("No tags"), {}}});
-                    return QString();
-                },
-                addresses);
-            return QString();
-        },
-        keep(current.name));
+    m_palette.hide();
+    m_form.open(true, found == links.end() ? QString() : old, entry);
 }
-// NOLINTEND(cppcoreguidelines-misleading-capture-default-by-value)
 
 void Launcher::changeLink(const QString& name, const std::function<void(Entry&)>& change) {
     const QList<Entry>& links = m_store.links();
@@ -255,9 +172,12 @@ void Launcher::changeLink(const QString& name, const std::function<void(Entry&)>
 }
 
 QString Launcher::openLink(const Entry& link, const QString& words) {
-    const QUrl url(
-        core::fillLink(link.value, words, QGuiApplication::clipboard()->text().trimmed()),
-        QUrl::StrictMode);
+    return openAddress(
+        link, core::fillLink(link.value, words, QGuiApplication::clipboard()->text().trimmed()));
+}
+
+QString Launcher::openAddress(const Entry& link, const QString& address) {
+    const QUrl url(address, QUrl::StrictMode);
     if (!link.app.isEmpty()) {
         const QList<sources::InstalledEntry> entries = sources::desktopEntries();
         const auto app = std::ranges::find(entries, link.app, &sources::InstalledEntry::id);
@@ -266,6 +186,38 @@ QString Launcher::openLink(const Entry& link, const QString& words) {
         }
     }
     return launch::open(url);
+}
+
+void Launcher::askFields(const Entry& link, qsizetype at, const QHash<QString, QString>& values) {
+    const QList<core::SnippetArgument> fields = core::snippetArguments(link.value, true);
+    if (at >= fields.size()) {
+        const QString address = core::fillLinkFields(
+            link.value, values, QGuiApplication::clipboard()->text().trimmed());
+        m_palette.hide();
+        if (const QString problem = openAddress(link, address); !problem.isEmpty()) {
+            launch::notify(tr("The quick link did not open"), problem);
+        }
+        return;
+    }
+    const core::SnippetArgument& field = fields.at(at);
+    Suggestions suggestions;
+    if (!field.fallback.isEmpty()) {
+        suggestions.append({tr("Default"), field.fallback});
+    }
+    for (const QString& option : field.options) {
+        if (option != field.fallback) {
+            suggestions.append({field.name, option});
+        }
+    }
+    ask(
+        link.name, tr("Type the %1, then press Enter").arg(field.name),
+        [this, link, at, values, name = field.name](const QString& typed) {
+            QHash<QString, QString> filled = values;
+            filled.insert(name, typed);
+            askFields(link, at + 1, filled);
+            return QString();
+        },
+        suggestions);
 }
 
 void Launcher::chooseLinkApp(const Entry& link) {
@@ -299,8 +251,9 @@ void Launcher::chooseLinkApp(const Entry& link) {
 }
 
 QList<PaletteAction> Launcher::linkActions(const Entry& link) {
-    const bool fields = !core::linkFields(link.value).isEmpty();
-    return {
+    const QList<core::SnippetArgument> arguments = core::snippetArguments(link.value, true);
+    const bool fields = !arguments.isEmpty();
+    QList<PaletteAction> result{
         {.title = fields ? tr("Open with the selected or copied text") : tr("Open"),
          .icon = u"play"_s,
          .run = [this, link, fields] { return openLink(link, fields ? autofill() : QString()); }},
@@ -311,6 +264,14 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
          .run =
              [this, name = link.name] {
                  editLink(name);
+                 return QString();
+             }},
+        {.title =
+             link.pinned ? tr("Unpin on the Quick links page") : tr("Pin on the Quick links page"),
+         .icon = u"star"_s,
+         .run =
+             [this, name = link.name] {
+                 changeLink(name, [](Entry& entry) { entry.pinned = !entry.pinned; });
                  return QString();
              },
          .after = After::Stay},
@@ -351,13 +312,39 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
                  m_model.refresh();
                  return QString();
              },
-         .after = After::Confirm},
+         .after = After::Delete},
     };
+    if (fields) {
+        // First where there is something to choose from.
+        const bool options = std::ranges::any_of(
+            arguments, [](const core::SnippetArgument& field) { return !field.options.isEmpty(); });
+        result.insert(options ? 0 : 1, {.title = tr("Fill in its fields..."),
+                                        .icon = u"pen"_s,
+                                        .run =
+                                            [this, link] {
+                                                askFields(link, 0, {});
+                                                return QString();
+                                            },
+                                        .after = After::Stay});
+    }
+    return result;
 }
 
 PaletteItem Launcher::linkItem(const Entry& link) {
-    PaletteItem entry = item(u"link:"_s + link.name, link.name, u"icon:link"_s, linkActions(link));
+    PaletteItem entry =
+        item(u"link:"_s + link.name, link.name,
+             link.icon.isEmpty() ? u"icon:link"_s : u"text:"_s + link.icon, linkActions(link));
     entry.subtitle = link.value;
+    entry.text = ([&link] {
+        QStringList lines{link.value, {}};
+        for (const core::SnippetArgument& field : core::snippetArguments(link.value, true)) {
+            lines.append(tr("Asks for: %1").arg(field.name) +
+                         (field.options.isEmpty() ? QString()
+                                                  : u" ("_s + field.options.join(u", "_s) + u')'));
+        }
+        lines.append(tagWords(link.tags).join(u"  "_s));
+        return lines.join(u'\n').trimmed();
+    })();
     entry.keywords = tagWords(link.tags);
     entry.kind = tr("Quick link");
     return entry;
@@ -418,7 +405,7 @@ QList<PaletteItem> Launcher::snippetCommands() {
                 editSnippet({});
                 return QString();
             },
-            After::Stay),
+            After::Hide),
         command(
             u"page.export-snippets"_s, tr("Export snippets"), u"forward"_s,
             u"save backup json raycast"_s,
@@ -438,7 +425,10 @@ QList<PaletteItem> Launcher::snippetCommands() {
                      .items =
                          [this](const QString&) {
                              QList<PaletteItem> result;
-                             for (const Entry& link : m_store.links()) {
+                             QList<Entry> links = m_store.links();
+                             std::ranges::stable_sort(links, std::ranges::greater(),
+                                                      &Entry::pinned);
+                             for (const Entry& link : std::as_const(links)) {
                                  result.append(linkItem(link));
                              }
                              return result;
@@ -449,7 +439,7 @@ QList<PaletteItem> Launcher::snippetCommands() {
                 editLink({});
                 return QString();
             },
-            After::Stay),
+            After::Hide),
         command(
             u"page.export-links"_s, tr("Export quick links"), u"forward"_s,
             u"save backup json raycast quicklinks"_s,

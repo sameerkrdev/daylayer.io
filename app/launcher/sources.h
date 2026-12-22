@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/palette/desktop_entry.h"
+#include "core/palette/script_file.h"
 #include "palette_item.h"
 
 #include <QCoreApplication>
@@ -9,6 +10,7 @@
 #include <QString>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <functional>
 
@@ -64,18 +66,26 @@ struct Apps {
 // What a script needs from the palette: to ask for an argument, and to show text.
 struct ScriptHost {
     using Next = std::function<QString(const QString&)>;
-    std::function<void(const QString& title, const QString& prompt, const Next& next)> ask;
+    using Choices = QList<std::pair<QString, QString>>; // Label and value.
+    std::function<void(const QString& title, const QString& prompt, const Next& next,
+                       const Choices& choices)>
+        ask;
     std::function<void(const QString& title, const QString& text)> show;
     QObject* context = nullptr;
 };
-// Executable files in scriptFolder(), with Raycast's script-command comments.
+// Executable files in scriptFolders(), with Raycast's script-command comments.
 [[nodiscard]] QList<PaletteItem> scripts(const ScriptHost& host);
 [[nodiscard]] QString scriptFolder();
+// That one and those the user added.
+[[nodiscard]] QStringList scriptFolders();
+// Writes a script to start from and opens it. A message, empty on success.
+[[nodiscard]] QString newScript(const QString& title, core::ScriptLanguage language);
 // Bookmarks of Chromium-based browsers.
 [[nodiscard]] QList<PaletteItem> bookmarks();
 [[nodiscard]] PaletteItem file(const QString& path, bool folder);
-// The contents of a folder, for a path being typed: "~/Doc" lists ~/Documents.
-[[nodiscard]] QList<PaletteItem> filesAt(const QString& typed);
+// The contents of a folder, for a path being typed: "~/Doc" lists ~/Documents. Hidden files are
+// there when `hidden`, or when a dot is typed.
+[[nodiscard]] QList<PaletteItem> filesAt(const QString& typed, bool hidden);
 // A command typed after ">".
 [[nodiscard]] QList<PaletteItem> terminalCommand(const QString& typed);
 
@@ -93,6 +103,8 @@ struct ScriptHost {
 [[nodiscard]] QList<PaletteItem> containers();
 // The user's own systemd services.
 [[nodiscard]] QList<PaletteItem> services();
+// A media player: its name on the bus and its properties (MPRIS).
+[[nodiscard]] PaletteItem player(const QString& service, const QVariantMap& properties);
 // Media players and what they play.
 [[nodiscard]] QList<PaletteItem> players();
 // Folders with a Git repository, not deep in the home folder.

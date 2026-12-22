@@ -114,20 +114,14 @@ struct LeftOut {
 // computer.
 QStringList roots(bool wholeComputer, const LeftOut& leftOut) {
     QStringList result{wholeComputer ? u"/"_s : QDir::homePath()};
-    for (const QString& line : preferences::filesAlsoSearch().split(u'\n')) {
-        const QString folder = QDir::cleanPath(line.trimmed().startsWith(u'~')
-                                                   ? QDir::homePath() + line.trimmed().sliced(1)
-                                                   : line.trimmed());
-        if (folder.startsWith(u'/') && QFileInfo(folder).isDir()) {
-            result.append(folder);
-        }
-    }
+    result += preferences::foldersIn(preferences::filesAlsoSearch());
     for (const QStorageInfo& volume : QStorageInfo::mountedVolumes()) {
         const QString path = volume.rootPath();
         const bool drive =
             path.startsWith(u"/run/media/"_s) ||
             (!wholeComputer && (path.startsWith(u"/media/"_s) || path.startsWith(u"/mnt/"_s)));
-        if (volume.isValid() && volume.isReady() && drive && !leftOut.paths.contains(path)) {
+        if (preferences::filesDrives() && volume.isValid() && volume.isReady() && drive &&
+            !leftOut.paths.contains(path)) {
             result.append(path);
         }
     }

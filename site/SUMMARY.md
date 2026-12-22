@@ -7,6 +7,8 @@
 * [Install Daylayer](get-started/install.md)
 * [First steps](get-started/first-steps.md)
 * [Shortcuts and short names](get-started/shortcuts.md)
+* [Themes](get-started/themes.md)
+* [Back up and restore](get-started/backup.md)
 * [Turn on the GNOME extension](get-started/gnome-extension.md)
 
 ## Command palette
@@ -19,7 +21,11 @@
 * [Windows](palette/windows.md)
 * [System and devices](palette/system.md)
 * [Timers, focus, to-do and notes](palette/time.md)
+* [Calendar](palette/calendar.md)
+* [Cards](palette/cards.md)
+* [Notes](palette/notes.md)
 * [Ask AI](palette/ai.md)
+* [Dictation](palette/dictation.md)
 * [Developer tools](palette/developer.md)
 
 ## Capture
@@ -28,6 +34,7 @@
 * [Image editor](capture/image-editor.md)
 * [Code screenshots](capture/code-screenshots.md)
 * [Screen recording](capture/recording.md)
+* [Text from pictures](capture/text-from-pictures.md)
 
 ## Build for Daylayer
 

@@ -36,6 +36,19 @@ struct SnippetArgument {
 // placeholder, such as {owner} or {query} in a quick link, counts as one too.
 [[nodiscard]] QList<SnippetArgument> snippetArguments(const QString& text, bool shorthand = false);
 
+// A placeholder in a text being written, for a form to colour (CLP-060). `valid` when it will be
+// filled in; not when its name, a modifier or an offset is wrong.
+struct PlaceholderMark {
+    qsizetype start = 0;
+    qsizetype length = 0;
+    bool valid = true;
+
+    bool operator==(const PlaceholderMark&) const = default;
+};
+// The placeholders of `text`, outermost only, `shorthand` as in snippetArguments(). Braces that
+// are only text, such as JSON or code, are left out.
+[[nodiscard]] QList<PlaceholderMark> placeholderMarks(const QString& text, bool shorthand = false);
+
 // What goes in for an argument: what was typed, or the option it starts, or else the default
 // (the first option when there is no default).
 [[nodiscard]] QString chooseArgument(const QString& typed, const SnippetArgument& argument);

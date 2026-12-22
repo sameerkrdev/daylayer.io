@@ -25,6 +25,8 @@ public:
     // login) or has stopped it for a while (on the lock screen).
     [[nodiscard]] static bool isTurnedOn();
     [[nodiscard]] static QString busName();
+    // For when an answer shows that GNOME still runs the extension from before an update.
+    [[nodiscard]] static QString oldExtension();
     // Asks for the list of windows; windowsChanged() follows.
     void refresh();
     // Open windows as of the last refresh(), last used first.
@@ -37,6 +39,34 @@ public:
     // Puts window `id` (0 for the one used last) where `what` says: a name that
     // core::windowFrame() knows, "restore", or "size:1280x720" and "place:100,50".
     [[nodiscard]] QString arrange(uint id, const QString& what);
+    struct Window {
+        uint id = 0;
+        QString title;
+        QString app;
+        QString appId; // Empty from an extension older than 2026-12-22, as all below.
+        qint64 process = 0;
+        QRect frame;
+        int screen = 0;
+        bool here = false; // On the workspace shown now.
+        bool minimized = false;
+        bool maximized = false;
+        bool dialog = false;  // It has another window in front, such as "Save changes?".
+        bool belongs = false; // It is such a window of another one.
+    };
+    struct Screen {
+        QString name; // Its connector, "HDMI-1", or its number from 1.
+        QRect area;   // Free of panels.
+    };
+    // Looks at all windows, last used first, and the screens. No screens: an older extension, or
+    // none.
+    using Survey = std::function<void(const QList<Window>&, const QList<Screen>&)>;
+    void survey(const Survey& done);
+    // One of the extension's own actions, such as "close"; 0 for the window used last.
+    static QString act(uint id, const QString& what);
+    // Puts a window at `target`; "restore" takes it back.
+    void moveTo(uint id, const QRect& frame, const QRect& target);
+    // Whether front() reports the app in use.
+    static void watchFront(bool on);
     // Quits, force-quits, hides or restarts the app of a .desktop file name (CMD-046, CMD-047).
     [[nodiscard]] static QString app(const QString& desktopId, const QString& what);
     // Quits these apps now and whenever they start, until it is called with none (SYS-036).
@@ -51,9 +81,28 @@ public:
     // Places the next Daylayer window at the text cursor of the app that had the keyboard when
     // the last shortcut was pressed, or at the pointer. Whether type() can type into that app.
     [[nodiscard]] static bool placeAtCursor();
-    // Types `text` into that app through GNOME's input method (ADR 0015); typeFailed() follows
-    // when it could not.
-    void type(const QString& text);
+    // Types `text` into that app through GNOME's input method (ADR 0015, ADR 0022); when it could
+    // not, `failed` is called, or typeFailed() follows if there is none.
+    void type(const QString& text, const std::function<void()>& failed = {});
+    // Keeps Daylayer's notes window over the others (NOT-050). `tooOld` runs when GNOME still
+    // runs an extension that cannot; without one at all, nothing happens.
+    void keepNotesAbove(const std::function<void()>& tooOld);
+    // Whether type() can type into the app used last, once the window that has the keyboard now is
+    // gone (ADR 0024). `done` gets false without the extension or with an older one.
+    void canType(const std::function<void(bool)>& done);
+    // Reports keywordTyped() when one of `keywords` is typed in an app that is not in `apps`
+    // (names or ids); no keywords end it (ADR 0023). `done` tells whether the extension knows how.
+    struct Expansion {
+        QStringList keywords;
+        QStringList apps;
+        bool afterSpace = false;  // Only once a space or a punctuation mark follows.
+        bool insideWords = false; // Also at the end of a longer word.
+
+        bool operator==(const Expansion&) const = default;
+    };
+    void watchKeywords(const Expansion& expansion, const std::function<void(bool)>& done);
+    // Puts `text` in place of the keyword reported last; typeFailed() follows when it could not.
+    void replaceKeyword(const QString& text);
     // For when the extension is not there: what it is, and how to turn it on.
     [[nodiscard]] static QList<PaletteItem> help();
 
@@ -61,7 +110,9 @@ signals:
     void windowsChanged();
     // `app` and `appId` are the name and desktop id of the app it was copied from, when the
     // extension says (newer ones do); otherwise empty.
-    void copied(const QString& text, const QString& app, const QString& appId);
+    // `html` and `rtf` are the text with its formatting, where it has some.
+    void copied(const QString& text, const QString& app, const QString& appId, const QString& html,
+                const QString& rtf);
     void copiedImage(const QByteArray& png, const QString& app, const QString& appId);
     // Local files, by their paths.
     void copiedFiles(const QStringList& paths, const QString& app, const QString& appId);
@@ -71,11 +122,28 @@ signals:
     // The extension did not answer grabKeys(), as an older one does not know it.
     void keysRefused();
     void typeFailed();
+    // The extension is there: at login, after unlocking the screen, or when it is turned on. It
+    // has forgotten what it was told before.
+    void came();
+    // An app of blockApps() started and was asked to quit.
+    void appBlocked(const QString& desktopId);
+    // The app with the keyboard now, empty for none, and whether its window fills the screen.
+    void front(const QString& desktopId, bool fullscreen);
+    void keywordTyped(const QString& keyword);
 
 private slots:
+    void onAppBlocked(const QString& id) { emit appBlocked(id); }
+    void onFront(const QString& id, bool fullscreen) { emit front(id, fullscreen); }
+    void onSnippetTyped(const QString& keyword) { emit keywordTyped(keyword); }
+    void onClipboardRich(const QString& html, const QString& rtf) {
+        m_html = html;
+        m_rtf = rtf;
+    }
     void onClipboardFrom(const QString& app, const QString& appId) {
         m_app = app;
         m_appId = appId;
+        m_html.clear();
+        m_rtf.clear();
     }
     void onClipboardText(const QString& text);
     void onClipboardImage(const QByteArray& png);
@@ -84,12 +152,18 @@ private slots:
 
 private: // NOLINT(readability-redundant-access-specifiers)
     void place(const QString& what, const QString& json);
+    // Calls a method that answers whether the text was typed; typeFailed() follows when not.
+    void typeThrough(const QString& method, const QString& text,
+                     const std::function<void()>& failed);
     static void moveResize(uint id, const QRect& frame, const QRect& target);
 
     QList<PaletteItem> m_windows;
     // Where the next copy came from: ClipboardFrom comes just before each copy.
     QString m_app;
     QString m_appId;
+    // The formatting of the next text: ClipboardRich comes between the two.
+    QString m_html;
+    QString m_rtf;
     // Where Daylayer last put each window, and where it was before (WRK-043). In memory only.
     struct Tiled {
         QRect before;

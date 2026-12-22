@@ -13,7 +13,7 @@ qt_add_executable(daylayer
 # Design tokens live in ui/tokens and are exposed as the Tokens singleton of this module.
 set(tokens_qml ${PROJECT_SOURCE_DIR}/ui/tokens/Tokens.qml)
 set_source_files_properties(${tokens_qml} PROPERTIES QT_QML_SINGLETON_TYPE TRUE QT_RESOURCE_ALIAS Tokens.qml)
-set_source_files_properties(qml/Preferences.qml
+set_source_files_properties(qml/Preferences.qml qml/ThemeCatalog.qml
     qml/settings/ExtensionCatalog.qml
     qml/markup/MarkupTools.qml qml/studio/FrameStyle.qml
     PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
@@ -22,6 +22,7 @@ set_source_files_properties(qml/Preferences.qml
 # markup editor shared by screenshots and recording, and one folder per window.
 set(shared_qml
     qml/Preferences.qml
+    qml/ThemeCatalog.qml
     qml/controls/Card.qml
     qml/controls/Divider.qml
     qml/controls/FooterAction.qml
@@ -32,6 +33,8 @@ set(shared_qml
     qml/controls/KeyField.qml
     qml/controls/Logo.qml
     qml/controls/Panel.qml
+    qml/controls/PassphraseField.qml
+    qml/controls/PickList.qml
     qml/controls/Pill.qml
     qml/controls/ResizeHandles.qml
     qml/controls/SectionHeader.qml
@@ -44,17 +47,25 @@ set(shared_qml
     qml/controls/TextButton.qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
+    qml/ai/ChatMessage.qml
+    qml/ai/ChatView.qml
     qml/palette/Palette.qml
+    qml/palette/PaletteAnswer.qml
     qml/palette/PaletteActions.qml
     qml/palette/PaletteIcon.qml
     qml/palette/PalettePreview.qml
+    qml/palette/WidgetRow.qml
 )
 
 if(LINUX)
     # Daylayer's own capture UI (ADR 0007) and the settings window; their portal backends are
     # Linux-only for now.
     set(capture_qml
+        qml/ai/ChatWindow.qml
+        qml/ai/ModelPicker.qml
         qml/capture/CaptureOverlay.qml
+        qml/capture/DictationPill.qml
+        qml/capture/FocusBar.qml
         qml/capture/LayerList.qml
         qml/capture/LayerPicture.qml
         qml/capture/RecordingBar.qml
@@ -66,15 +77,24 @@ if(LINUX)
         qml/capture/VideoOptions.qml
         qml/capture/WebcamBubble.qml
         qml/capture/WebcamOptions.qml
+        qml/forms/EntryForm.qml
         qml/markup/MarkupCanvas.qml
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
+        qml/notes/NotesWindow.qml
         qml/picker/PickerWindow.qml
+        qml/settings/AboutPage.qml
+        qml/settings/AiEntries.qml
+        qml/settings/AiProviders.qml
         qml/settings/AiSettings.qml
+        qml/settings/AppsSettings.qml
+        qml/settings/BackupPage.qml
         qml/settings/CalculatorSettings.qml
+        qml/settings/CalendarSettings.qml
         qml/settings/ClipboardSettings.qml
         qml/settings/CommandTable.qml
+        qml/settings/DictationSettings.qml
         qml/settings/ExtensionCatalog.qml
         qml/settings/FeaturePage.qml
         qml/settings/FeatureUses.qml
@@ -84,38 +104,65 @@ if(LINUX)
         qml/settings/GeneralPage.qml
         qml/settings/GuidePage.qml
         qml/settings/HomePage.qml
+        qml/settings/MissingProgram.qml
         qml/settings/NavItem.qml
+        qml/settings/NotesSettings.qml
+        qml/settings/ReaderSettings.qml
         qml/settings/RecordingPage.qml
         qml/settings/ScreenshotPage.qml
         qml/settings/SettingsWindow.qml
         qml/settings/ShortcutCard.qml
         qml/settings/ShortcutsPage.qml
+        qml/settings/SuggestedKeys.qml
+        qml/settings/TerminalSettings.qml
+        qml/settings/ThemeEditor.qml
+        qml/settings/ThemePreview.qml
+        qml/settings/ThemesPage.qml
         qml/settings/SitesCard.qml
+        qml/settings/SnippetSettings.qml
+        qml/settings/SystemSettings.qml
         qml/settings/WebSettings.qml
         qml/settings/WelcomeTour.qml
+        qml/settings/WidgetsSettings.qml
         qml/settings/WindowsSettings.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
         qml/studio/StudioWindow.qml
+        qml/translate/TranslateWindow.qml
     )
-    set(capture_sources capture_controller.cpp capture_controller.h code_image.cpp code_image.h
-        launcher/apps.cpp launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
+    set(capture_sources ai/ai.cpp ai/ai.h ai/answer.cpp ai/answer.h ai/answer_html.cpp ai/answer_html.h
+        ai/secrets.cpp ai/secrets.h launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
+        launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
+        entry_form.cpp entry_form.h
+        dictation/dictation.cpp dictation/dictation.h
+        dictation/dictation_history.cpp dictation/dictation_history.h
+        speech_models.cpp speech_models.h
+        local_tools.cpp local_tools.h program_job.cpp program_job.h
+        vision/picture_reader.cpp vision/picture_reader.h vision/text_index.cpp vision/text_index.h
+        launcher/apps.cpp launcher/browser_history.cpp launcher/browser_history.h
+        launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
         launcher/currency.cpp launcher/currency.h launcher/devices.cpp
+        launcher/desktop_extras.cpp launcher/desktop_extras.h
         launcher/emoji_uses.cpp launcher/emoji_uses.h
         launcher/file_index.cpp launcher/file_index.h launcher/files.cpp
+        launcher/focus_time.cpp launcher/focus_time.h launcher/front_watch.cpp launcher/front_watch.h
         launcher/icon_provider.h
         launcher/launch.cpp launcher/launch.h launcher/launcher.cpp launcher/launcher.h
-        launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
+        launcher/launcher_local.cpp launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
         launcher/lookup.cpp launcher/lookup.h
         launcher/lists.cpp launcher/palette_item.h
+        launcher/notes_page.cpp
         launcher/preview.cpp launcher/preview.h
         launcher/program_search.cpp launcher/program_search.h launcher/reminders.cpp launcher/reminders.h
         launcher/sources.h launcher/system_commands.cpp
-        launcher/text_page.cpp launcher/text_page.h launcher/web.cpp launcher/web.h
+        launcher/text_page.cpp launcher/text_page.h launcher/tool_host.h
+        launcher/web.cpp launcher/web.h launcher/window_tools.cpp launcher/window_tools.h
         markup_painter.cpp
-        markup_painter.h output_files.h preferences.h helper_path.h recording_devices.cpp
+        backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
+        markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h output_files.h preferences.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
-        picker.cpp picker.h settings_window.cpp settings_window.h studio.cpp studio.h)
+        picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h studio.cpp studio.h
+        translate_window.cpp translate_window.h)
 endif()
 
 qt_add_qml_module(daylayer
@@ -124,13 +171,28 @@ qt_add_qml_module(daylayer
     SOURCES palette_model.cpp palette_model.h ${capture_sources}
 )
 
-target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# The generated type registration includes launcher/desktop_extras.h by its bare name.
+target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/launcher)
 # Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
 qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
     FILES ${PROJECT_SOURCE_DIR}/data/emoji/emoji.tsv)
+# What other languages call the emoji, for searching; from Unicode CLDR, the same licence.
+file(GLOB emoji_words CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/data/emoji/words/*.tsv)
+qt_add_resources(daylayer emoji_words PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
+    FILES ${emoji_words})
 # Sites to search with "!": what is typed, the name and the address.
 qt_add_resources(daylayer sites PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/sites
     FILES ${PROJECT_SOURCE_DIR}/data/sites/sites.tsv)
+
+# What the About page shows: what is new, and the licences of what is built in.
+foreach(document CHANGELOG.md LICENSE data/fonts/LICENSE.Figtree data/emoji/LICENSE.Unicode)
+    get_filename_component(document_name ${document} NAME)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/${document}
+        PROPERTIES QT_RESOURCE_ALIAS ${document_name})
+    list(APPEND about_documents ${PROJECT_SOURCE_DIR}/${document})
+endforeach()
+qt_add_resources(daylayer about PREFIX /daylayer/about FILES ${about_documents})
 
 # Pictures on the extensions' detail pages: the user guide's own screenshots.
 qt_add_resources(daylayer extension_pictures PREFIX /daylayer/extensions

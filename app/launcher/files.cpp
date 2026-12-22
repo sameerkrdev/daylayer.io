@@ -14,7 +14,9 @@
 #include <QProcess>
 #include <QUrl>
 
+#include <algorithm>
 #include <memory>
+#include <utility>
 
 namespace daylayer::app::sources {
 
@@ -64,7 +66,7 @@ PaletteItem file(const QString& path, bool folder) {
                             return QFile::moveToTrash(path) ? QString()
                                                             : tr("Could not move it to the trash.");
                         },
-                    .after = PaletteAction::After::Confirm});
+                    .after = PaletteAction::After::Delete});
     static const QMimeDatabase types;
     QString icon = u"folder"_s;
     if (!folder) {
@@ -78,21 +80,27 @@ PaletteItem file(const QString& path, bool folder) {
     return result;
 }
 
-QList<PaletteItem> filesAt(const QString& typed) {
+QList<PaletteItem> filesAt(const QString& typed, bool hidden) {
     const QString path = typed.startsWith(u'~') ? QDir::homePath() + typed.sliced(1) : typed;
     const qsizetype slash = path.lastIndexOf(u'/');
     const QString folder = path.first(slash + 1);
     const QString start = path.sliced(slash + 1);
     QList<PaletteItem> result;
     QDir::Filters filters = QDir::AllEntries | QDir::NoDotAndDotDot;
-    if (start.startsWith(u'.')) {
+    if (hidden || start.startsWith(u'.')) {
         filters |= QDir::Hidden;
     }
     // QDir::Time puts the newest first.
     const QDir::SortFlags order = preferences::filesSort() == u"modified"
                                       ? QDir::DirsFirst | QDir::Time
                                       : QDir::DirsFirst | QDir::Name | QDir::IgnoreCase;
-    const QFileInfoList entries = QDir(folder).entryInfoList(filters, order);
+    QFileInfoList entries = QDir(folder).entryInfoList(filters, order);
+    if (preferences::filesSort() == u"created") {
+        // Not every file system knows it: those files come last, by name.
+        std::ranges::stable_sort(entries, std::ranges::greater(), [](const QFileInfo& entry) {
+            return std::pair(entry.isDir(), entry.birthTime());
+        });
+    }
     for (const QFileInfo& entry : entries) {
         if (result.size() < kMaxListed && entry.fileName().startsWith(start, Qt::CaseInsensitive)) {
             result.append(file(entry.filePath(), entry.isDir()));

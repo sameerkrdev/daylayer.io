@@ -10,6 +10,7 @@ namespace daylayer::core {
 enum class Match : std::uint8_t {
     Strict, // Every term is in the text.
     Fuzzy,  // Also initials ("vsc") and letters in order ("frfx").
+    Loose,  // Also letters in order that start later ("rfx"), and two of them ("fx").
 };
 
 // How well `query` fits `text`, from 0 (not at all) to 100 (the same), ignoring case. Every

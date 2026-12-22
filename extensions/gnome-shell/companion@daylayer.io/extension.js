@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014 and ADR 0015). It answers
+// Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023
+// and ADR 0024). It answers
 // Daylayer, and nothing else, over the session bus. It keeps no history, writes no files and
 // makes no network calls.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import IBus from 'gi://IBus';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
@@ -21,6 +23,11 @@ const SKIP_FLASH_MS = 2000;
 const OWNER_WAIT_MS = 200;
 const PLACE_MS = 2000; // How soon Daylayer's window must open to be placed.
 const TYPE_WAIT_MS = 1500; // How long the app may take to get the keyboard back.
+const MAX_RICH = 500000; // Bytes of HTML or RTF.
+const NEAR = 40; // Characters before and after the text cursor looked at for a snippet's keyword.
+const MOST_TYPED = 4; // Characters that one report of the text may add when it is typing.
+const MOST_SINCE = 12; // Characters typed after a keyword while Daylayer fills in its snippet.
+const CALM_MS = 40; // Without a key press before a keyword is replaced.
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
 
 const INTERFACE = `
@@ -36,6 +43,9 @@ const INTERFACE = `
     </method>
     <method name="Frame">
       <arg type="u" name="window" direction="in"/>
+      <arg type="s" name="json" direction="out"/>
+    </method>
+    <method name="Screens">
       <arg type="s" name="json" direction="out"/>
     </method>
     <method name="MoveResize">
@@ -54,6 +64,9 @@ const INTERFACE = `
     <method name="BlockApps">
       <arg type="s" name="json" direction="in"/>
     </method>
+    <method name="WatchFront">
+      <arg type="b" name="on" direction="in"/>
+    </method>
     <method name="WatchClipboard">
       <arg type="b" name="on" direction="in"/>
     </method>
@@ -69,6 +82,23 @@ const INTERFACE = `
       <arg type="s" name="text" direction="in"/>
       <arg type="b" name="typed" direction="out"/>
     </method>
+    <method name="CanType">
+      <arg type="b" name="canType" direction="out"/>
+    </method>
+    <method name="WatchSnippets">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="Replace">
+      <arg type="s" name="text" direction="in"/>
+      <arg type="b" name="typed" direction="out"/>
+    </method>
+    <signal name="SnippetTyped">
+      <arg type="s" name="keyword"/>
+    </signal>
+    <signal name="ClipboardRich">
+      <arg type="s" name="html"/>
+      <arg type="s" name="rtf"/>
+    </signal>
     <signal name="ClipboardText">
       <arg type="s" name="text"/>
     </signal>
@@ -81,6 +111,13 @@ const INTERFACE = `
     <signal name="ClipboardFrom">
       <arg type="s" name="app"/>
       <arg type="s" name="id"/>
+    </signal>
+    <signal name="AppBlocked">
+      <arg type="s" name="id"/>
+    </signal>
+    <signal name="Front">
+      <arg type="s" name="id"/>
+      <arg type="b" name="fullscreen"/>
     </signal>
     <signal name="KeyPressed">
       <arg type="s" name="id"/>
@@ -109,10 +146,28 @@ function moveBy(window, step) {
     }
 }
 
+const plain = ({x, y, width, height}) => ({x, y, width, height});
+
+// Whether the window has another one of its app in front of it, such as "Save changes?".
+function hasDialog(window) {
+    let found = false;
+    window.foreach_transient(() => {
+        found = true;
+        return false; // No need to look on.
+    });
+    return found;
+}
+
 const ACTIONS = {
     'activate': window => Main.activateWindow(window),
     'close': window => window.delete(global.get_current_time()),
     'minimize': window => window.minimize(),
+    // To the workspace shown now, above the others, without the keyboard.
+    'here': window => {
+        window.change_workspace(global.workspace_manager.get_active_workspace());
+        window.unminimize();
+        window.raise();
+    },
     'maximize': window => window.is_maximized() ? window.unmaximize() : window.maximize(),
     'fullscreen': window =>
         window.is_fullscreen() ? window.unmake_fullscreen() : window.make_fullscreen(),
@@ -145,6 +200,11 @@ const GLOBAL_ACTIONS = {
     // As the Clear button of GNOME's notification list does.
     'dismiss-notifications': () => Main.messageTray.getSources().forEach(
         source => source.destroyNonResidentNotifications()),
+    // Daylayer's own notes window, which windows() leaves out. The title is the one that
+    // app/qml/notes/NotesWindow.qml sets.
+    'notes-above': () => global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
+        w => w.get_wm_class() === DAYLAYER && w.get_title() === 'Daylayer Notes').forEach(
+        w => w.make_above()),
     'workspace-next': () => switchWorkspace(Meta.MotionDirection.RIGHT),
     'workspace-previous': () => switchWorkspace(Meta.MotionDirection.LEFT),
 };
@@ -199,6 +259,43 @@ function placeNear(window, spot) {
     window.move_frame(true, x, y);
 }
 
+// Whether the text box takes plain text and hides nothing: not a password, PIN or number, and
+// nothing its app calls sensitive.
+function isPlainTextBox(method) {
+    const purposes = [IBus.InputPurpose.FREE_FORM, IBus.InputPurpose.ALPHA, IBus.InputPurpose.URL,
+        IBus.InputPurpose.EMAIL, IBus.InputPurpose.NAME];
+    return purposes.includes(method._purpose) &&
+        (method._hints & (IBus.InputHints.PRIVATE | IBus.InputHints.HIDDEN_TEXT)) === 0;
+}
+
+// The characters just before and after the text cursor, or null: no text box that reports its
+// text, a hidden one, or a selection.
+function nearCursor(method) {
+    const [text, cursor, anchor] = method.getSurroundingText();
+    if (text === null || cursor !== anchor || !method.currentFocus || !isPlainTextBox(method) ||
+        method.hasPreedit())
+        return null;
+    const characters = [...text];
+    return {
+        before: characters.slice(Math.max(0, cursor - NEAR), cursor).join(''),
+        after: characters.slice(cursor, cursor + NEAR).join(''),
+    };
+}
+
+// What was typed between two looks at the same text box: '' when the cursor moved or something
+// else changed.
+function typedBetween(last, now) {
+    if (last.after !== now.after)
+        return '';
+    for (let count = 1; count <= MOST_TYPED; count++) {
+        const head = now.before.slice(0, -count);
+        // Of a longer text only its end is known.
+        if (last.before === head || ([...now.before].length === NEAR && last.before.endsWith(head)))
+            return now.before.slice(-count);
+    }
+    return '';
+}
+
 export default class DaylayerCompanion extends Extension {
     enable() {
         this._skipFlashUntil = 0;
@@ -210,6 +307,11 @@ export default class DaylayerCompanion extends Extension {
                 x: rect.get_x(), y: rect.get_y(), height: rect.get_height(),
             };
         }, this);
+        this._snippets = null; // {keywords, apps, afterSpace, insideWords} while they expand.
+        this._snippetSignal = 0;
+        this._snippetCheck = 0;
+        this._near = null; // {window, before, after}: at most NEAR characters each, never kept.
+        this._typed = null; // The keyword typed last: {window, text, end}.
         this._target = null; // The window that had the keyboard when a shortcut was pressed.
         this._placing = 0;
         this._placingEnd = 0;
@@ -217,6 +319,7 @@ export default class DaylayerCompanion extends Extension {
         this._restarts = new Set(); // Apps to start again once they have quit.
         this._blocked = new Set(); // Apps to quit while a focus session lasts.
         this._blocking = 0;
+        this._front = []; // Signals that tell which app is in front, while Daylayer wants to know.
         this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
         this._accelerator = global.display.connect('accelerator-activated',
             (_display, action) => this._keyPressed(action));
@@ -243,13 +346,16 @@ export default class DaylayerCompanion extends Extension {
             () => {
                 this._daylayer = null;
                 this._watchClipboard(false);
+                this._watchSnippets(null);
                 this._ungrabKeys();
                 this._block([]);
+                this._watchFront(false);
             });
     }
 
     disable() {
         Main.inputMethod.disconnectObject(this);
+        this._watchSnippets(null);
         this._stopPlacing();
         if (this._typing)
             GLib.source_remove(this._typing);
@@ -258,6 +364,7 @@ export default class DaylayerCompanion extends Extension {
             restart.stop();
         this._restarts.clear();
         this._block([]);
+        this._watchFront(false);
         this._caret = null;
         this._target = null;
         this._injections.clear();
@@ -314,9 +421,19 @@ export default class DaylayerCompanion extends Extension {
                 id: window.get_id(),
                 title: window.get_title() ?? '',
                 app: app?.get_name() ?? '',
+                appId: app?.get_id() ?? '',
+                pid: window.get_pid(),
                 icon: app?.get_icon()?.to_string() ?? '',
                 workspace: window.get_workspace()?.index() ?? 0,
+                here: window.located_on_workspace(
+                    global.workspace_manager.get_active_workspace()),
+                screen: window.get_monitor(),
+                frame: plain(window.get_frame_rect()),
                 minimized: window.minimized,
+                maximized: window.is_maximized(),
+                fullscreen: window.is_fullscreen(),
+                dialog: hasDialog(window),
+                belongs: window.get_transient_for() !== null,
             };
         })));
     }
@@ -342,13 +459,21 @@ export default class DaylayerCompanion extends Extension {
             const window = findWindow(id);
             if (!window)
                 return '{}';
-            const rect = ({x, y, width, height}) => ({x, y, width, height});
             return JSON.stringify({
                 id: window.get_id(),
-                frame: rect(window.get_frame_rect()),
-                area: rect(window.get_work_area_current_monitor()),
+                frame: plain(window.get_frame_rect()),
+                area: plain(window.get_work_area_current_monitor()),
             });
         });
+    }
+
+    // Each screen's place and the free area on it, in the order of ListWindows' `screen`.
+    ScreensAsync(_parameters, invocation) {
+        this._reply(invocation, '(s)', () => JSON.stringify(
+            Main.layoutManager.monitors.map((monitor, index) => ({
+                place: plain(monitor),
+                area: plain(Main.layoutManager.getWorkAreaForMonitor(index)),
+            }))));
     }
 
     MoveResizeAsync([id, x, y, width, height], invocation) {
@@ -394,10 +519,15 @@ export default class DaylayerCompanion extends Extension {
         if (this._blocked.size === 0)
             return;
         const quit = app => {
-            if (this._blocked.has(app.get_id()) && app.state === Shell.AppState.RUNNING)
-                app.request_quit();
+            if (!this._blocked.has(app.get_id()) || app.state !== Shell.AppState.RUNNING)
+                return false;
+            app.request_quit();
+            return true;
         };
-        this._blocking = system.connect('app-state-changed', (_system, app) => quit(app));
+        this._blocking = system.connect('app-state-changed', (_system, app) => {
+            if (quit(app)) // Not for those that were open: the user did not just ask for them.
+                this._tell('AppBlocked', new GLib.Variant('(s)', [app.get_id()]));
+        });
         system.get_running().forEach(quit);
     }
 
@@ -429,6 +559,36 @@ export default class DaylayerCompanion extends Extension {
         this._restarts.add(restart);
         app.request_quit();
         return true;
+    }
+
+    // To Daylayer alone.
+    _tell(signal, value) {
+        if (this._daylayer)
+            Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, signal, value);
+    }
+
+    // Tells which app has the keyboard and whether its window fills the screen, whenever that
+    // changes: for Auto Quit and for resting Daylayer's keys (SYS-058, SYS-062). Never the title.
+    WatchFrontAsync([on], invocation) {
+        this._reply(invocation, null, () => this._watchFront(on));
+    }
+
+    _watchFront(on) {
+        this._front.forEach(signal => global.display.disconnect(signal));
+        this._front = [];
+        if (!on)
+            return;
+        const tell = () => {
+            const window = global.display.focus_window;
+            if (window?.get_wm_class() === DAYLAYER)
+                return; // The palette over an app: that app is still the one in use.
+            const app = window && Shell.WindowTracker.get_default().get_window_app(window);
+            this._tell('Front', new GLib.Variant('(sb)',
+                [app?.get_id() ?? '', window?.is_fullscreen() ?? false]));
+        };
+        this._front = ['notify::focus-window', 'in-fullscreen-changed'].map(
+            signal => global.display.connect(signal, tell));
+        tell();
     }
 
     WatchClipboardAsync([on], invocation) {
@@ -529,6 +689,141 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
+    // Whether Type() can type into the window used last: it had a text box when Daylayer's
+    // shortcut was pressed (ADR 0024). Unlike PlaceAtCursor(), it moves nothing.
+    CanTypeAsync(_parameters, invocation) {
+        this._reply(invocation, '(b)', () =>
+            Boolean(this._target?.canType) && findWindow(0) === this._target.window);
+    }
+
+    // Reports when one of these snippet keywords was typed (ADR 0023): {keywords, apps (names or
+    // ids that are left alone), afterSpace, insideWords}. No keywords end it.
+    WatchSnippetsAsync([json], invocation) {
+        this._reply(invocation, null, () => this._watchSnippets(JSON.parse(json)));
+    }
+
+    _watchSnippets(wanted) {
+        const method = Main.inputMethod;
+        if (this._snippetSignal)
+            method.disconnect(this._snippetSignal);
+        if (this._snippetCheck)
+            GLib.source_remove(this._snippetCheck);
+        this._snippetSignal = 0;
+        this._snippetCheck = 0;
+        this._near = null;
+        this._typed = null;
+        this._snippets = null;
+        const keywords = (wanted?.keywords ?? []).filter(word => typeof word === 'string' && word);
+        if (keywords.length === 0)
+            return;
+        this._snippets = {
+            keywords: keywords.sort((a, b) => b.length - a.length), // The longest that fits.
+            apps: new Set((wanted.apps ?? []).map(app => String(app).trim().toLowerCase())),
+            afterSpace: Boolean(wanted.afterSpace),
+            insideWords: Boolean(wanted.insideWords),
+        };
+        // The app tells the input method the text around its cursor. Keys are neither read nor
+        // held back. Looked at a moment later: the kind of text box may come after its text.
+        this._snippetSignal = method.connect('surrounding-text-set', () => {
+            if (this._snippetCheck)
+                return;
+            this._snippetCheck = GLib.idle_add(GLib.PRIORITY_HIGH, () => {
+                this._snippetCheck = 0;
+                this._lookForSnippet();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+    }
+
+    _lookForSnippet() {
+        const window = global.display.focus_window;
+        const near = window && !this._leavesAlone(window) ? nearCursor(Main.inputMethod) : null;
+        const last = this._near;
+        this._near = near && {window, ...near};
+        if (!near || last?.window !== window || !this._daylayer)
+            return;
+        const typed = typedBetween(last, near);
+        if (typed === '')
+            return;
+        // Fast typing: more than one character may have come at once.
+        let found = null;
+        for (let since = typed.length - 1; since >= 0 && !found; since--)
+            found = this._keywordAt(near.before.slice(0, near.before.length - since));
+        if (!found)
+            return;
+        const [keyword, end] = found;
+        this._typed = {window, text: keyword, end};
+        // For the picker, should the snippet have something to ask.
+        const caret = this._caret?.window === window ? this._caret : null;
+        if (caret)
+            this._target = {window, canType: true, x: caret.x, y: caret.y, height: caret.height};
+        Gio.DBus.session.emit_signal(this._daylayer, PATH, NAME, 'SnippetTyped',
+            new GLib.Variant('(s)', [keyword]));
+    }
+
+    // The keyword that `before` ends with, and what must follow it; null when there is none.
+    _keywordAt(before) {
+        const {keywords, afterSpace, insideWords} = this._snippets;
+        const end = afterSpace ? before.match(/[\s.,;:!?)]$/)?.[0] : '';
+        if (end === undefined)
+            return null;
+        const text = before.slice(0, before.length - end.length);
+        const keyword = keywords.find(word => text.endsWith(word) && (insideWords ||
+            !/^[\p{L}\p{N}]/u.test(word) ||
+            !/[\p{L}\p{N}_]$/u.test(text.slice(0, -word.length))));
+        return keyword ? [keyword, end] : null;
+    }
+
+    _leavesAlone(window) {
+        const app = Shell.WindowTracker.get_default().get_window_app(window);
+        const id = app?.get_id()?.toLowerCase() ?? '';
+        const {apps} = this._snippets;
+        return apps.has(id) || apps.has(id.replace(/\.desktop$/, '')) ||
+            apps.has(app?.get_name()?.toLowerCase() ?? '');
+    }
+
+    // Puts `text` in place of the keyword that SnippetTyped() reported last, if it is still right
+    // before the cursor of the same window, give or take what was typed since. Once per keyword.
+    ReplaceAsync([text], invocation) {
+        if (!this._fromDaylayer(invocation))
+            return;
+        const typed = this._typed;
+        this._typed = null;
+        const answer = done => invocation.return_value(new GLib.Variant('(b)', [done]));
+        if (!typed || !text || text.length > MAX_CLIP || this._typing) {
+            answer(false);
+            return;
+        }
+        const method = Main.inputMethod;
+        const replace = () => {
+            const near = global.display.focus_window === typed.window ? nearCursor(method) : null;
+            const wanted = typed.text + typed.end;
+            const at = near ? near.before.lastIndexOf(wanted) : -1;
+            const since = at < 0 ? '' : near.before.slice(at + wanted.length);
+            if (at < 0 || since.length > MOST_SINCE)
+                return false;
+            const count = [...wanted + since].length;
+            this._near = null; // What comes now is not typing.
+            method.delete_surrounding(-count, count);
+            method.commit(text + typed.end + since);
+            return true;
+        };
+        // Between two keys: one still on its way to the app would make this delete the wrong
+        // characters. When Daylayer's picker has the keyboard, also until the window has it back.
+        const here = global.display.focus_window === typed.window;
+        const idle = global.backend.get_core_idle_monitor();
+        const deadline = GLib.get_monotonic_time() + TYPE_WAIT_MS * 1000;
+        this._typing = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 10, () => {
+            const calm = idle.get_idletime() >= CALM_MS;
+            const done = calm && replace();
+            if (!done && !(calm && here) && GLib.get_monotonic_time() < deadline)
+                return GLib.SOURCE_CONTINUE;
+            this._typing = 0;
+            answer(done);
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _ungrabKeys() {
         for (const action of this._keys.keys()) {
             Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
@@ -593,7 +888,7 @@ export default class DaylayerCompanion extends Extension {
                     if (lines.length > 0 && lines.every(line => line.startsWith('file://')))
                         send('ClipboardFiles', new GLib.Variant('(s)', [lines.join('\n')]));
                     else
-                        this._sendText(send);
+                        this._sendText(send, types);
                 });
                 return;
             }
@@ -608,11 +903,30 @@ export default class DaylayerCompanion extends Extension {
                 });
                 return;
             }
-            this._sendText(send);
+            this._sendText(send, types);
         });
     }
 
-    _sendText(send) {
+    // A text, right after its HTML and RTF when it has them.
+    _sendText(send, types) {
+        const read = (type, next) => {
+            if (!types.includes(type)) {
+                next('');
+                return;
+            }
+            St.Clipboard.get_default().get_content(St.ClipboardType.CLIPBOARD, type, (_clipboard, bytes) => {
+                const size = bytes ? bytes.get_size() : 0;
+                next(size > 0 && size <= MAX_RICH ? new TextDecoder().decode(bytes.toArray()) : '');
+            });
+        };
+        read('text/html', html => read('text/rtf', rtf => {
+            if (html || rtf)
+                send('ClipboardRich', new GLib.Variant('(ss)', [html, rtf]));
+            this._sendPlainText(send);
+        }));
+    }
+
+    _sendPlainText(send) {
         St.Clipboard.get_default().get_text(St.ClipboardType.CLIPBOARD, (_clipboard, text) => {
             if (text && text.length <= MAX_CLIP)
                 send('ClipboardText', new GLib.Variant('(s)', [text]));

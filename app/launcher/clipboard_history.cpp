@@ -28,6 +28,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr qsizetype kMaxText = 100'000;
+constexpr qsizetype kMaxRich = 500'000; // Of HTML or RTF; a larger one is left out.
 constexpr qsizetype kMaxImage = qsizetype{20} * 1024 * 1024; // Bytes of PNG.
 constexpr auto kPrivate = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
 
@@ -50,10 +51,19 @@ ClipboardHistory::ClipboardHistory() {
     update();
 }
 
-void ClipboardHistory::addText(const QString& text, const QString& source) {
+void ClipboardHistory::addText(const QString& text, const QString& source, const QString& html,
+                               const QString& rtf) {
     update();
     if (!m_paused && !m_folder.isEmpty() && !text.trimmed().isEmpty() && text.size() <= kMaxText) {
-        add({.text = text, .image = {}, .copied = {}, .source = source});
+        const auto fitting = [](const QString& rich) {
+            return rich.size() <= kMaxRich ? rich : QString();
+        };
+        add({.text = text,
+             .image = {},
+             .copied = {},
+             .source = source,
+             .html = fitting(html),
+             .rtf = fitting(rtf)});
     }
 }
 
@@ -90,10 +100,32 @@ void ClipboardHistory::add(Clip clip) {
     if (same != m_clips.end()) {
         clip.pinned = same->pinned;
         clip.title = same->title;
+        // The same text again without its formatting, as Daylayer itself copies it.
+        if (clip.html.isEmpty() && clip.rtf.isEmpty()) {
+            clip.html = same->html;
+            clip.rtf = same->rtf;
+        }
         m_clips.erase(same);
     }
     clip.copied = QDateTime::currentDateTime();
     m_clips.prepend(clip);
+    prune();
+    save();
+}
+
+void ClipboardHistory::merge(const QList<Clip>& clips) {
+    update();
+    if (m_folder.isEmpty()) {
+        return;
+    }
+    for (const Clip& clip : clips) {
+        const bool fits = clip.image.isEmpty() && clip.copied.isValid() &&
+                          !clip.text.trimmed().isEmpty() && clip.text.size() <= kMaxText;
+        if (fits && std::ranges::find(m_clips, clip.key(), &Clip::key) == m_clips.end()) {
+            m_clips.append(clip);
+        }
+    }
+    std::ranges::stable_sort(m_clips, std::ranges::greater(), &Clip::copied);
     prune();
     save();
 }
@@ -112,6 +144,13 @@ void ClipboardHistory::setPinned(const QString& key, bool pinned) {
     if (found != m_clips.end()) {
         found->pinned = pinned;
         save();
+    }
+}
+
+void ClipboardHistory::moveToTop(const QString& key) {
+    const auto found = std::ranges::find(m_clips, key, &Clip::key);
+    if (found != m_clips.end()) {
+        add(Clip(*found));
     }
 }
 
@@ -194,6 +233,12 @@ bool isLink(const QString& text) {
     const QUrl url(trimmed, QUrl::StrictMode);
     return url.isValid() && (url.scheme() == u"http" || url.scheme() == u"https") &&
            !url.host().isEmpty();
+}
+
+bool isEmail(const QString& text) {
+    static const QRegularExpression address(
+        uR"(^(?:mailto:)?[\w.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$)"_s);
+    return address.match(text.trimmed()).hasMatch();
 }
 
 QString agoText(const QDateTime& when, const QDateTime& now) {
@@ -340,7 +385,9 @@ void ClipboardHistory::load() {
                   .pinned = entry.value(u"pinned"_s).toBool(),
                   .files = entry.value(u"files"_s).toBool(),
                   .title = entry.value(u"title"_s).toString(),
-                  .source = entry.value(u"source"_s).toString()};
+                  .source = entry.value(u"source"_s).toString(),
+                  .html = entry.value(u"html"_s).toString(),
+                  .rtf = entry.value(u"rtf"_s).toString()};
         if (const QString image = entry.value(u"image"_s).toString(); !image.isEmpty()) {
             clip.image = m_folder + u'/' + QFileInfo(image).fileName(); // A name, not a path.
             if (!QFileInfo::exists(clip.image)) {
@@ -369,6 +416,12 @@ void ClipboardHistory::save() const {
         }
         if (!clip.source.isEmpty()) {
             entry.insert(u"source"_s, clip.source);
+        }
+        if (!clip.html.isEmpty()) {
+            entry.insert(u"html"_s, clip.html);
+        }
+        if (!clip.rtf.isEmpty()) {
+            entry.insert(u"rtf"_s, clip.rtf);
         }
         if (clip.image.isEmpty()) {
             entry.insert(u"text"_s, clip.text);

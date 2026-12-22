@@ -30,13 +30,17 @@ icon: calculator
 | `lighten #356ac3 by 20%`, `mix #f00 and #00f`, `invert #fff`, `#f00 at 50%` | A changed colour |
 | `contrast #777 on #fff` | The contrast ratio and whether it passes WCAG AA or AAA |
 | `unix 1700000000`, `1700000000 to date` | A date from a Unix time |
-| `weather delhi` | The weather, from open-meteo.com |
+| `weather delhi` | The weather now, in the next hours and for five days, from open-meteo.com |
 | `define serendipity` | What a word means, from dictionaryapi.dev |
 | `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Set the usual languages in **Settings**, **Web** |
 
 Questions such as `what is 20% of 80` and a trailing `=` work too.
 
+If your language writes `1,5` for one and a half, so does the calculator: `1.234,5 * 2` gives `2.469`. A comma before exactly three digits, as in `1,234`, is always a thousand. In lists such as `max(1,5; 2)`, put semicolons between the numbers. Change it in **Settings**, **Calculator and clock**, **Decimal separator**.
+
 Daylayer asks the internet only when you press **Enter** on a row that says so.
+
+**Ctrl+Enter** on an answer types it into the app you came from, with the [GNOME extension](../get-started/gnome-extension.md) and when you were in a text box.
 
 **Ctrl+K** on an answer copies it as shown or together with the question, puts it in the search bar, or swaps the units.
 
@@ -59,6 +63,10 @@ Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. A small 
 The hand at the top right picks a skin tone. Daylayer remembers it and puts it on every emoji that takes one.
 
 The clock, the first group, has your pinned emoji and then the ones you use most and lately; it opens first once you have picked some. Search results put them first too. **Ctrl+K** on an emoji shows more: copy it, another skin tone for just this one, pin it (**Ctrl+P**), your own search words for it, or copy its name or code point (such as `U+1F44B`). **Ctrl+Enter** copies, and **Ctrl+1** to **Ctrl+9** pick one of the first nine.
+
+**Shift+Enter** gathers several: they show at the bottom, and **Enter** puts all of them in. **Backspace** takes the last one out again. **Ctrl+Plus** and **Ctrl+Minus** make the emoji larger or smaller.
+
+You can search in English and in your computer's languages: Arabic, Chinese, Dutch, French, German, Hindi, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Turkish and Ukrainian.
 
 With the [GNOME extension](../get-started/gnome-extension.md) on, the window opens at your text cursor, and **Enter** types the emoji into the box you were typing in, without the clipboard. Where that isn't possible, **Enter** copies; then paste with **Ctrl+V**.
 

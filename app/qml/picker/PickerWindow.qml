@@ -2,7 +2,7 @@
 // The emoji, clipboard and snippet picker (see picker.h), as Windows' Win+. and Win+V: three tabs,
 // a search field that keeps the keyboard, then an emoji grid with its groups and skin tones, the
 // clipboard history as cards with a filter by kind, or the snippets. Arrows choose, Enter picks,
-// Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows what else can be done
+// Shift+Enter gathers several to paste together, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows what else can be done
 // with the chosen emoji or clip, Tab changes the tab, Escape closes.
 pragma ComponentBehavior: Bound
 
@@ -27,6 +27,8 @@ Window {
     // While the search field takes a name or words: {id, label, key, query}, `query` being the
     // search to go back to.
     property var entering: null
+    // Chosen with Shift+Enter, to be pasted together: emoji as {base, text}, or keys of clips.
+    property var gathered: []
     property string editing: "" // The key of the clip whose text is edited before pasting.
     readonly property string query: entering ? entering.query : search.text
     readonly property int shownGroup: group < 0 && !backend.hasFrequent ? 0 : group
@@ -47,31 +49,30 @@ Window {
     readonly property bool snippetsTab: tab === "snippets"
     readonly property var tabs: ["emoji", "clipboard", "snippets"]
     readonly property var tones: ["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"]
-    readonly property var emoji: {
-        backend.revision; // Read again when the pinned or used emoji changed.
-        return backend.findEmoji(query, shownGroup, Preferences.emojiTone);
-    }
-    readonly property var clips: {
-        backend.revision; // Read again when the history changed.
-        return backend.findClips(query, clipKind);
-    }
-    readonly property var snippets: {
-        backend.revision;
-        return asking ? [] : backend.findSnippets(search.text);
-    }
+    // Read again with each revision. The compiler drops a property that is read but not used.
+    readonly property var emoji: backend.revision >= 0 ? backend.findEmoji(query, shownGroup, Preferences.emojiTone) : []
+    readonly property var clips: backend.revision >= 0 ? backend.findClips(query, clipKind) : []
+    readonly property var snippets: backend.revision >= 0 && !asking ? backend.findSnippets(search.text) : []
     readonly property var currentEmoji: emoji[grid.currentIndex] ?? null
     readonly property var currentClip: clips[list.currentIndex] ?? null
     readonly property var currentSnippet: snippets[snippetList.currentIndex] ?? null
     readonly property var askingFor: asking ? asking.arguments[argumentIndex] : null
+    // The options of what is asked for that have what was typed; none when it has no options.
+    readonly property var options: askingFor ? askingFor.options.filter(option => option.toLowerCase().includes(search.text.trim().toLowerCase())) : []
 
     // `other`: copy an emoji, or do with a clip what Enter does not.
     function pickCurrent(other) {
-        if (emojiTab && currentEmoji) {
+        if (gathered.length > 0) {
+            if (emojiTab)
+                backend.pickAllEmoji(gathered.map(item => item.base), gathered.map(item => item.text).join(""), other);
+            else
+                backend.pickJoined(gathered, (Preferences.clipboardPrimary === "copy") !== other);
+        } else if (emojiTab && currentEmoji) {
             backend.pickEmoji(currentEmoji.base, currentEmoji.text, other);
         } else if (clipsTab && currentClip) {
             backend.pickClip(currentClip.key, other);
         } else if (snippetsTab && asking) {
-            argumentValues[askingFor.name] = search.text;
+            argumentValues[askingFor.name] = options[optionList.currentIndex] ?? search.text;
             if (argumentIndex + 1 < asking.arguments.length) {
                 argumentIndex += 1;
                 search.clear();
@@ -83,17 +84,38 @@ Window {
         }
     }
 
-    function useSnippet(name, values, copy) {
-        if (copy)
-            backend.copySnippet(name, values);
-        else
-            backend.pickSnippet(name, values);
+    // Shift+Enter: takes the chosen emoji or clip in, or a clip out again.
+    function gather() {
+        if (emojiTab && currentEmoji) {
+            gathered = gathered.concat([
+                {
+                    base: currentEmoji.base,
+                    text: currentEmoji.text
+                }
+            ]);
+        } else if (clipsTab && currentClip && !["picture", "files"].includes(currentClip.kind)) {
+            const key = currentClip.key;
+            gathered = gathered.includes(key) ? gathered.filter(other => other !== key) : gathered.concat([key]);
+            list.incrementCurrentIndex();
+        }
+    }
+
+    // `other`: what Enter does not.
+    function useSnippet(name, values, other) {
+        backend.pickSnippet(name, values, (Preferences.snippetPrimary === "copy") !== other);
+    }
+
+    // Asks for the arguments of a snippet whose keyword was typed in an app (Picker::expand()).
+    function askSnippet(name) {
+        const snippet = backend.findSnippets("").find(item => item.name === name);
+        if (snippet)
+            pickSnippet(snippet, Preferences.snippetPrimary === "copy");
     }
 
     // A snippet with arguments asks for each in the search field first.
-    function pickSnippet(snippet, copy) {
+    function pickSnippet(snippet, other) {
         if (snippet.arguments.length === 0) {
-            useSnippet(snippet.name, {}, copy);
+            useSnippet(snippet.name, {}, other);
             return;
         }
         asking = snippet;
@@ -153,8 +175,24 @@ Window {
             id: "code",
             label: qsTr("Copy the code point, %1").arg(backend.codePoints(item.text)),
             keys: ""
+        }, {
+            id: "gather",
+            label: qsTr("Gather several, then Enter"),
+            keys: "Shift+Enter"
+        }, {
+            id: "larger",
+            label: qsTr("Larger emoji"),
+            keys: "Ctrl++"
+        }, {
+            id: "smaller",
+            label: qsTr("Smaller emoji"),
+            keys: "Ctrl+−"
         });
         return items;
+    }
+
+    function setColumns(count) {
+        Preferences.emojiColumns = Math.max(6, Math.min(12, count));
     }
 
     function clipActions(item) {
@@ -179,6 +217,22 @@ Window {
                 label: copy,
                 keys: "Enter"
             });
+        if (text)
+            items.push({
+                id: "plain",
+                label: qsTr("Copy as plain text"),
+                keys: ""
+            }, {
+                id: "gather",
+                label: gathered.includes(item.key) ? qsTr("Leave out of what is pasted together") : qsTr("Gather several, then Enter"),
+                keys: "Shift+Enter"
+            });
+        if (item.html)
+            items.push({
+                id: "html",
+                label: qsTr("Copy its HTML"),
+                keys: ""
+            });
         if (text && sequence().length > 1)
             items.push({
                 id: "sequence",
@@ -194,6 +248,12 @@ Window {
             label: item.title ? qsTr("Rename…") : qsTr("Give it a name…"),
             keys: "Ctrl+E"
         });
+        if (item.kind === "picture" && Preferences.readerEnabled)
+            items.push({
+                id: "read",
+                label: qsTr("Copy the text in it"),
+                keys: ""
+            });
         if (text)
             items.push({
                 id: "edit",
@@ -265,6 +325,21 @@ Window {
         case "other":
             pickCurrent(true);
             break;
+        case "gather":
+            gather();
+            break;
+        case "larger":
+            setColumns(Preferences.emojiColumns - 1);
+            break;
+        case "smaller":
+            setColumns(Preferences.emojiColumns + 1);
+            break;
+        case "plain":
+            backend.copy(item.text);
+            break;
+        case "html":
+            backend.copyHtml(item.key);
+            break;
         case "tone":
             backend.pickEmoji(item.base, action.value, false);
             break;
@@ -296,6 +371,9 @@ Window {
             break;
         case "snippet":
             startEntering("snippet", qsTr("A name for the snippet"), item.key, "");
+            break;
+        case "read":
+            backend.readText(item.key);
             break;
         case "delete":
             backend.remove(item.key);
@@ -397,6 +475,7 @@ Window {
 
     function handleKey(event) {
         const control = (event.modifiers & Qt.ControlModifier) !== 0;
+        const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
         if (root.menu.length > 0)
             return root.handleMenuKey(event);
         if (root.entering) {
@@ -410,14 +489,32 @@ Window {
             return root.pickAt(event.key - Qt.Key_1);
         switch (event.key) {
         case Qt.Key_Escape:
-            if (root.asking)
+            if (root.gathered.length > 0)
+                root.gathered = [];
+            else if (root.asking)
                 root.asking = null;
             else
                 root.hide();
             return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            root.pickCurrent(control);
+            if (shift && !control && !root.snippetsTab)
+                root.gather();
+            else
+                root.pickCurrent(control);
+            return true;
+        case Qt.Key_Backspace:
+            // With nothing typed, it takes the last gathered one out.
+            if (search.text !== "" || root.gathered.length === 0)
+                return false;
+            root.gathered = root.gathered.slice(0, -1);
+            return true;
+        case Qt.Key_Plus:
+        case Qt.Key_Equal:
+        case Qt.Key_Minus:
+            if (!control || !root.emojiTab)
+                return false;
+            root.setColumns(Preferences.emojiColumns + (event.key === Qt.Key_Minus ? 1 : -1));
             return true;
         case Qt.Key_K:
             if (!control || root.snippetsTab)
@@ -440,7 +537,13 @@ Window {
         case Qt.Key_Down:
         case Qt.Key_Left:
         case Qt.Key_Right:
-            return root.asking ? false : root.move(event.key);
+            if (!root.asking)
+                return root.move(event.key);
+            if (event.key === Qt.Key_Up)
+                optionList.decrementCurrentIndex();
+            else if (event.key === Qt.Key_Down)
+                optionList.incrementCurrentIndex();
+            return event.key === Qt.Key_Up || event.key === Qt.Key_Down;
         case Qt.Key_Delete:
             // At the end of the search text, Delete removes the chosen clip.
             if (!root.clipsTab || !root.currentClip || search.cursorPosition < search.text.length)
@@ -474,6 +577,7 @@ Window {
         if (!visible)
             return;
         menu = [];
+        gathered = [];
         entering = null;
         editing = "";
         search.clear();
@@ -495,6 +599,7 @@ Window {
     }
     onTabChanged: {
         menu = [];
+        gathered = [];
         entering = null;
         editing = "";
         asking = null;
@@ -614,12 +719,13 @@ Window {
             clip: true
             Accessible.role: Accessible.EditableText
             Accessible.name: root.entering ? root.entering.label : root.askingFor ? qsTr("What goes into “%1”").arg(root.askingFor.name) + (root.askingFor.options.length > 0 ? " (" + root.askingFor.options.join(", ") + ")" : "") + (root.askingFor.fallback !== "" ? qsTr(", empty for “%1”").arg(root.askingFor.fallback) : "") : (root.emojiTab ? qsTr("Search emoji") : (root.clipsTab ? qsTr("Search the clipboard history") : qsTr("Search snippets")))
-            Accessible.description: qsTr("Arrows choose, Enter picks, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows more actions, Tab changes between emoji, clipboard and snippets, Escape closes.")
+            Accessible.description: qsTr("Arrows choose, Enter picks, Shift+Enter gathers several, Ctrl+Enter copies, Ctrl+1 to 9 pick one of the first nine, Ctrl+K shows more actions, Tab changes between emoji, clipboard and snippets, Escape closes.")
             onTextChanged: {
                 if (root.entering)
                     return;
                 list.currentIndex = 0;
                 snippetList.currentIndex = 0;
+                optionList.currentIndex = 0;
             }
             Keys.onPressed: event => {
                 event.accepted = root.handleKey(event);
@@ -677,7 +783,7 @@ Window {
         width: parent.width - 2 * Tokens.padSmall
         clip: true
         model: root.emoji
-        cellWidth: Math.floor(width / 8) // As the Windows and macOS emoji panels, a little denser.
+        cellWidth: Math.floor(width / Math.max(6, Math.min(12, Preferences.emojiColumns)))
         cellHeight: cellWidth
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
@@ -830,7 +936,7 @@ Window {
                 readonly property var modelData: entry.modelData
                 readonly property bool picture: modelData.kind === "picture"
                 readonly property bool colour: modelData.kind === "colour"
-                readonly property bool link: modelData.kind === "link"
+                readonly property bool link: modelData.kind === "link" || modelData.kind === "email"
                 readonly property bool files: modelData.kind === "files"
 
                 y: headerText.height
@@ -838,7 +944,11 @@ Window {
                 height: Math.max(content.height, buttons.height) + 2 * Tokens.padSmall
                 radius: Tokens.radiusControl
                 color: entry.ListView.isCurrentItem ? Tokens.selected : "transparent"
+                border.color: Tokens.focus
+                border.width: root.gathered.includes(modelData.key) ? Tokens.focusWidth : 0
                 Accessible.role: Accessible.ListItem
+                Accessible.checkable: root.gathered.length > 0
+                Accessible.checked: root.gathered.includes(modelData.key)
                 Accessible.name: modelData.title || (picture ? qsTr("Picture") : modelData.text)
                 Accessible.description: modelData.details
                 Accessible.selected: entry.ListView.isCurrentItem
@@ -858,10 +968,11 @@ Window {
                     width: buttons.x - x - Tokens.padSmall
                     spacing: 2
 
+                    // Its name, or the title of a link's page.
                     Text {
-                        visible: card.modelData.title !== ""
+                        visible: text !== ""
                         width: parent.width
-                        text: card.modelData.title
+                        text: card.modelData.title || card.modelData.page
                         color: Tokens.text
                         font.pointSize: Tokens.textBody
                         font.weight: Font.DemiBold
@@ -1134,6 +1245,8 @@ Window {
     }
     // The snippet whose argument is being typed.
     Text {
+        id: askedText
+
         visible: root.snippetsTab && root.asking !== null
         anchors.top: tabBar.bottom
         anchors.topMargin: Tokens.padMedium
@@ -1146,6 +1259,61 @@ Window {
         maximumLineCount: 8
         elide: Text.ElideRight
         textFormat: Text.PlainText
+    }
+    // What to choose from, when the argument has options.
+    ListView {
+        id: optionList
+
+        visible: askedText.visible && count > 0
+        anchors.top: askedText.bottom
+        anchors.topMargin: Tokens.padMedium
+        anchors.bottom: footer.top
+        x: Tokens.padMedium
+        width: parent.width - 2 * Tokens.padMedium
+        clip: true
+        model: root.options
+        // The default first, until something is typed.
+        onModelChanged: currentIndex = Math.max(0, search.text === "" && root.askingFor ? root.options.indexOf(root.askingFor.fallback) : 0)
+        highlightMoveDuration: 0
+        boundsBehavior: Flickable.StopAtBounds
+        Accessible.role: Accessible.List
+        Accessible.name: root.askingFor ? root.askingFor.name : ""
+
+        delegate: Rectangle {
+            id: option
+
+            required property string modelData
+            required property int index
+
+            width: ListView.view.width
+            height: 34
+            radius: Tokens.radiusControl
+            color: ListView.isCurrentItem ? Tokens.selected : "transparent"
+            Accessible.role: Accessible.ListItem
+            Accessible.name: modelData
+            Accessible.selected: ListView.isCurrentItem
+
+            Text {
+                x: Tokens.padMedium
+                width: parent.width - 2 * x
+                anchors.verticalCenter: parent.verticalCenter
+                text: option.modelData
+                color: Tokens.text
+                font.pointSize: Tokens.textBody
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+            }
+            MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onPositionChanged: optionList.currentIndex = option.index
+                onClicked: {
+                    optionList.currentIndex = option.index;
+                    root.pickCurrent(false);
+                }
+            }
+        }
     }
 
     Text {
@@ -1161,7 +1329,7 @@ Window {
         id: footer
 
         readonly property bool busy: root.menu.length > 0 || root.entering !== null || root.editing !== ""
-        readonly property bool copies: !root.backend.canType || (root.clipsTab && (Preferences.clipboardPrimary === "copy" || ["picture", "files"].includes(root.currentClip?.kind)))
+        readonly property bool copies: !root.backend.canType || (root.clipsTab && (Preferences.clipboardPrimary === "copy" || (root.gathered.length === 0 && ["picture", "files"].includes(root.currentClip?.kind)))) || (root.snippetsTab && Preferences.snippetPrimary === "copy")
 
         anchors.bottom: parent.bottom
         width: parent.width
@@ -1186,6 +1354,12 @@ Window {
                         return qsTr("Edit the text, then paste it");
                     if (root.askingFor)
                         return root.askingFor.name;
+                    if (root.backend.reading)
+                        return qsTr("Reading the picture…");
+                    if (root.emojiTab && root.gathered.length > 0)
+                        return root.gathered.map(item => item.text).join("");
+                    if (root.gathered.length > 0)
+                        return qsTr("%1 chosen, one per line").arg(root.gathered.length);
                     if (root.clipsTab && root.backend.sequenceLeft > 0)
                         return qsTr("One after another: %n left", "", root.backend.sequenceLeft);
                     if (root.emojiTab)
@@ -1256,7 +1430,7 @@ Window {
                 FooterAction {
                     visible: root.snippetsTab && !root.asking && root.backend.canType
                     quiet: true
-                    text: qsTr("Copy")
+                    text: Preferences.snippetPrimary === "copy" ? qsTr("Paste") : qsTr("Copy")
                     keys: "Ctrl+↵"
                     onActivated: root.pickCurrent(true)
                 }

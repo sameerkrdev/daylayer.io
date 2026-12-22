@@ -3,9 +3,11 @@
 
 #include "palette_item.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QStringList>
 
 #include <functional>
 #include <memory>
@@ -21,6 +23,9 @@ class Lookup : public QObject {
 
 public:
     [[nodiscard]] QList<PaletteItem> answers(const QString& query);
+    // The weather there now and today's span ("3°C, cloudy", "1°C to 7°C"), for the palette's
+    // card. Asks when it has none from the last half hour; empty until the answer comes.
+    [[nodiscard]] QStringList weatherNow(const QString& place);
 
 signals:
     void queryWanted(const QString& text); // To type into the palette, for "Swap languages".
@@ -36,7 +41,8 @@ private:
     void finish(const QString& key, const QList<Line>& lines);
 
     std::unique_ptr<QNetworkAccessManager> m_network;
-    QHash<QString, QList<Line>> m_found; // By kind and text: "weather:delhi".
+    QHash<QString, QElapsedTimer> m_asked; // When weatherNow() asked.
+    QHash<QString, QList<Line>> m_found;   // By kind and text: "weather:delhi".
 };
 
 } // namespace daylayer::app

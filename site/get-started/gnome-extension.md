@@ -12,6 +12,9 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 | Switch, move and tile windows | Not possible |
 | Clipboard history has everything you copy | Only what is copied while a Daylayer window is open |
 | Emoji and clips open at the text cursor and are typed in | They open where the palette does and are copied |
+| The notes window stays over the others | Press **Alt+Space** in it and choose **Always on Top** |
+| Your snippets go in when you type their keyword, if you turn that on | Not possible |
+| The answer of a sum, or a translation, is typed into your app | It is copied |
 | The screen flashes when you take the picture | It also flashes when you press the screenshot or recording keys |
 
 {% stepper %}
@@ -36,7 +39,7 @@ Open the palette, type `switch windows`, and choose **Turn on the Daylayer exten
 
 ## What it can do
 
-It answers Daylayer and no other program. It keeps no history, writes no files and does not go online. It does not send text that your password manager marks as secret. It cannot press keys or paste for you.
+It answers Daylayer and no other program. It keeps no history, writes no files and does not go online. It does not send text that your password manager marks as secret. It cannot press keys. It types only what you pick, or a snippet whose keyword you type.
 
 {% hint style="info" %}
 

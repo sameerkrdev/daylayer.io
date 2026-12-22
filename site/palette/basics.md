@@ -14,6 +14,7 @@ Open the palette with **Ctrl+Alt+Space**. It finds:
 * your snippets, quick links, groups, projects and scripts
 * SSH hosts from `~/.ssh/config`
 * browser bookmarks, if you turn them on in Settings
+* AppImages and apps in other folders, once you add the folder in **Settings**, **Apps**
 
 What you use most comes first. You do not need to type exact names: `vsc` finds Visual Studio Code.
 
@@ -25,9 +26,13 @@ Press **Ctrl+K** for all actions, and type to filter them. For an app, for examp
 |---|---|
 | Open with arguments... | Starts the app with extra words, such as a file or an option |
 | Add to favourites | Keeps it at the top |
+| Move up, Move down | Changes the order of the favourites |
 | Set an alias... | Gives it a short name |
 | Set a keyboard shortcut... | Gives it keys |
 | Add to a group... | Starts several things together |
+| Hide from the palette | Leaves it out. **Settings**, **Shortcuts** brings it back |
+| Open its settings | Opens the page of its feature |
+| Restart | Quits it and starts it again. **Restart the app in front** does it for the app you were in |
 | Uninstall... | Removes the app, after asking |
 
 ## Groups
@@ -38,7 +43,7 @@ Windows open where your desktop puts them; a group does not remember positions.
 
 ## Quick links
 
-A quick link is an address or folder with a name. Search for **New quick link**. Put `{query}` in the address where your words should go:
+A quick link is an address or folder with a name. Search for **New quick link** and fill in the form; an emoji as its icon and tags are optional. Put `{query}` in the address where your words should go:
 
 ```text
 https://github.com/search?q={query}
@@ -46,9 +51,9 @@ https://github.com/search?q={query}
 
 For more than one blank, give each a name. Each word you type fills the next one, and the last takes the rest. With a link named `ghr` set to `https://github.com/{owner}/{repo}`, typing `ghr qt qtbase` opens `https://github.com/qt/qtbase`.
 
-A blank can have a default: `{argument name="lang" default="en"}`. The other [placeholders](text.md#placeholders), such as `{clipboard}` and `{date}`, work in links too. Opened from its row or its own shortcut without words, a link with blanks takes the text you selected, or else what you copied.
+A blank can have a default and choices: `{argument name="lang" default="en" options="en, de, fr"}`. **Fill in its fields...** in **Ctrl+K** asks for each blank and lists the choices; it is what **Enter** does when there are some. The other [placeholders](text.md#placeholders), such as `{clipboard}` and `{date}`, work in links too. Opened from its row or its own shortcut without words, a link with blanks takes the text you selected, or else what you copied.
 
-Search for **Quick links** to see all of them. Ctrl+K on one edits it, makes a copy, copies its name, sets its tags, leaves it out of the search, or chooses the app that opens it. Type `#tag` there to see one tag. **Export quick links** and **Import quick links** save them to a file and read one back, in Raycast's format too. When you copied an address before **New quick link**, Daylayer offers it.
+Search for **Quick links** to see all of them. Ctrl+K on one edits it, pins it to the top, makes a copy, copies its name, leaves it out of the search, or chooses the app that opens it. Type `#tag` there to see one tag. **Export quick links** and **Import quick links** save them to a file and read one back, in Raycast's format too. When you copied an address before **New quick link**, it is in the form already. **Ctrl+Space** shows the whole address and what it asks for.
 
 ## Keys
 
@@ -58,8 +63,21 @@ Search for **Quick links** to see all of them. Ctrl+K on one edits it, makes a c
 | Tab | Ask the AI what you typed, when AI is on |
 | Ctrl+Up, Ctrl+Down | Jump between sections |
 | Ctrl+Space | Show or hide the preview |
+| Page Up, Page Down, Alt+Up, Alt+Down | A page of results up or down |
+| Up, on an empty search | Your past searches, one after another. They are forgotten when Daylayer ends |
+| Alt+1 to Alt+9 | Run one of the first nine results |
+| Ctrl+Shift+Up, Ctrl+Shift+Down | Move a favourite |
+| Ctrl+Shift+D | Hide the chosen command |
+| Ctrl+Shift+, | Open the chosen command's settings |
+| Ctrl+? | Open the guide |
 | Esc | Clear the search, then go back, then close |
 | Ctrl+Esc | Back to the start |
 | Ctrl+, | Open the settings |
 
-For a smaller window, turn on **Compact palette** in **Settings**, **General**.
+For a smaller window, turn on **Compact palette** in **Settings**, **General**. Your favourites then show as icons in the bar.
+
+**General** also changes some of these keys: Vim style with Ctrl+J and Ctrl+K (the actions then open with Ctrl+Shift+K), Ctrl+[ and Ctrl+] for a page, and Esc to close at once. There you also choose how exactly you have to type names, and the size of the text.
+
+Do you keep apps in a folder of your own? Add it on the **Apps** page in **Settings**.
+
+To tell us about a problem, search for **Report a problem**. It opens the project's issue page in your browser and sends nothing itself.

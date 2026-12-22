@@ -200,6 +200,12 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
     if (m_busy) {
         return;
     }
+    if (mode == Mode::Text && missingReaders().size() == 2) {
+        Reading reading;
+        reading.missing = missingReaders();
+        emit pictureRead(reading);
+        return;
+    }
     m_busy = true;
     m_mode = mode;
     m_activationToken = activationToken;
@@ -254,14 +260,17 @@ void CaptureController::showOverlays(const QImage& desktop) {
         // Lets the first overlay take keyboard focus after a global shortcut.
         qputenv("XDG_ACTIVATION_TOKEN", m_activationToken.toLatin1());
     }
+    QString modeName = QStringLiteral("screenshot");
+    if (m_mode != Mode::Screenshot) {
+        modeName = m_mode == Mode::Record ? QStringLiteral("record") : QStringLiteral("text");
+    }
     const QString serial = QString::number(QDateTime::currentMSecsSinceEpoch());
     QQmlComponent component(&m_palette.engine(), "Daylayer", "CaptureOverlay");
     for (qsizetype i = 0; i < screens.size(); ++i) {
         const QVariantMap properties{
             {QStringLiteral("controller"), QVariant::fromValue(this)},
             {QStringLiteral("screenIndex"), i},
-            {QStringLiteral("mode"),
-             m_mode == Mode::Record ? QStringLiteral("record") : QStringLiteral("screenshot")},
+            {QStringLiteral("mode"), modeName},
             {QStringLiteral("imageSource"),
              QStringLiteral("image://daylayer-capture/frame/%1/%2").arg(i).arg(serial)},
             {QStringLiteral("pixelatedSource"),
@@ -292,6 +301,7 @@ void CaptureController::closeOverlays() {
         }
     }
     m_overlays.clear();
+    ++m_reading;
     m_frames->set({});
     m_busy = false;
 }
@@ -329,7 +339,7 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
         painter.scale(scaleX, scaleY);
         paintMarks(painter, marks, m_frames->pixelated(screen), scaleX, scaleY);
         QQuickWindow* overlay = m_overlays.value(screen);
-        if (preferences::screenshotToolbar() && overlay != nullptr) {
+        if (m_mode != Mode::Text && preferences::screenshotToolbar() && overlay != nullptr) {
             paintToolbars(painter, *overlay);
         }
     }
@@ -353,6 +363,30 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
         result = masked;
     }
     return result;
+}
+
+void CaptureController::readText(int screen, const QRectF& selection) {
+    const QImage area = renderSelection(screen, selection, {}, {});
+    if (area.isNull()) {
+        closeOverlays();
+        return;
+    }
+    readPicture(area, this, [this, run = ++m_reading](const Reading& reading) {
+        if (run != m_reading) {
+            return; // Cancelled meanwhile.
+        }
+        if (!reading.onlyText()) {
+            closeOverlays();
+            emit pictureRead(reading);
+            return;
+        }
+        QGuiApplication::clipboard()->setText(reading.text);
+        closeOverlays();
+        const int words = core::wordCount(reading.text);
+        launch::notify(tr("Text copied"), words == 1
+                                              ? tr("1 word is on the clipboard.")
+                                              : tr("%1 words are on the clipboard.").arg(words));
+    });
 }
 
 void CaptureController::openInEditor(int screen, const QRectF& selection, const QVariantList& marks,

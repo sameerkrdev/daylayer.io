@@ -97,6 +97,18 @@ Column {
             }
             SettingRow {
                 visible: Preferences.paletteClipboard
+                icon: "forward"
+                title: qsTr("Move a used clip to the top")
+                description: qsTr("As if you copied it again. Otherwise the history stays in the order you copied.")
+
+                Toggle {
+                    checked: Preferences.clipboardToTop
+                    label: qsTr("Move a used clip to the top")
+                    onToggled: value => Preferences.clipboardToTop = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.paletteClipboard
                 icon: "close"
                 title: qsTr("Leave out copies from these apps")
                 description: qsTr("One app per line, by its name or its id, such as KeePassXC or org.gnome.Terminal. Needs Daylayer's GNOME extension, which says where a copy came from.")

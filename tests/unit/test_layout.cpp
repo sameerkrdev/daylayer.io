@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/window/layout.h"
+
+#include <QTest>
+
+using namespace daylayer::core;
+using namespace Qt::StringLiterals;
+
+namespace {
+
+const QRect kArea(100, 40, 1000, 800);
+const QRect kWindow(200, 140, 400, 300);
+
+QRect place(const QString& text) {
+    const auto parsed = parsePlace(text);
+    return parsed ? placedFrame(*parsed, kWindow, kArea) : QRect();
+}
+
+} // namespace
+
+class TestLayout : public QObject {
+    Q_OBJECT
+
+private slots:
+    static void ownPlaces() {
+        QCOMPARE(place(u"50% x 100% right"_s), QRect(600, 40, 500, 800));
+        QCOMPARE(place(u"500x400 Centre"_s), QRect(350, 240, 500, 400));
+        QCOMPARE(place(u"* x 100%"_s), QRect(200, 40, 400, 800));
+        QCOMPARE(place(u"bottom left"_s), QRect(100, 540, 400, 300));
+        QCOMPARE(place(u"left bottom"_s), place(u"bottom-left"_s));
+        QCOMPARE(place(u"+50 -10%"_s), QRect(250, 60, 400, 300));
+        QCOMPARE(place(u"50%x50% top left +25%, +10"_s), QRect(350, 50, 500, 400));
+        // It stays on the screen.
+        QCOMPARE(place(u"9000x9000 right +500 +0"_s), kArea);
+    }
+
+    static void ownPlacesOnAScreen() {
+        const auto named = parsePlace(u"50%x50% left screen hdmi-1"_s);
+        QCOMPARE(named.value_or(OwnPlace()).screen, u"HDMI-1"_s);
+        QCOMPARE(named.value_or(OwnPlace()).anchor, u"left"_s);
+        QCOMPARE(parsePlace(u"screen 2"_s).value_or(OwnPlace()).anchor, u"center"_s);
+    }
+
+    static void nonsenseIsRefused() {
+        for (const QString& text :
+             {u""_s, u"sideways"_s, u"50%"_s, u"0x100"_s, u"left; rm"_s, u"50x50x50 left"_s}) {
+            QVERIFY2(!parsePlace(text), qPrintable(text));
+        }
+    }
+
+    static void builtInCommandsAsText() {
+        QCOMPARE(placeOf(u"left"_s), u"50%x100% top left"_s);
+        QCOMPARE(placeOf(u"bottom-right"_s), u"50%x50% top left +50% +50%"_s);
+        QCOMPARE(placeOf(u"center-third"_s), u"33.33%x100% top left +33.33% +0%"_s);
+        QCOMPARE(place(placeOf(u"right"_s)), QRect(600, 40, 500, 800));
+        QVERIFY(placeOf(u"maximize-height"_s).isEmpty()); // Depends on the window.
+        QVERIFY(placeOf(u"close"_s).isEmpty());
+    }
+
+    static void booksAreReadBack() {
+        const WindowBook book{.commands = {{.name = u"Wide"_s, .place = u"80%x100% left"_s}},
+                              .layouts = {{.name = u"Work"_s,
+                                           .others = u"minimize"_s,
+                                           .windows = {{.app = u"a.desktop"_s,
+                                                        .argument = u"https://example.com"_s,
+                                                        .screen = u"DP-1"_s,
+                                                        .place = QRectF(0, 0, 0.5, 1),
+                                                        .maximized = true}}}}};
+        QCOMPARE(windowBook(toJson(book)), std::optional(book));
+        QVERIFY(!windowBook("not json"));
+        QVERIFY(!windowBook("[]"));
+    }
+
+    static void partsOfAScreen() {
+        const QRectF part = partOf({600, 40, 500, 800}, kArea);
+        QCOMPARE(part, QRectF(0.5, 0, 0.5, 1));
+        QCOMPARE(partIn(part, {0, 0, 1921, 1080}), QRect(961, 0, 960, 1080));
+        QCOMPARE(partIn({-1, -1, 9, 9}, kArea), kArea);
+    }
+
+    static void windowsAreMatchedOnce() {
+        const QStringList open{u"b"_s, u"a"_s, u"a"_s};
+        QCOMPARE(matchWindows({u"a"_s, u"b"_s, u"a"_s, u"a"_s}, open, {}),
+                 (QList<int>{1, 0, 2, -1}));
+        QCOMPARE(matchWindows({u"a"_s}, open, {false, false, true}), QList<int>{2});
+    }
+};
+
+QTEST_APPLESS_MAIN(TestLayout)
+#include "test_layout.moc"

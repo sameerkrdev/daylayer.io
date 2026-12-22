@@ -24,3 +24,7 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0014](0014-shortcuts-through-the-companion.md) | Global shortcuts set in Daylayer, through the companion | Proposed |
 | [0015](0015-typing-through-the-input-method.md) | Typing an emoji or a clip through GNOME's input method | Accepted |
 | [0016](0016-session-save-and-restore.md) | Saving the session and bringing it back after login | Proposed |
+| [0017](0017-ai-providers.md) | AI answers from the model the user chooses | Accepted |
+| [0022](0022-local-reading-and-dictation.md) | Reading pictures and dictation with optional local programs | Accepted |
+| [0023](0023-snippet-expansion.md) | Expanding snippets as their keyword is typed | Accepted |
+| [0024](0024-typing-answers-and-translations.md) | Typing answers, translations and snippets into the app | Accepted |

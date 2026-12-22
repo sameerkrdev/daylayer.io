@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/palette/fuzzy.h"
 #include "core/palette/palette_store.h"
 #include "launcher/palette_item.h"
 
@@ -25,6 +26,8 @@ class PaletteModel : public QAbstractListModel {
     Q_PROPERTY(bool grid READ isGrid NOTIFY pageChanged)
     Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
     Q_PROPERTY(QString placeholder READ placeholder NOTIFY pageChanged)
+    // The cards above the empty palette: [{id, title, subtitle, icon, enterText}].
+    Q_PROPERTY(QVariantList widgets READ widgets NOTIFY widgetsChanged)
 
 public:
     static constexpr int kTitleRole = Qt::UserRole + 1;
@@ -37,7 +40,11 @@ public:
     static constexpr int kKeysRole = Qt::UserRole + 8;   // Its shortcut, "Ctrl+Alt+E".
 
     enum class Home : std::uint8_t { Listed, SearchOnly };
-    enum class Place : std::uint8_t { BeforeResults, AfterResults };
+    enum class Place : std::uint8_t {
+        Home, // At the top while nothing is typed.
+        BeforeResults,
+        AfterResults,
+    };
     using Source = std::function<QList<PaletteItem>(const QString& query)>;
 
     explicit PaletteModel(core::PaletteStore& store, QObject* parent = nullptr);
@@ -56,10 +63,13 @@ public:
     // Leaves all pages and starts an empty search; for when the palette opens.
     Q_INVOKABLE void reset();
     Q_INVOKABLE void popPage();
-    // The actions of a row: [{title, icon, confirm}]. The row's own come first.
+    // The actions of a row: [{title, icon, confirm, deletes, keys}]. The row's own come first.
     [[nodiscard]] Q_INVOKABLE QVariantList actions(int row);
     // Runs one of them. {message: text for the user, hide: the palette should close}.
     Q_INVOKABLE QVariantMap run(int row, int action);
+    // The same for a card of `widgets`.
+    [[nodiscard]] Q_INVOKABLE QVariantList widgetActions(int widget) const;
+    Q_INVOKABLE QVariantMap runWidget(int widget, int action);
     Q_INVOKABLE void toggleFavorite(int row);
     Q_INVOKABLE void runCommand(const QString& id) { runById(id); }
     Q_INVOKABLE static void copy(const QString& text);
@@ -74,8 +84,8 @@ public:
     // Commands that fit `query`, those with keys or an alias first:
     // [{id, title, kind, alias, keys, enabled}].
     static constexpr int kMostCommands = 40;
-    [[nodiscard]] Q_INVOKABLE QVariantList commands(const QString& query,
-                                                    int most = kMostCommands) const;
+    [[nodiscard]] Q_INVOKABLE QVariantList commands(const QString& query, int most = kMostCommands,
+                                                    bool everything = false) const;
     // Lists and finds a command, or not. Its keys rest while it is off.
     Q_INVOKABLE void setCommandEnabled(const QString& id, bool enabled);
     // The first row of the next (`step` 1) or this or the previous (`step` -1) section, for
@@ -85,6 +95,14 @@ public:
     // `row` to go into, or (`up`) the folder above the typed one. Empty when no path is typed or
     // the row is not a folder.
     [[nodiscard]] Q_INVOKABLE QString pathStep(int row, bool up) const;
+    // Puts the favourite in `row` one place up (`step` -1) or down (1). False when the row is not a
+    // favourite or is at the end; otherwise rowWanted() follows.
+    Q_INVOKABLE bool moveFavorite(int row, int step);
+    // The first rows of the home list that are favourites, for the compact palette: [{title,
+    // icon}].
+    [[nodiscard]] Q_INVOKABLE QVariantList favorites() const;
+    // The name of a command, or nothing when there is none with this id.
+    [[nodiscard]] QString titleOf(const QString& id) const;
     // A look at a row, for PalettePreview.qml.
     [[nodiscard]] Q_INVOKABLE QVariantMap preview(int row) const;
 
@@ -96,6 +114,10 @@ public:
     void setGroup(const QString& heading, const QList<PaletteItem>& items, Home home);
     // Items worked out from the query: before the results (answers) or after (files).
     void addSource(const QString& heading, Place place, const Source& source);
+    // Where the cards come from; their id is their kind, such as "clock".
+    void setWidgets(const std::function<QList<PaletteItem>()>& source) { m_widgetSource = source; }
+    [[nodiscard]] QVariantList widgets() const { return m_widgetList; }
+    void refreshWidgets();
     // Queries that start with `prefix` go to `source` alone, without the prefix.
     void addPrefix(const QString& prefix, const QString& heading, const Source& source);
     void pushPage(const PalettePage& page);
@@ -104,10 +126,17 @@ public:
 
 signals:
     void pageChanged();
+    void widgetsChanged();
     // Show this over the palette, until a key is pressed (see launcher/preview.h).
     void presented(const QVariantMap& preview);
+    // Choose this row: what was in the chosen one has moved there.
+    void rowWanted(int row);
+    // Open the settings page of the feature that has this command.
+    void settingsWanted(const QString& id);
     // The store's groups have changed.
     void groupsChanged();
+    // The user ran a command or started an app.
+    void used(const QString& id, const QString& title);
     // The store's shortcuts have changed.
     void shortcutsChanged();
 
@@ -141,6 +170,8 @@ private:
     [[nodiscard]] int scoreOf(const PaletteItem& item, const QDateTime& now) const;
     [[nodiscard]] const PaletteItem* find(const QString& id) const;
     [[nodiscard]] QList<PaletteAction> actionsOf(const PaletteItem& item);
+    // Moving a favourite, hiding a command, opening its settings.
+    [[nodiscard]] QList<PaletteAction> manageActions(const QString& id);
     [[nodiscard]] PaletteAction aliasAction(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction keysAction(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction groupAction(const QString& id, const QString& title);
@@ -150,8 +181,12 @@ private:
     std::vector<Group> m_groups;
     std::vector<DynamicSource> m_sources;
     std::vector<OpenPage> m_pages;
+    std::function<QList<PaletteItem>()> m_widgetSource;
+    QList<PaletteItem> m_widgets;
+    QVariantList m_widgetList; // For QML.
     std::vector<Row> m_rows;
     QString m_query;
+    core::Match m_match = core::Match::Fuzzy; // As the settings say.
 };
 
 } // namespace daylayer::app

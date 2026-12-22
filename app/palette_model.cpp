@@ -2,8 +2,8 @@
 #include "palette_model.h"
 
 #include "core/files/file_search.h"
-#include "core/palette/fuzzy.h"
 #include "launcher/preview.h"
+#include "preferences.h"
 
 #include <QClipboard>
 #include <QDir>
@@ -29,8 +29,8 @@ constexpr int kAliasScore = 1000;
 constexpr int kAliasStartScore = 120;
 
 // How well the query fits one item, ignoring how much it is used.
-int textScore(const QString& query, const PaletteItem& item) {
-    int best = core::matchScore(query, item.title, core::Match::Fuzzy);
+int textScore(const QString& query, const PaletteItem& item, core::Match match) {
+    int best = core::matchScore(query, item.title, match);
     const auto consider = [&](const QString& text, int percent) {
         best = std::max(best, core::matchScore(query, text, core::Match::Strict) * percent / 100);
     };
@@ -43,6 +43,18 @@ int textScore(const QString& query, const PaletteItem& item) {
         consider(item.title + u' ' + item.subtitle + u' ' + item.keywords.join(u' '), 50);
     }
     return best;
+}
+
+core::Match matchSetting() {
+    const QString setting = preferences::paletteMatching();
+    if (setting == u"exact") {
+        return core::Match::Strict;
+    }
+    return setting == u"loose" ? core::Match::Loose : core::Match::Fuzzy;
+}
+
+QString favoritesHeading() {
+    return PaletteModel::tr("Favourites");
 }
 
 } // namespace
@@ -177,6 +189,7 @@ void PaletteModel::addPrefix(const QString& prefix, const QString& heading, cons
 }
 
 void PaletteModel::rebuild() {
+    m_match = matchSetting();
     beginResetModel();
     if (onPage()) {
         m_rows = pageRows();
@@ -195,8 +208,9 @@ std::vector<PaletteModel::Row> PaletteModel::homeRows() const {
         }
         return item != nullptr;
     };
+    appendSources(rows, Place::Home);
     for (const QString& id : m_store.favorites()) {
-        add(id, tr("Favourites"));
+        add(id, favoritesHeading());
     }
     int recent = 0;
     const QStringList used = m_store.recent();
@@ -223,7 +237,7 @@ int PaletteModel::scoreOf(const PaletteItem& item, const QDateTime& now) const {
     if (!alias.isEmpty() && alias.compare(query, Qt::CaseInsensitive) == 0) {
         return kAliasScore;
     }
-    int score = textScore(query, item);
+    int score = textScore(query, item, m_match);
     if (!alias.isEmpty() && alias.startsWith(query, Qt::CaseInsensitive)) {
         score = std::max(score, kAliasStartScore);
     }
@@ -279,13 +293,13 @@ std::vector<PaletteModel::Row> PaletteModel::pageRows() const {
     if (!open.page.filtered || query.isEmpty()) {
         const QList<PaletteItem> items = open.page.filtered ? open.items : open.page.items(query);
         for (const PaletteItem& item : items) {
-            rows.push_back({.item = item, .section = {}});
+            rows.push_back({.item = item, .section = item.section});
         }
         return rows;
     }
     std::vector<std::pair<int, const PaletteItem*>> ranked;
     for (const PaletteItem& item : open.items) {
-        if (const int score = textScore(query, item); score > 0) {
+        if (const int score = textScore(query, item, m_match); score > 0) {
             ranked.emplace_back(score, &item);
         }
     }
@@ -397,10 +411,14 @@ QString PaletteModel::keysText(int key, int modifiers) {
                               key == Qt::Key_Super_R || key == Qt::Key_Hyper_L ||
                               key == Qt::Key_Hyper_R || key == 0 || key == Qt::Key_unknown;
     // A letter alone, or with Shift, is for typing.
-    if (modifierOnly || (!function && (held & ~Qt::ShiftModifier) == Qt::NoModifier)) {
+    const bool hyperHeld = (static_cast<unsigned int>(modifiers) & Qt::GroupSwitchModifier) != 0;
+    if (modifierOnly ||
+        (!function && !hyperHeld && (held & ~Qt::ShiftModifier) == Qt::NoModifier)) {
         return {};
     }
-    return QKeySequence(key | static_cast<int>(held.toInt())).toString(QKeySequence::PortableText);
+    // Qt has no modifier for Hyper; KeyField.qml says it with this one.
+    return (hyperHeld ? u"Hyper+"_s : QString()) +
+           QKeySequence(key | static_cast<int>(held.toInt())).toString(QKeySequence::PortableText);
 }
 
 QVariantMap PaletteModel::runKeys(int key, int modifiers) {
@@ -424,11 +442,12 @@ QVariantMap PaletteModel::runKeys(int key, int modifiers) {
         }
         // Copies: running it may rebuild the rows.
         const PaletteAction action = found->actions.constFirst();
-        if (action.after == PaletteAction::After::Confirm) {
+        if (action.asks()) {
             return {{u"found"_s, true},
                     {u"message"_s, tr("“%1” asks first: search for it.").arg(found->title)}};
         }
         m_store.recordUse(shortcut.id, QDateTime::currentDateTime());
+        emit used(shortcut.id, found->title);
         const QString message = action.run();
         return {{u"found"_s, true},
                 {u"message"_s, message},
@@ -458,7 +477,7 @@ void PaletteModel::setCommandEnabled(const QString& id, bool enabled) {
     refresh();
 }
 
-QVariantList PaletteModel::commands(const QString& query, int most) const {
+QVariantList PaletteModel::commands(const QString& query, int most, bool everything) const {
     const QString wanted = query.simplified();
     std::vector<std::pair<int, const PaletteItem*>> ranked;
     for (const Group& group : m_groups) {
@@ -469,9 +488,10 @@ QVariantList PaletteModel::commands(const QString& query, int most) const {
             constexpr int kChanged = 500;
             const bool changed =
                 !m_store.keysOf(item.id).isEmpty() || !m_store.alias(item.id).isEmpty();
-            const int score = wanted.isEmpty() ? 1 : textScore(wanted, item);
+            const int score = wanted.isEmpty() ? 1 : textScore(wanted, item, m_match);
             // Apps have a key only if the user looks for one.
-            if (score > 0 && (changed || !wanted.isEmpty() || group.home == Home::Listed)) {
+            if (score > 0 &&
+                (changed || everything || !wanted.isEmpty() || group.home == Home::Listed)) {
                 ranked.emplace_back(score + (changed ? kChanged : 0), &item);
             }
         }
@@ -539,6 +559,90 @@ PaletteAction PaletteModel::groupAction(const QString& id, const QString& title)
             .after = PaletteAction::After::Stay};
 }
 
+bool PaletteModel::moveFavorite(int row, int step) {
+    const auto isFavorite = [this](int at) {
+        return !onPage() && at >= 0 && at < rowCount() &&
+               m_rows.at(static_cast<std::size_t>(at)).section == favoritesHeading();
+    };
+    const int place = row + step;
+    if (!isFavorite(row) || !isFavorite(place)) {
+        return false;
+    }
+    m_store.moveFavorite(m_rows.at(static_cast<std::size_t>(row)).item.id,
+                         m_rows.at(static_cast<std::size_t>(place)).item.id);
+    refresh();
+    emit rowWanted(place);
+    return true;
+}
+
+QVariantList PaletteModel::favorites() const {
+    QVariantList list;
+    if (onPage()) {
+        return list;
+    }
+    for (const Row& row : m_rows) {
+        if (row.section != favoritesHeading()) {
+            break;
+        }
+        list.append(QVariantMap{{u"title"_s, row.item.title}, {u"icon"_s, row.item.icon}});
+    }
+    return list;
+}
+
+QString PaletteModel::titleOf(const QString& id) const {
+    const PaletteItem* found = find(id);
+    return found == nullptr ? QString() : found->title;
+}
+
+QList<PaletteAction> PaletteModel::manageActions(const QString& id) {
+    using After = PaletteAction::After;
+    QList<PaletteAction> actions;
+    const auto at = std::ranges::find_if(m_rows, [&id](const Row& row) {
+        return row.section == favoritesHeading() && row.item.id == id;
+    });
+    if (at != m_rows.end() && !onPage()) {
+        const auto row = static_cast<int>(at - m_rows.begin());
+        const auto move = [this, row](const QString& title, const QString& icon,
+                                      const QString& keys, int step) {
+            return PaletteAction{.title = title,
+                                 .icon = icon,
+                                 .run =
+                                     [this, row, step] {
+                                         return moveFavorite(row, step)
+                                                    ? QString()
+                                                    : tr("It is at the end already.");
+                                     },
+                                 .after = After::Stay,
+                                 .keys = keys};
+        };
+        actions.append(move(tr("Move up"), u"forward"_s, u"Ctrl+Shift+Up"_s, -1));
+        actions.append(move(tr("Move down"), u"backward"_s, u"Ctrl+Shift+Down"_s, 1));
+    }
+    if (find(id) == nullptr) {
+        return actions; // Not a command, but a row of a page.
+    }
+    if (id != u"app.settings") { // Without it there is no way back.
+        actions.append({.title = tr("Hide from the palette"),
+                        .icon = u"close"_s,
+                        .run =
+                            [this, id] {
+                                setCommandEnabled(id, false);
+                                return tr("Hidden. Settings, Shortcuts brings it back.");
+                            },
+                        .after = After::Stay,
+                        .keys = u"Ctrl+Shift+D"_s});
+    }
+    actions.append({.title = tr("Open its settings"),
+                    .icon = u"sliders"_s,
+                    .run =
+                        [this, id] {
+                            emit settingsWanted(id);
+                            return QString();
+                        },
+                    .keys = u"Ctrl+Shift+,"_s});
+    return actions;
+}
+
 QList<PaletteAction> PaletteModel::actionsOf(const PaletteItem& item) {
     QList<PaletteAction> actions = item.actions;
     const QString id = item.id;
@@ -557,6 +661,7 @@ QList<PaletteAction> PaletteModel::actionsOf(const PaletteItem& item) {
                     .after = PaletteAction::After::Stay});
     actions.append(aliasAction(id, item.title));
     actions.append(keysAction(id, item.title));
+    actions += manageActions(id);
     if (!id.startsWith(u"group:") && !id.startsWith(u"page.")) {
         actions.append(groupAction(id, item.title));
     }
@@ -587,18 +692,61 @@ QList<PaletteAction> PaletteModel::actionsOf(const PaletteItem& item) {
     return actions;
 }
 
-QVariantList PaletteModel::actions(int row) {
+namespace {
+
+QVariantList listed(const QList<PaletteAction>& actions) {
     QVariantList list;
-    if (row < 0 || row >= rowCount()) {
-        return list;
-    }
-    const QList<PaletteAction> actions = actionsOf(m_rows.at(static_cast<std::size_t>(row)).item);
     for (const PaletteAction& action : actions) {
         list.append(QVariantMap{{u"title"_s, action.title},
                                 {u"icon"_s, action.icon},
-                                {u"confirm"_s, action.after == PaletteAction::After::Confirm}});
+                                {u"confirm"_s, action.asks()},
+                                {u"deletes"_s, action.after == PaletteAction::After::Delete},
+                                {u"keys"_s, action.keys}});
     }
     return list;
+}
+
+QVariantMap ranAction(const PaletteAction& action) {
+    const QString message = action.run();
+    return {{u"message"_s, message},
+            {u"hide"_s, action.after != PaletteAction::After::Stay && message.isEmpty()}};
+}
+
+} // namespace
+
+QVariantList PaletteModel::actions(int row) {
+    if (row < 0 || row >= rowCount()) {
+        return {};
+    }
+    return listed(actionsOf(m_rows.at(static_cast<std::size_t>(row)).item));
+}
+
+QVariantList PaletteModel::widgetActions(int widget) const {
+    return listed(m_widgets.value(widget).actions);
+}
+
+QVariantMap PaletteModel::runWidget(int widget, int action) {
+    // Copies: running it may make the cards anew.
+    const QList<PaletteAction> actions = m_widgets.value(widget).actions;
+    return action < 0 || action >= actions.size() ? QVariantMap() : ranAction(actions.at(action));
+}
+
+void PaletteModel::refreshWidgets() {
+    m_widgets = m_widgetSource ? m_widgetSource() : QList<PaletteItem>();
+    QVariantList list;
+    for (const PaletteItem& widget : std::as_const(m_widgets)) {
+        list.append(QVariantMap{{u"id"_s, widget.id},
+                                {u"title"_s, widget.title},
+                                {u"subtitle"_s, widget.subtitle},
+                                {u"icon"_s, widget.icon},
+                                {u"enterText"_s, widget.actions.isEmpty()
+                                                     ? QString()
+                                                     : widget.actions.constFirst().title}});
+    }
+    if (list != m_widgetList) {
+        m_widgetList = list;
+        emit widgetsChanged();
+    }
 }
 
 QVariantMap PaletteModel::run(int row, int action) {
@@ -614,10 +762,9 @@ QVariantMap PaletteModel::run(int row, int action) {
     const PaletteAction& chosen = actions.at(action);
     if (!item.id.isEmpty() && action < item.actions.size()) {
         m_store.recordUse(item.id, QDateTime::currentDateTime());
+        emit used(item.id, item.title);
     }
-    const QString message = chosen.run();
-    return {{u"message"_s, message},
-            {u"hide"_s, chosen.after != PaletteAction::After::Stay && message.isEmpty()}};
+    return ranAction(chosen);
 }
 
 void PaletteModel::toggleFavorite(int row) {
@@ -655,12 +802,12 @@ QString PaletteModel::pathStep(int row, bool up) const {
 
 bool PaletteModel::runById(const QString& id) {
     const PaletteItem* found = find(id);
-    if (found == nullptr || found->actions.isEmpty() ||
-        found->actions.constFirst().after == PaletteAction::After::Confirm) {
+    if (found == nullptr || found->actions.isEmpty() || found->actions.constFirst().asks()) {
         return false;
     }
     const PaletteAction action = found->actions.constFirst();
     m_store.recordUse(id, QDateTime::currentDateTime());
+    emit used(id, found->title);
     return action.run().isEmpty();
 }
 

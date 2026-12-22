@@ -1,6 +1,6 @@
 # CLP — Clipboard, snippets and advanced paste
 
-**Status:** Started as palette commands: a history of text and pictures with pin, pause, clear, a number and age limit, opt-in saving to a private folder and its own shortcut (2026-12-20, unit tested; pictures through the companion not tested); a picker window with clipboard, emoji and snippet tabs that types into the app through the companion (ADR 0015) and filters clips by kind (2026-12-22, rendered offscreen, not hand-tested); snippets; text tools. Raycast parity (2026-12-22, unit tested and rendered offscreen with stand-in data, not tested by hand): copied files as a kind (CLP-003), an actions menu (CLP-034), Enter as paste or copy (CLP-035), names (CLP-036), edit before paste (CLP-037), save as snippet (CLP-038), delete the last minutes, hour or day (CLP-039), paste one after another (CLP-040), the source app and per-app exclusions through the companion (CLP-041, CLP-027; the extension change takes effect after a logout, not tested live), a detail line (CLP-042), Pinned and Recent sections with Ctrl+1 to 9 (CLP-043), and for emoji frequently used first (CLP-044), pins (CLP-045), own words (CLP-046), a skin tone per emoji (CLP-047) and copying the name or code point (CLP-048). Snippets got keywords, pins, tags, editing, import and export (CLP-026, CLP-049 to CLP-053) and Raycast's dynamic placeholders (CLP-028) on 2026-12-22, unit tested where they have logic, not tested by hand. Auto-expansion while typing in other apps (CLP-032) is not built: it needs an input-method engine and an ADR. **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: a history of text and pictures with pin, pause, clear, a number and age limit, opt-in saving to a private folder and its own shortcut (2026-12-20, unit tested; pictures through the companion not tested); a picker window with clipboard, emoji and snippet tabs that types into the app through the companion (ADR 0015) and filters clips by kind (2026-12-22, rendered offscreen, not hand-tested); snippets; text tools. Raycast parity (2026-12-22, unit tested and rendered offscreen with stand-in data, not tested by hand): copied files as a kind (CLP-003), an actions menu (CLP-034), Enter as paste or copy (CLP-035), names (CLP-036), edit before paste (CLP-037), save as snippet (CLP-038), delete the last minutes, hour or day (CLP-039), paste one after another (CLP-040), the source app and per-app exclusions through the companion (CLP-041, CLP-027; the extension change takes effect after a logout, not tested live), a detail line (CLP-042), Pinned and Recent sections with Ctrl+1 to 9 (CLP-043), and for emoji frequently used first (CLP-044), pins (CLP-045), own words (CLP-046), a skin tone per emoji (CLP-047) and copying the name or code point (CLP-048). Snippets got keywords, pins, tags, editing, import and export (CLP-026, CLP-049 to CLP-053) and Raycast's dynamic placeholders (CLP-028) on 2026-12-22, unit tested where they have logic, not tested by hand. Auto-expansion while typing in other apps (CLP-032, [ADR 0023](../adr/0023-snippet-expansion.md)) and CLP-060 to CLP-067 built on 2026-12-22: the companion's part of the expansion ran in a headless GNOME Shell 50.1 with GTK 4 boxes, the logic is unit tested, the windows are rendered offscreen; nothing is tested by hand. Encryption of the saved history is not built: no library for it is linked ([parity](../21-raycast-parity.md#11-clipboard-history)). **References:** Windows Win+V, PowerToys Advanced Paste, CopyQ, Raycast, Espanso. Raycast [clipboard history](https://www.raycast.com/core-features/clipboard-history) and [snippets](https://www.raycast.com/core-features/snippets). See [competitors](../03-competitors.md) for source links.
 
 A searchable, privacy-conscious history and transformation workspace.
 
@@ -39,7 +39,7 @@ A searchable, privacy-conscious history and transformation workspace.
 | CLP-029 | P1 | manual paste fallback |
 | CLP-030 | P2 | AI rewrite/summarize/translate |
 | CLP-031 | P2 | semantic search |
-| CLP-032 | P2 | automatic text expansion only supported environments |
+| CLP-032 | P2 | automatic text expansion in apps that report their text to the input method ([ADR 0023](../adr/0023-snippet-expansion.md)), off at first |
 | CLP-033 | P2 | optional opt-in sync using user-controlled backend, not mandatory |
 | CLP-034 | P1 | actions menu in the picker (Ctrl+K) for the chosen clip or emoji |
 | CLP-035 | P1 | setting for what Enter does with a clip (paste or copy); Ctrl+Enter does the other |
@@ -61,6 +61,14 @@ A searchable, privacy-conscious history and transformation workspace.
 | CLP-051 | P1 | snippet tags, and a `#tag` filter |
 | CLP-052 | P1 | edit, duplicate and copy a snippet; delete asks once more; Ctrl+1 to Ctrl+8 |
 | CLP-053 | P1 | import snippets from Espanso (YAML) and Alfred (JSON) |
+| CLP-060 | P1 | a form for snippets and quick links: a multi-line text box, placeholders coloured by valid or wrong, an Insert menu, and names and keywords checked |
+| CLP-061 | P1 | keep the HTML and RTF of a copied text and give them back when it is copied; "Copy as plain text" and "Copy its HTML" |
+| CLP-062 | P1 | the options of a snippet's argument as a list to choose from |
+| CLP-063 | P1 | gather several clips with Shift+Enter and paste them together, one per line |
+| CLP-064 | P2 | emails found under Links |
+| CLP-065 | P2 | a link's page title from the browser's bookmarks on this computer |
+| CLP-066 | P2 | setting: a used clip goes to the top |
+| CLP-067 | P2 | setting: what Enter does with a snippet (paste or copy) |
 
 ## User experience and implementation
 

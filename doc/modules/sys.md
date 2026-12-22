@@ -1,6 +1,6 @@
 # SYS — System utilities, resource monitor and dock/favorites
 
-**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039. SYS-036 to SYS-039 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039 and SYS-050 to SYS-064. SYS-036 to SYS-039, SYS-053, SYS-055, SYS-057, SYS-058 and SYS-062 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
 
 Convenient system information and small desktop actions.
 
@@ -47,6 +47,25 @@ Convenient system information and small desktop actions.
 | SYS-037 | P1 | Show the desktop: minimise every window on the workspace (companion) |
 | SYS-038 | P1 | Dismiss all notifications, as GNOME's Clear button does (companion) |
 | SYS-039 | P1 | Quit all apps, or all but the one in front, asking first (companion) |
+| SYS-050 | P1 | Focus time: pause (with a reminder after 5 to 30 minutes), go on, add minutes, finish; the last session again with one command. Its clock stands still while the computer sleeps |
+| SYS-051 | P1 | Focus time takes a goal, no end (it stops after 24 hours), and typed lengths: `50 write`, `1h 30m`, `until 16:30` |
+| SYS-052 | P1 | Categories of apps: @social, @email, @games, @media, @news, @browsers, found by what the apps say they are, and the user's own |
+| SYS-053 | P1 | Allow-only mode: every app is blocked but the chosen ones, Daylayer, Files and GNOME Settings |
+| SYS-054 | P1 | Rounds and breaks, `4x25/5`. Notifications and apps are free in the breaks (NOT-030) |
+| SYS-055 | P1 | Snooze one blocked app for some minutes, from the bar, the palette or the app's actions; can be turned off |
+| SYS-056 | P1 | A small floating bar with the goal, the time, pause, five minutes more and finish. It is a process of its own while it shows, as the recording toolbar ([ADR 0008](../adr/0008-recording-toolbar-x11.md)) |
+| SYS-057 | P1 | Start the apps again that focus time quit (setting, off at first) |
+| SYS-058 | P1 | Quit unused apps: asks chosen apps to close after some minutes without the keyboard. Never an app that plays or records (`pw-dump`; without it, or when a sound cannot be told to an app, nothing is quit), that has a dialog open, or whose title marks unsaved work. Never kills |
+| SYS-059 | P1 | Caps Lock as the Hyper key through GNOME's own `xkb-options` (`caps:hyper`), on the user's switch, and back to the options from before. Shortcuts can use Hyper |
+| SYS-060 | P1 | Volume of each app that plays: louder, quieter, a number up to 100, mute (`wpctl`) |
+| SYS-061 | P1 | Dark mode by the clock, while Daylayer runs. A choice made by hand stays until the next change |
+| SYS-062 | P1 | Daylayer's keys rest while an app fills the screen (setting, off at first) |
+| SYS-063 | P1 | My year with Daylayer: how often the palette, apps, commands and focus time were used. Counts only, in one private file, off at first, with a clear button; copied as text |
+| SYS-064 | P1 | Games page: apps of the Game category and Steam's installed games |
+
+## What focus time does not do
+
+It does not block websites. Without root, a proxy or a hidden hook there is no way: `/etc/hosts` and browser policies need root, a proxy would read all traffic, and GNOME does not tell which page a browser shows. It needs a browser extension, which Daylayer does not have. Block the browser as an app instead (`@browsers`).
 
 ## User experience and implementation
 

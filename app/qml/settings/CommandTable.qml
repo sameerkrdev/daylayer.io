@@ -13,12 +13,15 @@ Card {
     property var commands: []
     signal changed
 
-    // Keys pressed for `id` that belong to another command: {id, keys, owner}, or null.
+    // Keys pressed for `id` that belong to another command: {id, keys, owner, builtIn}, or null.
     property var conflict: null
     readonly property int aliasWidth: 120
     readonly property int keysWidth: 140
 
     function use(id, keys) {
+        // One of Daylayer's own gives them up.
+        if (conflict?.builtIn && keys !== "")
+            backend.setBuiltInKeys(conflict.builtIn, "");
         conflict = null;
         backend.palette.setKeys(id, keys);
         changed();
@@ -110,11 +113,13 @@ Card {
                                 return;
                             focus = false;
                             const owner = table.backend.palette.commands("").find(command => command.keys === keys && command.id !== row.modelData.id);
-                            if (owner)
+                            const builtIn = table.backend.builtInWith(keys);
+                            if (owner || builtIn.id !== undefined)
                                 table.conflict = {
                                     id: row.modelData.id,
                                     keys,
-                                    owner: owner.title
+                                    owner: owner ? owner.title : builtIn.title,
+                                    builtIn: builtIn.id
                                 };
                             else
                                 table.use(row.modelData.id, keys);

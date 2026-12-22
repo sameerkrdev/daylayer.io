@@ -17,8 +17,34 @@ Reminders come back after a restart, but your computer has to be on and Daylayer
 
 ## Focus time
 
-Search for **Focus time** and choose 25, 50 or 90 minutes. Notifications stay off until then. It does not block apps or websites.
+Search for **Focus time** and choose a length, or type one with your goal. Notifications stay off until it is over.
+
+| Type | Focus time |
+|---|---|
+| `50 write the report` | 50 minutes, with a goal |
+| `1h 30m` | An hour and a half |
+| `until 16:30` | Until then |
+| `4x25/5 study` | Four rounds of 25 minutes with breaks of 5 |
+| `no limit`, or only a goal | Until you finish, 24 hours at most |
+
+A small bar shows the goal and the time left. It pauses, adds five minutes and finishes. Drag it where you like, or turn it off in the Everyday tools settings. The time stands still while your computer sleeps.
+
+Open **Focus time** again to pause with a reminder, add minutes, change the goal or finish. The same are commands you can give [a shortcut](../get-started/shortcuts.md).
+
+### Blocked apps
+
+In the Everyday tools settings, list the apps to block, or allow only some. `@social`, `@email`, `@games`, `@media`, `@news` and `@browsers` name whole categories, and you can make your own. The [GNOME extension](../get-started/gnome-extension.md) asks blocked apps to quit when focus starts and whenever they start. The palette does not start them either. In breaks and pauses they are free.
+
+If you need one for a moment, snooze its block from the bar or with **Snooze a blocked app**.
+
+Daylayer cannot block websites: that needs a browser extension. Block the whole browser with `@browsers` instead.
+
+{% hint style="info" %}
+
+Added on 2026-12-22 and not tested by hand yet.
+
+{% endhint %}
 
 ## Your notes
 
-`Daylayer notes.md` is a normal text file. **Open my notes** opens it in your editor.
+`Daylayer notes.md` is a normal text file. **Open my notes** opens it in your editor. For more than one note, turn on [Notes](notes.md).

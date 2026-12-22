@@ -21,6 +21,9 @@ void addExtras(QJsonObject& object, const Entry& entry) {
     if (entry.pinned) {
         object.insert(u"pinned"_s, true);
     }
+    if (!entry.icon.isEmpty()) {
+        object.insert(u"icon"_s, entry.icon);
+    }
     if (entry.hidden) {
         object.insert(u"hidden"_s, true);
     }
@@ -29,6 +32,7 @@ void addExtras(QJsonObject& object, const Entry& entry) {
 Entry extrasOf(const QJsonObject& object) {
     return {.tags = object.value(u"tags"_s).toVariant().toStringList(),
             .pinned = object.value(u"pinned"_s).toBool(),
+            .icon = object.value(u"icon"_s).toString(),
             .hidden = object.value(u"hidden"_s).toBool()};
 }
 

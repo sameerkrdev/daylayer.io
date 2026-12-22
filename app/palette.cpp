@@ -47,6 +47,14 @@ void Palette::search(const QString& query) {
     QMetaObject::invokeMethod(m_window, "search", query);
 }
 
+void Palette::setAi(QObject* ai) {
+    m_window->setProperty("ai", QVariant::fromValue(ai));
+}
+
+void Palette::showAnswer(const QString& chat, const QString& output) {
+    QMetaObject::invokeMethod(m_window, "showAnswer", chat, output);
+}
+
 void Palette::setStatus(const QString& status) {
     m_window->setProperty("statusText", status);
 }

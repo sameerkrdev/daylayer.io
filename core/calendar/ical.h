@@ -4,6 +4,7 @@
 #include <QDateTime>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 namespace daylayer::core {
 
@@ -16,6 +17,9 @@ struct CalendarEvent {
     QDateTime end;
     bool allDay = false;
     QString link; // Where to join its online meeting; empty when it has none.
+    QString notes;
+    QStringList attendees; // E-mail addresses, rooms left out.
+    QString calendar;      // Its calendar's name; whoever read the text fills it in.
 };
 
 // The events in iCalendar text (RFC 5545) that overlap [from, to), sorted by start. Repeating

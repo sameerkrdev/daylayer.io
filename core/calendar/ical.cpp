@@ -335,6 +335,22 @@ QString linkOf(const Component& event) {
     return meetingLinkIn(text);
 }
 
+// Only plain addresses: they go into a mailto link.
+QStringList attendeesOf(const Component& event) {
+    static const QRegularExpression address(u"^mailto:([^\\s@,;:?&%<>\"]+@[^\\s@,;:?&%<>\"]+)$"_s,
+                                            QRegularExpression::CaseInsensitiveOption);
+    QStringList result;
+    for (const Property& property : event.properties) {
+        const QString type = property.params.value(u"CUTYPE"_s).toUpper();
+        const auto match = address.match(property.value.trimmed());
+        if (property.name == u"ATTENDEE" && type != u"ROOM" && type != u"RESOURCE" &&
+            match.hasMatch() && !result.contains(match.captured(1), Qt::CaseInsensitive)) {
+            result.append(match.captured(1));
+        }
+    }
+    return result;
+}
+
 // The same moment, as a key: UTC for times, the day for whole days.
 QString keyOf(const QDateTime& time, bool date) {
     return date ? time.date().toString(Qt::ISODate) : time.toUTC().toString(Qt::ISODate);
@@ -379,7 +395,10 @@ QList<CalendarEvent> occurrencesOf(const Component& event, const QSet<QString>& 
                              .start = start->time,
                              .end = start->time.addSecs(length),
                              .allDay = start->date,
-                             .link = linkOf(event)};
+                             .link = linkOf(event),
+                             .notes = event.text(u"DESCRIPTION"_s).trimmed(),
+                             .attendees = attendeesOf(event),
+                             .calendar = {}};
     const auto overlaps = [&from, &to](const CalendarEvent& one) {
         return one.start < to && (one.end > from || (one.end == one.start && one.start >= from));
     };
