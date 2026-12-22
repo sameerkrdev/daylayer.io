@@ -663,3 +663,13 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - **Tested:** `test_media` runs every video, sound and PDF recipe and the timeline on the real programs. In a private GNOME with a made-up mouse: play, cut, move, trim, reorder, delete, undo, export, a still picture to the image editor, and an export into a tool. The download arguments worked with a file on a local server.
 - **Not tested:** a real website, the sound of the preview by ear, dropping files, the file chooser, picture tools in the window, long or 4K videos.
 - **Not built:** recording a voice, shapes, moving pictures over a video, automatic subtitles, key frames.
+
+## Video timeline with tracks, and fixes — 2026-12-23
+
+- Timeline (REC, MED): `core/media/timeline.*` has tracks and videos over the video, and reads older projects. `app/media/clip_previews.*` makes the small pictures and the sound's peaks with FFmpeg, one file at a time with two threads. `VideoTimeline.qml` was written anew.
+- The preview's still pictures are made from what is in sight only (`onePictureAt()`). With the whole project FFmpeg sometimes hung, and each took about three times the work. A still inside a transition shows how the transition begins, not its middle.
+- Gestures (INP-103): `gesturelogic.js` waits with a slanted start and ends a cancelled swipe like any other; a swipe shorter than 300 ms goes to the last window (`gestures.js`).
+- Top bar: `look.js` keeps the bar while the pointer rests where it pushed. That the bar hid under a resting pointer was reported by the maintainer and could not be repeated in the private session.
+- Settings: `FeatureUses.qml`, `CommandTable.qml`, `KeyField.qml` and `PickList.qml`.
+- **Tested:** `test_media` with an export that has a video over the video, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and made-up swipes: dragging, snapping, tracks, files from the list, zoom, 12 quick swipes, and the top bar.
+- **Not tested:** a real touchpad, the pinch in the timeline, files dropped from another app, the sound of a video over the video by ear.

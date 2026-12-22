@@ -19,7 +19,7 @@ Rectangle {
     readonly property var headings: ({
             clips: chosen?.image ? qsTr("Picture") : qsTr("Clip"),
             texts: qsTr("Text"),
-            pictures: qsTr("Picture over the video"),
+            pictures: chosen?.image ? qsTr("Picture over the video") : qsTr("Video over the video"),
             music: qsTr("Sound")
         })
 
@@ -181,13 +181,22 @@ Rectangle {
             }
 
             Loader {
-                active: root.kind === "clips" && root.chosen !== null
+                active: (root.kind === "clips" || root.kind === "pictures") && root.chosen !== null
                 visible: active
                 width: parent.width
 
                 sourceComponent: Column {
                     spacing: Tokens.padMedium
 
+                    Amount {
+                        visible: root.kind === "pictures"
+                        label: qsTr("Width")
+                        from: 2
+                        value: (root.chosen?.width ?? 0) * 100
+                        onChanged: value => root.change({
+                                width: value / 100
+                            })
+                    }
                     Amount {
                         visible: !root.chosen?.image
                         label: qsTr("Speed")
@@ -235,6 +244,7 @@ Rectangle {
                             })
                     }
                     Switch {
+                        visible: root.kind === "clips"
                         label: qsTr("Fill the picture, cutting the edges")
                         on: root.chosen?.fill ?? false
                         onChanged: value => root.change({
@@ -253,6 +263,7 @@ Rectangle {
                             })
                     }
                     Row {
+                        visible: root.kind === "clips"
                         spacing: Tokens.space
 
                         TextButton {
@@ -318,20 +329,6 @@ Rectangle {
                                 box: value
                             })
                     }
-                }
-            }
-            Loader {
-                active: root.kind === "pictures" && root.chosen !== null
-                visible: active
-                width: parent.width
-
-                sourceComponent: Amount {
-                    label: qsTr("Width")
-                    from: 2
-                    value: (root.chosen?.width ?? 0) * 100
-                    onChanged: value => root.change({
-                            width: value / 100
-                        })
                 }
             }
             Loader {

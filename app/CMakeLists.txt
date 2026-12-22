@@ -224,6 +224,7 @@ if(LINUX)
         entry_form.cpp entry_form.h
         desktop/desktop_widgets.cpp desktop/desktop_widgets.h desktop/widget_contents.cpp
         desktop/widget_kinds.cpp desktop/widget_kinds.h
+        media/clip_previews.cpp media/clip_previews.h
         media/media.cpp media/media.h media/media_jobs.cpp media/media_jobs.h
         media/video_editor.cpp media/video_editor.h media/video_player.cpp media/video_player.h
         monitor/monitor.cpp monitor/monitor.h monitor/process_table.cpp monitor/process_table.h

@@ -13,6 +13,7 @@
 #include <QTest>
 
 #include <cmath>
+#include <cstring>
 
 using namespace daylayer::core;
 using namespace Qt::StringLiterals;
@@ -35,6 +36,8 @@ private slots:
     void makesAVideo();
     void keepsAProject();
     void cutsAClip();
+    void hasTracks();
+    void findsPeaks();
     void readsSubtitles();
 
 private: // NOLINT(readability-redundant-access-specifiers)
@@ -259,7 +262,14 @@ QJsonObject TestMedia::project() const {
         {u"texts"_s, QJsonArray{QJsonObject{
                          {u"text"_s, u"100% 'it\\s': [ok], é"_s}, {u"to"_s, 2}, {u"box"_s, true}}}},
         {u"pictures"_s,
-         QJsonArray{QJsonObject{{u"file"_s, at(u"red.png"_s)}, {u"from"_s, 1}, {u"to"_s, 2}}}},
+         QJsonArray{QJsonObject{{u"file"_s, at(u"red.png"_s)}, {u"from"_s, 1}, {u"to"_s, 2}},
+                    QJsonObject{{u"file"_s, at(u"-a:b, 'c' [d].mkv"_s)},
+                                {u"sound"_s, true},
+                                {u"at"_s, 0.5},
+                                {u"from"_s, 0.5},
+                                {u"to"_s, 2.5},
+                                {u"speed"_s, 2},
+                                {u"saturation"_s, 0}}}},
         {u"music"_s,
          QJsonArray{QJsonObject{
              {u"file"_s, at(u"music.mp3"_s)}, {u"at"_s, 1}, {u"to"_s, 2}, {u"fade"_s, 0.5}}}}};
@@ -326,6 +336,36 @@ void TestMedia::makesAVideo() {
         QCOMPARE(made.size, QSize(320, 180));
         QVERIFY(made.audio);
     }
+    // One picture shows what the video shows there.
+    // shortcut: inside a transition it shows how that begins, until startingAt() can begin halfway.
+    const QStringList raw{u"-frames:v"_s, u"1"_s,    u"-f"_s,    u"rawvideo"_s,
+                          u"-pix_fmt"_s,  u"bgr0"_s, u"pipe:1"_s};
+    for (const double from : {0.0, 0.4, 1.2, 2.2, 3.0}) {
+        bool ok = false;
+        const QByteArray one = run(
+            u"ffmpeg"_s,
+            QStringList{u"-nostdin"_s, u"-loglevel"_s, u"error"_s} +
+                videoGraph(onePictureAt(whole, from), {words.fileName()}) +
+                QStringList{u"-map"_s, u"[v]"_s} + raw +
+                QStringList{u"-map"_s, u"[a]"_s, u"-t"_s, u"0.04"_s, u"-f"_s, u"null"_s, u"-"_s},
+            ok);
+        QVERIFY(ok);
+        const QByteArray same =
+            run(u"ffmpeg"_s,
+                QStringList{u"-nostdin"_s, u"-loglevel"_s, u"error"_s, u"-ss"_s,
+                            QString::number(from), u"-i"_s, at(u"video 0.mp4"_s)} +
+                    raw,
+                ok);
+        QVERIFY(ok);
+        QCOMPARE(one.size(), 320 * 180 * 4);
+        QCOMPARE(one.size(), same.size());
+        double apart = 0; // On average, as the video is compressed.
+        for (qsizetype i = 0; i < one.size(); ++i) {
+            apart += std::abs(static_cast<uchar>(one.at(i)) - static_cast<uchar>(same.at(i)));
+        }
+        apart /= static_cast<double>(one.size());
+        QVERIFY2(apart < 6, qPrintable(u"%1 at %2"_s.arg(apart).arg(from)));
+    }
 }
 
 void TestMedia::keepsAProject() {
@@ -345,6 +385,58 @@ void TestMedia::cutsAClip() {
     QVERIFY(splitClip(whole, 0.8));
     QVERIFY(whole.clips.at(0).transition.isEmpty());
     QCOMPARE(whole.clips.at(1).transition, u"fade"_s);
+}
+
+void TestMedia::hasTracks() {
+    VideoProject whole = videoProject(project());
+    // An older project says only when a picture is there; the second one is covered by it.
+    QCOMPARE(whole.pictures.at(0).at, 1.0);
+    QCOMPARE(whole.pictures.at(0).length(), 1.0);
+    QVERIFY(whole.pictures.at(0).image);
+    QCOMPARE(whole.pictures.at(1).track, 1);
+    QCOMPARE(whole.pictureTracks, 2);
+
+    QVERIFY(!splitItem(whole, u"music"_s, 0, 1.01));
+    QVERIFY(splitItem(whole, u"music"_s, 0, 1.5));
+    QCOMPARE(whole.music.size(), 2);
+    QCOMPARE(whole.music.at(1).at, 1.5);
+    QCOMPARE(whole.music.at(1).from, whole.music.at(0).to);
+    settle(whole, u"music"_s, 1);
+    QCOMPARE(whole.music.at(1).track, 0); // Beside each other they fit on one track.
+    whole.music[1].at = 1.2;
+    settle(whole, u"music"_s, 1);
+    QCOMPARE(whole.music.at(1).track, 1);
+    QCOMPARE(whole.musicTracks, 2);
+    removeTrack(whole, u"music"_s, 0);
+    QCOMPARE(whole.music.size(), 1);
+    QCOMPARE(whole.music.at(0).track, 0);
+    QCOMPARE(whole.musicTracks, 1);
+
+    // At twice the speed, half a second in the video is a whole one of the file.
+    QVERIFY(splitItem(whole, u"pictures"_s, 1, 1.0));
+    QCOMPARE(whole.pictures.at(2).from, 1.5);
+
+    QCOMPARE(whole.clipPlace(0), 0);
+    QCOMPARE(whole.clipPlace(2.2), 2);
+    const VideoClip clip = whole.clips.at(1);
+    liftClip(whole, 1, 3, 0);
+    QCOMPARE(whole.clips.size(), 2);
+    QCOMPARE(whole.pictures.constLast().at, 3.0);
+    QCOMPARE(whole.pictures.constLast().speed, clip.speed);
+    lowerPicture(whole, whole.pictures.size() - 1, 1);
+    QCOMPARE(whole.clips.at(1).file, clip.file);
+}
+
+void TestMedia::findsPeaks() {
+    const QList<qint16> samples{0, 100, -32768, 5, 256, -128, 0};
+    QByteArray bytes(samples.size() * qsizetype{sizeof(qint16)}, '\0');
+    std::memcpy(bytes.data(), samples.constData(), static_cast<size_t>(bytes.size()));
+    const QByteArray peaks = soundPeaks(bytes, 3);
+    QCOMPARE(peaks.size(), 3);
+    QCOMPARE(static_cast<uchar>(peaks.at(0)), 255);
+    QCOMPARE(static_cast<uchar>(peaks.at(1)), 2);
+    QCOMPARE(static_cast<uchar>(peaks.at(2)), 0);
+    QVERIFY(soundPeaks({}, 3).isEmpty());
 }
 
 void TestMedia::readsSubtitles() {

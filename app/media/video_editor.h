@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/media/timeline.h"
+#include "media/clip_previews.h"
 #include "media/media_jobs.h"
 #include "media/video_player.h"
 
@@ -22,14 +23,17 @@ class VideoEditor : public QObject {
     Q_OBJECT
     QML_NAMED_ELEMENT(VideoEditorBackend)
     QML_UNCREATABLE("Created in C++")
-    // As projectJson() writes it, and for each clip also "start", "length" and "over", the length
-    // of its transition.
+    // As projectJson() writes it, and for each clip and picture also "length", for each clip
+    // "start" and "over", the length of its transition.
     Q_PROPERTY(QVariantMap project READ project NOTIFY projectChanged)
     Q_PROPERTY(double length READ length NOTIFY projectChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY projectChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY projectChanged)
     // {file, name, kind: "video", "image" or "sound", seconds, picture}.
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
+    Q_PROPERTY(daylayer::app::ClipPreviews* previews READ previews CONSTANT)
+    // Whether the last change is kept already, for the next time.
+    Q_PROPERTY(bool saved READ isSaved NOTIFY savedChanged)
     Q_PROPERTY(QImage picture READ picture NOTIFY pictureChanged)
     Q_PROPERTY(double position READ position NOTIFY moved)
     Q_PROPERTY(bool playing READ isPlaying NOTIFY playingChanged)
@@ -42,6 +46,8 @@ public:
     [[nodiscard]] bool canUndo() const { return !m_undo.isEmpty(); }
     [[nodiscard]] bool canRedo() const { return !m_redo.isEmpty(); }
     [[nodiscard]] QVariantList files() const { return m_files; }
+    [[nodiscard]] ClipPreviews* previews() { return &m_previews; }
+    [[nodiscard]] bool isSaved() const { return m_saved; }
     [[nodiscard]] QImage picture() const { return m_player.picture(); }
     [[nodiscard]] double position() const { return m_player.position(); }
     [[nodiscard]] bool isPlaying() const { return m_player.isPlaying(); }
@@ -51,24 +57,35 @@ public:
     // Stops the preview, when the window closes.
     void pause();
 
-    // Brings files in; with `place`, also at the end of the video.
-    Q_INVOKABLE void bring(const QList<QUrl>& urls, bool place);
+    // Brings files in. `spot` says where they go in the video: {} for nowhere, "end" as the kind
+    // for where place() puts it, or {kind, track, at}
+    // with kind "clips" or "pictures"; a sound always goes to a track of its own kind.
+    Q_INVOKABLE void bring(const QList<QUrl>& urls, const QVariantMap& spot);
     Q_INVOKABLE void chooseFiles();
     Q_INVOKABLE void forget(const QString& file);
     // Puts a file that was brought in at the end of the video, or music at the playhead. With
     // `over`, a picture goes over the video at the playhead.
     Q_INVOKABLE void place(const QString& path, bool over);
+    Q_INVOKABLE void placeAt(const QString& path, const QVariantMap& wanted);
     Q_INVOKABLE void addText();
     Q_INVOKABLE void chooseSubtitles();
 
     // `kind` is "clips", "texts", "pictures" or "music". Changes that follow each other quickly
     // are undone in one step.
     Q_INVOKABLE void change(const QString& kind, int index, const QVariantMap& values);
+    // While something is dragged all changes are one step, however long it takes.
+    Q_INVOKABLE void hold(bool on);
+    // Moves an item to another place and track, where it covers no other. From "pictures" to
+    // "clips" and back too. Gives its new index.
+    Q_INVOKABLE int moveTo(const QString& kind, int index, const QVariantMap& spot);
+    Q_INVOKABLE void addTrack(const QString& kind);
+    Q_INVOKABLE void removeTrack(const QString& kind, int track);
     Q_INVOKABLE void changeProject(const QVariantMap& values);
     Q_INVOKABLE void move(int from, int to);
     Q_INVOKABLE void duplicate(const QString& kind, int index);
     Q_INVOKABLE void remove(const QString& kind, int index);
-    Q_INVOKABLE void split();
+    // Cuts this item at the playhead, or without one the clip that is shown.
+    Q_INVOKABLE void split(const QString& kind, int index);
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
@@ -89,13 +106,16 @@ signals:
     void pictureChanged();
     void moved();
     void playingChanged();
+    void savedChanged();
     void failed(const QString& text);
     void pictureTaken(const QImage& picture);
 
 private:
     void set(const core::VideoProject& project, const QString& what = {});
     void apply(const core::VideoProject& project);
-    void add(const QString& path, bool place);
+    void setSaved(bool saved);
+    void keep();
+    void add(const QString& path, const QVariantMap& spot);
     void makeThumbnail(const QString& path, double at);
     [[nodiscard]] QVariantMap file(const QString& path) const;
     [[nodiscard]] static QString keptPath();
@@ -114,7 +134,11 @@ private:
     QVariantList m_files;
     QTemporaryDir m_thumbnails;
     int m_thumbnail = 0;
+    ClipPreviews m_previews;
     bool m_opened = false;
+    bool m_saved = true;
+    bool m_held = false;
+    bool m_heldStep = false; // What is held has its step to undo.
 };
 
 } // namespace daylayer::app

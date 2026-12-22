@@ -18,6 +18,8 @@ FocusScope {
     property int index: -1
     readonly property var chosen: kind === "" ? null : (project[kind][index] ?? null)
     property string message: ""
+    property var carried: null // The file that is dragged out of the list.
+    property point carriedTo
 
     function choose(kind: string, index: int): void {
         root.kind = kind;
@@ -53,7 +55,7 @@ FocusScope {
         else if (event.key === Qt.Key_Space && !control)
             editor.playOrPause();
         else if (event.key === Qt.Key_S && !control)
-            editor.split();
+            editor.split(kind, index);
         else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)
             removeChosen();
         else if (event.key === Qt.Key_Left)
@@ -200,7 +202,7 @@ FocusScope {
                     }
                     Text {
                         width: parent.width
-                        text: root.editor.files.length === 0 ? qsTr("Or drop videos, pictures and music here. Your files are not changed and stay on this computer.") : qsTr("Click a file to add it to the video.")
+                        text: root.editor.files.length === 0 ? qsTr("Or drop videos, pictures and music here. Your files are not changed and stay on this computer.") : qsTr("Click a file to add it to the end of the video, or drag it to its place on the timeline.")
                         wrapMode: Text.Wrap
                         color: Tokens.muted
                         font.pointSize: Tokens.textHint
@@ -230,8 +232,40 @@ FocusScope {
 
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                property point begin
+                                property bool dragged: false
+
+                                function spot(): var {
+                                    const over = root.carriedTo.y > timeline.y;
+                                    return over ? timeline.spotAt(root.carriedTo.x, root.carriedTo.y - timeline.y, file.modelData.kind === "sound") : null;
+                                }
+
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: root.editor.place(file.modelData.file, false)
+                                preventStealing: true
+                                onPressed: mouse => {
+                                    begin = Qt.point(mouse.x, mouse.y);
+                                    dragged = false;
+                                }
+                                onPositionChanged: mouse => {
+                                    if (!pressed || (!dragged && Math.hypot(mouse.x - begin.x, mouse.y - begin.y) < 6))
+                                        return;
+                                    dragged = true;
+                                    root.carriedTo = mapToItem(root, mouse.x, mouse.y);
+                                    root.carried = file.modelData;
+                                    timeline.hover(spot());
+                                }
+                                onReleased: {
+                                    if (!dragged)
+                                        root.editor.place(file.modelData.file, false);
+                                    else
+                                        root.editor.placeAt(file.modelData.file, spot() ?? {});
+                                    root.carried = null;
+                                    timeline.hover(null);
+                                }
+                                onCanceled: {
+                                    root.carried = null;
+                                    timeline.hover(null);
+                                }
                             }
                             Rectangle {
                                 x: 6
@@ -282,7 +316,7 @@ FocusScope {
                                 anchors.margins: 2
 
                                 IconButton {
-                                    visible: file.modelData.kind === "image"
+                                    visible: file.modelData.kind !== "sound"
                                     icon: "toFront"
                                     label: qsTr("Put it over the video, at the playhead")
                                     onActivated: root.editor.place(file.modelData.file, true)
@@ -541,7 +575,7 @@ FocusScope {
 
         y: parent.height - height
         width: parent.width
-        height: Math.min(300, parent.height * 0.4)
+        height: Math.min(360, parent.height * 0.44)
         editor: root.editor
         project: root.project
         kind: root.kind
@@ -554,7 +588,43 @@ FocusScope {
     }
     DropArea {
         anchors.fill: parent
+        function spot(drag: var): var {
+            if (drag.y < timeline.y)
+                return null;
+            const sound = /\.(mp3|m4a|aac|wav|flac|ogg|oga|opus|wma)$/i.test(drag.urls[0]);
+            return timeline.spotAt(drag.x, drag.y - timeline.y, sound);
+        }
+
         onEntered: drag => drag.accepted = drag.hasUrls
-        onDropped: drop => root.editor.bring(drop.urls, drop.y > timeline.y)
+        onPositionChanged: drag => timeline.hover(spot(drag))
+        onExited: timeline.hover(null)
+        onDropped: drop => {
+            root.editor.bring(drop.urls, spot(drop) ?? {});
+            timeline.hover(null);
+        }
+    }
+    // A file that is dragged out of the list.
+    Rectangle {
+        visible: root.carried !== null
+        x: root.carriedTo.x + 8
+        y: root.carriedTo.y + 8
+        width: Math.min(200, carriedName.implicitWidth + 16)
+        height: 28
+        radius: Tokens.radiusControl
+        color: Tokens.accentFill
+        opacity: 0.9
+
+        Text {
+            id: carriedName
+
+            x: 8
+            width: parent.width - 16
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.carried?.name ?? ""
+            textFormat: Text.PlainText
+            elide: Text.ElideMiddle
+            color: Tokens.onAccent
+            font.pointSize: Tokens.textHint
+        }
     }
 }

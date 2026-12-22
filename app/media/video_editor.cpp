@@ -34,11 +34,22 @@ VideoEditor::VideoEditor(MediaJobs& jobs, QObject* parent) : QObject(parent), m_
     constexpr int kKeepMs = 800;
     m_keep.setSingleShot(true);
     m_keep.setInterval(kKeepMs);
-    connect(&m_keep, &QTimer::timeout, this, [this] {
-        if (!write(keptPath())) {
-            emit failed(tr("Could not keep the project."));
-        }
-    });
+    connect(&m_keep, &QTimer::timeout, this, &VideoEditor::keep);
+}
+
+void VideoEditor::setSaved(bool saved) {
+    if (std::exchange(m_saved, saved) != saved) {
+        emit savedChanged();
+    }
+}
+
+void VideoEditor::keep() {
+    m_keep.stop();
+    if (write(keptPath())) {
+        setSaved(true);
+    } else {
+        emit failed(tr("Could not keep the project."));
+    }
 }
 
 QString VideoEditor::keptPath() {
@@ -81,8 +92,7 @@ void VideoEditor::open() {
 void VideoEditor::pause() {
     m_player.stop();
     if (m_keep.isActive()) {
-        m_keep.stop();
-        (void)write(keptPath());
+        keep();
     }
 }
 
@@ -100,7 +110,7 @@ void VideoEditor::bringProjectFiles() {
     paths.removeDuplicates();
     for (const QString& path : std::as_const(paths)) {
         if (QFileInfo::exists(path)) {
-            add(path, false);
+            add(path, {});
         } else {
             emit failed(tr("%1 is not there any more.").arg(path));
         }
@@ -118,12 +128,20 @@ QVariantMap VideoEditor::project() const {
         clips[i] = clip;
     }
     result.insert(u"clips"_s, clips);
+    QVariantList pictures = result.value(u"pictures"_s).toList();
+    for (qsizetype i = 0; i < pictures.size(); ++i) {
+        QVariantMap picture = pictures.at(i).toMap();
+        picture.insert(u"length"_s, m_project.pictures.at(i).length());
+        pictures[i] = picture;
+    }
+    result.insert(u"pictures"_s, pictures);
     return result;
 }
 
 void VideoEditor::apply(const core::VideoProject& project) {
     m_project = project;
     emit projectChanged();
+    setSaved(false);
     m_keep.start();
     m_player.show(m_project, m_player.position());
 }
@@ -131,8 +149,14 @@ void VideoEditor::apply(const core::VideoProject& project) {
 void VideoEditor::set(const core::VideoProject& project, const QString& what) {
     constexpr int kTogetherMs = 900;
     constexpr qsizetype kMost = 200;
-    if (what.isEmpty() || what != m_lastChange || !m_sinceChange.isValid() ||
-        m_sinceChange.elapsed() > kTogetherMs) {
+    if (core::projectJson(project) == core::projectJson(m_project)) {
+        return;
+    }
+    const bool together = m_held ? std::exchange(m_heldStep, true)
+                                 : !what.isEmpty() && what == m_lastChange &&
+                                       m_sinceChange.isValid() &&
+                                       m_sinceChange.elapsed() <= kTogetherMs;
+    if (!together) {
         m_undo << m_project;
         if (m_undo.size() > kMost) {
             m_undo.removeFirst();
@@ -142,6 +166,12 @@ void VideoEditor::set(const core::VideoProject& project, const QString& what) {
     m_sinceChange.start();
     m_redo.clear();
     apply(project);
+}
+
+void VideoEditor::hold(bool on) {
+    m_held = on;
+    m_heldStep = false;
+    m_lastChange.clear();
 }
 
 void VideoEditor::undo() {
@@ -167,24 +197,22 @@ QVariantMap VideoEditor::file(const QString& path) const {
     return found == m_files.end() ? QVariantMap() : found->toMap();
 }
 
-void VideoEditor::bring(const QList<QUrl>& urls, bool place) {
+void VideoEditor::bring(const QList<QUrl>& urls, const QVariantMap& spot) {
     for (const QUrl& url : urls) {
         if (url.isLocalFile()) {
-            add(url.toLocalFile(), place);
+            add(url.toLocalFile(), spot);
         }
     }
 }
 
 void VideoEditor::chooseFiles() {
     platform::chooseFiles(this, tr("Videos, pictures and music"),
-                          [this](const QList<QUrl>& urls) { bring(urls, false); });
+                          [this](const QList<QUrl>& urls) { bring(urls, {}); });
 }
 
-void VideoEditor::add(const QString& path, bool place) {
+void VideoEditor::add(const QString& path, const QVariantMap& spot) {
     if (!file(path).isEmpty()) {
-        if (place) {
-            this->place(path, false);
-        }
+        placeAt(path, spot);
         return;
     }
     const QString name = QFileInfo(path).fileName();
@@ -195,13 +223,12 @@ void VideoEditor::add(const QString& path, bool place) {
                                {u"seconds"_s, 0},
                                {u"picture"_s, QUrl::fromLocalFile(path)}};
         emit filesChanged();
-        if (place) {
-            this->place(path, false);
-        }
+        m_previews.add(path, u"image"_s, 0, false);
+        placeAt(path, spot);
         return;
     }
     runProgram({.command = QStringList{u"ffprobe"_s} + core::probeArguments(path), .input = {}},
-               this, [this, path, name, place](const ProgramResult& result) {
+               this, [this, path, name, spot](const ProgramResult& result) {
                    const core::MediaInfo info = core::mediaInfo(result.output);
                    if (!info.video && !info.audio) {
                        emit failed(result.output.isEmpty() && result.error.isEmpty()
@@ -219,13 +246,13 @@ void VideoEditor::add(const QString& path, bool place) {
                                               {u"height"_s, info.size.height()},
                                               {u"picture"_s, QUrl()}};
                        emit filesChanged();
+                       m_previews.add(path, info.video ? u"video"_s : u"sound"_s, info.seconds,
+                                      info.audio);
                        if (info.video) {
                            makeThumbnail(path, info.seconds / 4);
                        }
                    }
-                   if (place) {
-                       this->place(path, false);
-                   }
+                   placeAt(path, spot);
                });
 }
 
@@ -251,37 +278,65 @@ void VideoEditor::forget(const QString& file) {
     m_files.removeIf(
         [&file](const QVariant& entry) { return entry.toMap().value(u"file"_s) == file; });
     emit filesChanged();
+    m_previews.forget(file);
 }
 
 void VideoEditor::place(const QString& path, bool over) {
+    const bool sound = file(path).value(u"kind"_s) == u"sound"_s;
+    placeAt(path, {{u"kind"_s, over ? u"pictures"_s : u"clips"_s},
+                   {u"track"_s, 0},
+                   {u"at"_s, over || sound ? position() : length()}});
+}
+
+void VideoEditor::placeAt(const QString& path, const QVariantMap& wanted) {
     const QVariantMap found = file(path);
-    if (found.isEmpty()) {
+    if (found.isEmpty() || wanted.isEmpty()) {
         return;
+    }
+    QVariantMap spot = wanted;
+    if (spot.value(u"kind"_s) == u"end"_s) {
+        spot = {{u"kind"_s, u"clips"_s},
+                {u"at"_s, found.value(u"kind"_s) == u"sound"_s ? position() : length()}};
     }
     core::VideoProject project = m_project;
     const QString kind = found.value(u"kind"_s).toString();
+    const QString row = spot.value(u"kind"_s).toString();
     const double seconds = found.value(u"seconds"_s).toDouble();
-    const double at = position();
+    const double at = std::max(0.0, spot.value(u"at"_s).toDouble());
+    const int track = std::max(0, spot.value(u"track"_s).toInt());
     if (kind == u"sound") {
-        project.music << core::VideoMusic{
-            .file = path, .at = at, .from = 0, .to = seconds, .whole = seconds};
-    } else if (over && kind == u"image") {
-        project.pictures << core::VideoPicture{.file = path, .from = at, .to = at + kPictureLength};
+        project.music << core::VideoMusic{.file = path,
+                                          .at = at,
+                                          .from = 0,
+                                          .to = seconds,
+                                          .whole = seconds,
+                                          .track = row == u"music" ? track : 0};
+        core::settle(project, u"music"_s, project.music.size() - 1);
+        set(project);
+        return;
+    }
+    const bool image = kind == u"image";
+    const core::VideoClip clip{.file = path,
+                               .image = image,
+                               .sound = found.value(u"sound"_s).toBool(),
+                               .from = 0,
+                               .to = image ? kPictureLength : seconds,
+                               .whole = seconds,
+                               .transition = {}};
+    if (row == u"pictures") {
+        core::VideoPicture picture{clip};
+        picture.at = at;
+        picture.track = track;
+        project.pictures << picture;
+        core::settle(project, row, project.pictures.size() - 1);
     } else {
-        const bool image = kind == u"image";
         // The first video gives the project its shape, as most people want.
         if (project.clips.isEmpty() && !image) {
             const QJsonObject shaped{{u"width"_s, found.value(u"width"_s).toInt()},
                                      {u"height"_s, found.value(u"height"_s).toInt()}};
             project.size = core::videoProject(shaped).size;
         }
-        project.clips << core::VideoClip{.file = path,
-                                         .image = image,
-                                         .sound = found.value(u"sound"_s).toBool(),
-                                         .from = 0,
-                                         .to = image ? kPictureLength : seconds,
-                                         .whole = seconds,
-                                         .transition = {}};
+        project.clips.insert(project.clipPlace(at), clip);
     }
     set(project);
 }
@@ -290,6 +345,7 @@ void VideoEditor::addText() {
     core::VideoProject project = m_project;
     project.texts << core::VideoText{
         .text = tr("Your text"), .from = position(), .to = position() + kPictureLength};
+    core::settle(project, u"texts"_s, project.texts.size() - 1);
     set(project);
 }
 
@@ -306,7 +362,10 @@ void VideoEditor::chooseSubtitles() {
             return;
         }
         core::VideoProject project = m_project;
-        project.texts += texts;
+        for (const core::VideoText& text : texts) {
+            project.texts << text;
+            core::settle(project, u"texts"_s, project.texts.size() - 1);
+        }
         set(project);
     });
 }
@@ -347,13 +406,62 @@ void VideoEditor::move(int from, int to) {
     }
 }
 
+int VideoEditor::moveTo(const QString& kind, int index, const QVariantMap& spot) {
+    core::VideoProject project = m_project;
+    const QString row = spot.value(u"kind"_s).toString();
+    const double at = std::max(0.0, spot.value(u"at"_s).toDouble());
+    const int track = std::max(0, spot.value(u"track"_s).toInt());
+    const auto within = [index](const auto& list) { return index >= 0 && index < list.size(); };
+    qsizetype now = index;
+    if (kind == u"clips" && row == u"pictures" && within(project.clips)) {
+        core::liftClip(project, index, at, track);
+        now = project.pictures.size() - 1;
+    } else if (kind == u"pictures" && row == u"clips" && within(project.pictures)) {
+        now = project.clipPlace(at);
+        core::lowerPicture(project, index, now);
+    } else if (kind == u"pictures" && within(project.pictures)) {
+        project.pictures[index].at = at;
+        project.pictures[index].track = track;
+    } else if (kind == u"music" && within(project.music)) {
+        project.music[index].at = at;
+        project.music[index].track = track;
+    } else if (kind == u"texts" && within(project.texts)) {
+        core::VideoText& text = project.texts[index];
+        text.to += at - text.from;
+        text.from = at;
+        text.track = track;
+    } else {
+        return index;
+    }
+    core::settle(project, row, now);
+    set(project);
+    return static_cast<int>(now);
+}
+
+void VideoEditor::addTrack(const QString& kind) {
+    static const QHash<QString, QString> names{{u"texts"_s, u"textTracks"_s},
+                                               {u"pictures"_s, u"pictureTracks"_s},
+                                               {u"music"_s, u"musicTracks"_s}};
+    if (const QString name = names.value(kind); !name.isEmpty()) {
+        changeProject({{name, core::projectJson(m_project).value(name).toInt() + 1}});
+    }
+}
+
+void VideoEditor::removeTrack(const QString& kind, int track) {
+    core::VideoProject project = m_project;
+    core::removeTrack(project, kind, track);
+    set(project);
+}
+
 void VideoEditor::duplicate(const QString& kind, int index) {
     QJsonObject json = core::projectJson(m_project);
     QJsonArray list = json.value(kind).toArray();
     if (index >= 0 && index < list.size()) {
         list.insert(index + 1, QJsonValue(list.at(index)));
         json.insert(kind, list);
-        set(core::videoProject(json));
+        core::VideoProject project = core::videoProject(json);
+        core::settle(project, kind, index + 1);
+        set(project);
     }
 }
 
@@ -367,11 +475,15 @@ void VideoEditor::remove(const QString& kind, int index) {
     }
 }
 
-void VideoEditor::split() {
-    if (core::VideoProject project = m_project; core::splitClip(project, position())) {
+void VideoEditor::split(const QString& kind, int index) {
+    core::VideoProject project = m_project;
+    const bool one = kind == u"texts" || kind == u"pictures" || kind == u"music";
+    if (one ? core::splitItem(project, kind, index, position())
+            : core::splitClip(project, position())) {
         set(project);
     } else {
-        emit failed(tr("Move the playhead into a clip first."));
+        emit failed(one ? tr("Move the playhead onto what is chosen first.")
+                        : tr("Move the playhead into a clip first."));
     }
 }
 

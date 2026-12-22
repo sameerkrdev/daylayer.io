@@ -126,7 +126,7 @@ void Media::open(const QString& page, const QString& tool, const QStringList& pa
             urls << QUrl::fromLocalFile(path);
         }
         if (page == u"editor") {
-            m_editor.bring(urls, true);
+            m_editor.bring(urls, {{u"kind"_s, u"end"_s}});
         } else {
             toTools(paths.constFirst()); // Finds a tool for them.
             addFiles(urls);
@@ -401,7 +401,7 @@ void Media::toTools(const QString& path) {
 
 void Media::toEditor(const QString& path) {
     setPage(u"editor"_s);
-    m_editor.bring({QUrl::fromLocalFile(path)}, true);
+    m_editor.bring({QUrl::fromLocalFile(path)}, {{u"kind"_s, u"end"_s}});
 }
 
 } // namespace daylayer::app

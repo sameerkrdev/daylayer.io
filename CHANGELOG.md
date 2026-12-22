@@ -7,6 +7,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - **Media tools and video editor** (off at first), in one window next to the image editor. 22 tools download, shrink, convert, trim, join, crop, resize, turn and speed up videos, clean up sound, and work on pictures and PDFs. The editor has a timeline with clips, texts, subtitles, pictures over the video, music, transitions and colours. What one part made goes on to the next. Needs FFmpeg; downloads need yt-dlp, PDFs Poppler and Ghostscript.
+- Video editor: a timeline with tracks. Clips show their pictures and sound waves, and can be dragged along and between tracks, with snapping. Tracks for texts, sound and videos or pictures over the video can be added and removed. Files can be dragged from the list to their place, and Ctrl with the wheel, or a pinch, zooms around the pointer. It says when the project is saved, which happens by itself. The pinch was not tested.
 - **Screen ruler** (off at first): measures the space around the pointer or an area you drag, in pixels. A click copies the size.
 - **Mouse tools** (off at first), with the GNOME extension: shake the mouse to find it, a ring that shows clicks, lines through the pointer, and a jump to the next screen. Tested with a made-up mouse only.
 - **Keep awake** and **Colour picker** are features of their own in Settings, with ready-made keys. Keep awake can be turned on and off with one key. Who had Everyday tools or Developer tools on keeps these commands.
@@ -174,6 +175,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
+- The three-finger switch between windows goes to the last window after a quick swipe, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.
+- The hidden top bar, once pushed out, stays until the pointer moves away from it. Tested with a made-up mouse only.
 - Scrolling a page no longer changes a slider that comes under the pointer; click the slider first.
 - The clipboard history, emoji and snippets no longer have a bar to change between them: each has its own shortcut or command. The kinds of clips have icons and the full width, Tab goes to the next kind (or group of emoji), and pausing is beside the search.
 - Tab in the palette asks the AI instead of opening the actions, which stay on Ctrl+K. With AI off, Tab still opens them.

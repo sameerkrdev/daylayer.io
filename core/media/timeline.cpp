@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <numeric>
+#include <utility>
 
 namespace daylayer::core {
 
@@ -81,6 +85,57 @@ VideoClip clipOf(const QJsonObject& json) {
     return clip;
 }
 
+double startOf(const VideoText& text) {
+    return text.from;
+}
+double startOf(const auto& item) {
+    return item.at;
+}
+double endOf(const VideoText& text) {
+    return text.to;
+}
+double endOf(const VideoPicture& picture) {
+    return picture.at + picture.length();
+}
+double endOf(const VideoMusic& music) {
+    return music.at + music.to - music.from;
+}
+
+// Calls `run` with the list of that kind and the number of its tracks.
+void withList(VideoProject& project, const QString& kind, const auto& run) {
+    if (kind == u"texts") {
+        run(project.texts, project.textTracks);
+    } else if (kind == u"pictures") {
+        run(project.pictures, project.pictureTracks);
+    } else if (kind == u"music") {
+        run(project.music, project.musicTracks);
+    }
+}
+
+// The items by their tracks, the lowest first.
+QList<qsizetype> byTrack(const auto& list) {
+    QList<qsizetype> order(list.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::ranges::stable_sort(order, {}, [&list](qsizetype index) { return list.at(index).track; });
+    return order;
+}
+
+QString colorsGraph(const VideoClip& clip) {
+    if (clip.brightness == 0 && clip.contrast == 1 && clip.saturation == 1) {
+        return {};
+    }
+    return u"eq=brightness=%1:contrast=%2:saturation=%3,"_s.arg(
+        number(clip.brightness), number(clip.contrast), number(clip.saturation));
+}
+
+// What FFmpeg reads for a clip.
+QStringList clipInput(const VideoClip& clip, int fps) {
+    const QString length = number(clip.to - clip.from);
+    return clip.image ? QStringList{u"-loop"_s,           u"1"_s,  u"-framerate"_s,
+                                    QString::number(fps), u"-t"_s, length}
+                      : QStringList{u"-ss"_s, number(clip.from), u"-t"_s, length};
+}
+
 // One clip as [v<n>] and [a<n>], all alike, so that they can be joined.
 QString clipGraph(const VideoClip& clip, qsizetype index, const VideoProject& project) {
     const QString width = QString::number(project.size.width());
@@ -91,10 +146,7 @@ QString clipGraph(const VideoClip& clip, qsizetype index, const VideoProject& pr
                  ? u"scale=%1:force_original_aspect_ratio=increase,crop=%1,"_s.arg(size)
                  : u"scale=%1:force_original_aspect_ratio=decrease,pad=%1:-1:-1:color=0x%2,"_s.arg(
                        size, project.background.sliced(1));
-    if (clip.brightness != 0 || clip.contrast != 1 || clip.saturation != 1) {
-        graph += u"eq=brightness=%1:contrast=%2:saturation=%3,"_s.arg(
-            number(clip.brightness), number(clip.contrast), number(clip.saturation));
-    }
+    graph += colorsGraph(clip);
     // The last picture stays if the sound is a little longer.
     graph += u"setsar=1,fps=%1,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=0:%2,"
              "settb=AVTB,setpts=PTS-STARTPTS[v%3];"_s.arg(project.fps)
@@ -132,8 +184,17 @@ double VideoProject::length() const {
     return clips.isEmpty() ? 0 : start(clips.size() - 1) + clips.constLast().length();
 }
 
+qsizetype VideoProject::clipPlace(double at) const {
+    qsizetype place = 0;
+    while (place < clips.size() && start(place) + (clips.at(place).length() / 2) < at) {
+        ++place;
+    }
+    return place;
+}
+
 VideoProject videoProject(const QJsonObject& json) {
     constexpr double kDay = 86400;
+    constexpr int kTracks = 50;
     VideoProject project;
     project.size = {static_cast<int>(get(json, "width", 1920, 16, 7680)) / 2 * 2,
                     static_cast<int>(get(json, "height", 1080, 16, 7680)) / 2 * 2};
@@ -145,13 +206,28 @@ VideoProject videoProject(const QJsonObject& json) {
             add(value.toObject());
         }
     };
+    const auto count = [&json](const char* key) {
+        return static_cast<int>(get(json, key, 1, 1, kTracks));
+    };
+    project.textTracks = count("textTracks");
+    project.pictureTracks = count("pictureTracks");
+    project.musicTracks = count("musicTracks");
+    // Older projects do not say on which track something is.
+    const auto put = [&project](const QJsonObject& object, const QString& kind, auto& list,
+                                auto item) {
+        item.track = static_cast<int>(get(object, "track", 0, 0, kTracks - 1));
+        list << item;
+        if (!object.contains(u"track")) {
+            settle(project, kind, list.size() - 1);
+        }
+    };
     each("clips", [&project](const QJsonObject& object) {
         const VideoClip clip = clipOf(object);
         if (!clip.file.isEmpty() && clip.length() >= kShortest) {
             project.clips << clip;
         }
     });
-    each("texts", [&project](const QJsonObject& object) {
+    each("texts", [&project, &put](const QJsonObject& object) {
         VideoText text{.text = object.value(u"text").toString(),
                        .from = get(object, "from", 0, 0, kDay),
                        .to = get(object, "to", 0, 0, kDay),
@@ -161,21 +237,27 @@ VideoProject videoProject(const QJsonObject& json) {
                        .box = object.value(u"box").toBool()};
         text.color = colorOf(object, "color", text.color);
         if (text.to > text.from) {
-            project.texts << text;
+            put(object, u"texts"_s, project.texts, text);
         }
     });
-    each("pictures", [&project](const QJsonObject& object) {
-        const VideoPicture picture{.file = object.value(u"file").toString(),
-                                   .from = get(object, "from", 0, 0, kDay),
-                                   .to = get(object, "to", 0, 0, kDay),
-                                   .x = get(object, "x", 0.5, 0, 1),
-                                   .y = get(object, "y", 0.5, 0, 1),
-                                   .width = get(object, "width", 0.3, 0.02, 1)};
-        if (!picture.file.isEmpty() && picture.to > picture.from) {
-            project.pictures << picture;
+    each("pictures", [&project, &put](const QJsonObject& object) {
+        VideoPicture picture{clipOf(object)};
+        picture.transition.clear();
+        if (object.contains(u"at")) {
+            picture.at = get(object, "at", 0, 0, kDay);
+        } else { // An older project, with pictures only and their times in the video.
+            picture.image = true;
+            picture.at = std::exchange(picture.from, 0);
+            picture.to -= picture.at;
+        }
+        picture.x = get(object, "x", 0.5, 0, 1);
+        picture.y = get(object, "y", 0.5, 0, 1);
+        picture.width = get(object, "width", 0.3, 0.02, 1);
+        if (!picture.file.isEmpty() && picture.length() >= kShortest) {
+            put(object, u"pictures"_s, project.pictures, picture);
         }
     });
-    each("music", [&project](const QJsonObject& object) {
+    each("music", [&project, &put](const QJsonObject& object) {
         const double whole = get(object, "whole", 0, 0, kDay);
         const VideoMusic music{.file = object.value(u"file").toString(),
                                .at = get(object, "at", 0, 0, kDay),
@@ -185,49 +267,68 @@ VideoProject videoProject(const QJsonObject& json) {
                                .volume = get(object, "volume", 0.5, 0, 3),
                                .fade = get(object, "fade", 0, 0, 10)};
         if (!music.file.isEmpty() && music.to - music.from >= kShortest) {
-            project.music << music;
+            put(object, u"music"_s, project.music, music);
         }
     });
+    for (const auto& kind : {u"texts"_s, u"pictures"_s, u"music"_s}) {
+        withList(project, kind, [](const auto& list, int& tracks) {
+            for (const auto& item : list) {
+                tracks = std::max(tracks, item.track + 1);
+            }
+        });
+    }
     return project;
 }
+
+namespace {
+
+QJsonObject clipJson(const VideoClip& clip) {
+    return {{u"file"_s, clip.file},
+            {u"image"_s, clip.image},
+            {u"sound"_s, clip.sound},
+            {u"from"_s, clip.from},
+            {u"to"_s, clip.to},
+            {u"whole"_s, clip.whole},
+            {u"speed"_s, clip.speed},
+            {u"volume"_s, clip.volume},
+            {u"brightness"_s, clip.brightness},
+            {u"contrast"_s, clip.contrast},
+            {u"saturation"_s, clip.saturation},
+            {u"fill"_s, clip.fill},
+            {u"transition"_s, clip.transition},
+            {u"transitionLength"_s, clip.transitionLength}};
+}
+
+} // namespace
 
 QJsonObject projectJson(const VideoProject& project) {
     QJsonArray clips;
     for (const VideoClip& clip : project.clips) {
-        clips << QJsonObject{{u"file"_s, clip.file},
-                             {u"image"_s, clip.image},
-                             {u"sound"_s, clip.sound},
-                             {u"from"_s, clip.from},
-                             {u"to"_s, clip.to},
-                             {u"whole"_s, clip.whole},
-                             {u"speed"_s, clip.speed},
-                             {u"volume"_s, clip.volume},
-                             {u"brightness"_s, clip.brightness},
-                             {u"contrast"_s, clip.contrast},
-                             {u"saturation"_s, clip.saturation},
-                             {u"fill"_s, clip.fill},
-                             {u"transition"_s, clip.transition},
-                             {u"transitionLength"_s, clip.transitionLength}};
+        clips << clipJson(clip);
     }
     QJsonArray texts;
     for (const VideoText& text : project.texts) {
-        texts << QJsonObject{{u"text"_s, text.text},   {u"from"_s, text.from},
-                             {u"to"_s, text.to},       {u"x"_s, text.x},
-                             {u"y"_s, text.y},         {u"size"_s, text.size},
-                             {u"color"_s, text.color}, {u"box"_s, text.box}};
+        texts << QJsonObject{
+            {u"text"_s, text.text},   {u"from"_s, text.from}, {u"to"_s, text.to},
+            {u"x"_s, text.x},         {u"y"_s, text.y},       {u"size"_s, text.size},
+            {u"color"_s, text.color}, {u"box"_s, text.box},   {u"track"_s, text.track}};
     }
     QJsonArray pictures;
     for (const VideoPicture& picture : project.pictures) {
-        pictures << QJsonObject{{u"file"_s, picture.file}, {u"from"_s, picture.from},
-                                {u"to"_s, picture.to},     {u"x"_s, picture.x},
-                                {u"y"_s, picture.y},       {u"width"_s, picture.width}};
+        QJsonObject object = clipJson(picture);
+        object.insert(u"at"_s, picture.at);
+        object.insert(u"x"_s, picture.x);
+        object.insert(u"y"_s, picture.y);
+        object.insert(u"width"_s, picture.width);
+        object.insert(u"track"_s, picture.track);
+        pictures << object;
     }
     QJsonArray music;
     for (const VideoMusic& piece : project.music) {
         music << QJsonObject{{u"file"_s, piece.file},   {u"at"_s, piece.at},
                              {u"from"_s, piece.from},   {u"to"_s, piece.to},
                              {u"whole"_s, piece.whole}, {u"volume"_s, piece.volume},
-                             {u"fade"_s, piece.fade}};
+                             {u"fade"_s, piece.fade},   {u"track"_s, piece.track}};
     }
     return {{u"width"_s, project.size.width()},
             {u"height"_s, project.size.height()},
@@ -236,7 +337,10 @@ QJsonObject projectJson(const VideoProject& project) {
             {u"clips"_s, clips},
             {u"texts"_s, texts},
             {u"pictures"_s, pictures},
-            {u"music"_s, music}};
+            {u"music"_s, music},
+            {u"textTracks"_s, project.textTracks},
+            {u"pictureTracks"_s, project.pictureTracks},
+            {u"musicTracks"_s, project.musicTracks}};
 }
 
 bool splitClip(VideoProject& project, double at) {
@@ -259,6 +363,106 @@ bool splitClip(VideoProject& project, double at) {
         return true;
     }
     return false;
+}
+
+bool splitItem(VideoProject& project, const QString& kind, qsizetype index, double at) {
+    bool done = false;
+    withList(project, kind, [&](auto& list, int& /*tracks*/) {
+        if (index < 0 || index >= list.size() || at - startOf(list.at(index)) < kShortest ||
+            endOf(list.at(index)) - at < kShortest) {
+            return;
+        }
+        auto first = list.at(index);
+        auto second = first;
+        if constexpr (requires { first.at; }) {
+            const double speed = [&first] {
+                if constexpr (requires { first.speed; }) {
+                    return first.speed;
+                } else {
+                    return 1.0;
+                }
+            }();
+            first.to = first.from + ((at - first.at) * speed);
+            second.from = first.to;
+            second.at = at;
+        } else {
+            first.to = at;
+            second.from = at;
+        }
+        list[index] = first;
+        list.insert(index + 1, second);
+        done = true;
+    });
+    return done;
+}
+
+void settle(VideoProject& project, const QString& kind, qsizetype index) {
+    withList(project, kind, [index](auto& list, int& tracks) {
+        if (index < 0 || index >= list.size()) {
+            return;
+        }
+        constexpr double kTouching = 0.001;
+        auto& item = list[index];
+        const auto covers = [&](const auto& other) {
+            return &other != &item && other.track == item.track &&
+                   startOf(other) < endOf(item) - kTouching &&
+                   startOf(item) < endOf(other) - kTouching;
+        };
+        while (std::ranges::any_of(std::as_const(list), covers)) {
+            ++item.track;
+        }
+        tracks = std::max(tracks, item.track + 1);
+    });
+}
+
+void removeTrack(VideoProject& project, const QString& kind, int track) {
+    withList(project, kind, [track](auto& list, int& tracks) {
+        if (track < 0 || track >= tracks) {
+            return;
+        }
+        list.removeIf([track](const auto& item) { return item.track == track; });
+        for (auto& item : list) {
+            item.track -= item.track > track ? 1 : 0;
+        }
+        tracks = std::max(1, tracks - 1);
+    });
+}
+
+void liftClip(VideoProject& project, qsizetype index, double at, int track) {
+    if (index < 0 || index >= project.clips.size()) {
+        return;
+    }
+    VideoPicture picture{project.clips.takeAt(index)};
+    picture.transition.clear();
+    picture.at = std::max(0.0, at);
+    picture.width = 0.5;
+    picture.track = std::max(0, track);
+    project.pictures << picture;
+    settle(project, u"pictures"_s, project.pictures.size() - 1);
+}
+
+void lowerPicture(VideoProject& project, qsizetype index, qsizetype place) {
+    if (index < 0 || index >= project.pictures.size()) {
+        return;
+    }
+    const VideoPicture picture = project.pictures.takeAt(index);
+    const auto& clip = static_cast<const VideoClip&>(picture); // Without its place over the video.
+    project.clips.insert(std::clamp(place, qsizetype{0}, project.clips.size()), clip);
+}
+
+QByteArray soundPeaks(const QByteArray& samples, qsizetype each) {
+    QList<qint16> all(samples.size() / qsizetype{sizeof(qint16)});
+    std::memcpy(all.data(), samples.constData(), static_cast<size_t>(all.size()) * sizeof(qint16));
+    QByteArray peaks;
+    peaks.reserve((all.size() / each) + 1);
+    for (qsizetype at = 0; at < all.size(); at += each) {
+        int most = 0;
+        for (qsizetype i = at; i < std::min(at + each, all.size()); ++i) {
+            most = std::max(most, std::abs(int{all.at(i)}));
+        }
+        peaks.append(static_cast<char>(std::min(most / 128, 255)));
+    }
+    return peaks;
 }
 
 QList<VideoText> subtitleTexts(const QString& file) {
@@ -315,19 +519,20 @@ VideoProject startingAt(const VideoProject& project, double at) {
         }
         rest.clips << clip;
     }
-    const auto shift = [at](auto& list) {
-        for (auto& item : list) {
-            item.from = std::max(0.0, item.from - at);
-            item.to -= at;
-        }
-        list.removeIf([](const auto& item) { return item.to <= 0; });
-    };
     // The texts keep their places in the list, which their files follow.
     for (VideoText& text : rest.texts) {
         text.from -= at;
         text.to -= at;
     }
-    shift(rest.pictures);
+    for (VideoPicture& picture : rest.pictures) {
+        picture.at -= at;
+        if (picture.at < 0) {
+            picture.from -= picture.at * picture.speed;
+            picture.at = 0;
+        }
+    }
+    rest.pictures.removeIf(
+        [](const VideoPicture& picture) { return picture.length() < kShortest; });
     for (VideoMusic& music : rest.music) {
         music.at -= at;
         if (music.at < 0) {
@@ -336,6 +541,23 @@ VideoProject startingAt(const VideoProject& project, double at) {
         }
     }
     rest.music.removeIf([](const VideoMusic& music) { return music.to - music.from < kShortest; });
+    return rest;
+}
+
+VideoProject onePictureAt(const VideoProject& project, double at) {
+    VideoProject rest = startingAt(project, at);
+    // The next clip is in it too while one goes over into the other.
+    while (rest.clips.size() > 1 && rest.start(rest.clips.size() - 1) >= kShortest) {
+        rest.clips.removeLast();
+    }
+    for (VideoClip& clip : rest.clips) {
+        clip.sound = false;
+    }
+    rest.pictures.removeIf([](const VideoPicture& picture) { return picture.at >= kShortest; });
+    for (VideoPicture& picture : rest.pictures) {
+        picture.sound = false;
+    }
+    rest.music.clear();
     return rest;
 }
 
@@ -348,11 +570,7 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
     };
     qsizetype inputs = 0;
     for (const VideoClip& clip : project.clips) {
-        const QString length = number(clip.to - clip.from);
-        input(clip.image ? QStringList{u"-loop"_s, u"1"_s, u"-framerate"_s,
-                                       QString::number(project.fps), u"-t"_s, length}
-                         : QStringList{u"-ss"_s, number(clip.from), u"-t"_s, length},
-              clip.file);
+        input(clipInput(clip, project.fps), clip.file);
         graph += clipGraph(clip, inputs++, project);
     }
     QString video = u"v0"_s;
@@ -374,24 +592,38 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
         video = u"vj"_s + next;
         sound = u"aj"_s + next;
     }
-    for (qsizetype i = 0; i < project.pictures.size(); ++i) {
+    QString more; // The sounds beside those of the clips.
+    qsizetype sounds = 1;
+    const auto mix = [&](const QString& chain, double at) {
+        graph += chain + u"adelay=%1:all=1[m%2];"_s.arg(static_cast<qint64>(at * 1000)).arg(sounds);
+        more += u"[m%1]"_s.arg(sounds++);
+    };
+    const QString alike = u"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"_s;
+    for (const qsizetype i : byTrack(project.pictures)) {
         const VideoPicture& picture = project.pictures.at(i);
-        input({u"-loop"_s, u"1"_s, u"-framerate"_s, QString::number(project.fps), u"-t"_s,
-               number(project.length())},
-              picture.file);
-        graph += u"[%1:v:0]scale=%2:-1[p%3];"_s.arg(inputs++)
+        input(clipInput(picture, project.fps), picture.file);
+        const qsizetype from = inputs++;
+        graph += u"[%1:v:0]setpts=(PTS-STARTPTS)/%2+%3/TB,%4scale=%5:-1[p%6];"_s.arg(from)
+                     .arg(number(picture.speed), number(picture.at), colorsGraph(picture))
                      .arg(std::max(2, static_cast<int>(picture.width * project.size.width())))
                      .arg(i);
         graph +=
-            u"[%1][p%2]overlay=x=W*%3-w/2:y=H*%4-h/2:enable='between(t,%5,%6)'[vp%2];"_s.arg(video)
+            u"[%1][p%2]overlay=x=W*%3-w/2:y=H*%4-h/2:eof_action=pass:enable='between(t,%5,%6)'[vp%2];"_s
+                .arg(video)
                 .arg(i)
-                .arg(number(picture.x), number(picture.y), number(picture.from),
-                     number(picture.to));
+                .arg(number(picture.x), number(picture.y), number(picture.at),
+                     number(picture.at + picture.length()));
         video = u"vp%1"_s.arg(i);
+        if (picture.sound) {
+            mix(u"[%1:a:0]asetpts=PTS-STARTPTS,%2,volume=%3,"_s.arg(from).arg(
+                    tempo(picture.speed), number(picture.volume)) +
+                    alike,
+                picture.at);
+        }
     }
-    for (qsizetype i = 0; i < std::min(project.texts.size(), textFiles.size()); ++i) {
+    for (const qsizetype i : byTrack(project.texts)) {
         const VideoText& text = project.texts.at(i);
-        if (text.text.trimmed().isEmpty()) {
+        if (i >= textFiles.size() || text.text.trimmed().isEmpty()) {
             continue;
         }
         graph +=
@@ -404,29 +636,24 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
             QString::number(i) + u"];"_s;
         video = u"vt%1"_s.arg(i);
     }
-    QString mixed = u'[' + sound + u']';
-    for (qsizetype i = 0; i < project.music.size(); ++i) {
-        const VideoMusic& music = project.music.at(i);
+    for (const VideoMusic& music : project.music) {
         const double length = music.to - music.from;
         input({u"-ss"_s, number(music.from), u"-t"_s, number(length)}, music.file);
         const double fade = std::min(music.fade, length / 2);
-        QString chain = u"[%1:a:0]asetpts=PTS-STARTPTS,volume=%2,aresample=48000,"
-                        "aformat=sample_fmts=fltp:channel_layouts=stereo,"_s.arg(inputs++)
-                            .arg(number(music.volume));
+        QString chain =
+            u"[%1:a:0]asetpts=PTS-STARTPTS,volume=%2,"_s.arg(inputs++).arg(number(music.volume)) +
+            alike;
         if (fade > 0) {
             chain += u"afade=t=in:d=%1,afade=t=out:st=%2:d=%1,"_s.arg(number(fade),
                                                                       number(length - fade));
         }
-        graph +=
-            chain + u"adelay=%1:all=1[m%2];"_s.arg(static_cast<qint64>(music.at * 1000)).arg(i);
-        mixed += u"[m%1]"_s.arg(i);
+        mix(chain, music.at);
     }
-    graph += u"[%1]null[v];"_s.arg(video);
-    graph +=
-        mixed + (project.music.isEmpty()
-                     ? u"anull[a]"_s
-                     : u"amix=inputs=%1:duration=first:normalize=0,alimiter=limit=0.95[a]"_s.arg(
-                           project.music.size() + 1));
+    graph += u"[%1]null[v];[%2]"_s.arg(video, sound);
+    graph += sounds == 1
+                 ? u"anull[a]"_s
+                 : more + u"amix=inputs=%1:duration=first:normalize=0,alimiter=limit=0.95[a]"_s.arg(
+                              sounds);
     return arguments << u"-filter_complex"_s << graph;
 }
 

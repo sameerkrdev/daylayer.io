@@ -85,16 +85,24 @@ void VideoPlayer::draw() {
         emit pictureChanged();
         return;
     }
-    const core::VideoProject rest = core::startingAt(m_project, m_position);
+    const core::VideoProject rest = core::onePictureAt(m_project, m_position);
     const TextFiles texts = writeTexts(rest);
     const QSize size = rest.size;
+    QStringList arguments;
+    for (const QString& argument : command(rest, texts)) {
+        if (argument == "-i"_L1) { // With more, it reads many pictures ahead for nothing.
+            arguments << u"-threads"_s << u"1"_s;
+        }
+        arguments << argument;
+    }
     // [a] has to go somewhere, or FFmpeg refuses the graph.
     m_drawing = runProgram(
-        {.command = QStringList{u"ffmpeg"_s} + command(rest, texts) +
+        {.command = QStringList{u"ffmpeg"_s} + arguments +
                     QStringList{u"-map"_s, u"[v]"_s, u"-frames:v"_s, u"1"_s, u"-f"_s, u"rawvideo"_s,
                                 u"-pix_fmt"_s, u"bgr0"_s, u"pipe:1"_s, u"-map"_s, u"[a]"_s, u"-t"_s,
                                 u"0.04"_s, u"-f"_s, u"null"_s, u"-"_s},
-         .input = {}},
+         .input = {},
+         .limit = std::chrono::seconds(10)},
         this, [this, texts, size](const ProgramResult& result) {
             m_drawing = nullptr;
             if (m_drawAgain) {
