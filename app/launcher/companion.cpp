@@ -594,6 +594,10 @@ void Companion::setLook(const QJsonObject& config, const std::function<void(bool
     setPart(u"SetLook"_s, config, done);
 }
 
+void Companion::mouse(const QString& what, const std::function<void(bool)>& done) {
+    askYesNo(companionCall(u"Mouse"_s) << what, done);
+}
+
 void Companion::show(const QString& what, const QJsonObject& details,
                      const std::function<void(bool)>& done) {
     QDBusMessage call = companionCall(u"Show"_s);

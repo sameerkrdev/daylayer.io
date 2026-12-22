@@ -2,6 +2,7 @@
 #include "capture_controller.h"
 
 #include "core/capture/crop.h"
+#include "core/capture/measure.h"
 #include "helper_path.h"
 #include "launcher/companion.h"
 #include "launcher/launch.h"
@@ -309,17 +310,22 @@ void CaptureController::showOverlays(const QImage& desktop) {
         modeName = m_mode == Mode::Record ? QStringLiteral("record") : QStringLiteral("text");
     }
     const QString serial = QString::number(QDateTime::currentMSecsSinceEpoch());
-    QQmlComponent component(&m_palette.engine(), "Daylayer", "CaptureOverlay");
+    const bool measures = m_mode == Mode::Measure;
+    QQmlComponent component(&m_palette.engine(), "Daylayer",
+                            measures ? "RulerOverlay" : "CaptureOverlay");
     for (qsizetype i = 0; i < screens.size(); ++i) {
-        const QVariantMap properties{
+        QVariantMap properties{
             {QStringLiteral("controller"), QVariant::fromValue(this)},
             {QStringLiteral("screenIndex"), i},
-            {QStringLiteral("mode"), modeName},
-            {QStringLiteral("forAi"), m_mode == Mode::Ask},
             {QStringLiteral("imageSource"),
-             QStringLiteral("image://daylayer-capture/frame/%1/%2").arg(i).arg(serial)},
-            {QStringLiteral("pixelatedSource"),
-             QStringLiteral("image://daylayer-capture/pixel/%1/%2").arg(i).arg(serial)}};
+             QStringLiteral("image://daylayer-capture/frame/%1/%2").arg(i).arg(serial)}};
+        if (!measures) {
+            properties.insert(QStringLiteral("mode"), modeName);
+            properties.insert(QStringLiteral("forAi"), m_mode == Mode::Ask);
+            properties.insert(
+                QStringLiteral("pixelatedSource"),
+                QStringLiteral("image://daylayer-capture/pixel/%1/%2").arg(i).arg(serial));
+        }
         auto* window =
             qobject_cast<QQuickWindow*>(component.createWithInitialProperties(properties));
         if (window == nullptr) {
@@ -865,6 +871,50 @@ QString CaptureController::colorAt(int screen, qreal x, qreal y) const {
     const int py =
         std::clamp(static_cast<int>(y * frame.height() / logical.height()), 0, frame.height() - 1);
     return frame.pixelColor(px, py).name();
+}
+
+QVariantMap CaptureController::spaceAt(int screen, qreal x, qreal y, int tolerance) const {
+    const QImage frame = m_frames->frame(screen);
+    const QScreen* target = QGuiApplication::screens().value(screen);
+    if (frame.isNull() || target == nullptr || frame.depth() != 32) {
+        return {};
+    }
+    const QSizeF logical = target->geometry().size();
+    const qreal scaleX = frame.width() / logical.width();
+    const qreal scaleY = frame.height() / logical.height();
+    const core::PixelRect space = core::spaceAround(
+        {frame.constBits(), static_cast<std::size_t>(frame.sizeInBytes())},
+        static_cast<std::size_t>(frame.bytesPerLine()), frame.width(), frame.height(),
+        static_cast<int>(x * scaleX), static_cast<int>(y * scaleY), tolerance);
+    if (space.isEmpty()) {
+        return {};
+    }
+    return {{QStringLiteral("x"), space.x / scaleX},
+            {QStringLiteral("y"), space.y / scaleY},
+            {QStringLiteral("width"), space.width / scaleX},
+            {QStringLiteral("height"), space.height / scaleY},
+            {QStringLiteral("pixelWidth"), space.width},
+            {QStringLiteral("pixelHeight"), space.height}};
+}
+
+QVariantMap CaptureController::sizeOf(int screen, const QRectF& area) const {
+    const QImage frame = m_frames->frame(screen);
+    const QScreen* target = QGuiApplication::screens().value(screen);
+    if (frame.isNull() || target == nullptr) {
+        return {};
+    }
+    const QSizeF logical = target->geometry().size();
+    return {
+        {QStringLiteral("x"), area.x()},
+        {QStringLiteral("y"), area.y()},
+        {QStringLiteral("width"), area.width()},
+        {QStringLiteral("height"), area.height()},
+        {QStringLiteral("pixelWidth"), qRound(area.width() * frame.width() / logical.width())},
+        {QStringLiteral("pixelHeight"), qRound(area.height() * frame.height() / logical.height())}};
+}
+
+void CaptureController::copyText(const QString& text) {
+    QGuiApplication::clipboard()->setText(text);
 }
 
 bool CaptureController::placePointer(int screen, qreal x, qreal y) {

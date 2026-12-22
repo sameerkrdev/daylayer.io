@@ -80,7 +80,9 @@ void Diagnostics::refresh() {
                               u"notes"_s,          u"dictation"_s,  u"reader"_s,
                               u"screenshot"_s,     u"recording"_s,  u"browser"_s,
                               u"extensions"_s,     u"desktops"_s,   u"gestures"_s,
-                              u"look"_s,           u"monitor"_s,    u"desktopWidgets"_s}) {
+                              u"look"_s,           u"monitor"_s,    u"desktopWidgets"_s,
+                              u"ruler"_s,          u"mouse"_s,      u"awake"_s,
+                              u"colorPicker"_s}) {
         if (preferences::extensionOn(id)) {
             on << id;
         }

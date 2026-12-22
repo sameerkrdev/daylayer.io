@@ -68,7 +68,17 @@ Settings {
     property bool dictationEnabled: false
     property bool desktopsEnabled: false
     property bool gesturesEnabled: false
+    property bool rulerEnabled: false
+    property bool mouseEnabled: false
+    property bool awakeEnabled: false
+    property bool colorPickerEnabled: false
+    property bool mediaEnabled: false
     property bool extensionsEnabled: false // Those of others: the store and own folders.
+
+    // Mouse tools.
+    property bool mouseShake: true
+    property bool mouseRing: false
+    property bool mouseLines: false
 
     // Onboarding.
     property bool tourSeen: false // The welcome tour was finished or skipped.
@@ -351,6 +361,7 @@ Settings {
     property int studioShadow: 40
     property string studioRatio: "auto"
     property string studioFormat: "png"
+    property string videoQuality: "middle" // Of an export: small, middle or good.
     // The screenshot overlay puts captures on the frame above (its Frame button).
     property bool screenshotFrame: false
     // Code screenshots: language and theme names as KSyntaxHighlighting knows them. The code

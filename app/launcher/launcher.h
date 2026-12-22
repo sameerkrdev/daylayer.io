@@ -120,6 +120,8 @@ signals:
     // A picture of `area` of the desktop for the AI, or of one that the user draws when it is
     // empty.
     void pictureWanted(const QRect& area, const QString& title);
+    // Files for a page of the media app, "tools" or "editor".
+    void mediaWanted(const QString& page, const QStringList& paths);
 
 private slots:
     // Tells the companion which snippet keywords to look for (CLP-032).
@@ -140,6 +142,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void readRecentFiles();
     // "New script" and "Switch theme".
     [[nodiscard]] QList<PaletteItem> desktopWidgetCommands();
+    [[nodiscard]] QList<PaletteItem> mouseCommands();
     [[nodiscard]] PaletteItem newScriptCommand();
     [[nodiscard]] QList<PaletteItem> themeRows();
     void loadTogether();

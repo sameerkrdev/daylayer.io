@@ -106,7 +106,7 @@ QString objectPathOf(const QVariant& value) {
 namespace {
 
 void askForFile(QObject* context, const QString& method, const QString& title,
-                const QVariantMap& options, const std::function<void(const QUrl&)>& done,
+                const QVariantMap& options, const std::function<void(const QList<QUrl>&)>& done,
                 const std::function<void()>& closed) {
     auto* request = PortalRequest::call(QStringLiteral("org.freedesktop.portal.FileChooser"),
                                         method, {QString(), title, options});
@@ -115,12 +115,16 @@ void askForFile(QObject* context, const QString& method, const QString& title,
                          const QStringList uris =
                              results.value(QStringLiteral("uris")).toStringList();
                          if (code == 0 && !uris.isEmpty()) {
-                             done(QUrl(uris.constFirst()));
+                             done(QUrl::fromStringList(uris));
                          }
                          if (closed) {
                              closed();
                          }
                      });
+}
+
+std::function<void(const QList<QUrl>&)> first(const std::function<void(const QUrl&)>& done) {
+    return [done](const QList<QUrl>& urls) { done(urls.constFirst()); };
 }
 
 } // namespace
@@ -131,7 +135,14 @@ void chooseFile(QObject* context, const QString& title, bool directory,
     if (directory) {
         options.insert(QStringLiteral("directory"), true);
     }
-    askForFile(context, QStringLiteral("OpenFile"), title, options, done, closed);
+    askForFile(context, QStringLiteral("OpenFile"), title, options, first(done), closed);
+}
+
+void chooseFiles(QObject* context, const QString& title,
+                 const std::function<void(const QList<QUrl>&)>& done,
+                 const std::function<void()>& closed) {
+    askForFile(context, QStringLiteral("OpenFile"), title, {{QStringLiteral("multiple"), true}},
+               done, closed);
 }
 
 void chooseSaveFile(QObject* context, const QString& title, const QString& name,
@@ -142,7 +153,7 @@ void chooseSaveFile(QObject* context, const QString& title, const QString& name,
         // Bytes with a zero at the end, as the portal wants paths.
         options.insert(QStringLiteral("current_folder"), QFile::encodeName(folder) + '\0');
     }
-    askForFile(context, QStringLiteral("SaveFile"), title, options, done, closed);
+    askForFile(context, QStringLiteral("SaveFile"), title, options, first(done), closed);
 }
 
 } // namespace daylayer::platform

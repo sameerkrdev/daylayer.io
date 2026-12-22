@@ -1,6 +1,6 @@
 # DWN — Media downloader
 
-**Status:** Not started. **References:** VideoSucks, yt-dlp, download/convert workflows. See [competitors](../03-competitors.md) for source links.
+**Status:** A first downloader (one address, as MP4 or MP3, with subtitles) was built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)). Not tested with a real website. **References:** VideoSucks, yt-dlp, download/convert workflows. See [competitors](../03-competitors.md) for source links.
 
 Local download of content users have permission to save, with immediate editing handoff.
 

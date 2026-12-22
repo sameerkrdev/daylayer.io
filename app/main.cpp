@@ -15,6 +15,7 @@
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/sources.h"
+#include "media/media.h"
 #include "platform/linux/global_shortcuts.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
@@ -123,9 +124,25 @@ PaletteItem command(const QString& id, const QString& title, const QString& icon
     return result;
 }
 
+// The tools, the video editor and the image editor pass files to each other.
+void connectMedia(daylayer::app::Media& media, Studio& studio,
+                  const daylayer::app::Launcher& launcher) {
+    QObject::connect(&media, &daylayer::app::Media::imageWanted, &studio, &Studio::openPath);
+    QObject::connect(media.editor(), &daylayer::app::VideoEditor::pictureTaken, &studio,
+                     [&studio](const QImage& picture) { studio.open(picture, {}); });
+    QObject::connect(
+        &studio, &Studio::mediaWanted, &media, [&media](const QString& page, const QString& path) {
+            media.open(page, {}, path.isEmpty() ? QStringList() : QStringList{path}, {});
+        });
+    QObject::connect(&launcher, &daylayer::app::Launcher::mediaWanted, &media,
+                     [&media](const QString& page, const QStringList& paths) {
+                         media.open(page, {}, paths, {});
+                     });
+}
+
 // What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
 QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, Studio& studio,
-                                  SettingsWindow& settings) {
+                                  daylayer::app::Media& media, SettingsWindow& settings) {
     using Mode = CaptureController::Mode;
     namespace preferences = daylayer::app::preferences;
     QList<PaletteItem> result;
@@ -153,10 +170,37 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           {QStringLiteral("ocr extract recognise read qr code barcode scan")},
                           [&capture] { capture.begin(Mode::Text, {}); });
     }
+    if (preferences::extensionOn(QStringLiteral("ruler"))) {
+        result << command(QStringLiteral("capture.measure"), QStringLiteral("Measure the screen"),
+                          QStringLiteral("horizontal"),
+                          {QStringLiteral("ruler pixels size distance width height")},
+                          [&capture] { capture.begin(Mode::Measure, {}); });
+    }
     if (preferences::recordingEnabled()) {
         result << command(QStringLiteral("capture.record"), QStringLiteral("Record the screen"),
                           QStringLiteral("record"), {QStringLiteral("video stop recording")},
                           [&capture] { capture.begin(Mode::Record, {}); });
+    }
+    if (preferences::extensionOn(QStringLiteral("media"))) {
+        const auto open = [&palette, &media](const QString& page, const QString& tool) {
+            return [&palette, &media, page, tool] {
+                palette.hide();
+                media.open(page, tool, {}, {});
+            };
+        };
+        result << command(QStringLiteral("media.tools"), QStringLiteral("Media tools"),
+                          QStringLiteral("film"),
+                          {QStringLiteral("convert compress resize trim merge gif mp3 mp4 pdf "
+                                          "image video audio file")},
+                          open(QStringLiteral("tools"), {}));
+        result << command(QStringLiteral("media.editor"), QStringLiteral("Video editor"),
+                          QStringLiteral("film"),
+                          {QStringLiteral("edit cut timeline subtitles transitions")},
+                          open(QStringLiteral("editor"), {}));
+        result << command(QStringLiteral("media.download"), QStringLiteral("Download a video"),
+                          QStringLiteral("backward"),
+                          {QStringLiteral("youtube link mp3 save yt-dlp")},
+                          open(QStringLiteral("tools"), QStringLiteral("download")));
     }
     result << command(QStringLiteral("app.settings"), QStringLiteral("Daylayer settings"),
                       QStringLiteral("sliders"), {QStringLiteral("preferences shortcuts theme")},
@@ -602,6 +646,8 @@ int main(int argc, char* argv[]) {
                             << '\n';
     }
     Studio studio(palette.engine());
+    daylayer::app::Media media(palette.engine());
+    connectMedia(media, studio, launcher);
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
     daylayer::app::Backup backup(palette.engine(), store, palette.model(), launcher);
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
@@ -630,7 +676,7 @@ int main(int argc, char* argv[]) {
                      });
     const auto listCommands = [&] {
         palette.model().setGroup(QStringLiteral("Daylayer"),
-                                 moduleCommands(palette, capture, studio, settings),
+                                 moduleCommands(palette, capture, studio, media, settings),
                                  daylayer::app::PaletteModel::Home::Listed);
         palette.model().setGroup(QStringLiteral("Tools"), launcher.commands(),
                                  daylayer::app::PaletteModel::Home::Listed);

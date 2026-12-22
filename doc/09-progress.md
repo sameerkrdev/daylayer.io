@@ -649,3 +649,17 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - The list of settings is read from the pages' own QML files (`core/ui/settings_index.cpp`), so a new setting is found without adding it anywhere. A title made up in code, with no text of its own in the file, is not found.
 - `app/smooth_scroll.cpp` sends every window the events of a page that glides on, which Qt on Linux leaves out. The speed is worked out in `core/ui/momentum.cpp`.
 - **Tested:** `test_settings_ui` and, in a private headless GNOME 50, searching, marking, going back and a made-up two-finger swipe. **Not tested:** a real touchpad, a touch screen, and the mouse's back button.
+
+## Screen ruler and mouse tools — 2026-12-22
+
+- Ruler (CAP-030, SYS-012): `RulerOverlay.qml` over the frozen screen of a screenshot; the space around the pointer is found in `core/capture/measure.h`.
+- Mouse tools (INP-009 to INP-011 and the jump of INP-022), under [ADR 0042](adr/0042-mouse-tools-in-the-companion.md): `mouse.js` and `mouselogic.js` in the companion, `MouseSettings.qml`, and commands in `Launcher::mouseCommands()`.
+- Keep awake (SYS-001) and the colour picker (SYS-002) got pages of their own, and `palette.awake` turns the first on and off.
+- **Tested:** `test_crop`, `tests/companion/mouse.test.js` and, in a private headless GNOME 50 with two screens and a made-up mouse, every mouse tool and the ruler. Keep awake was tested with a stand-in for GNOME's service. **Not tested:** a real mouse, a scaled screen, picking a colour.
+
+## Media app — 2026-12-23
+
+- Under [ADR 0043](adr/0043-one-media-app.md): `core/media/` (recipes, timeline, filter graph), `app/media/` (jobs, preview, editor, window), `app/qml/media/`. The image editor has the same tabs and sends its picture on. The palette offers a file to the tools and the editor.
+- **Tested:** `test_media` runs every video, sound and PDF recipe and the timeline on the real programs. In a private GNOME with a made-up mouse: play, cut, move, trim, reorder, delete, undo, export, a still picture to the image editor, and an export into a tool. The download arguments worked with a file on a local server.
+- **Not tested:** a real website, the sound of the preview by ear, dropping files, the file chooser, picture tools in the window, long or 4K videos.
+- **Not built:** recording a voice, shapes, moving pictures over a video, automatic subtitles, key frames.

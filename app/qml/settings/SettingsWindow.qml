@@ -588,6 +588,7 @@ Window {
                     look: lookSettings,
                     desktops: desktopsSettings,
                     gestures: gesturesSettings,
+                    mouse: mouseSettings,
                     monitor: monitorSettings,
                     desktopWidgets: desktopWidgetsSettings,
                     everyday: everydaySettings,
@@ -702,6 +703,13 @@ Window {
         id: desktopsSettings
 
         DesktopsSettings {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: mouseSettings
+
+        MouseSettings {
             backend: root.backend
         }
     }

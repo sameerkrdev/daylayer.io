@@ -3,6 +3,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QString>
 #include <QStringList>
@@ -20,6 +21,22 @@ namespace daylayer::app {
     return dir.filePath(
         QStringLiteral("Daylayer ") +
         QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH-mm-ss")) + suffix);
+}
+
+// `folder`/`base`.`ending`, or with a number if that exists: nothing is written over.
+[[nodiscard]] inline QString freePath(const QString& folder, const QString& base,
+                                      const QString& ending) {
+    QString path = folder + u'/' + base + ending;
+    for (int number = 2; QFileInfo::exists(path); ++number) {
+        path = QStringLiteral("%1/%2 %3%4").arg(folder, base).arg(number).arg(ending);
+    }
+    return path;
+}
+
+// The same place and name as `path`, with another ending.
+[[nodiscard]] inline QString freePathBeside(const QString& path, const QString& ending) {
+    const QFileInfo info(path);
+    return freePath(info.path(), info.completeBaseName(), ending);
 }
 
 // The FFmpeg command that makes a GIF of a video. Each picture gets its own colours: choosing

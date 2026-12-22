@@ -71,7 +71,9 @@ DesktopParts::DesktopParts(QQmlEngine& engine, Companion& companion)
               SIGNAL(desktopsStripSizeChanged()), SIGNAL(desktopsStripNamesChanged()),
               SIGNAL(desktopsDashChanged()), SIGNAL(desktopsCornersChanged()),
               SIGNAL(gesturesEnabledChanged()), SIGNAL(gestureActionsChanged()),
-              SIGNAL(gestureSpeedChanged())}) {
+              SIGNAL(gestureSpeedChanged()), SIGNAL(mouseEnabledChanged()),
+              SIGNAL(mouseShakeChanged()), SIGNAL(mouseRingChanged()),
+              SIGNAL(mouseLinesChanged())}) {
             connect(m_preferences, signal, &m_push, SLOT(start()));
         }
     }
@@ -126,19 +128,31 @@ QJsonObject DesktopParts::gestures() const {
             {u"speed"_s, setting("gestureSpeed").toInt() / kWhole}};
 }
 
+QJsonObject DesktopParts::mouse() const {
+    if (!setting("mouseEnabled").toBool()) {
+        return {};
+    }
+    return {{u"shake"_s, setting("mouseShake").toBool()},
+            {u"ring"_s, setting("mouseRing").toBool()},
+            {u"lines"_s, setting("mouseLines").toBool()},
+            {u"color"_s, companionColors(m_engine).value(u"accent")}};
+}
+
 void DesktopParts::push() {
     const QJsonObject desks = desktops();
     const QJsonObject fingers = gestures();
+    const QJsonObject pointer = mouse();
     m_commands.clear();
     collect(desks.value(u"corners").toObject(), m_commands);
     collect(fingers.value(u"actions").toObject(), m_commands);
     if (Companion::isRunning()) {
         // An older companion need not be asked while both are off.
-        const bool some = !desks.isEmpty() || !fingers.isEmpty();
+        const bool some = !desks.isEmpty() || !fingers.isEmpty() || !pointer.isEmpty();
         if (some || m_sent) {
             m_sent = some;
             send(u"SetDesktops"_s, desks);
             send(u"SetGestures"_s, fingers);
+            send(u"SetMouse"_s, pointer);
         }
     }
     emit changed();

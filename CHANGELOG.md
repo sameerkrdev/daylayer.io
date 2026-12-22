@@ -6,6 +6,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Media tools and video editor** (off at first), in one window next to the image editor. 22 tools download, shrink, convert, trim, join, crop, resize, turn and speed up videos, clean up sound, and work on pictures and PDFs. The editor has a timeline with clips, texts, subtitles, pictures over the video, music, transitions and colours. What one part made goes on to the next. Needs FFmpeg; downloads need yt-dlp, PDFs Poppler and Ghostscript.
+- **Screen ruler** (off at first): measures the space around the pointer or an area you drag, in pixels. A click copies the size.
+- **Mouse tools** (off at first), with the GNOME extension: shake the mouse to find it, a ring that shows clicks, lines through the pointer, and a jump to the next screen. Tested with a made-up mouse only.
+- **Keep awake** and **Colour picker** are features of their own in Settings, with ready-made keys. Keep awake can be turned on and off with one key. Who had Everyday tools or Developer tools on keeps these commands.
 - Settings: a back button (also Alt+Left and the mouse's back button), a breadcrumb, and **Search** (Ctrl+F), which finds single settings on every page, goes to the one you choose and marks the words you typed.
 - Pages and lists glide on after a two-finger swipe, and a mouse wheel moves them more softly. Tested with a simulated touchpad only.
 - Shortcuts for desktops and gestures: both pages in Settings list their commands with a field for keys, and **Add them** sets ready-made ones that are free. They work with the Windows feature off too. Needs the GNOME extension.
@@ -182,7 +186,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Gestures: swiping down with no overview open no longer leaves GNOME's overview half open. Quick short swipes count, and so do swipes that the touchpad takes for a pinch, unless a pinch has an action.
-- Customise: the hidden top bar comes only when the pointer rests at the top edge for a moment, not when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
+- Customise: the hidden top bar comes and goes as the dock does, with the dock's own times: push the pointer against the top edge. A click on a browser tab or a close button at the edge goes to the window.
+- Customise: the hidden top bar no longer comes when a theme or the dock changes. It is not see-through in the overview, and its buttons work up to the edge of the screen.
 - AI answers: without a session bus, looking for a key no longer waits forever.
 - Customise: a top bar that hides by itself stays away in the overview too, and the bar keeps its colour, opacity and shape there.
 - Gestures: **Switch the window (Alt+Tab)** shows GNOME's own switcher, with the windows Alt+Tab has. Before, it was a plain row of icons without Daylayer's windows, and did nothing with fewer than two.

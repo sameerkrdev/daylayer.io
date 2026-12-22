@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The media tools as people see them: groups, names, and the options of each. The ids and the
+// options' values are those of core/media/tools.h.
+import QtQuick
+
+QtObject {
+    id: catalog
+
+    readonly property var groups: [
+        {
+            name: qsTr("Video"),
+            ids: ["download", "compress", "to-video", "to-gif", "trim", "merge", "crop", "resize", "rotate", "speed", "thumbnail", "get-subtitles"]
+        },
+        {
+            name: qsTr("Sound"),
+            ids: ["to-sound", "clean-sound", "mute"]
+        },
+        {
+            name: qsTr("Pictures"),
+            ids: ["image", "image-pdf"]
+        },
+        {
+            name: qsTr("PDF"),
+            ids: ["pdf-merge", "pdf-split", "pdf-compress", "pdf-images", "pdf-text"]
+        }
+    ]
+    readonly property var all: ({
+            "download": tool("backward", "#FF375F", qsTr("Download"), qsTr("Save a video or its sound from a web address, with yt-dlp. Only download what you may."), qsTr("Download"), [
+                {
+                    key: "link",
+                    label: qsTr("Web address"),
+                    start: ""
+                },
+                pick("what", qsTr("Save as"), "1080", [["0", qsTr("Best")], ["1080", "1080p"], ["720", "720p"], ["480", "480p"], ["sound", "MP3"]]),
+                {
+                    key: "subtitles",
+                    label: qsTr("Subtitles as well"),
+                    start: false
+                }
+            ]),
+            "compress": tool("layers", "#30B158", qsTr("Make smaller"), qsTr("A smaller MP4, by quality or by a size to stay under."), qsTr("Make smaller"), [pick("quality", qsTr("Quality"), "middle", [["small", qsTr("Smallest")], ["middle", qsTr("Middle")], ["good", qsTr("Good")]]), pick("height", qsTr("At most"), "0", [["0", qsTr("As it is")], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]]), pick("megabytes", qsTr("Stay under"), "0", [["0", qsTr("Any size")], ["8", "8 MB"], ["10", "10 MB"], ["25", "25 MB"], ["50", "50 MB"], ["100", "100 MB"]])]),
+            "to-video": tool("film", "#5E5CE6", qsTr("Convert video"), qsTr("To MP4, WebM or MKV."), qsTr("Convert"), [pick("format", qsTr("Format"), "mp4", [["mp4", "MP4"], ["webm", "WebM"], ["mkv", "MKV"]])]),
+            "to-gif": tool("image", "#FF9F0A", qsTr("Video to GIF"), qsTr("Best for a few seconds; trim it first."), qsTr("Make a GIF"), [pick("width", qsTr("Width"), "640", [["320", "320"], ["480", "480"], ["640", "640"], ["960", "960"]]), pick("fps", qsTr("Pictures a second"), "12", [["8", "8"], ["12", "12"], ["20", "20"], ["30", "30"]])]),
+            "trim": tool("scissors", "#0A84FF", qsTr("Trim"), qsTr("Keep one part of a video or a sound."), qsTr("Trim"), [
+                {
+                    key: "start",
+                    label: qsTr("From, such as 0:05"),
+                    start: "0:00"
+                },
+                {
+                    key: "end",
+                    label: qsTr("To; empty for the end"),
+                    start: ""
+                }
+            ]),
+            "merge": tool("plus", "#AF52DE", qsTr("Join videos"), qsTr("One after the other, in the order of the list. All get the size of the first."), qsTr("Join"), []),
+            "crop": tool("select", "#32ADE6", qsTr("Crop"), qsTr("Cut a video to another shape."), qsTr("Crop"), [pick("shape", qsTr("Shape"), "9:16", [["9:16", "9:16"], ["1:1", "1:1"], ["4:5", "4:5"], ["4:3", "4:3"], ["16:9", "16:9"], ["21:9", "21:9"]]), pick("part", qsTr("Keep"), "middle", [["start", qsTr("Left or top")], ["middle", qsTr("Middle")], ["end", qsTr("Right or bottom")]])]),
+            "resize": tool("fullscreen", "#30B158", qsTr("Resize"), qsTr("Another height; the width follows."), qsTr("Resize"), [pick("height", qsTr("Height"), "720", [["2160", "2160"], ["1440", "1440"], ["1080", "1080"], ["720", "720"], ["480", "480"], ["360", "360"]])]),
+            "rotate": tool("redo", "#FF9F0A", qsTr("Rotate and mirror"), qsTr("Turn a video that lies on its side."), qsTr("Rotate"), [pick("turn", qsTr("Turn"), "right", [["right", qsTr("Right")], ["left", qsTr("Left")], ["around", qsTr("Around")], ["mirror", qsTr("Mirror")]])]),
+            "speed": tool("timer", "#FF453A", qsTr("Change speed"), qsTr("Faster or slower; voices keep their pitch."), qsTr("Change speed"), [pick("speed", qsTr("Speed"), "2", [["0.25", "0.25×"], ["0.5", "0.5×"], ["0.75", "0.75×"], ["1.25", "1.25×"], ["1.5", "1.5×"], ["2", "2×"], ["4", "4×"]])]),
+            "thumbnail": tool("camera", "#A2845E", qsTr("Save a picture"), qsTr("One picture out of a video, as PNG."), qsTr("Save the picture"), [
+                {
+                    key: "at",
+                    label: qsTr("When, such as 1:30"),
+                    start: "0:00"
+                }
+            ]),
+            "get-subtitles": tool("text", "#8E8E93", qsTr("Take out subtitles"), qsTr("The first subtitles inside a video, as an SRT file."), qsTr("Take them out"), []),
+            "to-sound": tool("sound", "#FF375F", qsTr("Convert sound"), qsTr("A sound file, or the sound of a video."), qsTr("Convert"), [pick("format", qsTr("Format"), "mp3", [["mp3", "MP3"], ["m4a", "M4A"], ["opus", "Opus"], ["flac", "FLAC"], ["wav", "WAV"]])]),
+            "clean-sound": tool("microphone", "#30B158", qsTr("Clean up sound"), qsTr("Less hiss and rumble, and an even loudness."), qsTr("Clean up"), []),
+            "mute": tool("soundOff", "#8E8E93", qsTr("Remove the sound"), qsTr("The same video, silent. Nothing else changes."), qsTr("Remove the sound"), []),
+            "image": tool("image", "#0A84FF", qsTr("Convert and resize"), qsTr("To another format, size or direction. The new picture has no camera or place data."), qsTr("Convert"), [pick("format", qsTr("Format"), "png", [["png", "PNG"], ["jpg", "JPEG"], ["webp", "WebP"]]), pick("longest", qsTr("Longest side"), "0", [["0", qsTr("As it is")], ["3840", "3840"], ["1920", "1920"], ["1280", "1280"], ["800", "800"], ["256", "256"]]), pick("quality", qsTr("Quality (JPEG, WebP)"), "85", [["60", qsTr("Small")], ["85", qsTr("Middle")], ["95", qsTr("Good")]]), pick("turn", qsTr("Turn"), "0", [["0", qsTr("No")], ["90", qsTr("Right")], ["270", qsTr("Left")], ["180", qsTr("Around")]])]),
+            "image-pdf": tool("note", "#FF453A", qsTr("Pictures to PDF"), qsTr("One page for each picture, in the order of the list."), qsTr("Make a PDF"), []),
+            "pdf-merge": tool("plus", "#FF453A", qsTr("Join PDFs"), qsTr("One after the other, in the order of the list."), qsTr("Join"), []),
+            "pdf-split": tool("grid", "#FF9F0A", qsTr("Split a PDF"), qsTr("Each page as a file of its own, in a new folder."), qsTr("Split"), []),
+            "pdf-compress": tool("layers", "#30B158", qsTr("Make a PDF smaller"), qsTr("By making its pictures smaller. A PDF of text may not shrink."), qsTr("Make smaller"), [pick("quality", qsTr("Quality"), "middle", [["small", qsTr("Smallest")], ["middle", qsTr("Middle")], ["good", qsTr("Good")]])]),
+            "pdf-images": tool("image", "#5E5CE6", qsTr("PDF to pictures"), qsTr("Each page as a picture, in a new folder."), qsTr("Convert"), [pick("format", qsTr("Format"), "png", [["png", "PNG"], ["jpg", "JPEG"]])]),
+            "pdf-text": tool("text", "#8E8E93", qsTr("PDF to text"), qsTr("The text in it. Scanned pages have none."), qsTr("Convert"), [])
+        })
+
+    function tool(icon: string, tint: string, name: string, about: string, action: string, options: var): var {
+        return {
+            icon: icon,
+            tint: tint,
+            name: name,
+            about: about,
+            action: action,
+            options: options
+        };
+    }
+    function pick(key: string, label: string, start: string, choices: var): var {
+        return {
+            key: key,
+            label: label,
+            start: start,
+            choices: choices.map(choice => ({
+                        value: choice[0],
+                        label: choice[1]
+                    }))
+        };
+    }
+}
