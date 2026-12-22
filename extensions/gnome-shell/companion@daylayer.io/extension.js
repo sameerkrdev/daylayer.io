@@ -538,7 +538,7 @@ export default class DaylayerCompanion extends Extension {
         this._look = make('look', () => new Look());
         this._desktops = make('desktops', () => new Desktops(actions));
         this._gestures = make('gestures',
-            () => new Gestures({tiler: this._tiler, actions, windows: onWorkspace}));
+            () => new Gestures({tiler: this._tiler, actions}));
     }
 
     // A fault in the widgets turns off the widgets and nothing else.

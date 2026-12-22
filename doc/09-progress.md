@@ -630,3 +630,13 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - Run: the Node tests of the modules without the shell (`node --test tests/companion/*.test.js`), and the syntax of the companion's files.
 - **Tested:** Built and joined later on 2026-12-22: the unit tests pass and `qmllint` has no errors. In a private headless GNOME 50: choices at all four sides, the edge, Ctrl, the free place, the title bar's menu, the top bar's icon, small desktops at the left, and shortcuts of two steps. **Not tested:** gestures on a touchpad, hot corners, the layout editor, more than one screen, and anything by hand.
 - Not built: the dash at a side, back and forward, tabs. Why is in [23-not-possible.md](23-not-possible.md).
+
+## Fixes to the bar, gestures, lists and graphs — 2026-12-22
+
+- `look.js`: the bar that hides by itself slides without fading, waits 0.75 s after its last use, and turns round where it is.
+- The hidden bar no longer comes with the overview, and a bar with a look of its own keeps it there (`bar()` and `autohide()` in `look.js`).
+- `gestures.js` and `gesturelogic.js`: a swipe there and back no longer fails, an error ends only its own gesture, and one swipe goes one step (INP-100, INP-103).
+- The swipe through windows shows GNOME's own Alt+Tab switcher (`Chooser` in `gestures.js`, INP-103).
+- `PickList.qml` lies over the window. `Launcher::belongsTo()` gives the Desktops and Gestures pages their commands, with ready-made keys in `ExtensionCatalog.qml` (INP-125).
+- `History::points()` joins readings up to 20 s apart (SYS-090). Twelve more dark themes in `ThemeCatalog.qml`.
+- **Tested:** unit tests, Node tests and, in a private headless GNOME 50, the bar, made-up swipe events, the list, the ready-made keys of the Gestures page and the monitor's graphs. **Not tested:** a real touchpad, more than one screen, the ready-made keys of the Desktops page, how the new themes look, and anything by hand.

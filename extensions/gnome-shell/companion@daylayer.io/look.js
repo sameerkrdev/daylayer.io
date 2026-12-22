@@ -22,7 +22,9 @@ import {grown, inside, isThemeFile, partsOf, rgba, withStyle, withoutStyle} from
 
 const MOVE_MS = 150;
 const GROW_MS = 120;
-const LOOK_MS = 300; // How often a shown top bar looks whether it may hide again.
+const SLIDE_MS = 250; // The top bar, in or out.
+const LOOK_MS = 150; // How often a shown top bar looks whether it may hide again.
+const UNUSED_MS = 750; // So long it stays after its last use.
 const REBUILD_MS = 400; // After screens, themes or docks changed; they do so several times.
 const FAR = 100000; // Off every screen.
 const DOCK = 'dashtodockContainer'; // Of Ubuntu Dock and Dash to Dock.
@@ -263,16 +265,20 @@ function speed(undo, {factor}) {
 }
 
 function bar(undo, {alpha, height, floating}) {
-    const {panel} = Main;
+    const {overview, panel} = Main;
+    // Themes make the bar see-through in the overview; it keeps the look the user gave it.
+    const same = () => panel.remove_style_pseudo_class('overview');
+    undo.on(overview, 'showing', same); // After GNOME's own, which adds it.
+    undo.add(() => {
+        if (overview.visible)
+            panel.add_style_pseudo_class('overview');
+    });
+    same();
     let shape = height > 0 ? `height: ${height}px;` : '';
     if (floating)
         shape += 'margin: 6px 8px 0 8px; border-radius: 14px;';
-    // The bar has no colour of its own in the overview; then black, as GNOME's is, will do.
-    const color = ownColor(panel);
-    const full = alpha < 1 ? `${shape}background-color: ${rgba(color, alpha)};` : shape;
-    const style = new Style(undo, panel, Main.overview.visible ? shape : full);
-    undo.on(Main.overview, 'showing', () => style.set(shape));
-    undo.on(Main.overview, 'hiding', () => style.set(full));
+    new Style(undo, panel,
+        alpha < 1 ? `${shape}background-color: ${rgba(ownColor(panel), alpha)};` : shape);
 }
 
 function barBlur(undo, {strength, windows}) {
@@ -319,15 +325,16 @@ function items(undo, {clock, hideActivities}) {
     undo.on(sessionMode, 'updated', place);
 }
 
-// The top bar slides away, and comes back when the pointer touches the top edge, a menu opens or
-// the overview does. While it is away nothing runs.
+// The top bar slides away, and comes back when the pointer touches the top edge or a menu opens,
+// in the overview too. While it is away nothing runs.
 function autohide(undo) {
-    const {layoutManager, overview, panel} = Main;
+    const {layoutManager, panel} = Main;
     const {panelBox, primaryMonitor} = layoutManager;
     if (!primaryMonitor)
         return;
     const look = undo.timer();
     let shown = true;
+    let unused = 0; // In ms.
     const track = affectsStruts => {
         layoutManager.untrackChrome(panelBox);
         layoutManager.trackChrome(panelBox, {affectsStruts, trackFullscreen: true});
@@ -335,7 +342,6 @@ function autohide(undo) {
     undo.add(() => {
         panelBox.remove_transition('translation-y');
         panelBox.translation_y = 0;
-        panelBox.opacity = 255;
         track(true);
     });
     track(false);
@@ -343,22 +349,23 @@ function autohide(undo) {
     const isUsed = () => {
         const [x, y] = global.get_pointer();
         const focus = global.stage.key_focus;
-        return overview.visible || Boolean(panel.menuManager.activeMenu) ||
+        return Boolean(panel.menuManager.activeMenu) ||
             (focus !== null && panel.contains(focus)) ||
             (y <= primaryMonitor.y + panelBox.height && y >= primaryMonitor.y &&
              x >= primaryMonitor.x && x < primaryMonitor.x + primaryMonitor.width);
     };
     const check = () => {
-        if (isUsed()) {
+        unused = isUsed() ? 0 : unused + LOOK_MS;
+        if (unused < UNUSED_MS) {
             look(LOOK_MS, check);
             return;
         }
         shown = false;
+        // It only slides: fading would show the windows through a bar that is not see-through.
         panelBox.ease({
             translation_y: -panelBox.height,
-            opacity: 0,
-            duration: MOVE_MS,
-            mode: Clutter.AnimationMode.EASE_IN_QUAD,
+            duration: SLIDE_MS,
+            mode: Clutter.AnimationMode.EASE_IN_OUT_QUAD,
             // Not where a screen above this one could be. It stays mapped: GNOME's keys for its
             // menus work only then.
             onComplete: () => {
@@ -370,16 +377,17 @@ function autohide(undo) {
     const show = atOnce => {
         if (!shown) {
             shown = true;
-            panelBox.remove_all_transitions();
-            panelBox.translation_y = atOnce ? 0 : -panelBox.height;
-            panelBox.opacity = atOnce ? 255 : 0;
+            // On its way out it turns round where it is.
+            const from = Math.max(panelBox.translation_y, -panelBox.height);
+            panelBox.remove_transition('translation-y');
+            panelBox.translation_y = atOnce ? 0 : from;
             panelBox.ease({
                 translation_y: 0,
-                opacity: 255,
-                duration: MOVE_MS,
+                duration: SLIDE_MS,
                 mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             });
         }
+        unused = 0;
         look(LOOK_MS, check);
     };
     const edge = new St.Widget({
@@ -392,7 +400,6 @@ function autohide(undo) {
         show(false);
         return Clutter.EVENT_PROPAGATE;
     });
-    undo.on(overview, 'showing', () => show(false));
     for (const {menu} of [panel.statusArea.quickSettings, panel.statusArea.dateMenu].filter(Boolean)) {
         undo.on(menu, 'open-state-changed', (_menu, open) => {
             if (open)

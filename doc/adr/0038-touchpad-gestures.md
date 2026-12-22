@@ -21,14 +21,14 @@ Option B, in `gestures.js`. The part that turns events into gestures, `gesturelo
 
 - Swipes in four directions, pinching and spreading, resting shortly, and resting longer, each with three and with four fingers. Two fingers are never looked at: they belong to the apps.
 - Only a gesture the user gave something else is kept from GNOME. All others stay GNOME's. With nothing changed, nothing listens at all.
-- Desktops and the overview follow the fingers through GNOME's own movements. Windows, volume, brightness and snapping are ours. Other actions happen once, after a short way.
+- Desktops and the overview follow the fingers through GNOME's own movements. Windows are GNOME's own Alt+Tab switcher, of the kind and with the desktops the user's Alt+Tab has. Volume, brightness and snapping are ours. Other actions happen once, after a short way.
 - An action can be a command of Daylayer. The companion sends its id as it does for a shortcut, and Daylayer runs it only if the user gave that command to a gesture, a corner or keys.
 - Events are not stored, logged or sent to Daylayer. Only the id of the chosen command is.
-- An error turns the gestures off until the settings are sent again. GNOME's own are back at once.
+- An error ends that one gesture, and the next one is tried again. (Until later on 2026-12-22 it turned all of them off until the settings were sent again.)
 
 **Left out:** back and forward, the next tab, and closing a tab. An app takes these only as keys, so the companion would have to make up key presses, which rule 2 forbids. Closing the whole window is there, as GNOME has a call for it.
 
-As in ADR 0037, following the fingers calls methods of GNOME Shell that start with an underscore (`_gestureBegin`, `_switchWorkspaceBegin` and those that belong to them). The same exception to rule 2 covers them.
+As in ADR 0037, following the fingers calls methods of GNOME Shell that start with an underscore (`_gestureBegin`, `_switchWorkspaceBegin` and those that belong to them, and `_select` and `_finish` of the Alt+Tab switcher). The same exception to rule 2 covers them.
 
 ## Consequences
 

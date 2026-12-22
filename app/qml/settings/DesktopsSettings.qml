@@ -378,7 +378,7 @@ Column {
                     required property var modelData
 
                     width: parent?.width ?? 0
-                    height: 30 + (choice.open ? 266 : 0)
+                    height: 30
 
                     Text {
                         height: 30

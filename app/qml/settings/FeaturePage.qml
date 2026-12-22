@@ -18,6 +18,10 @@ Column {
     function refresh() {
         commands = Preferences[entry.setting] ? backend.commandsOf(entry.id) : [];
     }
+    // Those of the entry's ready keys that are free, for commands without any.
+    function freeKeys(): var {
+        return (entry.keys ?? []).filter(([id, keys]) => commands.some(command => command.id === id && command.keys === "") && !backend.keyClash(id, keys).text);
+    }
 
     spacing: Tokens.padMedium
     Component.onCompleted: refresh()
@@ -221,6 +225,25 @@ Column {
         visible: detail.commands.length > 0
         text: qsTr("Commands")
     }
+    Card {
+        visible: (detail.entry.keys ?? []).length > 0 && detail.commands.length > 0
+        width: parent.width
+
+        SettingRow {
+            icon: "keyboard"
+            title: qsTr("Ready-made shortcuts")
+            description: detail.entry.keysText ?? ""
+
+            TextButton {
+                text: qsTr("Add them")
+                onClicked: {
+                    for (const [id, keys] of detail.freeKeys())
+                        detail.backend.palette.setKeys(id, keys);
+                    detail.refresh();
+                }
+            }
+        }
+    }
     TextArea {
         id: commandFilter
 
@@ -239,7 +262,7 @@ Column {
     Timer {
         id: commandsLater
 
-        interval: 300
+        interval: 1200 // After DesktopExtras.changed(), which waits a second.
         onTriggered: detail.refresh()
     }
     SectionHeader {

@@ -414,6 +414,248 @@ QtObject {
                 accentFill: "#C11F3A",
                 onAccent: "#FFFFFF"
             }
+        },
+        {
+            name: "Midnight",
+            dark: true,
+            colors: {
+                canvas: "#080D16",
+                side: "#0D1321",
+                surface: "#0F1625",
+                elevated: "#182035",
+                selected: "#25314B",
+                fill: "#202A41",
+                chip: "#414E6C",
+                text: "#F1F3F8",
+                muted: "#B4BCCF",
+                border: "#2D3852",
+                error: "#FF8F87",
+                accent: "#7EB4FC",
+                accentFill: "#1D61CD",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Deep sea",
+            dark: true,
+            colors: {
+                canvas: "#061113",
+                side: "#0B1B1E",
+                surface: "#0C1F23",
+                elevated: "#152E33",
+                selected: "#21434A",
+                fill: "#1D393F",
+                chip: "#3D646B",
+                text: "#F1F7F8",
+                muted: "#B4CBCF",
+                border: "#294A51",
+                error: "#FF8F87",
+                accent: "#5AE2D4",
+                accentFill: "#0D736F",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Pine forest",
+            dark: true,
+            colors: {
+                canvas: "#09110D",
+                side: "#0F1A15",
+                surface: "#111E18",
+                elevated: "#1B2D24",
+                selected: "#2A4236",
+                fill: "#24382F",
+                chip: "#466255",
+                text: "#F1F8F5",
+                muted: "#B4CFC3",
+                border: "#31493E",
+                error: "#FF8F87",
+                accent: "#7DD4A3",
+                accentFill: "#1C6E45",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Slate",
+            dark: true,
+            colors: {
+                canvas: "#181C20",
+                side: "#1F2328",
+                surface: "#22262C",
+                elevated: "#2D3339",
+                selected: "#3E444C",
+                fill: "#373D44",
+                chip: "#5C636B",
+                text: "#F1F5F8",
+                muted: "#B4C1CF",
+                border: "#464C53",
+                error: "#FF8F87",
+                accent: "#86C2EA",
+                accentFill: "#27699B",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Indigo ink",
+            dark: true,
+            colors: {
+                canvas: "#0D0D1B",
+                side: "#131325",
+                surface: "#151529",
+                elevated: "#1F1F38",
+                selected: "#2E2E4D",
+                fill: "#282843",
+                chip: "#4B4B6D",
+                text: "#F1F1F8",
+                muted: "#B4B4CF",
+                border: "#363654",
+                error: "#FF8F87",
+                accent: "#9CA8FC",
+                accentFill: "#464FCE",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Espresso",
+            dark: true,
+            colors: {
+                canvas: "#16110D",
+                side: "#201813",
+                surface: "#241B16",
+                elevated: "#322720",
+                selected: "#46382F",
+                fill: "#3D3129",
+                chip: "#66574C",
+                text: "#F8F4F1",
+                muted: "#CFBFB4",
+                border: "#4E4037",
+                error: "#FF8F87",
+                accent: "#EDBB82",
+                accentFill: "#955023",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Wine cellar",
+            dark: true,
+            colors: {
+                canvas: "#150A0E",
+                side: "#1F0F15",
+                surface: "#231118",
+                elevated: "#321B23",
+                selected: "#472934",
+                fill: "#3E232D",
+                chip: "#684652",
+                text: "#F8F1F4",
+                muted: "#CFB4BE",
+                border: "#4F313C",
+                error: "#FF8F87",
+                accent: "#F692B4",
+                accentFill: "#AE2959",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Desert night",
+            dark: true,
+            colors: {
+                canvas: "#16130E",
+                side: "#1F1B14",
+                surface: "#231E17",
+                elevated: "#302A21",
+                selected: "#443D31",
+                fill: "#3B352B",
+                chip: "#645B4E",
+                text: "#F8F6F1",
+                muted: "#CFC4B4",
+                border: "#4C4439",
+                error: "#FF8F87",
+                accent: "#F6C451",
+                accentFill: "#8E550B",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Neon arcade",
+            dark: true,
+            colors: {
+                canvas: "#0E0915",
+                side: "#150E20",
+                surface: "#171024",
+                surfaceEnd: "#122630",
+                elevated: "#231933",
+                selected: "#342749",
+                fill: "#2D223F",
+                chip: "#52446A",
+                text: "#F4F1F8",
+                muted: "#BEB4CF",
+                border: "#3B2F50",
+                error: "#FF8F87",
+                accent: "#FC7EE2",
+                accentFill: "#B125B1",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Storm",
+            dark: true,
+            colors: {
+                canvas: "#1E2224",
+                side: "#252A2D",
+                surface: "#282D30",
+                elevated: "#333A3D",
+                selected: "#444C4F",
+                fill: "#3D4447",
+                chip: "#636A6E",
+                text: "#F1F6F8",
+                muted: "#B4C6CF",
+                border: "#4C5357",
+                error: "#FF8F87",
+                accent: "#F7D964",
+                accentFill: "#30647E",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Aubergine",
+            dark: true,
+            colors: {
+                canvas: "#150C17",
+                side: "#1D1221",
+                surface: "#211425",
+                elevated: "#2E1E33",
+                selected: "#422D48",
+                fill: "#39283E",
+                chip: "#614B68",
+                text: "#F7F1F8",
+                muted: "#C9B4CF",
+                border: "#49354F",
+                error: "#FF8F87",
+                accent: "#DCA8FA",
+                accentFill: "#873DB8",
+                onAccent: "#FFFFFF"
+            }
+        },
+        {
+            name: "Sunset strip",
+            dark: true,
+            colors: {
+                canvas: "#140E1B",
+                side: "#1B1425",
+                surface: "#1E1629",
+                surfaceEnd: "#381921",
+                elevated: "#2B2037",
+                selected: "#3C2F4C",
+                fill: "#352942",
+                chip: "#5B4C6C",
+                text: "#F5F1F8",
+                muted: "#C1B4CF",
+                border: "#443753",
+                error: "#FF8F87",
+                accent: "#FBA174",
+                accentFill: "#B33D19",
+                onAccent: "#FFFFFF"
+            }
         }
     ]
     // builtIn end

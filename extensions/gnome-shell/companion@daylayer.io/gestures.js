@@ -6,12 +6,14 @@ import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
-import St from 'gi://St';
 
+import {
+    AppSwitcherPopup, WindowSwitcherPopup,
+} from 'resource:///org/gnome/shell/ui/altTab.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
-import {GestureReader, readActions, settle, snapTarget} from './gesturelogic.js';
+import {GestureReader, reach, readActions, settle, snapTarget} from './gesturelogic.js';
 
 const ONCE = 60; // Pixels until something that happens once does.
 const DESKTOP = 350; // For one desktop, or one step of the overview; about GNOME's own.
@@ -26,7 +28,6 @@ const ONWARDS = {
 };
 
 const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
-const px = size => size * St.ThemeContext.get_for_stage(global.stage).scale_factor;
 
 // Moves what GNOME moves with its own swipes: the desktops, or the overview. `target` has GNOME's
 // three handlers, to which this is the tracker they ask.
@@ -44,7 +45,11 @@ class Follow {
 
     // From GNOME.
     confirmSwipe(_distance, points, progress, cancelProgress) {
-        [this._points, this._start, this._cancel] = [points, progress, cancelProgress];
+        // GNOME lets one swipe pass several desktops only in the overview.
+        const [least, most] = reach(points, progress);
+        this._points = this._target.long
+            ? points : points.filter(point => point >= least && point <= most);
+        [this._start, this._cancel] = [progress, cancelProgress];
         this._progress = progress;
     }
 
@@ -75,64 +80,48 @@ class Level {
     end() {}
 }
 
-// A row of windows to go through; the one it ends on comes to the front.
+// GNOME's own Alt+Tab, moved by the fingers; what it ends on comes to the front. It is not opened
+// with its show(), which takes the keyboard, and the touchpad with it, and closes by itself.
 class Chooser {
-    constructor(windows, colors) {
-        this._windows = windows;
-        this._colors = colors;
-        this.ready = windows.length > 1;
-        if (!this.ready)
+    constructor() {
+        const keys = new Gio.Settings({schema_id: 'org.gnome.desktop.wm.keybindings'});
+        const popup = keys.get_strv('switch-applications').includes('<Alt>Tab')
+            ? new AppSwitcherPopup() : new WindowSwitcherPopup();
+        this._popup = popup;
+        popup.connect('destroy', () => {
+            this._popup = null;
+        });
+        this.ready = popup._items.length > 0;
+        if (!this.ready) {
+            popup.destroy();
             return;
-        const tracker = Shell.WindowTracker.get_default();
-        this._panel = new St.BoxLayout({
-            orientation: Clutter.Orientation.VERTICAL, reactive: false,
-            style: `background-color: ${colors.surface}; border-radius: 18px; padding: 16px;` +
-                'spacing: 10px;',
-        });
-        const row = new St.BoxLayout({style: 'spacing: 8px;'});
-        this._icons = windows.map(window => {
-            const icon = tracker.get_window_app(window)?.create_icon_texture(48) ??
-                new St.Icon({icon_name: 'application-x-executable', icon_size: 48});
-            const box = new St.Bin({child: icon});
-            row.add_child(box);
-            return box;
-        });
-        this._panel.add_child(row);
-        this._title = new St.Label({
-            style: `color: ${colors.text}; font-size: 11pt;`, x_align: Clutter.ActorAlign.CENTER,
-        });
-        this._panel.add_child(this._title);
-        Main.uiGroup.add_child(this._panel);
-        this._mark(1);
-        const screen = Main.layoutManager.currentMonitor;
-        const [, , width, height] = this._panel.get_preferred_size();
-        this._panel.set_position(Math.round(screen.x + (screen.width - width) / 2),
-            Math.round(screen.y + (screen.height - height) / 2));
-    }
-
-    _mark(index) {
-        if (index === this._index)
-            return;
-        this._index = index;
-        this._icons.forEach((box, at) => {
-            box.style = 'padding: 8px; border-radius: 12px;' +
-                `background-color: ${at === index ? this._colors.accent : 'transparent'};`;
-        });
-        this._title.text = this._windows[index].get_title() ?? '';
-        this._title.width = Math.max(px(64) * this._icons.length, px(200));
+        }
+        popup.reactive = false;
+        popup.add_child(popup._switcherList);
+        popup._switcherList.connect('item-removed', (_list, at) => popup._itemRemoved(_list, at));
+        popup.visible = true;
+        popup.get_allocation_box(); // Selecting needs the places.
+        popup._initialSelection(false, '');
+        this._step = 0;
     }
 
     update({along}) {
-        const {length} = this._windows;
-        const step = 1 + Math.trunc(along / WINDOW);
-        this._mark(((step % length) + length) % length);
+        const step = Math.trunc(along / WINDOW);
+        for (; this._popup && this._step < step; ++this._step)
+            this._popup._select(this._popup._next());
+        for (; this._popup && this._step > step; --this._step)
+            this._popup._select(this._popup._previous());
     }
 
     end({cancelled}) {
-        this._panel.destroy();
-        const window = this._windows[this._index];
-        if (!cancelled && window.get_compositor_private())
-            Main.activateWindow(window);
+        if (cancelled || !this._popup?._items.length)
+            this._popup?.fadeAndDestroy();
+        else
+            this._popup._finish(global.display.get_current_time_roundtrip());
+    }
+
+    drop() {
+        this._popup?.destroy();
     }
 }
 
@@ -213,6 +202,7 @@ function desktops() {
     const owner = Main.overview.visible
         ? Main.overview._overview.controls._workspacesDisplay : Main.wm._workspaceAnimation;
     return {
+        long: Main.overview.visible,
         begin: tracker => {
             // While a switch by a key goes on, GNOME holds its own swipes back too.
             if (!owner._switchData || owner._switchData.gestureActivated)
@@ -227,16 +217,25 @@ function overview() {
     return {
         begin: tracker => Main.overview._gestureBegin(tracker),
         update: (tracker, progress) => Main.overview._gestureUpdate(tracker, progress),
-        end: (tracker, time, progress) => Main.overview._gestureEnd(tracker, time, progress),
+        end: (tracker, time, progress) => {
+            // GNOME fails here when the overview never came, as after a swipe there and back, or
+            // was already on its way out.
+            if (progress === 0 && !Main.overview._shown) {
+                Main.overview._overview.controls.gestureEnd(0, time, () => {
+                    if (Main.overview.visible)
+                        Main.overview._hideDone();
+                });
+            } else {
+                Main.overview._gestureEnd(tracker, time, progress);
+            }
+        },
     };
 }
 
 export class Gestures {
-    // `windows()` gives those on this desktop, last used first.
-    constructor({tiler, actions, windows}) {
+    constructor({tiler, actions}) {
         this._tiler = tiler;
         this._actions = actions;
-        this._windows = windows;
         this._map = {};
         this._speed = 1;
         this._goes = null; // What follows the fingers now: {follower, sign}.
@@ -292,9 +291,10 @@ export class Gestures {
             });
             return taken ? Clutter.EVENT_STOP : Clutter.EVENT_PROPAGATE;
         } catch (error) {
-            console.warn(`Daylayer companion: gestures are off: ${error.message}`);
+            console.warn(`Daylayer companion: this gesture failed: ${error.message}`);
+            this._goes?.follower.drop?.();
             this._goes = null;
-            this._map = {}; // GNOME's own work again, until Daylayer sends the settings anew.
+            this._reader.leave(); // The next one may work.
             return Clutter.EVENT_PROPAGATE;
         }
     }
@@ -323,7 +323,7 @@ export class Gestures {
         case 'brightness':
             return new Level(screenLevel());
         case 'windows':
-            return new Chooser(this._windows(), this._tiler.colors);
+            return new Chooser();
         case 'snap':
             return new Snap(this._tiler, global.display.focus_window);
         default:

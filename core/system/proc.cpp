@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace daylayer::core {
 
@@ -15,6 +16,7 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr qint64 kHour = 60LL * 60 * 1000;
+constexpr qint64 kReadingsApart = 20'000; // The slowest pace of app/monitor is 15 s.
 
 QList<QByteArray> fieldsOf(const QByteArray& line) {
     return line.simplified().split(' ');
@@ -302,6 +304,24 @@ QList<double> History::points(qint64 now, qint64 span, int parts) const {
     }
     for (qsizetype i = 0; i < parts; ++i) {
         sums[i] = counts.at(i) > 0 ? sums.at(i) / counts.at(i) : -1;
+    }
+    // Readings are often further apart than a part is long: a line goes from one to the next.
+    const double length = static_cast<double>(span) / parts;
+    const auto place = [&](qint64 at) { return (static_cast<double>(at - from) / length) - 0.5; };
+    for (auto point = first; point != m_points.cend(); ++point) {
+        if (point == m_points.cbegin() || point->at - std::prev(point)->at > kReadingsApart) {
+            continue;
+        }
+        const Point& before = *std::prev(point);
+        const double start = place(before.at);
+        const double end = place(point->at);
+        // By the middle of each part.
+        for (int i = std::max(0, static_cast<int>(std::ceil(start))); i < parts && i <= end; ++i) {
+            if (counts.at(i) == 0 && end > start) {
+                sums[i] =
+                    before.value + ((point->value - before.value) * (i - start) / (end - start));
+            }
+        }
     }
     return sums;
 }

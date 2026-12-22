@@ -104,8 +104,8 @@ struct Graphics {
 class History {
 public:
     void add(qint64 at, double value); // `at` in milliseconds, never going back.
-    // The last `span` milliseconds in `parts` equal parts, the average of each; -1 for a part in
-    // which nothing was recorded.
+    // The last `span` milliseconds in `parts` equal parts, the average of each. A part between
+    // two readings that belong together is on the line between them; -1 where nobody looked.
     [[nodiscard]] QList<double> points(qint64 now, qint64 span, int parts) const;
 
 private:

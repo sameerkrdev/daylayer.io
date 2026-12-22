@@ -7,6 +7,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+
 using namespace daylayer::core;
 using namespace Qt::StringLiterals;
 
@@ -178,6 +180,28 @@ private slots:
         // Nothing was recorded before.
         QCOMPARE(history.points(101 * kMinute, 2 * kMinute, 2).at(0), -1.0);
         QCOMPARE(History().points(5, kMinute, 3), (QList<double>{-1, -1, -1}));
+    }
+
+    // Readings come a little more than a second apart, or slower: that is no gap.
+    void historyJoinsReadings() {
+        constexpr qint64 kSecond = 1000;
+        for (const qint64 pace : {1040, 2000, 3000, 15'000}) {
+            History history;
+            for (qint64 at = 0; at <= 120 * kSecond; at += pace) {
+                history.add(at, 0.5);
+            }
+            const QList<double> points = history.points(120 * kSecond, 60 * kSecond, 60);
+            QCOMPARE(std::ranges::count(points, -1.0), 0);
+        }
+        History history;
+        history.add(500, 0);
+        history.add(4500, 1);
+        history.add(40'500, 1); // Nobody looked for a while.
+        const QList<double> points = history.points(41 * kSecond, 41 * kSecond, 41);
+        QCOMPARE(points.at(2), 0.5);
+        QCOMPARE(points.at(5), -1.0);
+        QCOMPARE(points.at(39), -1.0);
+        QCOMPARE(points.at(40), 1.0);
     }
 
     void limits() {

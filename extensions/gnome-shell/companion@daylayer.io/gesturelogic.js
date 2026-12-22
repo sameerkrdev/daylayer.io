@@ -40,6 +40,12 @@ export class GestureReader {
         this._reset();
     }
 
+    // Lets go of what goes on without a word, until the fingers leave.
+    leave() {
+        this._reset();
+        this._left = true;
+    }
+
     // Whether the event is ours; the shell must not see it then.
     feed(event) {
         if (event.phase === 'begin') {
@@ -146,6 +152,13 @@ export function settle(points, progress, speed, cancelled, start) {
     if (ahead.length === 0)
         return nearest(progress);
     return speed > 0 ? Math.min(...ahead) : Math.max(...ahead);
+}
+
+// How far one swipe goes, as with GNOME's own: from `start` to the points next to it.
+export function reach(points, start) {
+    const before = points.filter(point => point < start);
+    const after = points.filter(point => point > start);
+    return [before.at(-1) ?? points[0], after[0] ?? points.at(-1)];
 }
 
 // For "snap": what the fingers mean after they went `dx`, `dy` from where they began.

@@ -35,6 +35,7 @@
 #include <QSettings>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <utility>
 
@@ -73,9 +74,9 @@ QString forTyping(const QString& answer) {
 // Which extensions are on, to notice a change.
 QString extensionState() {
     QString state;
-    for (const QString& id :
-         {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s, u"web"_s,
-          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s, u"look"_s}) {
+    for (const QString& id : {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
+                              u"web"_s, u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s,
+                              u"extensions"_s, u"look"_s, u"desktops"_s, u"gestures"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();
@@ -313,6 +314,11 @@ void Launcher::connectTools() {
         connect(settings, &DesktopExtras::settingsChanged, this, [this] {
             m_frontWatch.update();
             m_darkSchedule.update();
+            // The page of a feature that was just turned on lists its commands.
+            if (extensionState() != m_extensions) {
+                loadGroups();
+                loadWindowCommands();
+            }
         });
     }
 }
@@ -333,15 +339,22 @@ void Launcher::loadExtensions() {
 }
 
 void Launcher::loadWindowCommands() {
-    m_model.setGroup(
-        tr("Window"),
-        Companion::isRunning()
-            ? ifOn(u"windows"_s, m_windowTools.commands(m_companion.commands(
-                                     [this](const QString& title, const QString& prompt,
-                                            const auto& next) { ask(title, prompt, next); })) +
-                                     m_tiling.commands())
-            : QList<PaletteItem>(),
-        PaletteModel::Home::SearchOnly);
+    QList<PaletteItem> commands;
+    if (Companion::isRunning()) {
+        commands = m_windowTools.commands(m_companion.commands(
+                       [this](const QString& title, const QString& prompt, const auto& next) {
+                           ask(title, prompt, next);
+                       })) +
+                   m_tiling.commands();
+        commands.removeIf([](const PaletteItem& command) {
+            return !on(u"windows"_s) &&
+                   std::ranges::none_of(std::array{u"desktops"_s, u"gestures"_s},
+                                        [&command](const QString& id) {
+                                            return on(id) && belongsTo(command.id, id);
+                                        });
+        });
+    }
+    m_model.setGroup(tr("Window"), commands, PaletteModel::Home::SearchOnly);
 }
 
 void Launcher::addSources() {

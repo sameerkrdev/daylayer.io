@@ -363,7 +363,7 @@ Column {
                     required property var modelData
 
                     width: parent?.width ?? 0
-                    height: 30 + (layoutList.open ? 260 : 0)
+                    height: 30
 
                     Text {
                         height: 30

@@ -118,18 +118,18 @@ QString SettingsWindow::autostartPath() const {
 }
 
 QVariantList SettingsWindow::commandsOf(const QString& feature) const {
-    QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max());
+    QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max(), true);
     list.removeIf([&feature](const QVariant& command) {
         const QString id = command.toMap().value(QStringLiteral("id")).toString();
         // Not each app and script ("app:..."); the shortcuts page has those.
-        return id.contains(u':') || Launcher::featureOf(id) != feature;
+        return id.contains(u':') || !Launcher::belongsTo(id, feature);
     });
     return list;
 }
 
 QVariantList SettingsWindow::commandActions() const {
     QVariantList list;
-    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max());
+    const QVariantList all = m_palette.commands({}, std::numeric_limits<int>::max(), true);
     for (const QVariant& command : all) {
         const QVariantMap map = command.toMap();
         const QString id = map.value(QStringLiteral("id")).toString();
@@ -151,7 +151,7 @@ QVariantList SettingsWindow::shortcutCommands(const QString& query, const QStrin
         const QVariantMap map = command.toMap();
         const bool hasKeys = !map.value(QStringLiteral("keys")).toString().isEmpty();
         return (!feature.isEmpty() &&
-                Launcher::featureOf(map.value(QStringLiteral("id")).toString()) != feature) ||
+                !Launcher::belongsTo(map.value(QStringLiteral("id")).toString(), feature)) ||
                (show == u"keys" && !hasKeys) || (show == u"none" && hasKeys);
     });
     constexpr qsizetype kMost = 100;

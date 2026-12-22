@@ -46,7 +46,6 @@ Column {
 
             width: list.width
             spacing: Tokens.space
-            z: choice.open ? 1 : 0
 
             Text {
                 width: parent.width

@@ -78,7 +78,7 @@ Column {
                         key: "daylayer.bar/autohide",
                         icon: "toFront",
                         title: qsTr("Hide by itself"),
-                        description: qsTr("It comes when the pointer touches the top edge, and with the overview and its menus.")
+                        description: qsTr("It comes when the pointer touches the top edge, and with its menus.")
                     },
                     {
                         key: "daylayer.bar/hideActivities",

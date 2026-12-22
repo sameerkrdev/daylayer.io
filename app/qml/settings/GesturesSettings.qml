@@ -61,6 +61,14 @@ Column {
             gnome: ""
         }
     ]
+    readonly property var opposite: ({
+            left: "right",
+            right: "left",
+            up: "down",
+            down: "up",
+            "pinch-in": "pinch-out",
+            "pinch-out": "pinch-in"
+        })
     // These go with the fingers.
     readonly property var following: [
         {
@@ -69,7 +77,7 @@ Column {
         },
         {
             value: "windows",
-            label: qsTr("Switch the window")
+            label: qsTr("Switch the window (Alt+Tab)")
         },
         {
             value: "overview",
@@ -165,6 +173,10 @@ Column {
             delete next[fingers + "-" + kind];
         else
             next[fingers + "-" + kind] = action;
+        // What goes with the fingers also goes back with them, unless that way has its own.
+        const back = fingers + "-" + opposite[kind];
+        if (following.some(move => move.value === action) && !(back in next))
+            next[back] = action;
         Preferences.gestureActions = JSON.stringify(next);
     }
 
@@ -205,7 +217,7 @@ Column {
             SettingRow {
                 icon: "select"
                 title: qsTr("Fingers")
-                description: qsTr("What you do not change stays as GNOME has it. Two fingers always scroll.")
+                description: qsTr("What you do not change stays as GNOME has it. Two fingers always scroll. What goes with your fingers, such as switching the desktop, is also set for the way back if that is still GNOME's.")
 
                 Segmented {
                     options: [
@@ -232,7 +244,7 @@ Column {
                     readonly property string action: page.chosen[page.fingers + "-" + modelData.id] ?? "gnome"
 
                     width: parent?.width ?? 0
-                    height: 60 + (choice.open ? 236 : 0)
+                    height: 60
 
                     GesturePicture {
                         id: hand

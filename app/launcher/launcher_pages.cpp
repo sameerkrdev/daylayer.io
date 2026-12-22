@@ -29,6 +29,7 @@
 #include <QJSValue>
 #include <QMimeData>
 #include <QQmlEngine>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include <algorithm>
@@ -654,6 +655,17 @@ QString Launcher::featureOf(const QString& id) {
         }
     }
     return extensionOf(id);
+}
+
+bool Launcher::belongsTo(const QString& id, const QString& feature) {
+    static const QRegularExpression desktops(
+        u"^window\\.(workspace-(next|previous)|(next|previous)-workspace|overview|"
+        "((follow-)?to-)?desktop-[1-9])$"_s);
+    static const QRegularExpression gestures(
+        u"^window\\.(workspace-(next|previous)|overview|apps|last-window|show-desktop|maximize|"
+        "fullscreen|minimize|close|notifications|quick-settings)$"_s);
+    return featureOf(id) == feature || (feature == u"desktops" && desktops.match(id).hasMatch()) ||
+           (feature == u"gestures" && gestures.match(id).hasMatch());
 }
 
 void Launcher::pickColor() {

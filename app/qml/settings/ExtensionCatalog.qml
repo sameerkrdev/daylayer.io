@@ -265,6 +265,8 @@ QtObject {
             pictures: [],
             uses: [[qsTr("Scroll on the top bar"), qsTr("The desktop before or after, with its name")], [qsTr("Drag in the overview"), qsTr("Windows from one small desktop to another; a desktop by its name to another place")], [qsTr("Push the pointer into a corner"), qsTr("The overview, the apps, the desktop, the palette or a command")]],
             tips: [qsTr("Turn it off and GNOME is as it was.")],
+            keys: [["window.workspace-previous", "Ctrl+Alt+PgUp"], ["window.workspace-next", "Ctrl+Alt+PgDown"], ["window.previous-workspace", "Ctrl+Alt+Shift+PgUp"], ["window.next-workspace", "Ctrl+Alt+Shift+PgDown"], ["window.desktop-1", "Ctrl+Alt+1"], ["window.desktop-2", "Ctrl+Alt+2"], ["window.desktop-3", "Ctrl+Alt+3"], ["window.desktop-4", "Ctrl+Alt+4"], ["window.follow-to-desktop-1", "Ctrl+Alt+Shift+1"], ["window.follow-to-desktop-2", "Ctrl+Alt+Shift+2"], ["window.follow-to-desktop-3", "Ctrl+Alt+Shift+3"], ["window.follow-to-desktop-4", "Ctrl+Alt+Shift+4"]],
+            keysText: qsTr("Ctrl+Alt with Page Up and Page Down for the desktop before and after, and with 1 to 4 for that desktop. With Shift the window comes along. Keys that are taken, and commands that have keys, stay as they are."),
             limits: [qsTr("It is new and was not tried by hand yet.")]
         },
         {
@@ -280,6 +282,8 @@ QtObject {
             pictures: [],
             uses: [[qsTr("Swipe with three or four fingers"), qsTr("Desktops, windows, the overview, sound, brightness or a command")], [qsTr("Swipe down, wait, then to the side"), qsTr("Snaps the window to that half, once you choose it")], [qsTr("Pinch, tap or rest"), qsTr("Any action or command")]],
             tips: [qsTr("All gestures are GNOME's own until you change one.")],
+            keys: [["window.workspace-previous", "Ctrl+Alt+PgUp"], ["window.workspace-next", "Ctrl+Alt+PgDown"], ["window.overview", "Ctrl+Alt+W"], ["window.apps", "Ctrl+Alt+A"], ["window.last-window", "Ctrl+Alt+B"], ["window.maximize", "Ctrl+Alt+Return"], ["window.fullscreen", "Ctrl+Alt+F"], ["window.minimize", "Ctrl+Alt+N"]],
+            keysText: qsTr("Ctrl+Alt with Page Up and Page Down for the desktop before and after, W for the overview, A for the apps, B for the window used before, Return to maximise, F for full screen and N to minimise. Keys that are taken, and commands that have keys, stay as they are."),
             limits: [qsTr("It is new and was not tried on a touchpad yet. Going back, forward and through tabs is not possible: it would need made-up key presses.")]
         },
         {

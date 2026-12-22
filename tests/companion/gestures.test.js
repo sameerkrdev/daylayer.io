@@ -5,6 +5,7 @@ import { test } from "node:test";
 import {
     GESTURES,
     GestureReader,
+    reach,
     readActions,
     settle,
     snapTarget,
@@ -117,4 +118,24 @@ test("only known gestures and plain ids are taken", () => {
         "4-hold": "x".repeat(201),
     }), { "3-left": "desktop" });
     assert.deepEqual(readActions(null), {});
+});
+
+test("one swipe goes one step", () => {
+    assert.deepEqual(reach([0, 1, 2, 3], 1), [0, 2]);
+    assert.deepEqual(reach([0, 1, 2], 0), [0, 1]);
+    assert.deepEqual(reach([0, 1, 2], 2), [1, 2]);
+    assert.deepEqual(reach([0, 1, 2], 1.4), [1, 2]); // Caught on its way.
+    assert.deepEqual(reach([0], 0), [0, 0]);
+});
+
+test("a gesture that failed rests until the fingers leave", () => {
+    const { log, feed, result } = reader("3-left");
+    feed(swipe("begin"));
+    feed(swipe("update", { dx: -20, time: 10 }));
+    result.leave();
+    assert.equal(feed(swipe("update", { dx: -40, time: 20 })), false);
+    assert.equal(feed(swipe("end", { time: 30 })), false);
+    feed(swipe("begin", { time: 100 }));
+    assert.equal(feed(swipe("update", { dx: -20, time: 110 })), true);
+    assert.deepEqual(log.filter(([what]) => what !== "update"), [["begin", "3-left"], ["begin", "3-left"]]);
 });

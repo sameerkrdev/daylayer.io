@@ -82,6 +82,9 @@ public:
     [[nodiscard]] QList<PaletteItem> commands();
     // The feature (an ExtensionCatalog.qml id) a command belongs to; empty when there is none.
     [[nodiscard]] static QString featureOf(const QString& id);
+    // Whether the settings show a command with `feature`. Desktops and gestures share some with
+    // the windows, to do by keys what they do by mouse and fingers (INP-125).
+    [[nodiscard]] static bool belongsTo(const QString& id, const QString& feature);
     // Opens the picker on "emoji" or "clipboard" for the app that had the keyboard: at its text
     // cursor, and typing into it, where the companion can (ADR 0015).
     void openPicker(const QString& page, const QString& activationToken);
