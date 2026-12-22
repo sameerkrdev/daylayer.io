@@ -27,6 +27,7 @@ const GROW_MS = 120;
 const LOOK_MS = 50; // How often a shown top bar looks whether it may hide again.
 const FREE_MS = 100; // So long the top edge still holds the pointer once the bar is there.
 const REBUILD_MS = 400; // After screens, themes or docks changed; they do so several times.
+const DRIFT = 16; // A hand that rests moves the pointer so far, in pixels.
 const FAR = 100000; // Off every screen.
 const DOCK = 'dashtodockContainer'; // Of Ubuntu Dock and Dash to Dock.
 
@@ -356,6 +357,7 @@ function autohide(undo) {
     let barrier = null;
     let shown = true;
     let unused = 0; // In ms.
+    let pushed = null; // Where the pointer was when it was pushed, until it moves away from there.
     const track = affectsStruts => {
         layoutManager.untrackChrome(panelBox);
         layoutManager.trackChrome(panelBox, {affectsStruts, trackFullscreen: true});
@@ -388,8 +390,11 @@ function autohide(undo) {
         pressure.addBarrier(barrier);
         pressure.connect('trigger', () => {
             // Not while something is dragged, such as a tab or a window.
-            if (!(global.get_pointer()[2] & Clutter.ModifierType.BUTTON1_MASK))
-                show(false);
+            const pointer = global.get_pointer();
+            if (pointer[2] & Clutter.ModifierType.BUTTON1_MASK)
+                return;
+            pushed = pointer;
+            show(false);
         });
     };
     undo.on(global.display, 'in-fullscreen-changed', arm);
@@ -397,9 +402,12 @@ function autohide(undo) {
     const isUsed = () => {
         const [x, y] = global.get_pointer();
         const focus = global.stage.key_focus;
-        return Boolean(panel.menuManager.activeMenu) ||
+        // As the dock, it stays until the pointer leaves, however long that rests there.
+        if (pushed && Math.hypot(x - pushed[0], y - pushed[1]) > DRIFT)
+            pushed = null;
+        return pushed !== null || Boolean(panel.menuManager.activeMenu) ||
             (focus !== null && panel.contains(focus)) ||
-            (y <= primaryMonitor.y + panelBox.height && y >= primaryMonitor.y &&
+            (y <= primaryMonitor.y + panelBox.height + DRIFT && y >= primaryMonitor.y &&
              x >= primaryMonitor.x && x < primaryMonitor.x + primaryMonitor.width);
     };
     const check = () => {

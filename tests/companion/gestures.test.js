@@ -46,14 +46,23 @@ test("GNOME keeps the gestures nobody changed", () => {
     assert.deepEqual(log, []);
 });
 
-test("a swipe back goes below nothing, and the end says so", () => {
+test("a swipe back goes below nothing, and fingers that leave one by one end it like others", () => {
     const { log, feed } = reader("4-up");
     feed(swipe("begin", { fingers: 4 }));
     feed(swipe("update", { fingers: 4, dy: -20, time: 10 }));
     feed(swipe("update", { fingers: 4, dy: 50, time: 20 }));
     feed(swipe("cancel", { fingers: 4, time: 21 }));
     assert.deepEqual(log,
-        [["begin", "4-up"], ["update", 20], ["update", -30], ["end", false, true]]);
+        [["begin", "4-up"], ["update", 20], ["update", -30], ["end", false, false]]);
+});
+
+test("a slanted start waits until the direction is clear", () => {
+    const { log, feed } = reader("3-left");
+    feed(swipe("begin"));
+    assert.equal(feed(swipe("update", { dx: -12, dy: -14, time: 10 })), true); // Not GNOME's yet.
+    assert.deepEqual(log, []);
+    assert.equal(feed(swipe("update", { dx: -20, dy: -2, time: 20 })), true);
+    assert.deepEqual(log, [["begin", "3-left"], ["update", 32]]);
 });
 
 test("pinching", () => {

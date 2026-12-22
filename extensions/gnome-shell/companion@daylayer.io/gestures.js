@@ -4,6 +4,7 @@
 // were changed. It opens no device and presses no key.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 
@@ -20,6 +21,7 @@ const FLICK = 0.3; // or pixels a millisecond when the fingers leave.
 const DESKTOP = 350; // For one desktop, or one step of the overview; about GNOME's own.
 const LEVEL = 400; // From silent to loud.
 const WINDOW = 70; // For the next window.
+const QUICK_MS = 300; // A swipe that is over sooner goes to the window before, like one Alt+Tab.
 const END_MS = 200;
 
 // Ways in which going on means more, or the next one.
@@ -103,6 +105,8 @@ class Chooser {
         popup.visible = true;
         popup.get_allocation_box(); // Selecting needs the places.
         popup._initialSelection(false, '');
+        this._first = popup._selectedIndex;
+        this._begun = GLib.get_monotonic_time();
         this._step = 0;
     }
 
@@ -115,10 +119,13 @@ class Chooser {
     }
 
     end({cancelled}) {
-        if (cancelled || !this._popup?._items.length)
+        if (cancelled || !this._popup?._items.length) {
             this._popup?.fadeAndDestroy();
-        else
-            this._popup._finish(global.display.get_current_time_roundtrip());
+            return;
+        }
+        if (GLib.get_monotonic_time() - this._begun < QUICK_MS * 1000)
+            this._popup._select(Math.min(this._first, this._popup._items.length - 1));
+        this._popup._finish(global.display.get_current_time_roundtrip());
     }
 
     drop() {
