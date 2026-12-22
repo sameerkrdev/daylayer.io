@@ -15,9 +15,27 @@ Card {
 
     width: parent ? parent.width : 0
 
+    // "Selected text, then Ctrl+T" as words and shortcuts: [{words} or {keys}], word by word, so
+    // that a long one can go on in the next line.
+    function piecesOf(text: string): var {
+        const keys = /((?:(?:Ctrl|Alt|Shift|Super|Meta)\+)+(?:[A-Za-z]+|[^\s,.;)])|\bF\d{1,2}\b|^\/$)/;
+        const pieces = [];
+        text.split(keys).forEach((part, i) => {
+            if (i % 2 === 1)
+                pieces.push({
+                    keys: part
+                });
+            else
+                (part.match(/\S+/g) || []).forEach(word => pieces.push({
+                        words: word
+                    }));
+        });
+        return pieces;
+    }
+
     Column {
         width: parent.width
-        spacing: Tokens.padMedium
+        spacing: 0
 
         Repeater {
             model: uses.entry.uses
@@ -26,29 +44,71 @@ Card {
                 id: use
 
                 required property var modelData
+                required property int index
                 readonly property string tryText: modelData[2] ?? ""
-                readonly property real typedWidth: Math.min(260, width * 0.4)
+                readonly property real titleWidth: Math.min(280, width * 0.4)
 
                 width: parent.width
-                height: Math.max(typed.implicitHeight, meaning.implicitHeight, tryButton.visible ? tryButton.height : 0)
+                height: Math.max(title.implicitHeight, meaning.implicitHeight, 28) + 2 * Tokens.padSmall
 
-                Text {
-                    id: typed
+                Divider {
+                    visible: use.index > 0
+                }
+                Flow {
+                    id: title
 
-                    width: use.typedWidth
-                    text: use.modelData[0]
-                    color: Tokens.focus
-                    wrapMode: Text.WordWrap
-                    font.pointSize: Tokens.textBody
-                    font.family: "monospace"
+                    width: use.titleWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: use.modelData[0]
+
+                    Repeater {
+                        model: uses.piecesOf(use.modelData[0])
+
+                        Item {
+                            id: piece
+
+                            required property var modelData
+                            readonly property bool isKeys: modelData.keys !== undefined
+
+                            width: isKeys ? caps.width : word.implicitWidth
+                            height: 22
+
+                            Text {
+                                id: word
+
+                                visible: !piece.isKeys
+                                width: Math.min(implicitWidth, use.titleWidth)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: piece.modelData.words ?? ""
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Tokens.text
+                                font.pointSize: Tokens.textBody
+                                font.weight: Font.Medium
+                                Accessible.ignored: true
+                            }
+                            KeyCombo {
+                                id: caps
+
+                                visible: piece.isKeys
+                                anchors.verticalCenter: parent.verticalCenter
+                                trigger: piece.modelData.keys ?? ""
+                                capHeight: 22
+                                Accessible.ignored: true
+                            }
+                        }
+                    }
                 }
                 Text {
                     id: meaning
 
-                    x: use.typedWidth + Tokens.padMedium
+                    x: use.titleWidth + Tokens.padLarge
                     width: parent.width - x - (tryButton.visible ? tryButton.width + Tokens.padMedium : 0)
+                    anchors.verticalCenter: parent.verticalCenter
                     text: use.modelData[1]
-                    color: Tokens.text
+                    color: Tokens.muted
                     wrapMode: Text.WordWrap
                     font.pointSize: Tokens.textBody
                 }
@@ -57,11 +117,17 @@ Card {
 
                     visible: use.tryText !== "" && Preferences[uses.entry.setting]
                     anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Try it")
                     label: qsTr("Try %1 in the palette").arg(use.modelData[0])
                     onClicked: uses.backend.tryInPalette(use.tryText)
                 }
             }
+        }
+        Item {
+            visible: uses.entry.tips?.length > 0
+            width: 1
+            height: Tokens.padSmall
         }
         Repeater {
             model: uses.entry.tips
@@ -70,6 +136,7 @@ Card {
                 required property string modelData
 
                 width: parent.width
+                topPadding: Tokens.space
                 text: "•  " + modelData
                 color: Tokens.muted
                 wrapMode: Text.WordWrap

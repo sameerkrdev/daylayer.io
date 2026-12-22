@@ -13,6 +13,9 @@ Rectangle {
     // For a shortcut such as Ctrl+Alt+E: recorded() gives it, and the owner sets `key`.
     property bool combination: false
     property bool pairs: false // Whether it may have a second step, as "Meta+W, T".
+    // In a table: only words until the mouse or the keyboard is there, and at the left.
+    property bool quiet: false
+    readonly property bool lit: !quiet || activeFocus || mouse.containsMouse
     property var paletteModel: null // Writes keys as text; for a shortcut it is needed.
     property string first // The first step, while the second is waited for.
     property string message // Why a key was not taken, or what comes next; the owner shows it.
@@ -63,8 +66,8 @@ Rectangle {
     height: 30
     clip: true
     radius: Tokens.radiusControl
-    color: Tokens.canvas
-    border.color: activeFocus ? Tokens.focus : Tokens.border
+    color: lit ? Tokens.canvas : "transparent"
+    border.color: activeFocus ? Tokens.focus : (lit ? Tokens.border : "transparent")
     border.width: activeFocus ? Tokens.focusWidth : 1
     activeFocusOnTab: true
     Accessible.role: Accessible.Button
@@ -122,22 +125,27 @@ Rectangle {
     Text {
         id: shownKey
 
-        anchors.centerIn: parent
+        x: field.quiet ? Tokens.padSmall : (parent.width - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
         visible: !caps.visible
-        text: field.activeFocus ? qsTr("Press a key") : (field.key || qsTr("None"))
+        text: field.activeFocus ? qsTr("Press a key") : (field.key || (field.quiet ? qsTr("Add keys") : qsTr("None")))
         color: field.activeFocus || field.key === "" ? Tokens.muted : Tokens.text
         font.pointSize: Tokens.textHint
     }
     KeyCombo {
         id: caps
 
-        anchors.centerIn: parent
+        x: field.quiet ? Tokens.padSmall : (parent.width - width) / 2
+        anchors.verticalCenter: parent.verticalCenter
         visible: field.combination && (field.activeFocus ? field.held.length > 0 || field.first !== "" : field.key !== "")
         trigger: field.activeFocus ? [field.first, field.held.join("+")].filter(step => step !== "").join(", ") : field.key
         capHeight: 20
     }
     MouseArea {
+        id: mouse
+
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: field.forceActiveFocus()
     }

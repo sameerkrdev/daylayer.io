@@ -104,6 +104,15 @@ TextButton {
                 model: picker.found
                 highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
+
+                Text {
+                    visible: list.count === 0
+                    x: Tokens.padSmall
+                    y: Tokens.padSmall
+                    text: qsTr("Nothing found")
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                }
                 Accessible.role: Accessible.List
                 Accessible.name: picker.title
 
@@ -121,8 +130,20 @@ TextButton {
                     Accessible.name: modelData.label
                     Accessible.selected: ListView.isCurrentItem
 
+                    Icon {
+                        visible: option.modelData.value === picker.current
+                        anchors.right: parent.right
+                        anchors.rightMargin: Tokens.padSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 14
+                        height: 14
+                        name: "check"
+                        color: Tokens.focus
+                    }
                     Text {
                         x: Tokens.padSmall
+                        width: parent.width - 2 * x - 20
+                        elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
                         text: option.modelData.label
                         color: Tokens.text
