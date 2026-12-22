@@ -76,9 +76,8 @@ QString escaped(QString text) {
         .replace(u'\n', u"\\n"_s);
 }
 
-} // namespace
-
-std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now) {
+// What and when, without the parts after semicolons.
+std::optional<NewEvent> parseWhen(const QString& text, const QDateTime& now) {
     QString rest = text.simplified();
     constexpr qint64 kMinute = 60;
     constexpr qint64 kHour = 3600;
@@ -127,6 +126,37 @@ std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now)
     return event;
 }
 
+} // namespace
+
+std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now) {
+    static const QRegularExpression address(
+        u"^[^\\s@,;:<>\"]+@[^\\s@,;:<>\"]+\\.[^\\s@,;:<>\"]+$"_s);
+    static const QRegularExpression notes(u"^notes?:\\s*"_s,
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression gaps(u"[\\s,]+"_s);
+    QStringList parts = text.split(u';');
+    std::optional<NewEvent> event = parseWhen(parts.takeFirst(), now);
+    if (!event) {
+        return std::nullopt;
+    }
+    for (const QString& part : std::as_const(parts)) {
+        const QString detail = part.simplified();
+        const QStringList words = detail.split(gaps, Qt::SkipEmptyParts);
+        if (words.isEmpty()) {
+            continue;
+        }
+        if (std::ranges::all_of(
+                words, [](const QString& word) { return address.match(word).hasMatch(); })) {
+            event->guests << words;
+        } else if (const auto match = notes.match(detail); match.hasMatch()) {
+            event->notes = detail.sliced(match.capturedLength());
+        } else {
+            event->location = detail;
+        }
+    }
+    return event;
+}
+
 QString eventText(const NewEvent& event, const QString& uid, const QDateTime& now) {
     const auto utc = [](const QDateTime& time) {
         return time.toUTC().toString(u"yyyyMMdd'T'HHmmss'Z'"_s);
@@ -135,15 +165,22 @@ QString eventText(const NewEvent& event, const QString& uid, const QDateTime& no
         return event.allDay ? name + u";VALUE=DATE:"_s + time.date().toString(u"yyyyMMdd"_s)
                             : name + u':' + utc(time);
     };
-    return QStringList{u"BEGIN:VEVENT"_s,
-                       u"UID:"_s + uid,
-                       u"DTSTAMP:"_s + utc(now),
-                       when(u"DTSTART"_s, event.start),
-                       when(u"DTEND"_s, event.end),
-                       u"SUMMARY:"_s + escaped(event.title),
-                       u"END:VEVENT"_s}
-               .join(u"\r\n"_s) +
-           u"\r\n"_s;
+    QStringList lines{u"BEGIN:VEVENT"_s,           u"UID:"_s + uid,
+                      u"DTSTAMP:"_s + utc(now),    when(u"DTSTART"_s, event.start),
+                      when(u"DTEND"_s, event.end), u"SUMMARY:"_s + escaped(event.title)};
+    if (!event.location.isEmpty()) {
+        lines << u"LOCATION:"_s + escaped(event.location);
+    }
+    if (!event.notes.isEmpty()) {
+        lines << u"DESCRIPTION:"_s + escaped(event.notes);
+    }
+    // shortcut: without an ORGANIZER, as the user's own address is not known here; add it when a
+    // calendar server refuses guests for that.
+    for (const QString& guest : event.guests) {
+        lines << u"ATTENDEE;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:"_s + guest;
+    }
+    lines << u"END:VEVENT"_s;
+    return lines.join(u"\r\n"_s) + u"\r\n"_s;
 }
 
 QList<FreeTime> freeTimes(const QList<CalendarEvent>& events, const QDateTime& now, int days,

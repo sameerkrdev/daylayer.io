@@ -14,6 +14,7 @@ Window {
     required property NotesBackend backend
     property bool browsing: false
     property int slashFrom: -1 // Where the "/" of the open "/" menu is.
+    property string slashSign: "/" // Or ":", for emoji.
     readonly property string slashWord: slashFrom >= 0 && editor.cursorPosition > slashFrom ? editor.getText(slashFrom + 1, editor.cursorPosition) : ""
     readonly property real textSize: Tokens.textBody * Preferences.notesZoom / 100
     // Read again with each revision. The compiler drops a property that is read but not used.
@@ -232,6 +233,13 @@ Window {
         return true;
     }
 
+    function moveItem(from: int, to: int): void {
+        const selected = backend.moveItem(from, to);
+        if (selected.x >= 0)
+            editor.select(selected.x, selected.y);
+        editor.forceActiveFocus();
+    }
+
     function run(id) {
         const part = id.split("-");
         switch (id) {
@@ -392,6 +400,8 @@ Window {
     }
 
     function editorKey(event, plain) {
+        if (event.matches(StandardKey.Paste))
+            return backend.pastePicture();
         if (!plain)
             return false;
         switch (event.key) {
@@ -404,9 +414,11 @@ Window {
             format("outdent");
             return true;
         }
-        // The menu opens at the start of a word.
-        if (event.text === "/" && /^\s?$/.test(editor.getText(editor.cursorPosition - 1, editor.cursorPosition)))
+        // The menus open at the start of a word.
+        if (["/", ":"].includes(event.text) && /^\s?$/.test(editor.getText(editor.cursorPosition - 1, editor.cursorPosition))) {
+            slashSign = event.text;
             slashFrom = editor.selectionStart;
+        }
         return false;
     }
 
@@ -427,13 +439,26 @@ Window {
         return false; // What is typed goes into the note and filters the menu.
     }
 
-    // Shows, filters or closes the "/" menu after the text or the cursor changed.
+    // Shows, filters or closes the "/" or ":" menu after the text or the cursor changed.
     function followSlash() {
         if (slashFrom < 0)
             return;
-        const open = editor.cursorPosition > slashFrom && editor.getText(slashFrom, slashFrom + 1) === "/" && /^[\w ]*$/.test(slashWord);
+        const open = editor.cursorPosition > slashFrom && editor.getText(slashFrom, slashFrom + 1) === slashSign && (slashSign === "/" ? /^[\w ]*$/ : /^\w*$/).test(slashWord);
         if (!open) {
             slashFrom = -1;
+            return;
+        }
+        if (slashSign === ":") {
+            // Two letters, so that ":D" and a list after a colon stay as they are.
+            const found = slashWord.length < 2 ? [] : backend.emoji(slashWord);
+            slashMenu.visible = false;
+            if (found.length > 0)
+                slashMenu.open(found.map(emoji => ({
+                            id: emoji.text,
+                            title: emoji.text + "  " + emoji.name,
+                            icon: "emoji",
+                            keys: ""
+                        })), "");
             return;
         }
         if (!slashMenu.visible)
@@ -642,6 +667,56 @@ Window {
                 event.accepted = root.handleKey(event);
             }
 
+            // Moves the list item beside it, with what is under it (NOT-071). Keys: Alt+Up, Alt+Down.
+            MouseArea {
+                id: grip
+
+                property int line: -1 // Where the item at the pointer starts, or -1.
+                property int target: -1 // Before which line it goes, or -1.
+                readonly property rect at: line < 0 ? Qt.rect(0, 0, 0, 0) : editor.positionToRectangle(line)
+
+                x: -editor.x
+                width: editor.x
+                height: parent.height
+                hoverEnabled: true
+                preventStealing: true
+                cursorShape: line < 0 ? Qt.ArrowCursor : (pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor)
+                onPositionChanged: event => {
+                    const place = event.y > editor.contentHeight ? editor.length : editor.positionAt(0, event.y);
+                    if (pressed)
+                        target = line < 0 ? -1 : place;
+                    else
+                        line = event.y > editor.contentHeight ? -1 : root.backend.listItemAt(place);
+                }
+                onExited: if (!pressed)
+                    line = -1
+                onReleased: {
+                    const from = line, to = target;
+                    line = target = -1;
+                    if (from >= 0 && to >= 0)
+                        root.moveItem(from, to);
+                }
+                onCanceled: line = target = -1
+
+                Icon {
+                    visible: grip.line >= 0
+                    x: (parent.width - width) / 2
+                    y: grip.at.y + (grip.at.height - height) / 2
+                    width: 14
+                    height: 14
+                    name: "bullets"
+                    color: Tokens.muted
+                }
+                Rectangle {
+                    visible: grip.target >= 0
+                    x: parent.width
+                    y: visible ? editor.positionToRectangle(grip.target).y - 1 : 0
+                    width: editor.width
+                    height: 2
+                    radius: 1
+                    color: Tokens.focus
+                }
+            }
             TapHandler {
                 acceptedModifiers: Qt.ControlModifier
                 onTapped: point => root.backend.openLink(editor.positionAt(point.position.x, point.position.y))
@@ -653,6 +728,19 @@ Window {
                 font: editor.font
                 Accessible.ignored: true
             }
+        }
+    }
+
+    // Picture files dropped on the note.
+    DropArea {
+        anchors.fill: page
+        enabled: page.visible
+        onEntered: drag => drag.accepted = drag.hasUrls
+        onDropped: drop => {
+            const at = mapToItem(editor, drop.x, drop.y);
+            editor.cursorPosition = editor.positionAt(at.x, at.y);
+            if (root.backend.addPictures(drop.urls))
+                drop.accept(Qt.CopyAction);
         }
     }
 
@@ -985,7 +1073,10 @@ Window {
             const id = actions[index].id;
             editor.remove(root.slashFrom, editor.cursorPosition);
             root.slashFrom = -1;
-            root.run(id);
+            if (root.slashSign === ":")
+                editor.insert(editor.cursorPosition, id);
+            else
+                root.run(id);
         }
     }
 

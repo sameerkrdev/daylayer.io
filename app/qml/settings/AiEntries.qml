@@ -11,7 +11,7 @@ Card {
 
     required property AiBackend backend
     property string kind: "command"
-    property var form: null // What is being edited: {id, model, output}; null for none.
+    property var form: null // What is being edited: {id, model, output, icon}; null for none.
     property bool choosing: false
     property string problem
     readonly property bool commands: kind === "command"
@@ -20,12 +20,14 @@ Card {
     function edit(entry, copy) {
         nameBox.text = copy ? qsTr("%1 copy").arg(entry.name) : entry.name;
         promptBox.text = entry.prompt;
+        tagsBox.text = entry.tags ?? "";
         problem = "";
         choosing = false;
         form = {
             id: copy ? "" : entry.id,
             model: entry.model,
-            output: entry.output ?? "show"
+            output: entry.output ?? "show",
+            icon: entry.icon ?? ""
         };
     }
 
@@ -34,7 +36,7 @@ Card {
     }
 
     function save() {
-        problem = commands ? backend.saveCommand(form.id, nameBox.text, promptBox.text, form.model, form.output) : backend.savePreset(form.id, nameBox.text, promptBox.text, form.model);
+        problem = commands ? backend.saveCommand(form.id, nameBox.text, promptBox.text, form.model, form.output, form.icon, tagsBox.text) : backend.savePreset(form.id, nameBox.text, promptBox.text, form.model, form.icon, tagsBox.text);
         if (problem === "")
             form = null;
     }
@@ -83,6 +85,33 @@ Card {
                 implicitHeight: 120
                 wraps: true
                 label: card.commands ? qsTr("Prompt, such as: Translate {selection} into {argument name=\"language\"}") : qsTr("Instructions")
+            }
+            TextArea {
+                id: tagsBox
+
+                width: parent.width
+                singleLine: true
+                label: qsTr("Tags, words to find it by")
+            }
+            Row {
+                spacing: 2
+                Accessible.role: Accessible.Grouping
+                Accessible.name: qsTr("Icon")
+
+                Repeater {
+                    model: ["emoji", "text", "pen", "check", "code", "quote", "bullets", "tasks", "heading", "link", "star", "info", "callout", "calculator", "note", "bell"]
+
+                    IconButton {
+                        required property string modelData
+
+                        icon: modelData
+                        label: qsTr("Icon: %1").arg(modelData)
+                        checked: (card.form?.icon ?? "") === modelData
+                        onActivated: card.change({
+                            icon: checked ? "" : modelData
+                        })
+                    }
+                }
             }
             Text {
                 visible: card.commands

@@ -17,6 +17,7 @@ Window {
     required property string imageSource
     required property string pixelatedSource
     property string mode: "screenshot"
+    property bool forAi: false // In "text" mode: the area goes to the AI as a picture.
     // Screenshot and screen recording are separate extensions (ADR 0012): switching between
     // them is offered only when both are on.
     readonly property bool switchesMode: mode !== "text" && Preferences.screenshotEnabled && Preferences.recordingEnabled
@@ -388,7 +389,7 @@ Window {
             if (root.source === "window")
                 return qsTr("Press Start, then choose a window in the desktop's dialog.\nFor a whole app, choose all of its windows.");
             if (root.source !== "none")
-                return root.mode === "text" ? qsTr("Drag over the text or code to copy. Esc cancels.") : qsTr("Drag to select an area. Esc cancels.");
+                return root.forAi ? qsTr("Drag over what you want to ask the AI about. Nothing is sent yet. Esc cancels.") : root.mode === "text" ? qsTr("Drag over the text or code to copy. Esc cancels.") : qsTr("Drag to select an area. Esc cancels.");
             if (Preferences.recordWebcam)
                 return webcam.visible ? "" : qsTr("Only the webcam will be recorded.");
             return root.ready ? qsTr("Only sound will be recorded.") : qsTr("Turn on the webcam, the microphone or the computer's sound.");

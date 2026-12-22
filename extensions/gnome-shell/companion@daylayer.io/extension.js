@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023
-// and ADR 0024). It answers
-// Daylayer, and nothing else, over the session bus. It keeps no history, writes no files and
-// makes no network calls.
+// Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023,
+// ADR 0024 and ADR 0028). It answers Daylayer, and nothing else, over the session bus. It keeps no
+// history and makes no network calls, and writes no file but the marker in tiling.js.
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import IBus from 'gi://IBus';
@@ -13,6 +12,8 @@ import St from 'gi://St';
 import {Extension, InjectionManager} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {ScreenshotService} from 'resource:///org/gnome/shell/ui/screenshot.js';
+
+import {Tiler, plain, screens} from './tiling.js';
 
 const DAYLAYER = 'io.daylayer.Daylayer';
 const NAME = 'io.daylayer.Companion';
@@ -55,6 +56,19 @@ const INTERFACE = `
       <arg type="i" name="width" direction="in"/>
       <arg type="i" name="height" direction="in"/>
       <arg type="b" name="done" direction="out"/>
+    </method>
+    <method name="ToDesktop">
+      <arg type="u" name="window" direction="in"/>
+      <arg type="i" name="index" direction="in"/>
+      <arg type="b" name="done" direction="out"/>
+    </method>
+    <method name="SetTiling">
+      <arg type="s" name="json" direction="in"/>
+    </method>
+    <method name="Show">
+      <arg type="s" name="what" direction="in"/>
+      <arg type="s" name="json" direction="in"/>
+      <arg type="b" name="shown" direction="out"/>
     </method>
     <method name="App">
       <arg type="s" name="id" direction="in"/>
@@ -119,6 +133,19 @@ const INTERFACE = `
       <arg type="s" name="id"/>
       <arg type="b" name="fullscreen"/>
     </signal>
+    <signal name="WindowEvent">
+      <arg type="s" name="what"/>
+      <arg type="u" name="window"/>
+      <arg type="s" name="app"/>
+    </signal>
+    <signal name="ScreensChanged"/>
+    <signal name="LayoutPicked">
+      <arg type="s" name="connector"/>
+      <arg type="s" name="layout"/>
+    </signal>
+    <signal name="ModeKey">
+      <arg type="s" name="id"/>
+    </signal>
     <signal name="KeyPressed">
       <arg type="s" name="id"/>
       <arg type="s" name="token"/>
@@ -145,8 +172,6 @@ function moveBy(window, step) {
         Main.activateWindow(window);
     }
 }
-
-const plain = ({x, y, width, height}) => ({x, y, width, height});
 
 // Whether the window has another one of its app in front of it, such as "Save changes?".
 function hasDialog(window) {
@@ -205,9 +230,17 @@ const GLOBAL_ACTIONS = {
     'notes-above': () => global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
         w => w.get_wm_class() === DAYLAYER && w.get_title() === 'Daylayer Notes').forEach(
         w => w.make_above()),
+    // The same for the AI chat window, whose title ends as app/qml/ai/ChatWindow.qml sets it.
+    'chat-above': () => chatWindows().forEach(w => w.make_above()),
+    'chat-below': () => chatWindows().forEach(w => w.unmake_above()),
     'workspace-next': () => switchWorkspace(Meta.MotionDirection.RIGHT),
     'workspace-previous': () => switchWorkspace(Meta.MotionDirection.LEFT),
 };
+
+function chatWindows() {
+    return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
+        w => w.get_wm_class() === DAYLAYER && w.get_title()?.endsWith('AI chat'));
+}
 
 function switchWorkspace(direction) {
     global.workspace_manager.get_active_workspace().get_neighbor(direction)
@@ -334,6 +367,10 @@ export default class DaylayerCompanion extends Extension {
                     return Promise.resolve();
                 };
             });
+        this._tiler = new Tiler({
+            tell: (signal, value) => this._tell(signal, value),
+            windows,
+        });
         this._object = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
         this._object.export(Gio.DBus.session, PATH);
         this._name = Gio.bus_own_name_on_connection(Gio.DBus.session, NAME,
@@ -350,11 +387,15 @@ export default class DaylayerCompanion extends Extension {
                 this._ungrabKeys();
                 this._block([]);
                 this._watchFront(false);
+                this._tiler.set({});
+                this._tiler.show('progress', '');
             });
     }
 
     disable() {
         Main.inputMethod.disconnectObject(this);
+        this._tiler.destroy();
+        this._tiler = null;
         this._watchSnippets(null);
         this._stopPlacing();
         if (this._typing)
@@ -432,6 +473,8 @@ export default class DaylayerCompanion extends Extension {
                 minimized: window.minimized,
                 maximized: window.is_maximized(),
                 fullscreen: window.is_fullscreen(),
+                above: window.is_above(),
+                everywhere: window.is_on_all_workspaces(),
                 dialog: hasDialog(window),
                 belongs: window.get_transient_for() !== null,
             };
@@ -446,6 +489,8 @@ export default class DaylayerCompanion extends Extension {
                 return true;
             }
             const window = findWindow(id);
+            if (window && what === 'restore')
+                return this._tiler.restore(window);
             if (!window || !Object.hasOwn(ACTIONS, what))
                 return false;
             ACTIONS[what](window);
@@ -467,13 +512,37 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
-    // Each screen's place and the free area on it, in the order of ListWindows' `screen`.
+    // Each screen's place, the free area on it and which monitor it is, in the order of
+    // ListWindows' `screen`.
     ScreensAsync(_parameters, invocation) {
-        this._reply(invocation, '(s)', () => JSON.stringify(
-            Main.layoutManager.monitors.map((monitor, index) => ({
+        this._reply(invocation, '(s)', () => {
+            const known = screens();
+            return JSON.stringify(Main.layoutManager.monitors.map((monitor, index) => ({
+                ...known.find(one => one.x === monitor.x && one.y === monitor.y),
                 place: plain(monitor),
                 area: plain(Main.layoutManager.getWorkAreaForMonitor(index)),
-            }))));
+                scale: global.display.get_monitor_scale(index),
+                primary: index === Main.layoutManager.primaryIndex,
+            })));
+        });
+    }
+
+    // Moves the window to desktop `index`, from 0, and shows it there.
+    ToDesktopAsync([id, index], invocation) {
+        this._reply(invocation, '(b)', () => {
+            const window = findWindow(id);
+            return Boolean(window) && index >= 0 && this._tiler.toDesktop(window, index);
+        });
+    }
+
+    // Tiling, all of it in tiling.js: the settings and layouts, `{}` for none.
+    SetTilingAsync([json], invocation) {
+        this._reply(invocation, null, () => this._tiler.set(JSON.parse(json)));
+    }
+
+    // Shows the layout picker, the keyboard mode, a layout to try, or a workspace's progress.
+    ShowAsync([what, json], invocation) {
+        this._reply(invocation, '(b)', () => this._tiler.show(what, json));
     }
 
     MoveResizeAsync([id, x, y, width, height], invocation) {
@@ -481,6 +550,7 @@ export default class DaylayerCompanion extends Extension {
             const window = findWindow(id);
             if (!window || width < 1 || height < 1)
                 return false;
+            this._tiler.remember(window, {x, y, width, height});
             moveResize(window, x, y, width, height);
             return true;
         });

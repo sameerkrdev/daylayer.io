@@ -36,6 +36,7 @@ const QHash<QString, Part>& parts() {
         {u"center-third"_s, {kThird, 0, kThird, 1}},
         {u"right-third"_s, {2 * kThird, 0, kThird, 1}},
         {u"left-two-thirds"_s, {0, 0, 2 * kThird, 1}},
+        {u"center-two-thirds"_s, {kThird / 2, 0, 2 * kThird, 1}},
         {u"right-two-thirds"_s, {kThird, 0, 2 * kThird, 1}},
         {u"first-fourth"_s, {0, 0, 0.25, 1}},
         {u"second-fourth"_s, {0.25, 0, 0.25, 1}},
@@ -79,14 +80,15 @@ int edge(int start, int length, double at) {
 
 // The part of `area`, with `gap` at the area's edges and half of it towards other windows, so
 // that two windows side by side have `gap` between them.
-QRect fill(const Part& part, const QRect& area, int gap) {
-    constexpr double kEpsilon = 1e-9;
+QRect fill(const Part& part, const QRect& area, int gap, bool atEdges) {
+    constexpr double kEpsilon = 1e-6;
     const int inner = gap / 2;
-    const auto inset = [gap, inner](double at, bool start) {
+    const int outer = atEdges ? gap : 0;
+    const auto inset = [gap, inner, outer](double at, bool start) {
         if (start) {
-            return at < kEpsilon ? gap : inner;
+            return at < kEpsilon ? outer : inner;
         }
-        return at > 1 - kEpsilon ? gap : gap - inner;
+        return at > 1 - kEpsilon ? outer : gap - inner;
     };
     const int left = edge(area.x(), area.width(), part.x) + inset(part.x, true);
     const int right =
@@ -111,13 +113,18 @@ bool fills(const QRect& frame, const QRect& target, const QRect& area) {
 
 } // namespace
 
+QRect zoneFrame(const QRectF& part, const QRect& area, int gap, bool atEdges) {
+    return fill({.x = part.x(), .y = part.y(), .width = part.width(), .height = part.height()},
+                area, gap, atEdges);
+}
+
 std::optional<QRect> windowFrame(const QString& what, const QRect& frame, const QRect& area,
-                                 int gap, bool cycle) {
+                                 int gap, bool cycle, bool atEdges) {
     gap = std::clamp(gap, 0, std::min(area.width(), area.height()) / 4);
     if (half(what, 0.5)) {
         static constexpr std::array kSizes{0.5, 2 * kThird, kThird};
         const auto at = [&](double size) {
-            return fill(half(what, size).value_or(Part{}), area, gap);
+            return fill(half(what, size).value_or(Part{}), area, gap, atEdges);
         };
         double size = kSizes[0];
         for (std::size_t i = 0; cycle && i < kSizes.size(); ++i) {
@@ -129,8 +136,22 @@ std::optional<QRect> windowFrame(const QString& what, const QRect& frame, const 
         return at(size);
     }
     if (const auto found = parts().constFind(what); found != parts().cend()) {
-        return fill(*found, area, gap);
+        return fill(*found, area, gap, atEdges);
     }
+    if (what == u"larger" || what == u"smaller") {
+        constexpr int kStep = 10; // A tenth of the screen, half of it on each side.
+        constexpr int kLeast = 5;
+        const int sign = what == u"larger" ? 1 : -1;
+        const QSize size = QSize(frame.width() + (sign * area.width() / kStep),
+                                 frame.height() + (sign * area.height() / kStep))
+                               .expandedTo(area.size() / kLeast)
+                               .boundedTo(area.size());
+        return movedFrame(
+            QRect({}, size), area,
+            frame.topLeft() - area.topLeft() -
+                QPoint((size.width() - frame.width()) / 2, (size.height() - frame.height()) / 2));
+    }
+    gap = atEdges ? gap : 0; // Only edges from here on.
     const int right = area.x() + area.width() - frame.width() - gap;
     const int bottom = area.y() + area.height() - frame.height() - gap;
     const int middleX = area.x() + ((area.width() - frame.width()) / 2);

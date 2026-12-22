@@ -16,7 +16,9 @@ Open the palette with **Ctrl+Alt+Space**. It finds:
 * browser bookmarks, if you turn them on in Settings
 * AppImages and apps in other folders, once you add the folder in **Settings**, **Apps**
 
-What you use most comes first. You do not need to type exact names: `vsc` finds Visual Studio Code.
+While you have typed nothing, your last commands and files are listed.
+
+What you use most comes first. Daylayer also learns which result you choose for a word. It keeps only counts, on your computer; **Forget the learned words** clears them. You do not need to type exact names: `vsc` finds Visual Studio Code.
 
 ## Do more with a result
 
@@ -61,6 +63,7 @@ Search for **Quick links** to see all of them. Ctrl+K on one edits it, pins it t
 |---|---|
 | Enter, Ctrl+Enter, Alt+Enter | Run the first, second or third action |
 | Tab | Ask the AI what you typed, when AI is on |
+| Tab, on a result that asks for something | Go to its fields beside the search text |
 | Ctrl+Up, Ctrl+Down | Jump between sections |
 | Ctrl+Space | Show or hide the preview |
 | Page Up, Page Down, Alt+Up, Alt+Down | A page of results up or down |
@@ -75,6 +78,8 @@ Search for **Quick links** to see all of them. Ctrl+K on one edits it, pins it t
 | Ctrl+, | Open the settings |
 
 For a smaller window, turn on **Compact palette** in **Settings**, **General**. Your favourites then show as icons in the bar.
+
+**Return to the start** in **General** decides whether the palette shows your last search when you open it again within some seconds.
 
 **General** also changes some of these keys: Vim style with Ctrl+J and Ctrl+K (the actions then open with Ctrl+Shift+K), Ctrl+[ and Ctrl+] for a page, and Esc to close at once. There you also choose how exactly you have to type names, and the size of the text.
 

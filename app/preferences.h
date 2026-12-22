@@ -51,6 +51,14 @@ inline bool recordingCursor() {
 inline bool paletteFiles() {
     return value("paletteFiles", true).toBool();
 }
+// Whether the empty palette lists the files opened last (CMD-135).
+inline bool paletteRecentFiles() {
+    return value("paletteRecentFiles", false).toBool();
+}
+// Whether a key given to an app hides the app when it is in front (CMD-136).
+inline bool appKeysHide() {
+    return value("appKeysHide", true).toBool();
+}
 // Whether the file search leaves out what people rarely look for: build output, caches, program
 // data and system folders (see file_index.cpp).
 inline bool filesLeaveOutUsual() {
@@ -181,7 +189,8 @@ inline bool calendarWholeDays() {
 inline bool calendarOnlyCalls() {
     return value("calendarOnlyCalls", false).toBool();
 }
-// The palette's cards in their order (CMD-070): next, media, focus, reminders, weather, clock.
+// The palette's cards in their order (CMD-070): next, media, focus, reminders, weather, clock,
+// schedule, notes.
 inline QString widgets() {
     return value("widgets", QStringLiteral("next media focus")).toString();
 }
@@ -206,6 +215,9 @@ inline int windowsGap() {
 // Whether running a half again makes it two thirds, then one third (WRK-039).
 inline bool windowsCycleHalves() {
     return value("windowsCycleHalves", true).toBool();
+}
+inline bool windowsGapEdges() {
+    return value("windowsGapEdges", true).toBool();
 }
 // Apps that a focus session quits and does not start, one name or .desktop file per line
 // (SYS-036).
@@ -266,6 +278,27 @@ inline bool gameMode() {
 inline bool yearCounts() {
     return value("yearCounts", false).toBool();
 }
+// "auto" (as the computer's language), "c" or "f" (CMD-139).
+inline bool fahrenheit() {
+    const QString unit = value("temperatureUnit", QStringLiteral("auto")).toString();
+    return unit == QLatin1StringView("f") ||
+           (unit != QLatin1StringView("c") &&
+            QLocale().measurementSystem() == QLocale::ImperialUSSystem);
+}
+// What "20 usd" is turned into, such as "EUR"; empty in the settings for the computer's own.
+inline QString ownCurrency() {
+    const QString code = value("ownCurrency", QString()).toString().trimmed().toUpper();
+    return code.isEmpty() ? QLocale().currencySymbol(QLocale::CurrencyIsoCode) : code;
+}
+// An icon in the panel, where the desktop shows them (CMD-140).
+inline bool trayIcon() {
+    return value("trayIcon", false).toBool();
+}
+// How Daylayer reaches the network (CMD-141): "system", "none", or "http://host:port" or
+// "socks5://host:port".
+inline QString networkProxy() {
+    return value("networkProxy", QStringLiteral("system")).toString();
+}
 // "browser" (the browser's own search engine), "duckduckgo", "google", "bing" or "brave".
 inline QString paletteSearch() {
     return value("paletteSearchWith", QStringLiteral("browser")).toString();
@@ -274,6 +307,15 @@ inline QString paletteSearch() {
 // them, such as "claude", "ollama/llama3.2" or "<provider's id>/<model>".
 inline QString paletteAssistant() {
     return value("paletteAssistant", QStringLiteral("auto")).toString();
+}
+// The model for "aiQuickModel" (questions in the palette), "aiChatModel" (new chats in the window)
+// or "aiCommandModel" (AI commands); empty for paletteAssistant()'s.
+inline QString aiModelFor(const char* key) {
+    return value(key, QString()).toString();
+}
+// Whether the chat window stays over the others.
+inline bool aiOnTop() {
+    return value("aiOnTop", false).toBool();
 }
 // Whether AI chats are saved on this computer.
 inline bool aiHistory() {
@@ -315,6 +357,23 @@ inline bool dictationTidy() {
 }
 inline QString dictationOutput() {
     return value("dictationOutput", QStringLiteral("type")).toString();
+}
+// "none", "light" or "strong": whether an AI model rewrites it (AI-150), which one ("" is the
+// default of AI answers), the user's instructions, and a style per app, "Slack: short" a line.
+inline QString dictationRewrite() {
+    return value("dictationRewrite", QStringLiteral("none")).toString();
+}
+inline QString dictationRewriteModel() {
+    return value("dictationRewriteModel", QString()).toString();
+}
+inline QString dictationInstructions() {
+    return value("dictationInstructions", QString()).toString();
+}
+inline QString dictationStyles() {
+    return value("dictationStyles", QString()).toString();
+}
+inline bool dictationPauseMedia() {
+    return value("dictationPauseMedia", false).toBool();
 }
 inline bool dictationHistory() {
     return value("dictationHistory", false).toBool();

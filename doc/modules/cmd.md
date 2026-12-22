@@ -1,6 +1,6 @@
 # CMD — Command palette and launcher
 
-**Status:** in progress; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. The calendar (CMD-029, CMD-060 to CMD-067) and the cards (CMD-070 to CMD-076) added the same day: the logic is unit tested, reading and adding were checked against a separate Evolution data server and the palette rendered offscreen; not tested by hand or with an online account. Settings, backup, themes, palette keys and scripts (CMD-080 to CMD-104) added on 2026-12-22: unit tested where they have logic and rendered offscreen, not tested by hand. CMD-110 to CMD-127 added the same day: unit tested where they have logic and rendered offscreen, not tested by hand, and the companion part (CMD-118) needs a logout. Not started: CMD-025 to CMD-027; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
+**Status:** in progress; CMD-130 to CMD-148 were written on 2026-12-22 and are not tested by hand; its features are extensions that are turned on one by one ([ADR 0012](../adr/0012-features-as-extensions.md)); every P0 and most P1 requirements built, checked offscreen on 2026-12-11, not hand-tested. Partial: CMD-007 and CMD-015 need the optional GNOME companion for all copied text and for switching windows. Emoji skin tones (CMD-012) and quick links with named blanks (CMD-018) added on 2026-12-22, and CMD-030 to CMD-034 the same day, unit tested where they have logic, not hand-tested. Calculator and translate gaps against Raycast (CMD-035 to CMD-045) added on 2026-12-22: the phrases are unit tested; the palette rows, the settings and the online lookups (MyMemory, Coinbase) are not tested by hand. Quit, hide and restart an app, copying its name or path, and its leftover files (CMD-046 to CMD-049) added the same day; the leftovers search is unit tested, the companion actions are not tested by hand. The calendar (CMD-029, CMD-060 to CMD-067) and the cards (CMD-070 to CMD-076) added the same day: the logic is unit tested, reading and adding were checked against a separate Evolution data server and the palette rendered offscreen; not tested by hand or with an online account. Settings, backup, themes, palette keys and scripts (CMD-080 to CMD-104) added on 2026-12-22: unit tested where they have logic and rendered offscreen, not tested by hand. CMD-110 to CMD-127 added the same day: unit tested where they have logic and rendered offscreen, not tested by hand, and the companion part (CMD-118) needs a logout. Not started: CMD-025 to CMD-027; scripts stand in for CMD-026. See [progress](../09-progress.md#command-palette--2026-12-11). **References:** Raycast, Vicinae, PowerToys Command Palette/Run. [Raycast features and links, one by one](../18-launcher-research.md#core-features). See [competitors](../03-competitors.md) for source links.
 
 One searchable keyboard-first entry point for all modules.
 
@@ -114,6 +114,25 @@ One searchable keyboard-first entry point for all modules.
 | CMD-125 | P2 | Emoji size, 6 to 12 columns |
 | CMD-126 | P2 | Several emoji at once (Shift+Enter) |
 | CMD-127 | P2 | Emoji found by their names in the computer's languages (15 languages from CLDR) |
+| CMD-130 | P1 | Learning which result is meant by a typed word: counts only, on this computer, left out of backups, with a command that clears them |
+| CMD-131 | P1 | Order of the fallbacks under a search, and turning one off |
+| CMD-132 | P1 | Headings in the actions panel: Favourites, Configure, Manage |
+| CMD-133 | P0 | Arguments typed beside the search text, for scripts, quick links, AI commands and focus time |
+| CMD-134 | P1 | Back to the start of the palette at once or some seconds after it closed |
+| CMD-135 | P1 | Recent files on the empty page, off at first |
+| CMD-136 | P1 | An app's own keys hide it when it is in front (companion) |
+| CMD-137 | P1 | Short names of several words |
+| CMD-138 | P1 | Held keys shown while recording a shortcut, saved after 1.5 seconds |
+| CMD-139 | P1 | Temperature unit, and the user's own currency for "20 usd" |
+| CMD-140 | P2 | An icon in the panel, only where the desktop has a place for it |
+| CMD-141 | P2 | Proxy: the system's, none, or an HTTP or SOCKS5 address without a login |
+| CMD-142 | P1 | Guests, place and notes in New event, after semicolons |
+| CMD-143 | P2 | Card: what is left today |
+| CMD-144 | P2 | Card: the note changed last |
+| CMD-145 | P1 | `daylayer run <id> name=value`, checked against what the command asks for |
+| CMD-146 | P2 | One sign, ✦, for Ctrl+Alt+Shift+Super and Hyper |
+| CMD-147 | P1 | Compact and inline scripts, the latter with a refresh time |
+| CMD-148 | P2 | Themes: a gradient for the palette |
 
 ## User experience and implementation
 

@@ -17,9 +17,19 @@ namespace daylayer::core {
 struct ScriptArgument {
     QString prompt;                             // Empty when the script gives none.
     QList<std::pair<QString, QString>> choices; // Title and value, for a "dropdown".
+    bool secret = false;                        // "password": not shown while it is typed.
+    bool optional = false;
+    bool encoded = false; // Percent-encoded before the script gets it.
 };
 // {"type": "dropdown", "placeholder": "Where", "data": [{"title": "Test", "value": "test"}]}
 [[nodiscard]] ScriptArgument scriptArgument(const QString& json);
+
+// What becomes of what a script prints: nothing, its last line as a message, its first line beside
+// its name (CMD-147), or all of it. An unknown word is all of it.
+enum class ScriptMode : std::uint8_t { Silent, Compact, Inline, Full };
+[[nodiscard]] ScriptMode scriptMode(const QString& word);
+// "10s", "1m", "12h" or "1d" in seconds, 10 at least; 0 for anything else.
+[[nodiscard]] int refreshSeconds(const QString& time);
 
 // The full path of `path` as a script in `folder` means it: "~/" is `home`, and a relative one
 // starts at the script's own folder. Empty for an empty one or an address.

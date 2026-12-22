@@ -15,14 +15,20 @@ Column {
     property string text
     property string model
     property string problem
+    property var steps: [] // What tools did for the answer (AI-116).
     property bool busy: false // It is still arriving.
     property bool last: false
     property bool compact: false // In the palette: no buttons, and it never takes the keyboard.
+    property var attachments: []
+    property real zoom: 1
+    property bool marked: false // Found by a search.
+    property bool summarising: false
     property bool open: false // All of a long message of the user's shows.
     readonly property bool mine: role === "user"
     readonly property var blocks: mine || text === "" ? [] : backend.blocks(text, Tokens.focus)
     signal editWanted
     signal regenerateWanted
+    signal branchWanted
     signal linkHovered(string link)
 
     spacing: Tokens.padSmall
@@ -33,6 +39,19 @@ Column {
         id: hover
     }
 
+    AttachmentCards {
+        visible: message.attachments.length > 0
+        width: parent.width
+        items: message.attachments
+        compact: message.compact
+    }
+    Text {
+        visible: message.marked && !message.mine
+        text: qsTr("Found in this answer")
+        color: Tokens.focus
+        font.pointSize: Tokens.textHint
+    }
+
     Rectangle {
         visible: message.mine
         anchors.right: parent.right
@@ -40,6 +59,8 @@ Column {
         height: questionColumn.height + 2 * Tokens.padSmall
         radius: Tokens.radiusTransient
         color: Tokens.selected
+        border.color: Tokens.focus
+        border.width: message.marked ? Tokens.focusWidth : 0
 
         Column {
             id: questionColumn
@@ -57,7 +78,7 @@ Column {
                 maximumLineCount: message.open ? 100000 : 8
                 elide: Text.ElideRight
                 color: Tokens.text
-                font.pointSize: Tokens.textBody
+                font.pointSize: Tokens.textBody * message.zoom
             }
             TextButton {
                 visible: question.truncated || message.open
@@ -95,7 +116,7 @@ Column {
                 color: Tokens.text
                 selectionColor: Tokens.focus
                 selectedTextColor: Tokens.surface
-                font.pointSize: Tokens.textBody
+                font.pointSize: Tokens.textBody * message.zoom
                 onLinkActivated: link => message.backend.openLink(link)
                 onLinkHovered: link => message.linkHovered(link)
                 Accessible.ignored: true
@@ -154,7 +175,7 @@ Column {
                     selectionColor: Tokens.focus
                     selectedTextColor: Tokens.surface
                     font.family: "monospace"
-                    font.pointSize: Tokens.textHint
+                    font.pointSize: Tokens.textHint * message.zoom
                     Accessible.ignored: true
                 }
             }
@@ -162,10 +183,23 @@ Column {
     }
 
     Text {
-        visible: message.busy && message.text === ""
-        text: qsTr("Thinking…")
+        visible: message.steps.length > 0
+        width: parent.width
+        text: message.steps.map(step => "•  " + step).join("\n")
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
         color: Tokens.muted
-        font.pointSize: Tokens.textBody
+        font.pointSize: Tokens.textHint
+        Accessible.role: Accessible.StaticText
+        Accessible.name: qsTr("Tools used: %1").arg(message.steps.join(", "))
+    }
+    Text {
+        visible: message.busy && message.text === ""
+        width: parent.width
+        wrapMode: Text.Wrap
+        text: message.summarising ? qsTr("Summarising the earlier messages, as the chat is too long for the model…") : qsTr("Thinking…")
+        color: Tokens.muted
+        font.pointSize: Tokens.textBody * message.zoom
     }
     Text {
         visible: message.problem !== ""
@@ -219,6 +253,13 @@ Column {
                 label: qsTr("Answer again (Ctrl+R)")
                 iconColor: Tokens.muted
                 onActivated: message.regenerateWanted()
+            }
+            IconButton {
+                visible: !message.mine
+                icon: "forward"
+                label: qsTr("Go on from here in a new chat")
+                iconColor: Tokens.muted
+                onActivated: message.branchWanted()
             }
             Text {
                 visible: !message.mine && text !== ""

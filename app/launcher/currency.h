@@ -12,9 +12,9 @@
 
 namespace daylayer::app {
 
-// "20 usd in eur", at the European Central Bank's daily rates, and "1 btc in usd" at Coinbase's
-// public rates (api.coinbase.com, no account). Nothing is downloaded until the user asks for it in
-// the palette; then the rates stay in memory.
+// "20 usd in eur", or "20 usd" into the user's own currency, at the European Central Bank's daily
+// rates, and "1 btc in usd" at Coinbase's public rates (api.coinbase.com, no account). Nothing is
+// downloaded until the user asks for it in the palette; then the rates stay in memory.
 class Currency : public QObject {
     Q_OBJECT
 

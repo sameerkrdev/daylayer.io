@@ -6,9 +6,12 @@
 #include <QLocalServer>
 #include <QLockFile>
 #include <QObject>
+#include <QString>
 
 #include <cstdint>
 #include <memory>
+
+class QLocalSocket;
 
 namespace daylayer::app {
 
@@ -28,10 +31,15 @@ public:
     // answered.
     static bool send(const core::Request& request, QString& error);
 
+    // The private folder for sockets; empty if it is missing or cannot be made private.
+    [[nodiscard]] static QString runtimeDir();
+    [[nodiscard]] static bool peerIsCurrentUser(const QLocalSocket& socket);
+
 signals:
     void toggleRequested(const QString& activationToken);
     void openRequested(const QString& activationToken);
-    void runRequested(const QString& command, const QString& activationToken);
+    void runRequested(const QString& command, const QMap<QString, QString>& arguments,
+                      const QString& activationToken);
 
 private:
     void handleConnection();

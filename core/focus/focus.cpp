@@ -120,6 +120,11 @@ std::optional<FocusPlan> parseFocus(const QString& text, const QDateTime& now, i
     return plan;
 }
 
+bool isFocusTime(const QString& text, const QDateTime& now) {
+    const std::optional<FocusPlan> plan = parseFocus(text, now, 1);
+    return text.isEmpty() || (plan && plan->goal.isEmpty());
+}
+
 void FocusClock::start(const FocusPlan& plan, qint64 now) {
     m_plan = plan;
     m_round = 1;

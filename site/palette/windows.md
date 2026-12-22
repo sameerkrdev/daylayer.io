@@ -23,16 +23,17 @@ Type `window` for the list. The command works on the window that you used last.
 |---|---|
 | Left, right, top or bottom half | On half of the screen |
 | Four quarters | In a corner |
-| Left, middle or right third; left or right two thirds | On a third of a wide screen |
+| Left, middle or right third; left, middle or right two thirds | On a third of a wide screen |
 | First, second, third or last fourth; left or right three fourths | On a column of a wide screen |
 | Six sixths, such as top left sixth | On a 3 × 2 grid |
 | Centre; reasonable size | In the middle, large or at 60 % |
 | Centre without resizing; move to the left, right, top or bottom edge | There, at the size it has |
+| Larger, smaller | A tenth of the screen more or less |
 | Maximise height or width | As tall or as wide as the screen |
 | Resize to a size..., move to a place... | At the pixels you type, such as `1280x720` or `100, 50` |
 | Restore the size before tiling | Back where it was before Daylayer moved it |
 | Maximise or restore, full screen, minimise | As it says |
-| Next or previous workspace, next or previous screen | Somewhere else |
+| Next or previous workspace (GNOME's), next or previous screen | Somewhere else |
 | Always on top, on all workspaces | Where you always see it |
 | Minimise all on this screen, hide all other windows | Out of the way |
 
@@ -58,15 +59,53 @@ On a window in **Switch windows**, Ctrl+K moves, tiles, minimises or closes that
 
 ## Layouts
 
-A layout is a set of apps with a place for each window. **Save the windows on screen as a layout...** takes the windows of the workspace you see. **New window layout...** starts empty.
+A layout is a set of places on the screen, without any apps. Turn on what you want in **Settings, Windows**; all of it is off at first.
 
-Search for the layout's name to run it. Daylayer starts the apps that are missing, waits up to 25 seconds for their windows and puts them in place. It tells you which did not open. Some apps keep a size of their own.
+| Do this | What happens |
+|---|---|
+| Drag a window to a side, a corner or the top | It takes half or a quarter of the screen, or all of it |
+| Hold **Ctrl** while dragging | The places of this screen's layout appear. Drop the window on one, or on the line between two for both. **Alt** as well adds places |
+| Drag a window near the top edge | Small layouts come down. Drop it on a place in one |
+| Press **Super+Z** | Choose a layout with a digit or the arrows, then a place |
 
-Ctrl+K on a layout, **Change...**, lets you change each window's place, choose what it opens (a link, a file, a folder or program arguments), add apps, and choose what happens to the other windows: they stay, are minimised, or are asked to close.
+Afterwards **What goes here?** offers your other windows for the free places. **Esc** stops, and so does **Esc** during a drag. A window dragged out of its place gets its earlier size back.
+
+In **Settings, Windows, Layouts**, start from one of six and make it your own. In the editor, click a place to split it and drag a line to move it. It works from the keyboard too: **Tab**, **S**, **Shift+S**, **M**, the arrows on a line, **Ctrl+Z**, **Ctrl+S**. Each screen can have its own layout.
+
+While Daylayer snaps windows to edges, GNOME's own edge snapping rests. It comes back when you turn Daylayer's off or quit Daylayer. If another extension, such as Tiling Assistant, also places windows, use one of the two.
+
+More, all off at first: neighbours that resize together, a border around the window in use, windows that go back when their screen returns, rules such as `Firefox: place 2, desktop 3`, and tiling all windows by themselves.
+
+## Daylayer's window keys
+
+They are set only when you turn on **Daylayer's shortcuts**, and you can change each one.
+
+| Keys | |
+|---|---|
+| Super+Ctrl+arrows | Halves |
+| Super+Ctrl+U, I, J, K | Quarters |
+| Super+Ctrl+W, E, R, with Shift for two thirds | Thirds |
+| Super+Ctrl+Enter, H, C, =, -, Backspace | Maximise, full height, centre, larger, smaller, restore |
+| Super+Ctrl+Shift+arrows | The next place in that direction, also on another screen |
+| Super+Ctrl+Page Up, Page Down | Another window in the same place |
+| Super+Ctrl+M | Keyboard mode: a panel lists its keys |
+| Super+Ctrl+T | Tile all windows, on or off |
+| Super+Z, Super+Shift+Z | Choose a layout, edit this screen's layout |
+| Super+Ctrl+O | Your workspaces |
+
+## Workspaces
+
+A workspace is a set of apps with a place for each window. GNOME also has workspaces; here they are called desktops. **Save what's open as a workspace...** takes the windows of the desktop you see. **New workspace...** starts empty.
+
+Search for its name to open it. Daylayer starts the apps that are missing, waits up to 25 seconds for their windows and puts them in place. A panel shows how each one is getting on. Some apps keep a size of their own.
+
+**Edit** in Settings, or Ctrl+K and **Change...** in the palette, lets you choose what each window opens (a link, a file, a folder or program arguments), its GNOME desktop (GNOME leaves out a desktop that would be empty), and what happens to the other windows: they stay, are minimised, or are asked to close. **Save what's open into it** saves it again, separately for each set of screens.
+
+**Offer my windows after login** saves which apps are open and where, on this computer only. After the next login a notification offers to open them again. What was open inside them is up to each app.
 
 ## Keys of another window manager
 
-**Window keys of another app** shows the default keys of Rectangle and Magnet, Spectacle or Windows. Nothing is set until you choose **Use these keys** and confirm. Keys that another Daylayer command has are left out. GNOME uses some of the Windows keys itself. **Take these keys away again** removes them.
+**Window keys of another app** shows Daylayer's keys and the default keys of Rectangle and Magnet, Spectacle or Windows. Nothing is set until you choose **Use these keys** and confirm. Keys that another Daylayer command has are left out. GNOME uses some of the Windows keys itself. **Take these keys away again** removes them.
 
 Give the ones you use most [a shortcut](../get-started/shortcuts.md).
 

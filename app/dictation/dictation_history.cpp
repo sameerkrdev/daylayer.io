@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "dictation/dictation_history.h"
 
+#include "core/vision/picture_text.h"
 #include "preferences.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,7 +12,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
+#include <QSettings>
 #include <QStandardPaths>
+
+#include <algorithm>
 
 namespace daylayer::app {
 
@@ -19,6 +24,8 @@ using namespace Qt::StringLiterals;
 namespace {
 
 constexpr qsizetype kMost = 200;
+const QString kWords = u"dictation/words"_s;
+const QString kSeconds = u"dictation/seconds"_s;
 
 QString historyFile() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
@@ -44,7 +51,21 @@ DictationHistory::DictationHistory() {
     }
 }
 
-void DictationHistory::add(const QString& text) {
+QString DictationHistory::statistics() {
+    const QSettings settings;
+    const int words = settings.value(kWords).toInt();
+    const int seconds = settings.value(kSeconds).toInt();
+    constexpr double kMinute = 60;
+    if (words == 0 || seconds == 0) {
+        return {};
+    }
+    return QCoreApplication::translate("DictationHistory", "%1 words in %2 minutes, %3 a minute")
+        .arg(words)
+        .arg(std::max(1, qRound(seconds / kMinute)))
+        .arg(qRound(words * kMinute / seconds));
+}
+
+void DictationHistory::add(const QString& text, int seconds) {
     const bool keep = preferences::dictationHistory();
     if (!keep) {
         m_entries.clear();
@@ -53,6 +74,9 @@ void DictationHistory::add(const QString& text) {
     m_entries = m_entries.first(std::min(m_entries.size(), kMost));
     if (keep) {
         save();
+        QSettings settings;
+        settings.setValue(kWords, settings.value(kWords).toInt() + core::wordCount(text));
+        settings.setValue(kSeconds, settings.value(kSeconds).toInt() + seconds);
     }
 }
 
@@ -68,6 +92,9 @@ void DictationHistory::remove(const Entry& entry) {
 void DictationHistory::clear() {
     m_entries.clear();
     QFile::remove(historyFile());
+    QSettings settings;
+    settings.remove(kWords);
+    settings.remove(kSeconds);
 }
 
 void DictationHistory::save() const {

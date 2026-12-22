@@ -519,6 +519,19 @@ QList<PaletteItem> FocusTime::commands() {
     };
     add(u"toggle"_s, tr("Start focus time as last time, or finish it"), u"timer"_s,
         u"toggle concentrate pomodoro stop"_s, [this] { return toggle(); });
+    // Also `daylayer run focus.start time=50 goal="write the report"` (SYS-070).
+    add(u"start"_s, tr("Start focus time for..."), u"timer"_s, u"concentrate pomodoro goal"_s,
+        [this] { return start(QSettings().value(kLast, u"25"_s).toString()); });
+    result.last().fields = {{.name = tr("Time"), .optional = true},
+                            {.name = tr("Goal"), .optional = true}};
+    result.last().runFields = [this](const QStringList& values) {
+        const QString time = values.value(0).simplified();
+        const QString goal = values.value(1).simplified();
+        if (!core::isFocusTime(time, QDateTime::currentDateTime())) {
+            return tr("Give a time such as 50, 1h 30m, until 16:30, 4x25/5 or no limit.");
+        }
+        return start((time.isEmpty() ? u"no limit"_s : time) + u' ' + goal);
+    };
     add(u"pause"_s, tr("Pause focus time or go on"), u"pause"_s, u"resume break continue"_s,
         [this] { return m_clock.isPaused() ? resume() : pause(0); });
     add(u"extend"_s, tr("Add 5 minutes to focus time"), u"plus"_s, u"extend more longer"_s,

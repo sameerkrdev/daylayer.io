@@ -28,7 +28,8 @@ Column {
             error: qsTr("Errors"),
             accent: qsTr("Accent, as text and outline"),
             accentFill: qsTr("Accent, behind text"),
-            onAccent: qsTr("Text on the accent")
+            onAccent: qsTr("Text on the accent"),
+            surfaceEnd: qsTr("The palette's lower end, for a gradient")
         })
     signal saved(string name)
     signal cancelled

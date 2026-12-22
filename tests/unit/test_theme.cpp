@@ -99,7 +99,8 @@ private slots:
                           .dark = map.value(u"dark"_s).toBool(),
                           .colors = colorsOf(map.value(u"colors"_s))};
         QCOMPARE(themeFromJson(themeToJson(theme)).error, QString());
-        QCOMPARE(theme.colors.size(), themeColorNames().size());
+        QCOMPARE(theme.colors.size() + (theme.colors.contains(u"surfaceEnd"_s) ? 0 : 1),
+                 themeColorNames().size());
         const QList<LowContrast> low = lowContrast(theme.colors);
         for (const LowContrast& pair : low) {
             QFAIL(qPrintable(pair.front + u'/' + pair.back));
@@ -120,6 +121,9 @@ private slots:
                                {u"chip"_s, u"#5A5A5A"_s},     {u"text"_s, u"#FFFFFF"_s},
                                {u"muted"_s, u"#A5A5A5"_s},    {u"border"_s, u"#383838"_s},
                                {u"error"_s, u"#FF7A75"_s}};
+        QVERIFY(themeFromJson(R"({"daylayerTheme": 1, "name": "G", "appearance": "dark",
+                                  "colors": {"surfaceEnd": "#101418"}})")
+                    .error.isEmpty());
         const QString end = u"\n    readonly"_s;
         QCOMPARE(colorsOf(valueIn(DAYLAYER_TOKENS, u"var lightColors: "_s, end)), light);
         QCOMPARE(colorsOf(valueIn(DAYLAYER_TOKENS, u"var darkColors: "_s, end)), dark);

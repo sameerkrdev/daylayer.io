@@ -35,13 +35,22 @@ Stay in the app until the text is there. If you switch to another one, the text 
 | **Language** | Choosing yours is faster than **Any** |
 | **Your own words** | Names and terms, one per line, spelled your way |
 | **Tidy it up** | Leaves out "um" and "uh", and puts spaces and capitals right. With **Any** as the language "um" stays, because it is a word in German |
-| **Keep a history** | The last 200 texts, under **Past dictations**. Off at first |
+| **Pause music and videos** | While it listens. Off at first |
+| **Keep a history** | The last 200 texts, under **Past dictations**, and how many words a minute you speak. Off at first |
 
-**Dictate a note** in the palette adds a line to your notes instead.
+**Try it** on the same page has a field to practise in.
+
+In the palette, **Dictate a note** adds a line to your notes instead, **Dictate a question to ...** asks the AI, and **Add a word to dictation** adds one of your own words.
+
+## Let an AI rewrite it
+
+Off at first. It needs [AI answers](ai.md). **Light** corrects grammar and slips. **Strong** also shortens and orders what you said. The settings say where the text goes: it can stay on your computer with Ollama.
+
+You can add your own instructions, and a style for an app, one per line: `Slack: short and friendly`. For that the GNOME extension has to be on. If the model fails or takes longer than 45 seconds, you get the text as you said it.
 
 ## Your privacy
 
-Your voice never leaves your computer. The recording is deleted as soon as it is written down. The only download is the speech model.
+Your voice never leaves your computer. The recording is deleted as soon as it is written down. The only download is the speech model. Only if you turn on rewriting with AI, the written text, your own words and your instructions go to the model you chose.
 
 ## Not possible
 

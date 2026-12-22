@@ -17,11 +17,16 @@ struct NewEvent {
     QDateTime start;
     QDateTime end;
     bool allDay = false;
+    QStringList guests = {}; // E-mail addresses (CMD-142).
+    QString location = {};
+    QString notes = {};
 };
 
 // Reads "Lunch with Sam tomorrow 13:00", "review on friday at 3pm for 30 min", "call 10:00-10:30"
 // and "holiday 25 dec" (a whole day). An hour long unless it says otherwise. Empty when it names
-// neither a day nor a time, or no title.
+// neither a day nor a time, or no title. More comes after semicolons: e-mail addresses are the
+// guests, "notes: ..." the notes and anything else the place, as in
+// "Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: bring the plan".
 [[nodiscard]] std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now);
 
 // It as iCalendar text: one VEVENT, without the VCALENDAR around it.

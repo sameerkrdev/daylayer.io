@@ -13,7 +13,7 @@ icon: keyboard
 
 1. Find the command, app or script.
 2. Press **Ctrl+K** and choose **Set a keyboard shortcut...**
-3. Press the keys together, for example **Ctrl+Alt+E**, then **Enter**.
+3. Press the keys together, for example **Ctrl+Alt+E**. They are saved after a moment.
 
 {% endtab %}
 
@@ -41,9 +41,11 @@ Two commands cannot share the same keys. Settings asks before it takes keys from
 
 **Shortcuts** can show only the commands with keys, only those without, or those of one feature. When you use a command often and it has no keys, Daylayer suggests some at the top of the page. **Add** uses them, **Dismiss** does not ask again.
 
+The keys of an app start it, bring it to the front, and hide it when it is in front already. Hiding needs the GNOME extension, and you can turn it off in **General**.
+
 ## Set a short name
 
-A short name is a word you type in the palette, such as `sc` for **Take a screenshot**. Set it in the same two places.
+A short name is a word you type in the palette, such as `sc` for **Take a screenshot**. It can have several words. Set it in the same two places.
 
 ## Change the three main shortcuts
 

@@ -10,6 +10,7 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 | With the extension | Without it |
 |---|---|
 | Switch, move and tile windows | Not possible |
+| Places for your windows while you drag them, layouts, and workspaces with every window in place | Not possible |
 | Clipboard history has everything you copy | Only what is copied while a Daylayer window is open |
 | Emoji and clips open at the text cursor and are typed in | They open where the palette does and are copied |
 | The notes window stays over the others | Press **Alt+Space** in it and choose **Always on Top** |
@@ -39,7 +40,7 @@ Open the palette, type `switch windows`, and choose **Turn on the Daylayer exten
 
 ## What it can do
 
-It answers Daylayer and no other program. It keeps no history, writes no files and does not go online. It does not send text that your password manager marks as secret. It cannot press keys. It types only what you pick, or a snippet whose keyword you type.
+It answers Daylayer and no other program. It keeps no history and does not go online. The only file it writes is one word: how GNOME's own edge snapping was set, to put it back. While you drag a window it reads where the pointer is, and Ctrl and Alt; that stays inside GNOME. It does not send text that your password manager marks as secret. It cannot press keys. It types only what you pick, or a snippet whose keyword you type.
 
 {% hint style="info" %}
 

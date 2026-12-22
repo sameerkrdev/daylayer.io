@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/notes/note_store.h"
+#include "core/notes/note_text.h"
 
 #include <QColor>
 #include <QFileSystemWatcher>
@@ -70,6 +71,10 @@ public:
     // Notes with every word of `query` in their text or file name: pinned ones first, then those
     // with the words in the title, then the last changed.
     [[nodiscard]] QList<Found> search(const QString& query);
+    // Notes that Daylayer or another program moved to the trash, and putting one back; a message
+    // (NOT-073).
+    [[nodiscard]] QList<core::NoteStore::Deleted> deleted();
+    QString restore(const core::NoteStore::Deleted& note);
     [[nodiscard]] QString path(const QString& file) const { return m_store.path(file); }
 
     [[nodiscard]] int revision() const { return m_revision; }
@@ -109,6 +114,17 @@ public:
     Q_INVOKABLE void exportAs(const QString& format);
     // Lets the user choose a picture; insertWanted() follows.
     Q_INVOKABLE void choosePicture();
+    // Puts the copied picture, or copied picture files, into the note; false when there are none,
+    // so that text is pasted as always. A picture without a file is saved in "pictures" beside the
+    // notes (NOT-070).
+    Q_INVOKABLE bool pastePicture();
+    // Links picture files of this computer; false when none of `urls` is one.
+    Q_INVOKABLE bool addPictures(const QList<QUrl>& urls);
+    // Where the list item at `position` starts, or -1; and moves it before the line at `to`.
+    Q_INVOKABLE [[nodiscard]] int listItemAt(int position) const;
+    Q_INVOKABLE QPoint moveItem(int from, int to);
+    // Emoji for a word after ":", as [{text, name}] (NOT-072).
+    Q_INVOKABLE [[nodiscard]] QVariantList emoji(const QString& word);
     // Opens the web or mail address at `position`, if there is one.
     Q_INVOKABLE void openLink(int position);
     Q_INVOKABLE void openFile(const QUrl& url);
@@ -134,6 +150,7 @@ private:
     void filesChanged();
     void renamed(const QString& from, const QString& to);
     void setMessage(const QString& message, bool stays = false);
+    QPoint apply(const std::optional<core::NoteEdit>& edit);
     [[nodiscard]] QString contentAs(const QString& format) const;
 
     QQmlEngine& m_engine;
@@ -153,6 +170,7 @@ private:
     qsizetype m_at = -1; // In m_visited.
     QStringList m_pins;
     QList<QUrl> m_images;
+    QStringList m_emoji; // Lines of emoji.tsv, once one is asked for.
     QString m_message;
     int m_words = 0;
     int m_characters = 0;

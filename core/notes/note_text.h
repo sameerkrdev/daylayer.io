@@ -58,6 +58,13 @@ struct NoteEdit {
 // the item is empty. Nothing for a plain new line.
 [[nodiscard]] std::optional<NoteEdit> continueNote(const QString& text, qsizetype cursor);
 
+// Where the line at `position` starts when it is a list item, or -1.
+[[nodiscard]] qsizetype noteItemStart(const QString& text, qsizetype position);
+// Moves the list item at `from`, with the lines indented under it, before the line at `to`, or
+// after the last line when `to` is the end of the text. Nothing when it would stay where it is.
+[[nodiscard]] std::optional<NoteEdit> moveNoteItem(const QString& text, qsizetype from,
+                                                   qsizetype to);
+
 // The first line with text, without its Markdown signs; empty for an empty note.
 [[nodiscard]] QString noteTitle(const QString& text);
 // Without the signs of headings, bold, links and so on. Lists stay lists.

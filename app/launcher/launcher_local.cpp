@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reading text and codes in pictures, and dictation: the palette's side of both. The work itself
 // is in app/vision and app/dictation.
+#include "core/dictation/dictation.h"
 #include "launch.h"
 #include "launcher.h"
 #include "palette.h"
@@ -12,6 +13,7 @@
 #include <QFileInfo>
 #include <QLocale>
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
@@ -55,8 +57,15 @@ void Launcher::setUpLocalTools() {
         countLocal();
     });
 
+    connect(&m_localTools, &LocalTools::practiceWanted, this, [this] {
+        dictate({}, [this](const QString& text) { emit m_localTools.practised(text); });
+    });
+
+    m_dictation.setRewriter(
+        [this](const QString& text, const auto& done) { rewriteDictation(text, done); });
     connect(&m_dictation, &Dictation::changed, this, &Launcher::showPill);
     connect(&m_dictation, &Dictation::failed, this, [this](const QString& problem) {
+        m_mediaPause.resume();
         ToolbarState state;
         state.problem = problem;
         state.options = {{u"source"_s, u"dictate"_s}};
@@ -74,7 +83,8 @@ void Launcher::setUpLocalTools() {
 }
 
 void Launcher::countLocal() {
-    m_localTools.setCounts(m_textIndex.size(), static_cast<int>(m_dictations.entries().size()));
+    m_localTools.setCounts(m_textIndex.size(), static_cast<int>(m_dictations.entries().size()),
+                           DictationHistory::statistics());
 }
 
 void Launcher::indexPictures() {
@@ -170,8 +180,75 @@ PaletteAction Launcher::readAction(const QString& path) {
             .after = After::Stay};
 }
 
+// Which style the settings have for the app that is in front.
+void Launcher::findDictationStyle() {
+    m_dictationStyle.clear();
+    const QString styles = preferences::dictationStyles();
+    if (preferences::dictationRewrite() == u"none" || styles.trimmed().isEmpty()) {
+        return;
+    }
+    m_companion.survey(
+        [this, styles](const QList<Companion::Window>& windows, const QList<Companion::Screen>&) {
+            const QString own = QStringLiteral(DAYLAYER_APP_ID) + u".desktop"_s;
+            const auto front = std::ranges::find_if(
+                windows, [&own](const Companion::Window& one) { return one.appId != own; });
+            if (front != windows.end()) {
+                m_dictationStyle = core::dictationStyle(styles, front->app, front->appId);
+            }
+        });
+}
+
+// Off until the user chooses Light or Strong in the settings, which say where the text goes. What
+// was said is used as it is when the model fails or takes too long (AI-150).
+void Launcher::rewriteDictation(const QString& text,
+                                const std::function<void(const QString&)>& done) {
+    const QString level = preferences::dictationRewrite();
+    if (level != u"light" && level != u"strong") {
+        done(text);
+        return;
+    }
+    const auto failed = [text, done](const QString& problem) {
+        launch::notify(tr("The dictation was not rewritten"), problem);
+        done(text);
+    };
+    const QString question =
+        core::rewritingPrompt({.strong = level == u"strong",
+                               .instructions = preferences::dictationInstructions().trimmed(),
+                               .style = m_dictationStyle,
+                               .words = core::vocabulary(preferences::dictationVocabulary())},
+                              text);
+    QObject* asked =
+        m_ai.askOnce(question, preferences::dictationRewriteModel(),
+                     [text, done, failed](const QString& answer, const QString& problem) {
+                         if (problem.isEmpty()) {
+                             done(core::rewritten(answer, text));
+                         } else {
+                             failed(problem);
+                         }
+                     });
+    if (asked == nullptr) {
+        failed(tr("AI answers are off, or its model is gone. See Dictation in the settings."));
+        return;
+    }
+    m_rewriting = asked;
+    constexpr auto kLongest = 45s;
+    QTimer::singleShot(kLongest, asked, [asked, failed] {
+        asked->deleteLater();
+        asked->disconnect();
+        failed(tr("The model took too long."));
+    });
+}
+
 void Launcher::showPill() {
+    if (m_dictation.state() != Dictation::State::Recording) {
+        m_mediaPause.resume();
+    }
     if (m_dictation.state() == Dictation::State::Idle) {
+        if (!m_rewriting.isNull()) {
+            m_rewriting->disconnect(); // Answered, or cancelled.
+            m_rewriting->deleteLater();
+            m_rewriting.clear();
+        }
         return; // Whoever ended it hides the pill or shows a problem.
     }
     m_pillEnd.stop();
@@ -214,9 +291,13 @@ void Launcher::dictate(const QString& activationToken, const Dictation::Use& use
         return;
     }
     m_dictationToken = activationToken;
+    findDictationStyle();
+    if (preferences::dictationPauseMedia()) {
+        m_mediaPause.pause();
+    }
     m_dictation.start([this, use](const QString& text) {
         m_pill.hide();
-        m_dictations.add(text);
+        m_dictations.add(text, m_dictation.spokenSeconds());
         countLocal();
         if (use) {
             use(text);
@@ -307,6 +388,37 @@ QList<PaletteItem> Launcher::dictationCommands() {
                           });
                           return QString();
                       });
+    if (m_ai.available()) {
+        result << command(u"palette.dictate-ai"_s,
+                          tr("Dictate a question to %1").arg(m_ai.nameOf({})), u"microphone"_s,
+                          u"speech voice ask ai chat"_s, [this] {
+                              dictate({}, [this](const QString& text) {
+                                  m_palette.show(std::exchange(m_dictationToken, {}));
+                                  m_palette.showAnswer(m_ai.ask({}, text, {}, false), u"show"_s);
+                              });
+                              return QString();
+                          });
+        result.last().subtitle = m_ai.whereOf(QString());
+    }
+    const auto addWord = [this](const QString& typed) {
+        const QString word = typed.simplified();
+        const QStringList words = core::vocabulary(preferences::dictationVocabulary());
+        if (word.isEmpty() || words.contains(word)) {
+            return word.isEmpty() ? tr("Type a word or a name.") : tr("It is there already.");
+        }
+        setPreference(u"dictationVocabulary"_s, (words + QStringList{word}).join(u'\n'));
+        return tr("Dictation knows “%1” now.").arg(word);
+    };
+    PaletteItem word =
+        command(u"palette.dictate-word"_s, tr("Add a word to dictation"), u"plus"_s,
+                u"vocabulary dictionary name spelling speech"_s, [this, addWord] {
+                    ask(tr("Add a word to dictation"), tr("Spelled as you want it"), addWord);
+                    return QString();
+                });
+    word.actions.first().after = After::Stay;
+    word.fields = {{.name = tr("Word")}};
+    word.runFields = [addWord](const QStringList& values) { return addWord(values.value(0)); };
+    result << word;
     if (m_dictation.state() != Dictation::State::Idle) {
         result << command(u"palette.dictate-cancel"_s, tr("Cancel dictating"), u"close"_s,
                           u"speech voice stop discard"_s, [this] {

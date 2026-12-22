@@ -103,7 +103,7 @@ QString autofill() {
 
 void Launcher::ask(const QString& title, const QString& prompt,
                    const std::function<QString(const QString&)>& next,
-                   const Suggestions& suggestions) {
+                   const Suggestions& suggestions, bool secret) {
     const auto row = [this, next](const QString& shown, const QString& value) {
         return item({}, shown, u"icon:check"_s,
                     {{.title = tr("Next"),
@@ -115,9 +115,9 @@ void Launcher::ask(const QString& title, const QString& prompt,
                           },
                       .after = After::Stay}});
     };
-    const auto items = [prompt, suggestions, row](const QString& query) {
+    const auto items = [prompt, suggestions, row, secret](const QString& query) {
         if (!query.isEmpty()) {
-            return QList<PaletteItem>{row(query, query)};
+            return QList<PaletteItem>{row(secret ? QString(query.size(), u'•') : query, query)};
         }
         QList<PaletteItem> result;
         for (const auto& [label, value] : suggestions) {
@@ -130,7 +130,11 @@ void Launcher::ask(const QString& title, const QString& prompt,
         result.append(item({}, prompt, u"icon:info"_s, {}));
         return result;
     };
-    m_model.pushPage({.title = title, .placeholder = prompt, .items = items, .filtered = false});
+    m_model.pushPage({.title = title,
+                      .placeholder = prompt,
+                      .items = items,
+                      .filtered = false,
+                      .secret = secret});
 }
 
 void Launcher::editSnippet(const QString& old, const QString& value) {
@@ -347,6 +351,28 @@ PaletteItem Launcher::linkItem(const Entry& link) {
     })();
     entry.keywords = tagWords(link.tags);
     entry.kind = tr("Quick link");
+    const QList<core::SnippetArgument> arguments = core::snippetArguments(link.value, true);
+    for (const core::SnippetArgument& argument : arguments) {
+        PaletteField field{.name = argument.name, .optional = true};
+        for (const QString& option : argument.options) {
+            field.choices.append({option, option});
+        }
+        entry.fields.append(field);
+    }
+    if (!arguments.isEmpty()) {
+        entry.runFields = [link, arguments](const QStringList& values) {
+            if (values.join(QString()).isEmpty()) {
+                return openLink(link, autofill());
+            }
+            QHash<QString, QString> filled;
+            for (qsizetype i = 0; i < arguments.size(); ++i) {
+                filled.insert(arguments.at(i).name, values.value(i));
+            }
+            return openAddress(
+                link, core::fillLinkFields(link.value, filled,
+                                           QGuiApplication::clipboard()->text().trimmed()));
+        };
+    }
     return entry;
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A shortcut shown as key caps. `trigger` is the desktop's description, such as
 // "Press <Control><Alt>space" from the GlobalShortcuts portal, or plain keys such as "Ctrl+K".
+// Ctrl, Alt, Shift and Super together, or the Hyper key, are one cap with a star (CMD-146).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,7 +12,15 @@ Row {
 
     property string trigger
     property int capHeight: 26
-    readonly property var keys: keysOf(trigger)
+    readonly property var keys: shortened(keysOf(trigger))
+
+    // All four modifiers are what other keyboards call Hyper.
+    function shortened(names) {
+        const all = ["Ctrl", "Alt", "Shift"];
+        const four = all.every(name => names.includes(name)) && (names.includes("Super") || names.includes("Meta"));
+        const rest = four ? names.filter(name => !all.includes(name) && name !== "Super" && name !== "Meta") : names.filter(name => name !== "Hyper");
+        return four || names.includes("Hyper") ? ["✦"].concat(rest) : names;
+    }
 
     // "Press <Control><Alt>space" → ["Ctrl", "Alt", "Space"].
     function keysOf(text) {
@@ -37,7 +46,7 @@ Row {
 
     spacing: 2
     Accessible.role: Accessible.StaticText
-    Accessible.name: keys.length > 0 ? keys.join(" + ") : qsTr("No shortcut")
+    Accessible.name: keys.length > 0 ? keysOf(trigger).join(" + ") : qsTr("No shortcut")
 
     Repeater {
         model: combo.keys

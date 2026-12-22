@@ -18,10 +18,13 @@ public:
     };
 
     DictationHistory();
-    void add(const QString& text);
+    void add(const QString& text, int seconds);
     void remove(const Entry& entry);
     void clear();
     [[nodiscard]] const QList<Entry>& entries() const { return m_entries; }
+    // "1200 words in 11 minutes, 109 a minute" (AI-153), counted while the history is on and gone
+    // with it; empty before the first one.
+    [[nodiscard]] static QString statistics();
 
 private:
     void save() const;

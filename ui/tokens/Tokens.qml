@@ -53,16 +53,19 @@ QtObject {
     // Every colour of a theme for the light or dark look: its own, else Daylayer's.
     function withDefaults(theme: var, dark: bool): var {
         const pair = accents[Preferences.accentColor] || accents.orange;
-        return Object.assign({
+        const all = Object.assign({
             accent: pair[dark ? 1 : 0],
             accentFill: pair[2],
             onAccent: "#FFFFFF"
         }, dark ? darkColors : lightColors, theme);
+        all.surfaceEnd = all.surfaceEnd ?? all.surface;
+        return all;
     }
 
     readonly property color canvas: colors.canvas // The window, behind cards; text boxes.
     readonly property color side: colors.side // Navigation.
     readonly property color surface: colors.surface // Cards, toolbars, palette.
+    readonly property color surfaceEnd: colors.surfaceEnd // The palette's lower end; a gradient.
     readonly property color elevated: colors.elevated // Under the mouse.
     readonly property color selected: colors.selected // The chosen row or tool.
     readonly property color fill: colors.fill // Tracks of switches and tabs.

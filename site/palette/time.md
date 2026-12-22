@@ -29,6 +29,8 @@ Search for **Focus time** and choose a length, or type one with your goal. Notif
 
 A small bar shows the goal and the time left. It pauses, adds five minutes and finishes. Drag it where you like, or turn it off in the Everyday tools settings. The time stands still while your computer sleeps.
 
+**Start focus time for...** takes the time and the goal beside the search text.
+
 Open **Focus time** again to pause with a reminder, add minutes, change the goal or finish. The same are commands you can give [a shortcut](../get-started/shortcuts.md).
 
 ### Blocked apps

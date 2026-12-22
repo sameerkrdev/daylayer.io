@@ -29,6 +29,7 @@ Item {
         Text {
             width: parent.width
             text: row.title
+            textFormat: Text.PlainText // Names may come from elsewhere.
             color: Tokens.text
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textBody
@@ -38,6 +39,7 @@ Item {
             visible: row.description !== ""
             width: parent.width
             text: row.description
+            textFormat: Text.PlainText
             color: Tokens.muted
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textHint

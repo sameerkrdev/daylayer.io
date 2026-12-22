@@ -211,17 +211,40 @@ private slots:
         QVERIFY(!models.problem().isEmpty());
         QVERIFY(!QFile::exists(target));
     }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void asksForRewriting() {
+        using namespace daylayer::core;
+        const QString styles = u"Slack: short: no full stop\norg.gnome.Geary: formal\nbad line"_s;
+        QCOMPARE(dictationStyle(styles, u"slack"_s, u"com.slack.desktop"_s),
+                 u"short: no full stop"_s);
+        QCOMPARE(dictationStyle(styles, u"Mail"_s, u"org.gnome.Geary.desktop"_s), u"formal"_s);
+        QVERIFY(dictationStyle(styles, u"Files"_s, {}).isEmpty());
+        const QString prompt = rewritingPrompt({.strong = false,
+                                                .instructions = u"British spelling"_s,
+                                                .style = u"formal"_s,
+                                                .words = {u"Daylayer"_s}},
+                                               u"hello"_s);
+        for (const QString& part : {u"British spelling"_s, u"formal"_s, u"Daylayer"_s}) {
+            QVERIFY(prompt.contains(part));
+        }
+        QVERIFY(prompt.endsWith(u"hello"_s));
+        QCOMPARE(rewritten(u" Hello. \n"_s, u"hello"_s), u"Hello."_s);
+        QCOMPARE(rewritten({}, u"hello"_s), u"hello"_s);
+        QCOMPARE(rewritten(QString(1000, u'x'), u"hello"_s), u"hello"_s);
+    }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void history() {
         DictationHistory off;
-        off.add(u"one"_s);
-        off.add(u"two"_s);
+        off.add(u"one"_s, 5);
+        off.add(u"two"_s, 5);
         QCOMPARE(off.entries().size(), 1); // Only the last, in memory.
         QVERIFY(!QFile::exists(data(u"dictations.json"_s)));
+        QVERIFY(DictationHistory::statistics().isEmpty());
 
         set(u"dictationHistory"_s, true);
         DictationHistory history;
-        history.add(u"one"_s);
-        history.add(u"two"_s);
+        history.add(u"one and two"_s, 30);
+        history.add(u"two"_s, 30);
         QCOMPARE(QFile::permissions(data(u"dictations.json"_s)) &
                      (QFileDevice::ReadGroup | QFileDevice::ReadOther),
                  QFileDevice::Permissions());
@@ -230,7 +253,9 @@ private slots:
         QCOMPARE(later.entries().at(0).text, u"two"_s);
         later.remove(later.entries().at(0));
         QCOMPARE(DictationHistory().entries().size(), 1);
+        QCOMPARE(DictationHistory::statistics(), u"4 words in 1 minutes, 4 a minute"_s);
         later.clear();
+        QVERIFY(DictationHistory::statistics().isEmpty());
         QVERIFY(!QFile::exists(data(u"dictations.json"_s)));
     }
 

@@ -217,6 +217,58 @@ private slots:
         write(store.path(u"b.txt"_s), "not a note");
         QCOMPARE(store.notes().size(), 1);
     }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    static void movesListItems() {
+        const QString text = u"- a\n    - a1\n- b\n- c"_s;
+        const auto moved = [&text](qsizetype from, qsizetype to) {
+            const auto edit = moveNoteItem(text, from, to);
+            return edit ? QString(text).replace(edit->from, edit->length, edit->text) : QString();
+        };
+        const qsizetype b = text.indexOf(u"- b"_s);
+        const qsizetype c = text.indexOf(u"- c"_s);
+        QCOMPARE(noteItemStart(text, b + 2), b);
+        QCOMPARE(noteItemStart(u"plain"_s, 2), -1);
+        QCOMPARE(moved(0, c), u"- b\n- a\n    - a1\n- c"_s);
+        QCOMPARE(moved(0, text.size()), u"- b\n- c\n- a\n    - a1"_s);
+        QCOMPARE(moved(c, 0), u"- c\n- a\n    - a1\n- b"_s);
+        QCOMPARE(moved(b, c), QString()); // It is there already.
+        QCOMPARE(moved(c, text.size()), QString());
+        const auto edit = moveNoteItem(text, 0, c);
+        QVERIFY(edit.has_value());
+        const QString after = moved(0, c);
+        // NOLINTNEXTLINE(bugprone-unchecked-optional-access): QVERIFY ends the test.
+        QCOMPARE(after.sliced(edit->selectionStart, edit->selectionEnd - edit->selectionStart),
+                 u"- a\n    - a1"_s);
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void putsDeletedNotesBack() {
+        const QTemporaryDir dir;
+        qputenv("XDG_DATA_HOME", dir.path().toUtf8());
+        const QString notes = dir.filePath(u"My notes"_s);
+        const QString trash = dir.filePath(u"Trash"_s);
+        QVERIFY(QDir().mkpath(notes) && QDir().mkpath(trash + u"/info"_s) &&
+                QDir().mkpath(trash + u"/files"_s));
+        write(trash + u"/files/a.2.md"_s, "# One");
+        write(trash + u"/info/a.2.md.trashinfo"_s,
+              "[Trash Info]\nPath=" + (notes + u"/a.md"_s).toUtf8().toPercentEncoding("/") +
+                  "\nDeletionDate=2026-12-22T10:00:00\n");
+        write(trash + u"/files/b.md"_s, "elsewhere");
+        write(trash + u"/info/b.md.trashinfo"_s, "[Trash Info]\nPath=/other/b.md\n");
+        write(notes + u"/a.md"_s, "new");
+        NoteStore store;
+        store.setFolder(notes);
+        const QList<NoteStore::Deleted> deleted = store.deleted();
+        QCOMPARE(deleted.size(), 1);
+        QCOMPARE(deleted.first().title, u"One"_s);
+        QCOMPARE(deleted.first().file, u"a.md"_s);
+        const QString name = store.restore(deleted.first());
+        QVERIFY(!name.isEmpty() && name != u"a.md"_s); // That name is taken.
+        QCOMPARE(store.read(name), u"# One"_s);
+        QCOMPARE(store.read(u"a.md"_s), u"new"_s);
+        QVERIFY(store.deleted().isEmpty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestNotes)

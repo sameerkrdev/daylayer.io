@@ -41,7 +41,7 @@ In the System commands settings, choose when dark mode begins and ends. Daylayer
 
 ## My year with Daylayer
 
-Turn on counting in the same settings. **My year with Daylayer** then shows what you used most and for how long you focused, and copies it as text. Only counts are kept, in one file on your computer that only you can read. **Clear** deletes it.
+Turn on counting in the same settings. **My year with Daylayer** then shows what you used most and for how long you focused, and copies it as text or as a picture. Only counts are kept, in one file on your computer that only you can read. **Clear** deletes it.
 
 ## Lists
 
@@ -52,7 +52,7 @@ Turn on counting in the same settings. **My year with Daylayer** then shows what
 | **Bluetooth devices** | Connect or disconnect |
 | **Sound devices** | Choose the speaker and microphone |
 | **Volume of apps** | Make one app louder, quieter or mute |
-| **Games** | Play Steam games and other installed games |
+| **Games** | Play games from Steam, Lutris, Heroic and Bottles, and other installed games. Lutris needs the `sqlite3` program |
 | **Now playing** | Play, pause and skip |
 | **Running programs** | Find and stop a program |
 | **About this computer** | See memory, disk, battery and address |

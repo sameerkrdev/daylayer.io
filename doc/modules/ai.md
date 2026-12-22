@@ -1,6 +1,6 @@
 # AI — Local AI, OCR, speech and vision
 
-**Status:** AI-040 to AI-055 implemented on Linux, unit tested with stand-in servers and rendered offscreen; not tested by hand, nor with a real Ollama, a real key or typing into apps. Also built: text and codes from pictures (AI-001 to AI-005, AI-016) and dictation (AI-007, AI-026, AI-017 for speech models), with optional programs on this computer ([ADR 0022](../adr/0022-local-reading-and-dictation.md)). Tested only with stand-ins for Tesseract, zbarimg, `pw-record` and Whisper; never run with the real programs, a real voice or by hand. AI-023 in part, through AI commands. The rest is not started. **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. File Florist. See [competitors](../03-competitors.md) for source links.
+**Status:** AI-110 to AI-137 (tools) were built on 2026-12-22: unit tested, and a run of the chat window with a stand-in model that tries to write notes and read files without leave was refused each time; no real model, MCP server or search service was tried. AI-150 to AI-156 (dictation) were written on 2026-12-22 and are not tested by hand or with a real model. AI-040 to AI-055 implemented on Linux, unit tested with stand-in servers and rendered offscreen; not tested by hand, nor with a real Ollama, a real key or typing into apps. AI-080 to AI-097 are built and unit tested; not tested by hand or with a real model. Also built: text and codes from pictures (AI-001 to AI-005, AI-016) and dictation (AI-007, AI-026, AI-017 for speech models), with optional programs on this computer ([ADR 0022](../adr/0022-local-reading-and-dictation.md)). Tested only with stand-ins for Tesseract, zbarimg, `pw-record` and Whisper; never run with the real programs, a real voice or by hand. AI-023 in part, through AI commands. The rest is not started. **References:** CleanShot X, Clevershot, Tesseract, Whisper, local vision/LLM engines. File Florist. See [competitors](../03-competitors.md) for source links.
 
 Optional models that improve existing workflows without forcing a cloud account.
 
@@ -58,6 +58,59 @@ Optional models that improve existing workflows without forcing a cloud account.
 | AI-053 | P2 | Import and export of AI commands and presets as JSON, without models |
 | AI-054 | P2 | A text about the user, and facts they asked to remember, sent with questions and chats |
 | AI-055 | P1 | Test a provider from the settings; download an Ollama model by name |
+| AI-080 | P1 | Attach files, pictures, notes, clips, calendar events and selected text to a message, in the chat and the palette |
+| AI-081 | P1 | A card for each: what is sent, its text, removable before sending; limits on number and size |
+| AI-082 | P1 | Ask about an area of the screen, the window in front or the whole screen; never saved, never Daylayer's own windows |
+| AI-083 | P1 | For models that cannot see: the text in a picture, read on this computer |
+| AI-084 | P1 | Palette commands that start a question about the selection, a file or the screen |
+| AI-085 | P1 | Quick Fix: one key corrects the selected text, shows what changed, and types it back after Enter |
+| AI-086 | P1 | Find in a chat, branch, archive, recently deleted with restore, unread marks, Ctrl+1 to Ctrl+9 |
+| AI-087 | P2 | A follow-up written while an answer runs waits for it |
+| AI-088 | P2 | Chat window: send key, size of the text, over other windows, a notification for an answer nobody saw, no sleep while one runs |
+| AI-089 | P1 | Long chats: the older messages reach the model as a summary that the user can read |
+| AI-090 | P2 | How long a model thinks first, per chat, where it has the choice |
+| AI-091 | P2 | Creativity per chat |
+| AI-092 | P1 | A list of all models with size, context and abilities, and a switch for each |
+| AI-093 | P2 | Start Ollama's server when it is needed; delete its models |
+| AI-094 | P2 | A default model each for the palette, new chats and AI commands |
+| AI-095 | P2 | Memory from chats, off at first, with a model the user picks; shown, editable, deletable |
+| AI-096 | P2 | Say what is wrong with a provider's settings before it is asked |
+| AI-097 | P2 | Icons and tags for AI commands and presets; more built-in ones |
+| AI-110 | P1 | Tools for the AI, off at first: one switch for all of them, and one for each |
+| AI-111 | P1 | Tool calls with Ollama and OpenAI-compatible servers, streamed, several in a row |
+| AI-112 | P1 | A clear message when a model or Claude Code cannot use tools |
+| AI-113 | P1 | A card for each change, each sending and each call of a server, with the exact action and every argument |
+| AI-114 | P2 | "Always allow" for one tool that changes something; never for one that sends or runs a program, nor in a chat with text of others |
+| AI-115 | P1 | Limits per answer: 8 rounds, 20 calls, 20,000 characters from each |
+| AI-116 | P1 | What was done shown under the answer, and a log of the last 500 calls |
+| AI-117 | P1 | "@" and a name choose the tools, server or skill, in the chat and the palette |
+| AI-118 | P1 | Tool: calculator, units and dates |
+| AI-119 | P1 | Tool: clipboard history, without pictures |
+| AI-120 | P1 | Tools: find files and read text files, in folders the user chose |
+| AI-121 | P1 | Tools: find, read and write notes |
+| AI-122 | P2 | Tools: snippets and quick links |
+| AI-123 | P2 | Tools: read the calendar, free times, add an event |
+| AI-124 | P2 | Tools: read and set reminders |
+| AI-125 | P2 | Tools: list and place windows, with the GNOME extension |
+| AI-126 | P2 | Tool: appearance, notifications, night light, volume and the media player |
+| AI-127 | P2 | Tool: search the user guide, which is built in |
+| AI-128 | P1 | MCP servers that are programs: arguments one by one, chosen environment only |
+| AI-129 | P1 | MCP servers at an address, with one header from the keyring; no OAuth |
+| AI-130 | P1 | Import of `mcpServers` JSON with a review of each server; nothing starts from it |
+| AI-131 | P1 | A server's status, tools and log, start and stop |
+| AI-132 | P1 | `daylayer mcp`: Daylayer's reading tools for other AI programs, off at first, each with its switch |
+| AI-133 | P2 | Skills: `SKILL.md` folders the user adds, each with a switch, read only |
+| AI-134 | P2 | Projects: chats with instructions and text files |
+| AI-135 | P2 | Automations: prompts at set times while Daylayer runs; missed runs become one |
+| AI-136 | P2 | Tool: web search with Brave, Tavily or a SearXNG server the user sets |
+| AI-137 | P2 | Tools on or off for one chat |
+| AI-150 | P1 | Dictation rewritten by the chosen model: None, Light or Strong, with the user's instructions; off at first, and the settings say where the text goes |
+| AI-151 | P2 | A style per app for that, by the app in front (companion) |
+| AI-152 | P2 | Music and videos paused while listening |
+| AI-153 | P2 | Words, minutes and words a minute, only with the history |
+| AI-154 | P1 | A field to practise dictating in |
+| AI-155 | P1 | Adding a word to dictation from the palette |
+| AI-156 | P1 | Dictating a question to the AI |
 
 ## Text from pictures and dictation, as built
 
@@ -79,10 +132,35 @@ Use the shared palette, keyboard bindings, jobs, artifacts and settings rather t
 Decisions in [ADR 0017](../adr/0017-ai-providers.md). `core/ai` builds requests, reads the streams and keeps the files; `app/ai` has the network, Claude Code, the keyring and the object behind the QML in `app/qml/ai`.
 
 - The default is what is installed: Ollama, else Claude Code, else a server the user added on this computer. A service on the internet is used only when chosen by name.
-- Ollama gets a context of 8192 tokens, because its own default can be smaller and cuts off without saying so. A long chat still loses its start; it is not summarised.
+- Ollama gets a context of 8192 tokens or what the chat needs, up to what the model has and 65,536, because its own default can be smaller and cuts off without saying so.
 - The services in the settings were not tried with a key. Which of them have a free tier has to be checked again before each release.
 - An answer of more than 2 million characters is cut off, and a request that brings nothing for 5 minutes ends.
-- Not there: tools, web search, attachments, temperature, reasoning effort, branches, Codex, starting the Ollama server, deleting its models.
+- Not there: web search, Codex, browser tabs.
+
+### Attachments, the screen, long chats and memory (AI-080 to AI-097)
+
+Decisions in [ADR 0025](../adr/0025-attachments-screen-and-memory.md). Logic in `core/ai` (`attachment`, `chat_context`, `memory`, `model_info`, `word_diff`), tested in `tests/unit/test_ai.cpp`; the object `Ai` is spread over `app/ai/ai.cpp`, `ai_attachments.cpp`, `ai_models.cpp` and `ai_memory.cpp`.
+
+- Limits: 10 attachments to a message, 200,000 characters each, text files up to 2 MB, pictures up to 20 MB, made smaller to 1568 pixels. PDF and office files are refused.
+- A picture goes along only if the model is known to see: Ollama and some services say so, Claude always gets it, for others a button in the list of models decides. Everyone else gets the text that Tesseract reads in it.
+- The text of other apps is not read through AT-SPI: apps publish it only while accessibility is on for the whole session.
+- Tokens are guessed as three characters each. A service that does not say how much a model can read counts as 128,000 tokens; **Summarise the earlier messages** helps if it has less.
+- Creativity is not offered for Claude Code, which has no option for it. `--effort` and `--input-format stream-json` were seen in its help and not tried.
+- Quick Fix reads the selection a quarter of a second after the palette opens. An app that hands it over later gives "Select some text".
+- Deleted chats stay for 30 days. Delete all chats removes them for good at once.
+- Not there: effort and creativity in presets and AI commands, sending into a chat that is open already, attaching browser tabs, archiving by itself.
+
+### Tools (AI-110 to AI-137)
+
+Decisions in [ADR 0026](../adr/0026-ai-tools-and-permissions.md) and [ADR 0027](../adr/0027-automations-and-daylayer-as-server.md). `core/ai/tools` has the rules, the protocol and the files without a window or network. `app/ai/tools` has the tools themselves (`built_in_tools`), one answer's calls (`tool_run`), a server's program or address (`mcp_connection`), what the user set (`ai_tools`), `automations` and `tool_server`.
+
+- Tools are used only by a chat that is open in the chat window, where the card can be seen, and by automations. The palette's own answers have none; a question with a known "@" opens the window instead.
+- A call goes through one place: read and check the arguments, ask for the verdict at that moment, show the card if needed, run, log. What the card says and what runs come from the same reading of the arguments.
+- Calls run one after another. A tool that the user refused is not asked for again in that answer.
+- What tools answered is not sent again with the next message; the model sees only its own answer from before.
+- A server starts with the first chat that needs it and runs until Daylayer ends or the user stops it.
+- `~/.local/share/daylayer/ai/tools.json` has the settings and `tool-log.json` the log, both private. Values of variables, headers and search keys are only in the keyring.
+- Not there: OAuth, more than one header per server, resources and prompts of servers, a terminal tool, reading web pages, cron expressions, results into an old chat, project memory, watching skill folders, and tools for Claude Code: no way was found to show that it would reach only Daylayer's own server.
 
 ## Acceptance tests
 

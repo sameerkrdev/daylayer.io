@@ -2,13 +2,17 @@
 #pragma once
 
 #include "core/palette/palette_store.h"
+#include "core/window/zones.h"
 #include "palette_item.h"
 
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QRect>
 
 #include <functional>
+
+class QDBusMessage;
 
 namespace daylayer::app {
 
@@ -52,10 +56,15 @@ public:
         bool maximized = false;
         bool dialog = false;  // It has another window in front, such as "Save changes?".
         bool belongs = false; // It is such a window of another one.
+        int desktop = 0;      // GNOME's, from 0.
+        bool above = false;
+        bool everywhere = false;
     };
     struct Screen {
         QString name; // Its connector, "HDMI-1", or its number from 1.
         QRect area;   // Free of panels.
+        QString key;  // As core::monitorKeys() names it; `name` from an older extension.
+        QString model;
     };
     // Looks at all windows, last used first, and the screens. No screens: an older extension, or
     // none.
@@ -63,6 +72,15 @@ public:
     void survey(const Survey& done);
     // One of the extension's own actions, such as "close"; 0 for the window used last.
     static QString act(uint id, const QString& what);
+    // Settings and layouts for tiling inside GNOME (ADR 0028), none for an empty object. `done`
+    // tells whether the extension knows how.
+    void setTiling(const QJsonObject& config, const std::function<void(bool)>& done);
+    // Shows the layout "picker", the keyboard mode's "keys", a "layout" to try, or a workspace's
+    // "progress"; `done` gets false when it could not.
+    void show(const QString& what, const QJsonObject& details,
+              const std::function<void(bool)>& done = {});
+    // To GNOME's desktop `index`, from 0; it makes more of them where it has fewer.
+    static void toDesktop(uint id, int index);
     // Puts a window at `target`; "restore" takes it back.
     void moveTo(uint id, const QRect& frame, const QRect& target);
     // Whether front() reports the app in use.
@@ -87,6 +105,8 @@ public:
     // Keeps Daylayer's notes window over the others (NOT-050). `tooOld` runs when GNOME still
     // runs an extension that cannot; without one at all, nothing happens.
     void keepNotesAbove(const std::function<void()>& tooOld);
+    // The same for the AI chat window (AI-088), or no longer when not `above`.
+    void keepChatAbove(bool above, const std::function<void()>& tooOld);
     // Whether type() can type into the app used last, once the window that has the keyboard now is
     // gone (ADR 0024). `done` gets false without the extension or with an older one.
     void canType(const std::function<void(bool)>& done);
@@ -130,8 +150,24 @@ signals:
     // The app with the keyboard now, empty for none, and whether its window fills the screen.
     void front(const QString& desktopId, bool fullscreen);
     void keywordTyped(const QString& keyword);
+    // While setTiling() asks for them: a window was "opened", "closed", "moved" by the user or
+    // "placed" by Daylayer.
+    void windowEvent(const QString& what, uint window, const QString& appId);
+    void screensChanged();
+    // The user chose a layout for the screen with this connector.
+    void layoutPicked(const QString& connector, const QString& layout);
+    // A key of the keyboard mode was pressed.
+    void modeKey(const QString& id);
 
 private slots:
+    void onWindowEvent(const QString& what, uint window, const QString& appId) {
+        emit windowEvent(what, window, appId);
+    }
+    void onScreensChanged() { emit screensChanged(); }
+    void onLayoutPicked(const QString& connector, const QString& layout) {
+        emit layoutPicked(connector, layout);
+    }
+    void onModeKey(const QString& id) { emit modeKey(id); }
     void onAppBlocked(const QString& id) { emit appBlocked(id); }
     void onFront(const QString& id, bool fullscreen) { emit front(id, fullscreen); }
     void onSnippetTyped(const QString& keyword) { emit keywordTyped(keyword); }
@@ -151,11 +187,15 @@ private slots:
     void onKeyPressed(const QString& id, const QString& token) { emit keyPressed(id, token); }
 
 private: // NOLINT(readability-redundant-access-specifiers)
+    void keepAbove(const QString& action, const std::function<void()>& tooOld);
     void place(const QString& what, const QString& json);
     // Calls a method that answers whether the text was typed; typeFailed() follows when not.
     void typeThrough(const QString& method, const QString& text,
                      const std::function<void()>& failed);
     static void moveResize(uint id, const QRect& frame, const QRect& target);
+    void restore(uint id, const QRect& frame);
+    // Calls a method that answers yes or no; no when it fails.
+    void askYesNo(const QDBusMessage& call, const std::function<void(bool)>& done);
 
     QList<PaletteItem> m_windows;
     // Where the next copy came from: ClipboardFrom comes just before each copy.

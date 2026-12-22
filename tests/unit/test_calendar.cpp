@@ -209,9 +209,12 @@ private slots:
 
     static void writesWhatItReads() {
         const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
-        const auto parsed = parseNewEvent(u"Tea; cake, and\\or END:VEVENT 15:00"_s, now);
-        QVERIFY(parsed.has_value());
-        const NewEvent event = parsed.value_or(NewEvent{});
+        const NewEvent event{.title = u"Tea; cake, and\\or END:VEVENT"_s,
+                             .start = now.addSecs(3600),
+                             .end = now.addSecs(7200),
+                             .guests = {u"sam@example.com"_s},
+                             .location = u"Cafe; Roma"_s,
+                             .notes = u"line one\nEND:VEVENT"_s};
         const QList<CalendarEvent> found =
             eventsIn(eventText(event, u"id-1"_s, now), now, now.addDays(1));
         QCOMPARE(found.size(), 1);
@@ -219,6 +222,23 @@ private slots:
         QCOMPARE(found.first().uid, u"id-1"_s);
         QCOMPARE(found.first().start, event.start);
         QCOMPARE(found.first().end, event.end);
+        QCOMPARE(found.first().location, event.location);
+        QCOMPARE(found.first().notes, event.notes);
+        QCOMPARE(found.first().attendees, event.guests);
+    }
+
+    static void readsGuestsPlaceAndNotes() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
+        const NewEvent event =
+            parseNewEvent(u"Lunch 13:00; Cafe Roma; sam@example.com, kim@example.org ;"
+                          " Notes: bring the plan"_s,
+                          now)
+                .value_or(NewEvent{});
+        QCOMPARE(event.title, u"Lunch"_s);
+        QCOMPARE(event.location, u"Cafe Roma"_s);
+        QCOMPARE(event.guests, (QStringList{u"sam@example.com"_s, u"kim@example.org"_s}));
+        QCOMPARE(event.notes, u"bring the plan"_s);
+        QVERIFY(!parseNewEvent(u"; Cafe 13:00"_s, now).has_value());
     }
 
     static void findsFreeTimes() {

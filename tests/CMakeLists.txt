@@ -9,6 +9,7 @@ function(daylayer_add_test name)
 endfunction()
 
 daylayer_add_test(test_ai)
+daylayer_add_test(test_ai_tools)
 daylayer_add_test(test_answers)
 daylayer_add_test(test_backup)
 daylayer_add_test(test_calendar)
@@ -22,6 +23,7 @@ daylayer_add_test(test_frame)
 daylayer_add_test(test_recording)
 daylayer_add_test(test_scroll_stitcher)
 daylayer_add_test(test_tiling)
+daylayer_add_test(test_zones)
 daylayer_add_test(test_leftovers)
 daylayer_add_test(test_layout)
 daylayer_add_test(test_focus)
@@ -61,6 +63,13 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/app/ai/answer.h ${PROJECT_SOURCE_DIR}/app/ai/answer_html.cpp
         ${PROJECT_SOURCE_DIR}/app/ai/secrets.cpp)
     target_link_libraries(test_ai_network PRIVATE Qt6::DBus Qt6::Gui Qt6::Network)
+
+    daylayer_add_test(test_ai_tool_talks)
+    target_sources(test_ai_tool_talks PRIVATE ${PROJECT_SOURCE_DIR}/app/ai/answer.cpp
+        ${PROJECT_SOURCE_DIR}/app/ai/answer.h ${PROJECT_SOURCE_DIR}/app/ai/secrets.cpp
+        ${PROJECT_SOURCE_DIR}/app/ai/tools/mcp_connection.cpp
+        ${PROJECT_SOURCE_DIR}/app/ai/tools/mcp_connection.h)
+    target_link_libraries(test_ai_tool_talks PRIVATE Qt6::DBus Qt6::Gui Qt6::Network)
 
     daylayer_add_test(test_markup_painter)
     target_sources(test_markup_painter PRIVATE ${PROJECT_SOURCE_DIR}/app/markup_painter.cpp)

@@ -29,6 +29,17 @@ Column {
                 }
             }
             SettingRow {
+                icon: "timer"
+                title: qsTr("Recent files")
+                description: qsTr("The three files opened last, while nothing is typed. From the desktop's own list.")
+
+                Toggle {
+                    checked: Preferences.paletteRecentFiles
+                    label: qsTr("Recent files")
+                    onToggled: value => Preferences.paletteRecentFiles = value
+                }
+            }
+            SettingRow {
                 visible: Preferences.paletteFiles
                 icon: "monitor"
                 title: qsTr("Search the whole computer")

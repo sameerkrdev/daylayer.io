@@ -7,6 +7,7 @@
 #include <QNetworkProxy>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTimer>
 
@@ -24,6 +25,10 @@ constexpr std::chrono::minutes kPatience{5};
 constexpr qsizetype kMaxErrors = 65'536;
 constexpr qsizetype kMaxAnswer = 2'000'000; // Characters; a model that never stops is stopped.
 constexpr qsizetype kMaxShown = 300;
+
+// Where Ollama listens unless it is told otherwise.
+const QString kOllamaServer = u"127.0.0.1:11434"_s;
+constexpr int kOllamaTries = 40; // Every half a second.
 
 int statusOf(const QNetworkReply& reply) {
     return reply.attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -101,8 +106,64 @@ QNetworkReply* AiNetwork::post(const QNetworkRequest& request, const QByteArray&
     return m_manager.post(request, body);
 }
 
+QNetworkReply* AiNetwork::remove(const QNetworkRequest& request, const QByteArray& body) {
+    useProxyFor(request.url());
+    return m_manager.sendCustomRequest(request, "DELETE", body);
+}
+
+AiNetwork::~AiNetwork() {
+    if (m_ollama != nullptr) {
+        m_ollama->disconnect(this);
+        m_ollama->terminate();
+        if (!m_ollama->waitForFinished(2000)) {
+            m_ollama->kill();
+            m_ollama->waitForFinished(1000);
+        }
+    }
+}
+
+bool AiNetwork::canStart(const core::AiProvider& provider) {
+    return provider.api == core::AiApi::Ollama &&
+           QUrl(provider.address).authority() == kOllamaServer &&
+           !QStandardPaths::findExecutable(u"ollama"_s).isEmpty();
+}
+
+void AiNetwork::startOllama(QObject* context, const std::function<void(const QString&)>& done) {
+    if (m_ollama == nullptr) {
+        m_ollama = new QProcess(this);
+        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+        environment.insert(u"OLLAMA_HOST"_s, kOllamaServer); // Nobody else's computer reaches it.
+        m_ollama->setProcessEnvironment(environment);
+        m_ollama->setStandardOutputFile(QProcess::nullDevice()); // Its log may quote questions.
+        m_ollama->setStandardErrorFile(QProcess::nullDevice());
+    }
+    if (m_ollama->state() == QProcess::NotRunning) {
+        m_ollama->start(QStandardPaths::findExecutable(u"ollama"_s), {u"serve"_s});
+    }
+    waitForOllama(context, kOllamaTries, done);
+}
+
+void AiNetwork::waitForOllama(QObject* context, int left,
+                              const std::function<void(const QString&)>& done) {
+    if (left == 0 || m_ollama->state() == QProcess::NotRunning) {
+        done(tr("Ollama could not be started. Start it with: ollama serve"));
+        return;
+    }
+    const QNetworkReply* reply =
+        get(QNetworkRequest(QUrl(u"http://"_s + kOllamaServer + u"/api/version"_s)));
+    connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    connect(reply, &QNetworkReply::finished, context, [this, context, left, done, reply] {
+        if (statusOf(*reply) == 200) {
+            done({});
+            return;
+        }
+        QTimer::singleShot(std::chrono::milliseconds(500), context,
+                           [this, context, left, done] { waitForOllama(context, left - 1, done); });
+    });
+}
+
 void AiNetwork::listModels(const core::AiProvider& provider, QObject* context,
-                           const std::function<void(const QStringList&, const QString&)>& done) {
+                           const std::function<void(const Models&, const QString&)>& done) {
     const QString path = provider.api == core::AiApi::Ollama ? u"api/tags"_s : u"models"_s;
     prepare(
         provider, path, context,
@@ -115,7 +176,10 @@ void AiNetwork::listModels(const core::AiProvider& provider, QObject* context,
             connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
             connect(reply, &QNetworkReply::finished, context, [provider, reply, done] {
                 const QByteArray body = reply->readAll();
-                done(core::aiModels(provider.api, body), problemOf(provider, *reply, body));
+                done({.names = core::aiModels(provider.api, body),
+                      .infos = core::aiModelInfos(body),
+                      .refused = reply->error() == QNetworkReply::ConnectionRefusedError},
+                     problemOf(provider, *reply, body));
             });
         });
 }
@@ -170,9 +234,10 @@ QString AiNetwork::claude() {
 }
 
 AiAnswer::AiAnswer(AiNetwork& network, core::AiProvider provider, QString model,
-                   QList<core::AiMessage> messages, QObject* parent)
+                   QList<core::AiMessage> messages, QObject* parent, core::AiOptions options)
     : QObject(parent), m_network(network), m_provider(std::move(provider)),
-      m_model(std::move(model)), m_messages(std::move(messages)), m_stream(m_provider.api) {
+      m_model(std::move(model)), m_messages(std::move(messages)), m_options(std::move(options)),
+      m_stream(m_provider.api) {
     QTimer::singleShot(0, this, &AiAnswer::start); // After the caller has connected.
 }
 
@@ -191,9 +256,10 @@ AiAnswer::~AiAnswer() {
 }
 
 void AiAnswer::start() {
-    if (m_finished) {
+    if (m_finished || m_held || m_started) {
         return;
     }
+    m_started = true;
     if (m_provider.api == core::AiApi::Claude) {
         askClaude();
     } else if (m_model.isEmpty()) {
@@ -209,12 +275,18 @@ void AiAnswer::chooseModel() {
         return;
     }
     m_network.listModels(
-        m_provider, this, [this](const QStringList& models, const QString& problem) {
+        m_provider, this, [this](const AiNetwork::Models& models, const QString& problem) {
+            if (m_finished) {
+                return;
+            }
+            if (models.refused && wake([this] { chooseModel(); })) {
+                return;
+            }
             if (!problem.isEmpty()) {
                 finish(problem);
                 return;
             }
-            for (const QString& model : models) {
+            for (const QString& model : models.names) {
                 // One that stays on this computer.
                 if (m_provider.api != core::AiApi::Ollama || !core::isOllamaCloud(model)) {
                     m_model = model;
@@ -239,7 +311,10 @@ void AiAnswer::ask() {
                 finish(problem);
                 return;
             }
-            m_reply = m_network.post(request, core::aiRequest(m_provider.api, m_model, m_messages));
+            m_reply = m_network.post(
+                request,
+                core::withTools(core::aiRequest(m_provider.api, m_model, m_messages, m_options),
+                                m_tools, m_more));
             const auto take = [this] {
                 const QByteArray bytes = m_reply->readAll();
                 if (statusOf(*m_reply) == 200) {
@@ -251,6 +326,11 @@ void AiAnswer::ask() {
             connect(m_reply, &QNetworkReply::readyRead, this, take);
             connect(m_reply, &QNetworkReply::finished, this, [this, take] {
                 take();
+                if (!m_finished && !m_reply.isNull() &&
+                    m_reply->error() == QNetworkReply::ConnectionRefusedError &&
+                    wake([this] { ask(); })) {
+                    return;
+                }
                 if (!m_finished) {
                     read("\n");
                 }
@@ -258,6 +338,28 @@ void AiAnswer::ask() {
                                         : AiNetwork::problemOf(m_provider, *m_reply, m_errors));
             });
         });
+}
+
+bool AiAnswer::wake(const std::function<void()>& again) {
+    if (m_woke || !AiNetwork::canStart(m_provider)) {
+        return false;
+    }
+    m_woke = true;
+    if (!m_reply.isNull()) {
+        m_reply->deleteLater();
+        m_reply.clear();
+    }
+    m_network.startOllama(this, [this, again](const QString& problem) {
+        if (m_finished) {
+            return;
+        }
+        if (problem.isEmpty()) {
+            again();
+        } else {
+            finish(problem);
+        }
+    });
+    return true;
 }
 
 void AiAnswer::askClaude() {
@@ -287,6 +389,12 @@ void AiAnswer::askClaude() {
                           "Answer in Markdown."_s};
     if (!m_model.isEmpty()) {
         arguments << u"--model"_s << m_model;
+    }
+    if (core::aiEfforts(m_provider.api, m_model, m_options.model).contains(m_options.effort)) {
+        arguments << u"--effort"_s << m_options.effort;
+    }
+    if (core::hasPictures(m_messages)) {
+        arguments << u"--input-format"_s << u"stream-json"_s;
     }
     const QString folder =
         QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + u"/daylayer/ask"_s;
@@ -328,6 +436,9 @@ void AiAnswer::read(const QByteArray& bytes) {
     if (more.isEmpty() || m_finished) {
         return;
     }
+    if (m_said > 0 && m_said == m_text.size()) {
+        m_text += u"\n\n"_s; // After what it said before the tools.
+    }
     m_text += more;
     if (m_text.size() > kMaxAnswer) {
         finish(tr("Stopped: the answer became too long."));
@@ -336,13 +447,54 @@ void AiAnswer::read(const QByteArray& bytes) {
     emit grew();
 }
 
+void AiAnswer::useTools(const QJsonArray& tools) {
+    m_tools = tools;
+    m_held = false;
+    QTimer::singleShot(0, this, &AiAnswer::start);
+}
+
+void AiAnswer::goOn(const QList<core::AiMessage>& results, bool more) {
+    if (m_finished) {
+        return;
+    }
+    m_messages.append({.role = u"assistant"_s,
+                       .text = m_text.sliced(m_said).trimmed(),
+                       .calls = m_stream.calls()});
+    m_messages.append(results);
+    m_more = more;
+    m_said = m_text.size();
+    m_stream = core::AiStream(m_provider.api);
+    m_errors.clear();
+    ask();
+}
+
 void AiAnswer::stop() {
     finish(tr("Stopped."));
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): it ends at once the second time.
 void AiAnswer::finish(QString problem) {
     if (m_finished) {
         return;
+    }
+    if (problem.isEmpty() && m_stream.done() && !m_stream.tooLong() && !m_tools.isEmpty() &&
+        !m_stream.calls().isEmpty()) {
+        if (!m_more) {
+            finish(tr("Stopped: it wanted to use too many tools."));
+            return;
+        }
+        m_reply->disconnect(this);
+        m_reply->deleteLater();
+        m_reply.clear();
+        emit toolsWanted(m_stream.calls());
+        return;
+    }
+    // Not once it has used some.
+    if (!problem.isEmpty() && !m_tools.isEmpty() && m_messages.constLast().role != u"tool" &&
+        core::refusesTools(problem)) {
+        problem = tr("This model cannot use tools. Choose another one, or turn tools off for this "
+                     "chat. %1")
+                      .arg(problem);
     }
     m_finished = true;
     if (problem.isEmpty()) {

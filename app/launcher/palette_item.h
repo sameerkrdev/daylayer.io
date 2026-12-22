@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -26,8 +27,20 @@ struct PaletteAction {
     After after = After::Hide;
     // Keys that run it while its row is chosen, such as "Ctrl+Shift+D".
     QString keys{}; // NOLINT(readability-redundant-member-init)
+    // The heading it is under in the list of actions; empty for what belongs to the row itself.
+    QString section{}; // NOLINT(readability-redundant-member-init)
 
     [[nodiscard]] bool asks() const { return after == After::Confirm || after == After::Delete; }
+};
+
+// Something to type beside the search text before a row runs (CMD-133), such as a script's
+// argument.
+struct PaletteField {
+    QString name; // Shown while it is empty.
+    // Label and value; anything may be typed when there are none.
+    QList<std::pair<QString, QString>> choices{}; // NOLINT(readability-redundant-member-init)
+    bool secret = false;                          // Shown as dots, and not remembered.
+    bool optional = false;
 };
 
 // One row of the palette.
@@ -47,6 +60,10 @@ struct PaletteItem {
     QList<PaletteAction> actions; // The first runs on Enter.
     // Runs it with what was typed, for a script that takes an argument; see Launcher::otherUses().
     std::function<QString(const QString& typed)> runWith;
+    // What it asks for, and its first action with that: a value for each field, empty for none.
+    QList<PaletteField> fields;
+    std::function<QString(const QStringList& values)> runFields;
+    bool fieldsStay = false; // The palette stays open after runFields().
 };
 
 // A list that takes the place of the palette's own, such as the emoji picker.
@@ -57,8 +74,9 @@ struct PalettePage {
     // The palette filters and ranks what items({}) returned. Otherwise items() is asked anew for
     // every query.
     bool filtered = true;
-    bool grid = false; // Large icons in columns.
-    bool keys = false; // Takes a key combination, such as Ctrl+Alt+E, in place of text.
+    bool grid = false;   // Large icons in columns.
+    bool keys = false;   // Takes a key combination, such as Ctrl+Alt+E, in place of text.
+    bool secret = false; // What is typed is shown as dots.
     // Keys the page handles itself, such as "Ctrl+P": a message for the user when it took them.
     // The page is then asked for its items again.
     std::function<std::optional<QString>(const QString& keys)> onKeys{};

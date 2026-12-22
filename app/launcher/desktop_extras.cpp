@@ -2,21 +2,29 @@
 #include "desktop_extras.h"
 
 #include "core/desktop/desktop_settings.h"
+#include "core/desktop/games.h"
 #include "core/desktop/streams.h"
 #include "core/desktop/year_store.h"
 #include "launch.h"
+#include "output_files.h"
 #include "palette_model.h"
 #include "preferences.h"
 #include "sources.h"
+#include "tray_icon.h"
+#include "year_picture.h"
 
+#include <QClipboard>
 #include <QDir>
 #include <QFile>
+#include <QGuiApplication>
+#include <QImage>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QUrl>
 
 #include <algorithm>
 #include <chrono>
+#include <tuple>
 #include <utility>
 
 namespace daylayer::app {
@@ -147,8 +155,66 @@ QList<PaletteItem> steamGames() {
     return result;
 }
 
+QByteArray readGames(const QString& path) {
+    constexpr qint64 kMost = 20'000'000;
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.read(kMost) : QByteArray();
+}
+
+// The games of Lutris, Heroic and Bottles, installed as usual or as a Flatpak (SYS-072).
+QList<PaletteItem> launcherGames() {
+    QList<PaletteItem> result;
+    const auto add = [&result](const QList<core::Game>& games, const QString& kind,
+                               const QString& icon) {
+        for (const core::Game& game : games) {
+            PaletteItem row =
+                item({}, game.name, u"app:"_s + icon,
+                     {{.title = text("Play"), .icon = u"play"_s, .run = [link = QUrl(game.link)] {
+                           return launch::open(link);
+                       }}});
+            row.kind = kind;
+            result << row;
+        }
+    };
+    const QString home = QDir::homePath();
+    for (const QString& database : {home + u"/.local/share/lutris/pga.db"_s,
+                                    home + u"/.var/app/net.lutris.Lutris/data/lutris/pga.db"_s}) {
+        if (QFile::exists(database) && !QStandardPaths::findExecutable(u"sqlite3"_s).isEmpty()) {
+            bool ok = false;
+            const QString json =
+                launch::output({u"sqlite3"_s, u"-readonly"_s, u"-json"_s, database,
+                                u"select id, name from games where installed = 1"_s},
+                               ok);
+            add(core::lutrisGames(json.toUtf8()), u"Lutris"_s, u"lutris"_s);
+        }
+    }
+    for (const QString& heroic :
+         {home + u"/.config/heroic/"_s,
+          home + u"/.var/app/com.heroicgameslauncher.hgl/config/heroic/"_s}) {
+        for (const auto& [runner, installed, library] :
+             {std::tuple{u"legendary"_s, u"legendaryConfig/legendary/installed.json"_s, QString()},
+              std::tuple{u"gog"_s, u"gog_store/installed.json"_s,
+                         u"store_cache/gog_library.json"_s},
+              std::tuple{u"nile"_s, u"nile_config/nile/installed.json"_s,
+                         u"store_cache/nile_library.json"_s},
+              std::tuple{u"sideload"_s, QString(), u"sideload_apps/library.json"_s}}) {
+            const auto read = [&heroic](const QString& name) {
+                return name.isEmpty() ? QByteArray() : readGames(heroic + name);
+            };
+            add(core::heroicGames(runner, read(installed), read(library)), u"Heroic"_s,
+                u"heroic"_s);
+        }
+    }
+    for (const QString& library :
+         {home + u"/.local/share/bottles/library.yml"_s,
+          home + u"/.var/app/com.usebottles.bottles/data/bottles/library.yml"_s}) {
+        add(core::bottlesGames(readGames(library)), u"Bottles"_s, u"com.usebottles.bottles"_s);
+    }
+    return result;
+}
+
 QList<PaletteItem> gameRows() {
-    QList<PaletteItem> result = steamGames();
+    QList<PaletteItem> result = steamGames() + launcherGames();
     for (const sources::InstalledEntry& app : sources::desktopEntries()) {
         const bool listed = std::ranges::count(result, app.entry.name, &PaletteItem::title) > 0;
         if (!app.entry.noDisplay && !listed &&
@@ -208,9 +274,25 @@ QList<PaletteItem> yearRows(const ToolHost& host) {
             }
         }
     }
-    const QString all = text("My %1 with Daylayer").arg(number) + u'\n' + lines.join(u'\n');
+    const QString title = text("My %1 with Daylayer").arg(number);
+    const QString all = title + u'\n' + lines.join(u'\n');
     for (PaletteItem& row : result) {
-        row.actions = {sources::copyAction(text("Copy the summary"), all)};
+        row.actions = {
+            sources::copyAction(text("Copy the summary"), all),
+            {.title = text("Copy it as a picture"),
+             .icon = u"image"_s,
+             .run =
+                 [title, lines] {
+                     QGuiApplication::clipboard()->setImage(yearPicture(title, lines));
+                     return QString();
+                 }},
+            {.title = text("Save it as a picture"), .icon = u"camera"_s, .run = [title, lines] {
+                 const QString path = outputPath({}, QStandardPaths::PicturesLocation, {},
+                                                 u" "_s + title + u".png"_s);
+                 return yearPicture(title, lines).save(path)
+                            ? text("Saved %1").arg(path)
+                            : text("Could not write %1.").arg(path);
+             }}};
     }
     result << item({}, text("Forget all counts"), u"icon:trash"_s,
                    {{.title = text("Forget them"),
@@ -253,6 +335,10 @@ DesktopExtras::DesktopExtras(QObject* parent) : QObject(parent) {
 bool DesktopExtras::hasHyper() {
     return qEnvironmentVariable("XDG_CURRENT_DESKTOP").contains(u"GNOME") &&
            !QStandardPaths::findExecutable(u"gsettings"_s).isEmpty();
+}
+
+bool DesktopExtras::hasTray() {
+    return TrayIcon::isPossible();
 }
 
 bool DesktopExtras::hyper() {
@@ -316,10 +402,11 @@ QList<PaletteItem> extras::commands(const ToolHost& host) {
                                     .placeholder = text("Search apps that play sound"),
                                     .items = [&host](const QString&) { return volumeRows(host); }});
     }
-    result << host.pageCommand(u"games"_s, u"play"_s, {u"steam play library launcher"_s},
-                               {.title = text("Games"),
-                                .placeholder = text("Search games"),
-                                .items = [](const QString&) { return gameRows(); }});
+    result << host.pageCommand(
+        u"games"_s, u"play"_s, {u"steam lutris heroic bottles epic gog play library launcher"_s},
+        {.title = text("Games"), .placeholder = text("Search games"), .items = [](const QString&) {
+             return gameRows();
+         }});
     result << host.pageCommand(u"year"_s, u"star"_s,
                                {u"wrapped statistics summary most used review"_s},
                                {.title = text("My year with Daylayer"),

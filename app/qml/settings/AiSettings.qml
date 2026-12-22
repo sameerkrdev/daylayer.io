@@ -11,6 +11,21 @@ Column {
 
     required property AiBackend backend
     property bool choosing: false
+    property string surface: "" // The preference whose model is being chosen.
+    readonly property var surfaces: [
+        {
+            key: "aiQuickModel",
+            title: qsTr("Questions in the palette")
+        },
+        {
+            key: "aiChatModel",
+            title: qsTr("New chats in the window")
+        },
+        {
+            key: "aiCommandModel",
+            title: qsTr("AI commands")
+        }
+    ]
     property bool deleting: false // Delete all was pressed once.
     property string notice
     readonly property var special: [
@@ -29,6 +44,10 @@ Column {
             label: Preferences.paletteAssistant
         }).label
 
+    function modelName(ref) {
+        return ref === "" ? qsTr("As above") : (backend.models.find(entry => entry.ref === ref)?.label ?? ref);
+    }
+
     spacing: Tokens.padMedium
     // Asks what runs on this computer only.
     Component.onCompleted: backend.refreshModels()
@@ -42,6 +61,15 @@ Column {
     }
     Connections {
         function onPaletteAssistantChanged() {
+            saved.restart();
+        }
+        function onAiQuickModelChanged() {
+            saved.restart();
+        }
+        function onAiChatModelChanged() {
+            saved.restart();
+        }
+        function onAiCommandModelChanged() {
             saved.restart();
         }
 
@@ -84,10 +112,50 @@ Column {
                     page.choosing = false;
                 }
             }
+            Repeater {
+                model: page.surfaces
+
+                SettingRow {
+                    id: surfaceRow
+
+                    required property var modelData
+
+                    icon: "layers"
+                    title: modelData.title
+
+                    TextButton {
+                        text: page.modelName(Preferences[surfaceRow.modelData.key])
+                        label: qsTr("%1: %2. Change it").arg(surfaceRow.modelData.title).arg(text)
+                        onClicked: page.surface = page.surface === surfaceRow.modelData.key ? "" : surfaceRow.modelData.key
+                    }
+                }
+            }
+            ModelPicker {
+                visible: page.surface !== ""
+                width: parent.width
+                backend: page.backend
+                current: page.surface === "" ? "" : Preferences[page.surface]
+                extra: [
+                    {
+                        ref: "",
+                        label: qsTr("As above, under Answer with"),
+                        where: page.backend.revision >= 0 ? page.backend.whereOf("") : ""
+                    }
+                ]
+                onClosed: page.surface = ""
+                onChosen: ref => {
+                    Preferences[page.surface] = ref;
+                    page.surface = "";
+                }
+            }
         }
     }
 
     AiProviders {
+        width: parent.width
+        backend: page.backend
+    }
+    AiModels {
         width: parent.width
         backend: page.backend
     }
@@ -111,9 +179,29 @@ Column {
                 }
             }
             SettingRow {
+                icon: "keyboard"
+                title: qsTr("Send with")
+                description: qsTr("In the chat window. Shift+Enter always starts a new line.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "enter",
+                            label: qsTr("Enter")
+                        },
+                        {
+                            value: "control",
+                            label: qsTr("Ctrl+Enter")
+                        }
+                    ]
+                    current: Preferences.aiSendKey
+                    onChosen: value => Preferences.aiSendKey = value
+                }
+            }
+            SettingRow {
                 icon: "trash"
                 title: qsTr("Delete all chats")
-                description: qsTr("Pinned ones too. This cannot be undone.")
+                description: qsTr("Pinned, archived and recently deleted ones too. This cannot be undone.")
 
                 TextButton {
                     text: page.deleting ? qsTr("Delete them all?") : qsTr("Delete")
@@ -143,7 +231,7 @@ Column {
             SettingRow {
                 icon: "star"
                 title: qsTr("Remembered")
-                description: qsTr("One thing a line, sent like the text above. Only what you add here or with the star under a message of yours; the AI adds nothing itself.")
+                description: qsTr("One thing a line, sent like the text above. Only what you add here or with the star under a message of yours; the AI adds nothing here.")
             }
             TextArea {
                 width: parent.width
@@ -156,6 +244,10 @@ Column {
         }
     }
 
+    AiMemory {
+        width: parent.width
+        backend: page.backend
+    }
     AiEntries {
         width: parent.width
         backend: page.backend
@@ -165,6 +257,25 @@ Column {
         width: parent.width
         backend: page.backend
         kind: "preset"
+    }
+
+    AiToolSettings {
+        width: parent.width
+        tools: page.backend.tools
+    }
+    AiServers {
+        visible: page.backend.tools.on
+        width: parent.width
+        tools: page.backend.tools
+    }
+    AiAutomations {
+        visible: page.backend.tools.on
+        width: parent.width
+        backend: page.backend
+    }
+    AiProjects {
+        width: parent.width
+        tools: page.backend.tools
     }
 
     Card {

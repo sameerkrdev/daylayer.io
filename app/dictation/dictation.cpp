@@ -152,10 +152,12 @@ void Dictation::finish() {
         return;
     }
     m_listening.stop();
+    m_spoken = seconds();
     m_state = State::Transcribing;
     measure(); // The end of it; all there is of a very short one.
     m_process->terminate();
     QTimer::singleShot(kStopTime, m_process, &QProcess::kill);
+    emit changed();
 }
 
 void Dictation::transcribe() {

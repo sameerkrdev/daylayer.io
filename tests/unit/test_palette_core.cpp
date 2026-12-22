@@ -7,6 +7,7 @@
 #include "core/palette/trigger.h"
 
 #include <QFile>
+#include <QJsonDocument>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -206,6 +207,50 @@ private slots:
         QCOMPARE(gnomeAccelerator("Ctrl++"), QString("<Control>plus"));
         QCOMPARE(gnomeAccelerator("F5"), QString("F5"));
         QCOMPARE(gnomeAccelerator("Hyper+E"), QString("<Hyper>e"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void learnsWhatWordsMean() {
+        const QTemporaryDir dir;
+        const QString path = dir.filePath("palette.json");
+        PaletteStore store(path);
+        QVERIFY(!store.hasLearned());
+        store.learn("Cal", "app:calendar");
+        store.learn("cal", "app:calendar");
+        store.learn("cal", "app:calculator");
+        QVERIFY(store.learnedScore("cal", "app:calendar") >
+                store.learnedScore("cal", "app:calculator"));
+        QCOMPARE(store.learnedScore("other", "app:calendar"), 0);
+        for (int i = 0; i < 50; ++i) {
+            store.learn("cal", "app:calendar");
+        }
+        QVERIFY(store.learnedScore("cal", "app:calendar") <= 60); // Never over an exact name.
+        store.setFallbackOrder({"web", "files"});
+        store.setFallbackOff("web", true);
+        store.setAlias("app:calendar", " my   week ");
+        const PaletteStore again(path);
+        QVERIFY(again.learnedScore("cal", "app:calculator") > 0);
+        QCOMPARE(again.fallbackOrder(), (QStringList{"web", "files"}));
+        QCOMPARE(again.fallbacksOff(), QStringList{"web"});
+        QCOMPARE(again.alias("app:calendar"), QString("my week"));
+        QVERIFY(!QJsonDocument(store.data()).toJson().contains("learned"));
+        store.forgetLearned();
+        QVERIFY(!PaletteStore(path).hasLearned());
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void readsScriptModes() {
+        QCOMPARE(scriptMode("inline"), ScriptMode::Inline);
+        QCOMPARE(scriptMode("compact"), ScriptMode::Compact);
+        QCOMPARE(scriptMode("silent"), ScriptMode::Silent);
+        QCOMPARE(scriptMode("anything"), ScriptMode::Full);
+        QCOMPARE(refreshSeconds("5m"), 300);
+        QCOMPARE(refreshSeconds("1s"), 10);
+        QCOMPARE(refreshSeconds("99999d"), 30 * 86'400);
+        QCOMPARE(refreshSeconds("5 minutes"), 0);
+        const ScriptArgument argument = scriptArgument(
+            R"({"type": "password", "placeholder": "Key", "optional": true, "percentEncoded": true})");
+        QVERIFY(argument.secret && argument.optional && argument.encoded);
     }
 
     void startsOverOnADamagedFile() {

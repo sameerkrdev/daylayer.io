@@ -12,6 +12,7 @@
 #include "desktop_extras.h"
 #include "dictation/dictation.h"
 #include "dictation/dictation_history.h"
+#include "dictation/media_pause.h"
 #include "entry_form.h"
 #include "file_index.h"
 #include "focus_time.h"
@@ -24,12 +25,15 @@
 #include "program_search.h"
 #include "recording_toolbar.h"
 #include "reminders.h"
+#include "script_lines.h"
+#include "tiling.h"
 #include "tool_host.h"
 #include "translate_window.h"
 #include "vision/picture_reader.h"
 #include "vision/text_index.h"
 #include "window_tools.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
 #include <QHash>
@@ -78,6 +82,11 @@ public:
     // AI answers are off.
     [[nodiscard]] bool openChat(const QString& id, const QString& activationToken);
     [[nodiscard]] Ai& ai() { return m_ai; }
+    [[nodiscard]] Tiling& tiling() { return m_tiling; }
+    // For a key given to an app (CMD-136): hides it when it is in front, or brings its window
+    // there; `start` runs when it has none. False when this is not about an app that is to be
+    // hidden.
+    [[nodiscard]] bool toggleApp(const QString& id, const std::function<void()>& start);
     // Starts to listen, or finishes and writes it down (ADR 0022). `use` gets the text in place of
     // the app that has the keyboard, such as a field of Daylayer's own.
     void dictate(const QString& activationToken, const Dictation::Use& use = {});
@@ -89,12 +98,16 @@ public:
 signals:
     // Opens the settings of a feature.
     void settingsWanted(const QString& feature);
+    // A picture of `area` of the desktop for the AI, or of one that the user draws when it is
+    // empty.
+    void pictureWanted(const QRect& area, const QString& title);
 
 private slots:
     // Tells the companion which snippet keywords to look for (CLP-032).
     void watchSnippets();
     void connectClipboard();
     void connectSnippets();
+    void changeProxy();
 
 private: // NOLINT(readability-redundant-access-specifiers)
     void useDesktopIcons();
@@ -105,6 +118,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void loadGroups();
     void loadLinks();
     void loadScripts();
+    void readRecentFiles();
     // "New script" and "Switch theme".
     [[nodiscard]] PaletteItem newScriptCommand();
     [[nodiscard]] QList<PaletteItem> themeRows();
@@ -129,6 +143,18 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] PaletteItem linkSearch(const core::PaletteStore::Entry& link,
                                          const QString& query);
     [[nodiscard]] QList<PaletteItem> otherUses(const QString& query);
+    // One thing to do with any typed text: a script, the web, the AI, a quick link with fields.
+    struct Use {
+        QString key; // Of PaletteStore::fallbackOrder().
+        QString title;
+        QString icon;
+        bool script = false; // Only offered when the user chose it.
+        std::function<QList<PaletteItem>(const QString& query)> rows;
+    };
+    [[nodiscard]] QList<Use> usesInOrder();
+    [[nodiscard]] PalettePage usesPage();
+    // One of its rows, the one at `i` of all `keys`.
+    [[nodiscard]] PaletteItem useRow(const Use& use, const QStringList& keys, qsizetype i);
     // A site and what to look for there: "yt lofi".
     [[nodiscard]] QList<PaletteItem> siteSearch(const QString& typed);
     [[nodiscard]] PaletteAction openWithAction(const QUrl& url);
@@ -148,9 +174,10 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void letSleep();
     // One page with one row that takes what is typed, and with nothing typed the `suggestions`
     // (label, value), such as what is there now; Enter hands the text to `next`.
+    // `secret`: what is typed is shown as dots.
     void ask(const QString& title, const QString& prompt,
              const std::function<QString(const QString&)>& next,
-             const QList<std::pair<QString, QString>>& suggestions = {});
+             const QList<std::pair<QString, QString>>& suggestions = {}, bool secret = false);
     // Snippets and quick links, in snippets.cpp. Without `old`, a new one with `value`.
     [[nodiscard]] QList<PaletteItem> snippetCommands();
     void editSnippet(const QString& old, const QString& value = {});
@@ -172,6 +199,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     // Notes, in notes_page.cpp.
     [[nodiscard]] QList<PaletteItem> noteCommands();
     [[nodiscard]] QList<PaletteItem> noteRows(const QString& query);
+    [[nodiscard]] QList<PaletteItem> deletedNoteRows();
     // The notes that `text` can go to; an empty `text` is what is selected or copied when one is
     // chosen.
     [[nodiscard]] PalettePage addToNotePage(const QString& text);
@@ -188,11 +216,27 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void showText(const QString& title, const QString& text, const QString& details = {});
     // AI answers, in ai_rows.cpp.
     void loadAi();
+    [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command);
     [[nodiscard]] QList<PaletteItem> askRows(const QString& query);
     // The AI commands that work on a text.
     [[nodiscard]] QList<PaletteItem> askAboutRows(const QString& text);
     // Asks for the command's arguments one by one, then shows what it would send and where.
     void openAiCommand(const core::AiCommand& command, const QHash<QString, QString>& arguments);
+    // Asks the AI and shows its answer.
+    void startAiCommand(const core::AiCommand& command, const QString& text,
+                        const QHash<QString, QString>& arguments);
+    // Corrects the selected text at once (AI-085).
+    void quickFix();
+    // What the user can attach to a message, and pictures of the screen for it.
+    void setUpAttachments();
+    [[nodiscard]] QList<Ai::Offer> aiOffers(const QString& kind, const QString& query);
+    [[nodiscard]] QList<Ai::Offer> noteOffers(const QString& query);
+    [[nodiscard]] QList<Ai::Offer> clipOffers(const QString& query);
+    [[nodiscard]] QList<Ai::Offer> eventOffers(const QString& query);
+    void lookAtScreen(const QString& what);
+    // The palette with a question about something: "selection", "file", "area", "window" or
+    // "screen".
+    void askAbout(const QString& what);
     [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command, const QString& title,
                                            const QString& text,
                                            const QHash<QString, QString>& arguments);
@@ -223,6 +267,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void showPill();
     void showDictated(const QString& text);
     [[nodiscard]] QList<PaletteItem> dictationRows();
+    void rewriteDictation(const QString& text, const std::function<void(const QString&)>& done);
+    void findDictationStyle();
     [[nodiscard]] QList<PaletteItem> dictationCommands();
     [[nodiscard]] QList<PaletteItem> captureRows(const QString& query);
     [[nodiscard]] QList<PaletteItem> installRows(const QString& query);
@@ -241,6 +287,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> widgets();
     [[nodiscard]] PaletteAction openPageAction(const QString& title, const QString& page);
     [[nodiscard]] PaletteItem nextEventCard();
+    [[nodiscard]] PaletteItem scheduleCard();
+    [[nodiscard]] PaletteItem notesCard();
     [[nodiscard]] PaletteItem mediaCard();
     [[nodiscard]] PaletteItem focusCard();
     [[nodiscard]] PaletteItem reminderCard();
@@ -274,7 +322,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QTimer m_reload;
     QElapsedTimer m_loaded;
     bool m_withBookmarks = false;
-    QList<PaletteItem> m_scripts; // Those that take what was typed; see otherUses().
+    QList<PaletteItem> m_scripts; // Those that can take what was typed; see usesInOrder().
     QString m_extensions;         // Which extensions were on when the groups were loaded.
     Ai m_ai;
     QString m_aiPage;            // The title of the page of the AI command opened last.
@@ -284,6 +332,10 @@ private: // NOLINT(readability-redundant-access-specifiers)
     Notes m_notes;
     ToolHost m_tools;
     WindowTools m_windowTools;
+    Tiling m_tiling; // After the tools, whose layouts it uses.
+    ScriptLines m_scriptLines;
+    QList<PaletteItem> m_recentFiles; // For the empty palette.
+    QDateTime m_recentRead;           // When the desktop's list of them had changed.
     FocusTime m_focus;
     FrontWatch m_frontWatch;
     DarkSchedule m_darkSchedule;
@@ -301,7 +353,10 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QTimer m_indexTimer;
     Dictation m_dictation;
     DictationHistory m_dictations;
-    RecordingToolbar m_pill; // Dictation's.
+    MediaPause m_mediaPause;
+    QPointer<QObject> m_rewriting; // The question to the AI.
+    QString m_dictationStyle;      // For the app that had the keyboard.
+    RecordingToolbar m_pill;       // Dictation's.
     QTimer m_pillEnd;
     int m_asked = 0;          // Questions to a local program so far, to know the last one's answer.
     QString m_dictationToken; // Of the last press, to open the palette with.

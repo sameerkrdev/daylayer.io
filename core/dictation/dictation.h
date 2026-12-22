@@ -50,6 +50,22 @@ struct Transcription {
 // Only on one line and without the notes, for those who want every word.
 [[nodiscard]] QString plainSpeech(const QString& text);
 
+// The line of `styles` for an app, without its name (AI-151). A line is "Slack: short and
+// friendly"; the name is the app's, or its .desktop file's. Empty when there is none.
+[[nodiscard]] QString dictationStyle(const QString& styles, const QString& app,
+                                     const QString& appId);
+struct Rewriting {
+    bool strong = false;  // Otherwise only grammar and slips.
+    QString instructions; // The user's own.
+    QString style;        // For this app.
+    QStringList words;    // The user's vocabulary.
+};
+// What an AI model is asked, to rewrite what was dictated (AI-150).
+[[nodiscard]] QString rewritingPrompt(const Rewriting& how, const QString& text);
+// The model's answer as text to use, or `text` as it was when the answer is empty or so long that
+// it cannot be the same text.
+[[nodiscard]] QString rewritten(const QString& answer, const QString& text);
+
 // How loud 16-bit samples are, from 0 (-60 dB or less) to 1.
 [[nodiscard]] double soundLevel(QByteArrayView samples);
 

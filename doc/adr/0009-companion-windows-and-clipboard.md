@@ -23,6 +23,7 @@ Option B. The extension in `extensions/gnome-shell/companion@daylayer.io/` offer
 | `ListWindows` | Titles, app names, icons and workspaces of normal windows |
 | `Do(window, what)` | One action from a fixed list: activate, close, minimise, show the desktop, dismiss notifications, quit all apps and so on. Until 2026-12-22 it also placed windows in 14 places |
 | `Do(0, "notes-above")` | Added 2026-12-22: keeps Daylayer's own notes window over the others (NOT-050). It is found by app and title; no other window is touched |
+| `Do(0, "chat-above")`, `Do(0, "chat-below")` | Added 2026-12-22: keeps Daylayer's own AI chat window over the others, or no longer (AI-088). Found by app and the end of its title |
 | `Frame(window)`, `MoveResize(window, x, y, width, height)` | Added 2026-12-22: where a window is and the free area of its screen, and putting it at a rectangle. Daylayer works out the place (`core/window/tiling.cpp`) |
 | `App(id, what)` | Added 2026-12-22: quit, force quit (as GNOME's "not responding" dialog), hide or restart the app of a `.desktop` file |
 | `BlockApps(ids)` | Added 2026-12-22: quits these apps now and whenever they start, until the list is empty or Daylayer leaves the bus; focus time uses it |

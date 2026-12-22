@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "zones.h"
+
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QRect>
 #include <QRectF>
@@ -38,26 +41,42 @@ struct OwnPlace {
 // that depend on the window (WRK-052).
 [[nodiscard]] QString placeOf(const QString& builtIn);
 
-// One window of a saved arrangement.
-struct LayoutWindow {
+// One window of a workspace.
+struct WorkspaceWindow {
     QString app;      // A .desktop file name.
     QString argument; // What to open in it: a link, a path or program arguments.
-    QString screen;   // As in OwnPlace; empty for the first.
+    QString screen;   // As in OwnPlace, or a monitorKeys() name; empty for the first.
     QRectF place;     // As parts of the screen's free area, 0 to 1.
     bool maximized = false;
+    int desktop = 0; // GNOME's, from 1; 0 for the one shown now.
 
-    bool operator==(const LayoutWindow&) const = default;
+    bool operator==(const WorkspaceWindow&) const = default;
 };
-// A saved arrangement of windows (WRK-053).
-struct Layout {
+// The user's saved set of apps with their places (WRK-053): what the app calls a workspace. A
+// layout is only places: see ZoneLayout.
+struct Workspace {
     QString name;
     QString others; // What happens to all other windows: "minimize", "close" or nothing.
-    QList<LayoutWindow> windows;
+    QList<WorkspaceWindow> windows;
+    QStringList monitors; // The screens it was saved with, by monitorKeys(); empty: not known.
+    // The windows for other sets of screens (WRK-078).
+    struct Variant {
+        QStringList monitors;
+        QList<WorkspaceWindow> windows;
 
-    bool operator==(const Layout&) const = default;
+        bool operator==(const Variant&) const = default;
+    };
+    QList<Variant> variants;
+
+    bool operator==(const Workspace&) const = default;
 };
-// The user's own window commands and layouts, as saved in one JSON file. ADR 0016's sessions can
-// use the same window entries: unknown fields are ignored when they are read.
+// The windows of `workspace` for these screens, in any order: the variant saved with them, or
+// those it was first saved with.
+[[nodiscard]] QList<WorkspaceWindow> windowsFor(const Workspace& workspace,
+                                                const QStringList& monitors);
+
+// The user's own window commands, workspaces and layouts, as saved in one JSON file; the last
+// session is a file of the same kind. Unknown fields are ignored when they are read.
 struct WindowBook {
     struct Command {
         QString name;
@@ -66,7 +85,9 @@ struct WindowBook {
         bool operator==(const Command&) const = default;
     };
     QList<Command> commands;
-    QList<Layout> layouts;
+    QList<Workspace> workspaces;
+    QList<ZoneLayout> layouts;
+    QHash<QString, QString> screenLayouts; // The id of a layout by monitorKeys() name.
 
     bool operator==(const WindowBook&) const = default;
 };

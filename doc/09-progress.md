@@ -485,7 +485,7 @@ Raycast gaps from [21-raycast-parity.md](21-raycast-parity.md) closed in the pal
 - Focus: SYS-050 to SYS-057 and NOT-030. The session's clock, typed lengths and categories are in `core/focus/focus.cpp` (`tests/unit/test_focus.cpp`), the rest in `app/launcher/focus_time.cpp`; the bar is `app/qml/capture/FocusBar.qml` in the recording toolbar's process.
 - System: SYS-058 to SYS-064. Logic in `core/desktop/` (`tests/unit/test_desktop.cpp`); `app/launcher/front_watch.cpp` quits unused apps and rests the keys, `app/launcher/desktop_extras.cpp` has the volume, games, year, Hyper key and dark schedule.
 - The companion gained `Screens`, `WatchFront`, the signals `Front` and `AppBlocked`, and more facts in `ListWindows` ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)). Until GNOME loads the new companion, what needs it says so.
-- Not built: website blocking (see `doc/modules/sys.md`), turning the screen off, a grid to pick a place with the mouse, moving halves on to the next screen, parameters for `daylayer run`, a quick press of Hyper, Lutris, Heroic and Bottles games, the year as a picture, session restore (ADR 0016).
+- Not built: website blocking (see `doc/modules/sys.md`), turning the screen off, a grid to pick a place with the mouse, moving halves on to the next screen, a quick press of Hyper, session restore (ADR 0016).
 
 **Not tested by hand.** Unit tested: the logic named above. Rendered offscreen: the focus bar and the new settings, light and dark. Run with test apps in a private headless GNOME 50 session with two screens (2026-12-22): a layout that starts two apps and places them, an own command, a blocked app being quit, notifications off in focus time and on in a pause, the bar's process starting and ending, an unused app being quit, the keys resting in a fullscreen window, Caps Lock as Hyper on and off (the GNOME option, not the key itself), dark mode at its time. Not run at all: saving the windows on screen, minimising or closing the other windows, snoozing, starting apps again, key presets, volume of apps, the Games page, and Hyper in a real shortcut.
 
@@ -507,7 +507,7 @@ Raycast gaps from [21-raycast-parity.md](21-raycast-parity.md), sections 2 to 7,
 
 NOT-050 to NOT-067, the Notes extension, off at first. The window is `app/qml/notes/NotesWindow.qml` with `app/notes.cpp` behind it; files and conflicts are in `core/notes/note_store.cpp`, the Markdown rules in `core/notes/note_text.cpp` (both in `tests/unit/test_notes.cpp`). Why the notes are in Documents, and the limits, are in [the module](modules/not.md#notes-window). The companion gained `notes-above`.
 
-- Not built: pasting or dragging pictures in, dragging list items, an emoji menu on `:`, a list of deleted notes (the desktop's trash has them), a setting for Escape, sync.
+- Pasting and dropping pictures, dragging list items, an emoji menu on `:` and a list of deleted notes came later on the same day (NOT-070 to NOT-073). Not built: a setting for Escape, sync.
 
 **Not tested:** by hand, on a real desktop or with a screen reader. The companion change was not run in GNOME; it takes effect after logging out and in.
 
@@ -524,9 +524,36 @@ The open rows of [21-raycast-parity.md](21-raycast-parity.md), sections 1, 8 to 
 
 Two new extensions, both off at first ([ADR 0022](adr/0022-local-reading-and-dictation.md), [AI module](modules/ai.md)):
 
+- Tools for the AI (AI-110 to AI-137, 2026-12-22): built-in tools, MCP servers, `daylayer mcp`, skills, projects, automations and web search, under ADR 0026 and 0027. Unit tested against stand-ins, and the chat window was run with a stand-in model that tries to act without leave: tools off, one tool off, refused, stopped, turned off meanwhile, with a file attached, with memory, and files outside the chosen folders. Not tested by hand. No real model, MCP server or search service was tried.
 - Text from pictures (AI-001 to AI-005, AI-016): Tesseract and zbarimg, if installed. From the screen, screenshots, the clipboard history, picture files and the image editor; an index on request for `text:`.
 - Dictation (AI-007, AI-026; AI-017 for speech models): `pw-record` and Whisper, if installed; a pill with level and time, tidy-up rules, own words, history on request. Typed through the companion as it is, else shown in the palette.
 
 Unit tested with small scripts in place of the four programs (`tests/unit/test_local_tools.cpp`, `test_picture_reader.cpp`, `test_dictation.cpp`); the model download with a local file. The pill and both settings pages were rendered offscreen, light and dark.
 
 **Not tested:** Tesseract, zbarimg, `whisper-cli` and `whisper` themselves (none was installed), how well they read or hear, a real microphone, a real model download, typing into an app, the overlay, and anything by hand. Package names for Fedora and Arch are not checked.
+
+## Layouts, workspaces and tiling — 2026-12-22
+
+- [ADR 0028](adr/0028-tiling-in-the-companion.md), WRK-070 to WRK-087 and the older ones named in [the module](modules/wrk.md). Places, templates, lines, monitor names, rules, automatic tiles and windows that come back are in `core/window/zones.cpp`; the file is that of the workspaces (`core/window/layout.cpp`). `app/launcher/tiling.cpp` tells the companion what to do and follows the windows. The companion's part is `extensions/gnome-shell/companion@daylayer.io/tiling.js`.
+- Windows: `app/qml/settings/WindowsSettings.qml`, `WorkspaceCard.qml` and the layout editor, `app/qml/windows/LayoutEditor.qml`.
+- The last session (ADR 0016, step 1, only apps and places): saved while windows change, offered at the next login. It does not ask the session manager to be told before logout.
+- **Run** in a private headless GNOME Shell 50.1 with two screens, test apps, and a virtual mouse and keyboard: dragging to an edge, with Ctrl, onto the bar and to the top; Escape; the earlier size on dragging away; the picker; "What goes here?"; three neighbours resizing; the border; the keyboard mode; the start panel; "Try it"; moving to a desktop; restore; and GNOME's edge tiling put back when turned off, when Daylayer leaves and after a crash.
+- **Rendered** offscreen with stand-in data, light and dark: the Windows page and the editor, with a line dragged.
+- **Not tested by hand.** Not run at all: real monitors plugged in and out, a login with a saved session, automatic tiling and app rules together with the app.
+
+## Raycast's smaller gaps — 2026-12-22
+
+CMD-130 to CMD-148, NOT-070 to NOT-073, SYS-070 to SYS-072 and AI-150 to AI-156. What is still missing, and why, is in [23-not-possible.md](23-not-possible.md).
+
+- Palette: learned words, recent files, arguments beside the search text, back to the start, order of the fallbacks, headings in the actions, app keys that hide the app, script modes, values for `daylayer run`.
+- Settings: temperature unit, own currency, proxy, an icon in the panel over D-Bus (`app/tray_icon.cpp`, StatusNotifierItem; no new library).
+- Notes, calendar, cards, themes, games and the year's picture, as their modules list them.
+- Dictation: rewriting through the AI answers feature, off at first. The model gets the dictated text, the user's words, instructions and the style of the app, but not the app's name. When it fails or takes longer than 45 seconds, the text is used as it was said.
+
+Unit tests cover the logic in `core/`. **Not tested:** anything by hand; the panel icon on a real desktop; a real proxy; guests with a real calendar server (the event names no organizer, which some servers may refuse); Lutris, Heroic and Bottles; dictation with a real model; the companion's part of app keys and styles.
+
+## AI chat, attachments and memory — 2026-12-22
+
+AI-080 to AI-097 ([AI module](modules/ai.md#attachments-the-screen-long-chats-and-memory-ai-080-to-ai-097), [ADR 0025](adr/0025-attachments-screen-and-memory.md)): attachments, questions about the screen, Quick Fix with the changed words, find, branch, archive, deleted chats, a waiting follow-up, summaries of long chats, effort and creativity, a list of models, Ollama's server on demand, a model per place, memory from chats, icons and tags. The companion gained `chat-above` and `chat-below`.
+
+**Not tested:** anything by hand, and any real model. It was built on 2026-12-22, its unit tests pass, and the chat window was run with a stand-in server.

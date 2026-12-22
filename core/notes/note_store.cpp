@@ -8,9 +8,12 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QStandardPaths>
 #include <QStringDecoder>
+#include <QUrl>
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace daylayer::core {
@@ -21,6 +24,10 @@ namespace {
 
 constexpr qint64 kLargest = qint64{4} << 20; // Bytes; a larger file is not a note.
 const QString kStamp = u"yyyy-MM-dd HH-mm-ss"_s;
+
+QString trashFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/Trash"_s;
+}
 
 std::optional<QString> textOf(const QString& path) {
     QFile file(path);
@@ -134,6 +141,52 @@ QString NoteStore::settleName(const QString& file, const QString& title) const {
 
 bool NoteStore::moveToTrash(const QString& file) const {
     return QFile::moveToTrash(path(file));
+}
+
+QList<NoteStore::Deleted> NoteStore::deleted() const {
+    QList<Deleted> result;
+    const QString trash = trashFolder();
+    const QFileInfoList infos =
+        QDir(trash + u"/info"_s).entryInfoList({u"*.trashinfo"_s}, QDir::Files);
+    for (const QFileInfo& info : infos) {
+        const QStringList lines =
+            textOf(info.filePath()).value_or(QString()).split(u'\n', Qt::SkipEmptyParts);
+        const auto valueOf = [&lines](const QString& key) {
+            const auto line = std::ranges::find_if(
+                lines, [&key](const QString& one) { return one.startsWith(key); });
+            return line == lines.end() ? QString() : line->sliced(key.size()).trimmed();
+        };
+        const QFileInfo was(QUrl::fromPercentEncoding(valueOf(u"Path="_s).toUtf8()));
+        const QString trashed = info.completeBaseName();
+        const QFileInfo file(trash + u"/files/"_s + trashed);
+        if (was.path() != QDir::cleanPath(m_folder) || was.suffix() != u"md" || !file.isFile() ||
+            file.size() > kLargest) {
+            continue;
+        }
+        if (const std::optional<QString> text = textOf(file.filePath())) {
+            result.append(
+                {.trashed = trashed,
+                 .file = was.fileName(),
+                 .title = noteTitle(*text),
+                 .text = *text,
+                 .when = QDateTime::fromString(valueOf(u"DeletionDate="_s), Qt::ISODate)});
+        }
+    }
+    std::ranges::sort(result, std::ranges::greater(), &Deleted::when);
+    return result;
+}
+
+QString NoteStore::restore(const Deleted& note) const {
+    QString name = QFileInfo::exists(path(note.file))
+                       ? freeName(QFileInfo(note.file).completeBaseName())
+                       : note.file;
+    const QString trashed = QFileInfo(note.trashed).fileName();
+    if (!QDir().mkpath(m_folder) ||
+        !QFile::rename(trashFolder() + u"/files/"_s + trashed, path(name))) {
+        return {};
+    }
+    QFile::remove(trashFolder() + u"/info/"_s + trashed + u".trashinfo"_s);
+    return name;
 }
 
 QString NoteStore::freeName(const QString& base) const {

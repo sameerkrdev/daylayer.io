@@ -14,6 +14,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QSet>
 
+#include <algorithm>
 #include <chrono>
 #include <memory>
 
@@ -46,6 +47,10 @@ QList<PaletteItem> Launcher::widgets() {
         PaletteItem card;
         if (id == u"next" && preferences::extensionOn(u"calendar"_s)) {
             card = nextEventCard();
+        } else if (id == u"schedule" && preferences::extensionOn(u"calendar"_s)) {
+            card = scheduleCard();
+        } else if (id == u"notes" && preferences::extensionOn(u"notes"_s)) {
+            card = notesCard();
         } else if (id == u"media" && preferences::extensionOn(u"systemCommands"_s)) {
             card = mediaCard();
         } else if (id == u"focus" && preferences::extensionOn(u"everyday"_s)) {
@@ -97,6 +102,52 @@ PaletteItem Launcher::nextEventCard() {
     card.subtitle =
         startsText(event) + u" · "_s + QLocale().toString(event.start.time(), QLocale::ShortFormat);
     card.actions << all;
+    return card;
+}
+
+PaletteItem Launcher::scheduleCard() {
+    const PaletteAction all = openPageAction(tr("My schedule"), u"page.schedule"_s);
+    QList<core::CalendarEvent> today = m_calendar.upcoming();
+    today.removeIf([](const core::CalendarEvent& event) {
+        return event.allDay || event.start.date() > QDate::currentDate();
+    });
+    PaletteItem card =
+        item({}, tr("%n more event(s) today", nullptr, static_cast<int>(today.size())),
+             u"icon:calendar"_s, {all});
+    card.subtitle = tr("Today");
+    if (!m_calendar.isAvailable()) {
+        card.title = tr("No calendars");
+    } else if (today.isEmpty()) {
+        card.title = tr("Nothing more today");
+    } else {
+        const auto last = std::ranges::max(today, {}, &core::CalendarEvent::end).end;
+        card.subtitle = tr("Until %1").arg(QLocale().toString(last.time(), QLocale::ShortFormat));
+    }
+    return card;
+}
+
+PaletteItem Launcher::notesCard() {
+    const PaletteAction all = openPageAction(tr("Search notes"), u"page.search-notes"_s);
+    const QList<Notes::Found> notes = m_notes.search({});
+    if (notes.isEmpty()) {
+        PaletteItem card = item({}, tr("No notes yet"), u"icon:note"_s, {all});
+        card.subtitle = tr("Notes");
+        return card;
+    }
+    const core::Note note = std::ranges::max(notes, {}, [](const Notes::Found& found) {
+                                return found.note.modified;
+                            }).note;
+    PaletteItem card = item({}, note.title, u"icon:note"_s,
+                            {{.title = tr("Open"),
+                              .icon = u"play"_s,
+                              .run =
+                                  [this, file = note.file] {
+                                      m_palette.hide();
+                                      m_notes.show(file);
+                                      return QString();
+                                  }},
+                             all});
+    card.subtitle = tr("Last note");
     return card;
 }
 

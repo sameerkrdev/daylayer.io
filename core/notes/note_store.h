@@ -44,6 +44,21 @@ public:
     [[nodiscard]] QString settleName(const QString& file, const QString& title) const;
     [[nodiscard]] bool moveToTrash(const QString& file) const;
 
+    // A note of this folder in the desktop's trash.
+    struct Deleted {
+        QString trashed; // Its name in the trash.
+        QString file;    // As it was called.
+        QString title;
+        QString text;
+        QDateTime when;
+    };
+    // The newest first. shortcut: only the trash of the home folder; look in ".Trash-<uid>" of
+    // other drives when people keep their notes there.
+    [[nodiscard]] QList<Deleted> deleted() const;
+    // Puts it back, under a free name when its own is taken by now. Its name, or empty when that
+    // failed.
+    [[nodiscard]] QString restore(const Deleted& note) const;
+
 private:
     [[nodiscard]] QString freeName(const QString& base) const;
 

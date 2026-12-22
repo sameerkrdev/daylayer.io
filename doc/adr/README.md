@@ -28,3 +28,7 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0022](0022-local-reading-and-dictation.md) | Reading pictures and dictation with optional local programs | Accepted |
 | [0023](0023-snippet-expansion.md) | Expanding snippets as their keyword is typed | Accepted |
 | [0024](0024-typing-answers-and-translations.md) | Typing answers, translations and snippets into the app | Accepted |
+| [0025](0025-attachments-screen-and-memory.md) | What goes along with a question to the AI, and what is remembered | Accepted |
+| [0026](0026-ai-tools-and-permissions.md) | Tools for the AI, and who allows them | Accepted |
+| [0027](0027-automations-and-daylayer-as-server.md) | Automations, and Daylayer as an MCP server | Accepted |
+| [0028](0028-tiling-in-the-companion.md) | Tiling and layouts through the companion | Accepted |

@@ -561,6 +561,66 @@ QString plainNote(const QString& text) {
     return result.join(u'\n');
 }
 
+qsizetype noteItemStart(const QString& text, qsizetype position) {
+    const qsizetype at = std::clamp<qsizetype>(position, 0, text.size());
+    const Lines line = linesOf(text, at, at);
+    return listPattern().match(line.list.constFirst()).hasMatch() ? line.from : -1;
+}
+
+std::optional<NoteEdit> moveNoteItem(const QString& text, qsizetype from, qsizetype to) {
+    const qsizetype start = noteItemStart(text, from);
+    if (start < 0) {
+        return std::nullopt;
+    }
+    const auto indent = [](const QString& line) {
+        const auto* const letter = std::ranges::find_if(line, [](QChar c) { return !c.isSpace(); });
+        return letter - line.begin();
+    };
+    const Lines item = linesOf(text, start, start);
+    const qsizetype own = indent(item.list.constFirst());
+    qsizetype end = item.to; // Of the last line that moves along.
+    while (end < text.size()) {
+        const Lines next = linesOf(text, end + 1, end + 1);
+        const QString& line = next.list.constFirst();
+        if (line.trimmed().isEmpty() || indent(line) <= own) {
+            break;
+        }
+        end = next.to;
+    }
+    if (to >= text.size() && !text.endsWith(u'\n')) { // After the last line.
+        if (end == text.size()) {
+            return std::nullopt;
+        }
+        const QString passed = text.sliced(end + 1);
+        const qsizetype at = start + passed.size() + 1;
+        return NoteEdit{.from = start,
+                        .length = text.size() - start,
+                        .text = passed + u'\n' + text.sliced(start, end - start),
+                        .selectionStart = at,
+                        .selectionEnd = text.size()};
+    }
+    const qsizetype place = std::clamp<qsizetype>(to, 0, text.size());
+    const Lines target = linesOf(text, place, place);
+    if (target.from >= start && target.from <= end + 1) {
+        return std::nullopt;
+    }
+    const QString moved = text.sliced(start, end - start);
+    if (target.from < start) {
+        return NoteEdit{.from = target.from,
+                        .length = end - target.from,
+                        .text = moved + u'\n' + text.sliced(target.from, start - 1 - target.from),
+                        .selectionStart = target.from,
+                        .selectionEnd = target.from + moved.size()};
+    }
+    const QString passed = text.sliced(end + 1, target.from - end - 2);
+    const qsizetype at = start + passed.size() + 1;
+    return NoteEdit{.from = start,
+                    .length = target.from - 1 - start,
+                    .text = passed + u'\n' + moved,
+                    .selectionStart = at,
+                    .selectionEnd = at + moved.size()};
+}
+
 QString noteTitle(const QString& text) {
     constexpr qsizetype kLongest = 100;
     for (const auto& line : QStringView(text).split(u'\n')) {

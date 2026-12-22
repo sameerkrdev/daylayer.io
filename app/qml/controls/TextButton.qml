@@ -44,6 +44,7 @@ Rectangle {
             visible: button.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: button.text
+            textFormat: Text.PlainText
             color: button.primary ? Tokens.onAccent : Tokens.text
             font.pointSize: Tokens.textHint
             font.weight: Font.Medium

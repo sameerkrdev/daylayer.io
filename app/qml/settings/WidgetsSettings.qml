@@ -13,6 +13,8 @@ Column {
     // [icon, name, what it shows, the feature it belongs to]
     readonly property var kinds: ({
             next: ["calendar", qsTr("Next event"), qsTr("Your next meeting today; Enter joins its call when it is near."), "calendar"],
+            schedule: ["calendar", qsTr("Today"), qsTr("How many events are left today and until when; Enter shows your schedule."), "calendar"],
+            notes: ["pen", qsTr("Notes"), qsTr("The note you changed last; Enter opens it."), "notes"],
             media: ["sound", qsTr("Now playing"), qsTr("The song or video; Enter plays or pauses it."), "systemCommands"],
             focus: ["timer", qsTr("Focus time"), qsTr("The minutes left, or a way to start."), "everyday"],
             reminders: ["bell", qsTr("Reminders"), qsTr("The next timer or reminder."), "everyday"],

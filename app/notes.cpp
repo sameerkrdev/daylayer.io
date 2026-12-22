@@ -14,8 +14,10 @@
 #include <QDate>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QImage>
 #include <QLocale>
 #include <QMimeData>
 #include <QQmlComponent>
@@ -54,6 +56,14 @@ QString textOf(const QTextDocument& document) {
     return document.toRawText()
         .replace(QChar::ParagraphSeparator, u'\n')
         .replace(QChar::LineSeparator, u'\n');
+}
+
+QString pictureLink(const QUrl& file) {
+    QString name = QFileInfo(file.toLocalFile()).completeBaseName();
+    name.remove(u'[').remove(u']');
+    QString link = file.toString(QUrl::FullyEncoded);
+    link.replace(u'(', u"%28"_s).replace(u')', u"%29"_s);
+    return u"![%1](%2)"_s.arg(name, link);
 }
 
 bool hasEvery(const QStringList& terms, const QString& text) {
@@ -513,6 +523,10 @@ QPoint Notes::format(const QString& what, int start, int end) {
     const std::optional<core::NoteEdit> edit = what == u"enter"
                                                    ? core::continueNote(text, start)
                                                    : core::formatNote(text, start, end, what);
+    return apply(edit);
+}
+
+QPoint Notes::apply(const std::optional<core::NoteEdit>& edit) {
     if (!edit) {
         return {-1, -1};
     }
@@ -570,16 +584,106 @@ void Notes::exportAs(const QString& format) {
     setMessage((saved ? tr("Saved %1") : tr("Could not write %1.")).arg(path));
 }
 
+int Notes::listItemAt(int position) const {
+    return m_document.isNull()
+               ? -1
+               : static_cast<int>(core::noteItemStart(textOf(*m_document), position));
+}
+
+QPoint Notes::moveItem(int from, int to) {
+    return m_document.isNull() ? QPoint(-1, -1)
+                               : apply(core::moveNoteItem(textOf(*m_document), from, to));
+}
+
+QVariantList Notes::emoji(const QString& word) {
+    constexpr qsizetype kMost = 8;
+    if (m_emoji.isEmpty()) {
+        QFile file(u":/daylayer/emoji.tsv"_s);
+        if (file.open(QIODevice::ReadOnly)) {
+            m_emoji = QString::fromUtf8(file.readAll()).split(u'\n', Qt::SkipEmptyParts);
+        }
+    }
+    // Names that start with the word first, then any name or search word that does.
+    QVariantList first;
+    QVariantList others;
+    const QString start = word.toLower();
+    for (const QString& line : std::as_const(m_emoji)) {
+        const QStringList fields = line.split(u'\t');
+        if (fields.size() < 3 || fields.at(2) == u"symbol") {
+            continue;
+        }
+        const QVariantMap one{{u"text"_s, fields.at(0)}, {u"name"_s, fields.at(1)}};
+        if (fields.at(1).startsWith(start, Qt::CaseInsensitive)) {
+            first.append(one);
+        } else if ((u' ' + fields.at(1) + u' ' + fields.at(2))
+                       .contains(u' ' + start, Qt::CaseInsensitive)) {
+            others.append(one);
+        }
+        if (first.size() >= kMost) {
+            break;
+        }
+    }
+    first << others;
+    return first.first(std::min(first.size(), kMost));
+}
+
+bool Notes::pastePicture() {
+    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+    if (data == nullptr) {
+        return false;
+    }
+    if (data->hasUrls()) {
+        return addPictures(data->urls());
+    }
+    if (!data->hasImage() || data->hasText()) {
+        return false; // Office programs add a picture of the text they copy.
+    }
+    const auto picture = qvariant_cast<QImage>(data->imageData());
+    const QString name = u"picture-"_s +
+                         QDateTime::currentDateTime().toString(u"yyyy-MM-dd-HHmmss-zzz"_s) +
+                         u".png"_s;
+    const QString folder = m_store.folder() + u"/pictures"_s;
+    if (picture.isNull() || !QDir().mkpath(folder) || !picture.save(folder + u'/' + name)) {
+        setMessage(tr("Could not write to %1.").arg(folder));
+        return true;
+    }
+    emit insertWanted(u"![%1](pictures/%2)"_s.arg(tr("Picture"), name));
+    return true;
+}
+
+bool Notes::addPictures(const QList<QUrl>& urls) {
+    static const QStringList kinds{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
+    QStringList links;
+    for (const QUrl& url : urls) {
+        if (url.isLocalFile() && kinds.contains(QFileInfo(url.toLocalFile()).suffix().toLower())) {
+            links << pictureLink(url);
+        }
+    }
+    if (links.isEmpty()) {
+        return false;
+    }
+    emit insertWanted(links.join(u'\n'));
+    return true;
+}
+
+QList<core::NoteStore::Deleted> Notes::deleted() {
+    useFolder();
+    return m_store.deleted();
+}
+
+QString Notes::restore(const core::NoteStore::Deleted& note) {
+    const QString file = m_store.restore(note);
+    if (file.isEmpty()) {
+        return tr("Could not put the note back.");
+    }
+    show(file);
+    return {};
+}
+
 void Notes::choosePicture() {
     platform::chooseFile(
         this, tr("Add a picture"), false,
-        [this](const QUrl& url) {
-            QString name = QFileInfo(url.toLocalFile()).completeBaseName();
-            name.remove(u'[').remove(u']');
-            QString link = url.toString(QUrl::FullyEncoded);
-            link.replace(u'(', u"%28"_s).replace(u')', u"%29"_s);
-            emit insertWanted(u"![%1](%2)"_s.arg(name, link));
-        },
+        [this](const QUrl& url) { emit insertWanted(pictureLink(url)); },
         [this] {
             if (!m_window.isNull()) {
                 m_window->requestActivate();

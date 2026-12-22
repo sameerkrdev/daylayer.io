@@ -47,10 +47,14 @@ set(shared_qml
     qml/controls/TextButton.qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
+    qml/ai/AttachMenu.qml
+    qml/ai/AttachmentCards.qml
     qml/ai/ChatMessage.qml
     qml/ai/ChatView.qml
     qml/palette/Palette.qml
     qml/palette/PaletteAnswer.qml
+    qml/palette/ArgumentField.qml
+    qml/palette/ArgumentFields.qml
     qml/palette/PaletteActions.qml
     qml/palette/PaletteIcon.qml
     qml/palette/PalettePreview.qml
@@ -63,6 +67,11 @@ if(LINUX)
     set(capture_qml
         qml/ai/ChatWindow.qml
         qml/ai/ModelPicker.qml
+        qml/ai/SummaryCard.qml
+        qml/ai/ToolCards.qml
+        qml/ai/ToolMentions.qml
+        qml/settings/AiMemory.qml
+        qml/settings/AiModels.qml
         qml/capture/CaptureOverlay.qml
         qml/capture/DictationPill.qml
         qml/capture/FocusBar.qml
@@ -85,9 +94,14 @@ if(LINUX)
         qml/notes/NotesWindow.qml
         qml/picker/PickerWindow.qml
         qml/settings/AboutPage.qml
+        qml/settings/AiAutomations.qml
         qml/settings/AiEntries.qml
+        qml/settings/AiProjects.qml
         qml/settings/AiProviders.qml
+        qml/settings/AiServers.qml
         qml/settings/AiSettings.qml
+        qml/settings/AiToolList.qml
+        qml/settings/AiToolSettings.qml
         qml/settings/AppsSettings.qml
         qml/settings/BackupPage.qml
         qml/settings/CalculatorSettings.qml
@@ -125,17 +139,27 @@ if(LINUX)
         qml/settings/WelcomeTour.qml
         qml/settings/WidgetsSettings.qml
         qml/settings/WindowsSettings.qml
+        qml/settings/WorkspaceCard.qml
+        qml/windows/LayoutEditor.qml
+        qml/windows/ZonePicture.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
         qml/studio/StudioWindow.qml
         qml/translate/TranslateWindow.qml
     )
-    set(capture_sources ai/ai.cpp ai/ai.h ai/answer.cpp ai/answer.h ai/answer_html.cpp ai/answer_html.h
-        ai/secrets.cpp ai/secrets.h launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
+    set(capture_sources ai/ai.cpp ai/ai.h ai/ai_attachments.cpp ai/ai_memory.cpp ai/ai_models.cpp
+        ai/ai_parts.h ai/answer.cpp ai/answer.h ai/answer_html.cpp ai/answer_html.h
+        ai/secrets.cpp ai/secrets.h
+        ai/tools/ai_tools.cpp ai/tools/ai_tools.h ai/tools/automations.cpp ai/tools/automations.h
+        ai/tools/built_in_tools.cpp ai/tools/built_in_tools.h
+        ai/tools/mcp_connection.cpp ai/tools/mcp_connection.h
+        ai/tools/tool_run.cpp ai/tools/tool_run.h ai/tools/tool_server.cpp ai/tools/tool_server.h
+        launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
         dictation/dictation.cpp dictation/dictation.h
         dictation/dictation_history.cpp dictation/dictation_history.h
+        dictation/media_pause.cpp dictation/media_pause.h
         speech_models.cpp speech_models.h
         local_tools.cpp local_tools.h program_job.cpp program_job.h
         vision/picture_reader.cpp vision/picture_reader.h vision/text_index.cpp vision/text_index.h
@@ -150,19 +174,20 @@ if(LINUX)
         launcher/launch.cpp launcher/launch.h launcher/launcher.cpp launcher/launcher.h
         launcher/launcher_local.cpp launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
         launcher/lookup.cpp launcher/lookup.h
-        launcher/lists.cpp launcher/palette_item.h
+        launcher/lists.cpp launcher/palette_item.h launcher/script_lines.cpp launcher/script_lines.h
         launcher/notes_page.cpp
         launcher/preview.cpp launcher/preview.h
         launcher/program_search.cpp launcher/program_search.h launcher/reminders.cpp launcher/reminders.h
         launcher/sources.h launcher/system_commands.cpp
-        launcher/text_page.cpp launcher/text_page.h launcher/tool_host.h
+        launcher/text_page.cpp launcher/text_page.h launcher/tiling.cpp launcher/tiling.h launcher/tool_host.h
         launcher/web.cpp launcher/web.h launcher/window_tools.cpp launcher/window_tools.h
+        launcher/year_picture.cpp launcher/year_picture.h
         markup_painter.cpp
         backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
-        markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h output_files.h preferences.h helper_path.h recording_devices.cpp
+        markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h network_proxy.cpp network_proxy.h output_files.h preferences.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
         picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h studio.cpp studio.h
-        translate_window.cpp translate_window.h)
+        translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h)
 endif()
 
 qt_add_qml_module(daylayer
@@ -201,6 +226,12 @@ qt_add_resources(daylayer extension_pictures PREFIX /daylayer/extensions
           ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-emoji.png
           ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-sites.png
           ${PROJECT_SOURCE_DIR}/site/.gitbook/assets/palette-text.png)
+
+# The user guide, for the AI's tool that searches it (AI-127).
+file(GLOB_RECURSE manual_pages CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/site/*.md)
+list(FILTER manual_pages EXCLUDE REGEX "/SUMMARY\\.md$")
+qt_add_resources(daylayer manual PREFIX /daylayer/manual BASE ${PROJECT_SOURCE_DIR}/site
+    FILES ${manual_pages})
 
 # Figtree, the font of the interface; see data/fonts/LICENSE.Figtree.
 qt_add_resources(daylayer fonts PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/fonts

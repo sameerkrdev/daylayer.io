@@ -27,6 +27,8 @@ class AiNetwork : public QObject {
 
 public:
     using QObject::QObject;
+    ~AiNetwork() override;
+    Q_DISABLE_COPY_MOVE(AiNetwork)
     using Ready = std::function<void(const QNetworkRequest&, const QString& problem)>;
 
     // A request with the provider's key in it; the key may have to be asked for.
@@ -34,9 +36,23 @@ public:
                         const Ready& done);
     QNetworkReply* get(const QNetworkRequest& request);
     QNetworkReply* post(const QNetworkRequest& request, const QByteArray& body);
-    // The models that the provider offers. Nothing calls back once `context` is gone.
+    // For Ollama's api/delete, which takes a body.
+    QNetworkReply* remove(const QNetworkRequest& request, const QByteArray& body);
+    // The models that the provider offers, and what it says about them. Nothing calls back once
+    // `context` is gone.
+    struct Models {
+        QStringList names;
+        QHash<QString, core::AiModelInfo> infos;
+        bool refused = false; // Nothing listens there.
+    };
     void listModels(const core::AiProvider& provider, QObject* context,
-                    const std::function<void(const QStringList&, const QString& problem)>& done);
+                    const std::function<void(const Models&, const QString& problem)>& done);
+    // Whether `provider` is Ollama at its usual address and installed: startOllama() helps when
+    // nothing listens there.
+    [[nodiscard]] static bool canStart(const core::AiProvider& provider);
+    // Runs `ollama serve`, for this computer only, until Daylayer ends (AI-093). `done` runs once
+    // it answers, or with a problem.
+    void startOllama(QObject* context, const std::function<void(const QString& problem)>& done);
 
     // What went wrong, in words, with what the server said (`body`); empty when nothing did.
     [[nodiscard]] static QString problemOf(const core::AiProvider& provider,
@@ -47,27 +63,39 @@ public:
 private:
     void useProxyFor(const QUrl& url);
 
+    void waitForOllama(QObject* context, int left,
+                       const std::function<void(const QString& problem)>& done);
+
     QNetworkAccessManager m_manager;
+    QProcess* m_ollama = nullptr; // The server that Daylayer started.
 };
 
 // One answer, as it arrives. It starts by itself; finished() always comes, unless it is deleted
-// first, which stops it.
+// first, which stops it. With useTools(), the model may want tools on the way: toolsWanted() tells
+// which, and goOn() gives it their answers.
 class AiAnswer : public QObject {
     Q_OBJECT
 
 public:
     // An empty `model` is the server's first one, on this computer only.
     AiAnswer(AiNetwork& network, core::AiProvider provider, QString model,
-             QList<core::AiMessage> messages, QObject* parent);
+             QList<core::AiMessage> messages, QObject* parent, core::AiOptions options = {});
     ~AiAnswer() override;
     Q_DISABLE_COPY_MOVE(AiAnswer)
 
+    // Right after it is made: it starts only with useTools(). Claude's command line has none
+    // (ADR 0017).
+    void waitForTools() { m_held = true; }
+    void useTools(const QJsonArray& tools);
+    // One "tool" message for each call; without `more`, the model has to answer now.
+    void goOn(const QList<core::AiMessage>& results, bool more);
     void stop();
     [[nodiscard]] const QString& text() const { return m_text; }
     [[nodiscard]] const QString& model() const { return m_model; }
 
 signals:
     void grew();
+    void toolsWanted(const QList<daylayer::core::AiToolCall>& calls);
     // `problem` is empty when the answer is whole.
     void finished(const QString& problem);
 
@@ -75,6 +103,8 @@ private:
     void start();
     void chooseModel();
     void ask();
+    // Starts Ollama, which does not listen, and then does `again`. False when it cannot.
+    bool wake(const std::function<void()>& again);
     void askClaude();
     void read(const QByteArray& bytes);
     void finish(QString problem);
@@ -83,11 +113,18 @@ private:
     core::AiProvider m_provider;
     QString m_model;
     QList<core::AiMessage> m_messages;
+    core::AiOptions m_options;
     core::AiStream m_stream;
     QPointer<QNetworkReply> m_reply;
     QProcess* m_process = nullptr;
     QByteArray m_errors; // What came instead of an answer.
     QString m_text;
+    bool m_woke = false;
+    qsizetype m_said = 0; // Where in m_text the model began after the last tools.
+    QJsonArray m_tools;
+    bool m_more = true; // Whether it may still use them.
+    bool m_held = false;
+    bool m_started = false;
     bool m_finished = false;
 };
 

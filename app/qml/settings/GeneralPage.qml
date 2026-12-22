@@ -194,6 +194,61 @@ Column {
             }
             Divider {}
             SettingRow {
+                icon: "back"
+                title: qsTr("Return to the start")
+                description: qsTr("How long the palette stays on the page and search it was on after it closes. Its shortcut brings that back until then.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("At once")
+                        },
+                        {
+                            value: "15",
+                            label: qsTr("15 s")
+                        },
+                        {
+                            value: "90",
+                            label: qsTr("90 s")
+                        },
+                        {
+                            value: "180",
+                            label: qsTr("3 min")
+                        }
+                    ]
+                    current: String(Preferences.paletteKeepSeconds)
+                    onChosen: value => Preferences.paletteKeepSeconds = Number(value)
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "search"
+                title: qsTr("Learned words")
+                description: qsTr("Daylayer counts which command you choose after a short word, to put it first next time. The counts stay on this computer and are not in backups.")
+
+                TextButton {
+                    text: qsTr("Forget them")
+                    onClicked: {
+                        page.backend.palette.forgetLearned();
+                        text = qsTr("Forgotten");
+                    }
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "grid"
+                title: qsTr("A key for an app also hides it")
+                description: qsTr("Pressed while the app is in front, its key hides the app's windows. Needs the GNOME extension.")
+
+                Toggle {
+                    checked: Preferences.appKeysHide
+                    label: qsTr("A key for an app also hides it")
+                    onToggled: value => Preferences.appKeysHide = value
+                }
+            }
+            Divider {}
+            SettingRow {
                 icon: "info"
                 title: qsTr("Tips")
                 description: qsTr("A tip at the foot of the palette while the search is empty. Each one shows once.")
@@ -304,6 +359,112 @@ Column {
     }
 
     SectionHeader {
+        text: qsTr("Region")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "weather"
+                title: qsTr("Temperature")
+                description: qsTr("For the weather.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "auto",
+                            label: qsTr("As my language")
+                        },
+                        {
+                            value: "c",
+                            label: "°C"
+                        },
+                        {
+                            value: "f",
+                            label: "°F"
+                        }
+                    ]
+                    current: Preferences.temperatureUnit
+                    onChosen: value => Preferences.temperatureUnit = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "calculator"
+                title: qsTr("My currency")
+                description: qsTr("An amount without “in”, such as 20 usd, is turned into this one. A code such as EUR; empty for the one of the computer's language.")
+
+                TextArea {
+                    implicitWidth: 90
+                    singleLine: true
+                    label: Qt.locale().currencySymbol(Locale.CurrencyIsoCode)
+                    text: Preferences.ownCurrency
+                    onEdited: text => Preferences.ownCurrency = text
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Network")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            id: network
+
+            readonly property bool typed: !["system", "none"].includes(Preferences.networkProxy)
+
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "link"
+                title: qsTr("Proxy")
+                description: qsTr("For what Daylayer itself asks on the network, after a change at once. System follows the http_proxy and no_proxy variables. Programs it starts, such as Claude Code, use their own.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "system",
+                            label: qsTr("System")
+                        },
+                        {
+                            value: "none",
+                            label: qsTr("None")
+                        },
+                        {
+                            value: "typed",
+                            label: qsTr("This one")
+                        }
+                    ]
+                    current: network.typed ? "typed" : Preferences.networkProxy
+                    onChosen: value => Preferences.networkProxy = value === "typed" ? "http://" : value
+                }
+            }
+            SettingRow {
+                visible: network.typed
+                icon: "pen"
+                title: qsTr("Its address")
+                description: qsTr("http://host:port or socks5://host:port, without a name and password. Until it is complete, Daylayer connects directly.")
+
+                TextArea {
+                    implicitWidth: 240
+                    singleLine: true
+                    label: "http://127.0.0.1:8080"
+                    text: Preferences.networkProxy
+                    onEdited: text => Preferences.networkProxy = text.trim() === "" ? "http://" : text.trim()
+                }
+            }
+        }
+    }
+
+    SectionHeader {
         text: qsTr("Windows and warnings")
     }
     Card {
@@ -334,6 +495,30 @@ Column {
                     checked: Preferences.confirmDeleting
                     label: qsTr("Ask before deleting")
                     onToggled: value => Preferences.confirmDeleting = value
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        visible: DesktopExtras.hasTray
+        text: qsTr("Panel")
+    }
+    Card {
+        visible: DesktopExtras.hasTray
+        width: parent.width
+
+        SettingRow {
+            icon: "monitor"
+            title: qsTr("Icon in the panel")
+            description: qsTr("Opens the palette with a click, with a small menu for the settings and to quit.")
+
+            Toggle {
+                checked: Preferences.trayIcon
+                label: qsTr("Icon in the panel")
+                onToggled: value => {
+                    Preferences.trayIcon = value;
+                    DesktopExtras.changed();
                 }
             }
         }

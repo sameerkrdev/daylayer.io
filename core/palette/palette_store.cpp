@@ -11,6 +11,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
+#include <numeric>
 #include <utility>
 
 namespace daylayer::core {
@@ -22,6 +24,10 @@ namespace {
 constexpr double kMaxUseScore = 30;
 constexpr double kPointsPerDoubling = 8;
 constexpr double kFadeDays = 30;
+constexpr qsizetype kLongestWord = 20; // Of what is learned from; a longer text is no shorthand.
+constexpr qsizetype kMostWords = 500;
+constexpr int kMostLearned = 60;
+constexpr int kPointsPerChoice = 20;
 
 QJsonArray toJson(const QList<PaletteStore::Entry>& entries) {
     QJsonArray array;
@@ -101,13 +107,56 @@ qsizetype addNew(QList<PaletteStore::Entry>& entries, const QList<PaletteStore::
     return count;
 }
 
+QString wordOf(const QString& query) {
+    return query.simplified().toLower();
+}
+
 } // namespace
 
 PaletteStore::PaletteStore(QString path) : m_path(std::move(path)) {
     QFile file(m_path);
     if (file.open(QIODevice::ReadOnly)) {
-        read(QJsonDocument::fromJson(file.readAll()).object());
+        const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+        read(root);
+        const QJsonObject learned = root.value(u"learned"_s).toObject();
+        for (auto word = learned.begin(); word != learned.end(); ++word) {
+            const QJsonObject counts = word.value().toObject();
+            for (auto it = counts.begin(); it != counts.end(); ++it) {
+                m_learned[word.key()].insert(it.key(), it.value().toInt());
+            }
+        }
     }
+}
+
+void PaletteStore::learn(const QString& query, const QString& id) {
+    const QString word = wordOf(query);
+    if (word.isEmpty() || word.size() > kLongestWord || id.isEmpty()) {
+        return;
+    }
+    if (!m_learned.contains(word) && m_learned.size() >= kMostWords) {
+        // The word that was used least makes room.
+        QString least;
+        int fewest = std::numeric_limits<int>::max();
+        for (auto it = m_learned.cbegin(); it != m_learned.cend(); ++it) {
+            const int uses = std::accumulate(it->cbegin(), it->cend(), 0);
+            if (uses < fewest) {
+                fewest = uses;
+                least = it.key();
+            }
+        }
+        m_learned.remove(least);
+    }
+    ++m_learned[word][id];
+    save();
+}
+
+int PaletteStore::learnedScore(const QString& query, const QString& id) const {
+    return std::min(kMostLearned, kPointsPerChoice * m_learned.value(wordOf(query)).value(id));
+}
+
+void PaletteStore::forgetLearned() {
+    m_learned.clear();
+    save();
 }
 
 void PaletteStore::recordUse(const QString& id, const QDateTime& now) {
@@ -165,6 +214,19 @@ void PaletteStore::setFallback(const QString& id, bool fallback) {
     save();
 }
 
+void PaletteStore::setFallbackOrder(const QStringList& order) {
+    m_fallbackOrder = order;
+    save();
+}
+
+void PaletteStore::setFallbackOff(const QString& key, bool off) {
+    m_fallbacksOff.removeAll(key);
+    if (off) {
+        m_fallbacksOff.append(key);
+    }
+    save();
+}
+
 void PaletteStore::setHidden(const QString& id, bool hidden) {
     m_hidden.removeAll(id);
     if (hidden) {
@@ -173,7 +235,9 @@ void PaletteStore::setHidden(const QString& id, bool hidden) {
     save();
 }
 
-void PaletteStore::setAlias(const QString& id, const QString& alias) {
+void PaletteStore::setAlias(const QString& id, const QString& typed) {
+    // Compared with a search that is simplified too, so "git  Hub" is found as "git hub".
+    const QString alias = typed.simplified();
     m_aliases.removeIf([&](const auto& it) {
         return it.key() == id || it.value().compare(alias, Qt::CaseInsensitive) == 0;
     });
@@ -299,6 +363,8 @@ void PaletteStore::read(const QJsonObject& root) {
     m_favorites = root.value(u"favorites"_s).toVariant().toStringList();
     m_hidden = root.value(u"hidden"_s).toVariant().toStringList();
     m_fallbacks = root.value(u"fallbacks"_s).toVariant().toStringList();
+    m_fallbackOrder = root.value(u"fallbackOrder"_s).toVariant().toStringList();
+    m_fallbacksOff = root.value(u"fallbacksOff"_s).toVariant().toStringList();
     const QJsonObject aliases = root.value(u"aliases"_s).toObject();
     for (auto it = aliases.begin(); it != aliases.end(); ++it) {
         m_aliases.insert(it.key(), it.value().toString());
@@ -344,6 +410,8 @@ QJsonObject PaletteStore::data() const {
             {u"favorites"_s, QJsonArray::fromStringList(m_favorites)},
             {u"hidden"_s, QJsonArray::fromStringList(m_hidden)},
             {u"fallbacks"_s, QJsonArray::fromStringList(m_fallbacks)},
+            {u"fallbackOrder"_s, QJsonArray::fromStringList(m_fallbackOrder)},
+            {u"fallbacksOff"_s, QJsonArray::fromStringList(m_fallbacksOff)},
             {u"aliases"_s, aliases},
             {u"links"_s, toJson(m_links)},
             {u"snippets"_s, toJson(m_snippets)},
@@ -361,7 +429,17 @@ void PaletteStore::save() const {
         return;
     }
     file.setPermissions(QFile::ReadOwner | QFile::WriteOwner); // Snippets may be private.
-    file.write(QJsonDocument(data()).toJson());
+    QJsonObject root = data();
+    QJsonObject learned;
+    for (auto word = m_learned.cbegin(); word != m_learned.cend(); ++word) {
+        QJsonObject counts;
+        for (auto it = word->cbegin(); it != word->cend(); ++it) {
+            counts.insert(it.key(), it.value());
+        }
+        learned.insert(word.key(), counts);
+    }
+    root.insert(u"learned"_s, learned);
+    file.write(QJsonDocument(root).toJson());
     if (!file.commit()) {
         qWarning("Could not save the palette's data.");
     }

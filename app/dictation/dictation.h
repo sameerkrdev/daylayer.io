@@ -47,6 +47,7 @@ public:
     [[nodiscard]] State state() const { return m_state; }
     [[nodiscard]] double level() const { return m_level; } // 0 to 1.
     [[nodiscard]] int seconds() const;
+    [[nodiscard]] int spokenSeconds() const { return m_spoken; } // Of the last recording.
 
 signals:
     void changed();
@@ -69,6 +70,7 @@ private:
     QElapsedTimer m_time;
     double m_level = 0;
     double m_loudest = 0;
+    int m_spoken = 0;
     int m_run = 0; // Which dictation this is, for a rewriter that answers late.
 };
 

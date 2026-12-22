@@ -46,10 +46,10 @@ double luminance(const QString& color) {
 } // namespace
 
 const QStringList& themeColorNames() {
-    static const QStringList names{u"canvas"_s,     u"side"_s,    u"surface"_s, u"elevated"_s,
-                                   u"selected"_s,   u"fill"_s,    u"chip"_s,    u"text"_s,
-                                   u"muted"_s,      u"border"_s,  u"error"_s,   u"accent"_s,
-                                   u"accentFill"_s, u"onAccent"_s};
+    static const QStringList names{u"canvas"_s,     u"side"_s,     u"surface"_s,   u"elevated"_s,
+                                   u"selected"_s,   u"fill"_s,     u"chip"_s,      u"text"_s,
+                                   u"muted"_s,      u"border"_s,   u"error"_s,     u"accent"_s,
+                                   u"accentFill"_s, u"onAccent"_s, u"surfaceEnd"_s};
     return names;
 }
 
@@ -120,15 +120,19 @@ double contrastRatio(const QString& one, const QString& other) {
 QList<LowContrast> lowContrast(const ThemeColors& colors) {
     static const QList<std::pair<QString, QStringList>> pairs{
         {u"text"_s,
-         {u"canvas"_s, u"side"_s, u"surface"_s, u"elevated"_s, u"selected"_s, u"fill"_s,
-          u"chip"_s}},
-        {u"muted"_s, {u"canvas"_s, u"side"_s, u"surface"_s, u"elevated"_s, u"selected"_s}},
-        {u"error"_s, {u"canvas"_s, u"surface"_s}},
-        {u"accent"_s, {u"canvas"_s, u"surface"_s}},
+         {u"canvas"_s, u"side"_s, u"surface"_s, u"elevated"_s, u"selected"_s, u"fill"_s, u"chip"_s,
+          u"surfaceEnd"_s}},
+        {u"muted"_s,
+         {u"canvas"_s, u"side"_s, u"surface"_s, u"elevated"_s, u"selected"_s, u"surfaceEnd"_s}},
+        {u"error"_s, {u"canvas"_s, u"surface"_s, u"surfaceEnd"_s}},
+        {u"accent"_s, {u"canvas"_s, u"surface"_s, u"surfaceEnd"_s}},
         {u"onAccent"_s, {u"accentFill"_s}}};
     QList<LowContrast> result;
     for (const auto& [front, backs] : pairs) {
         for (const QString& back : backs) {
+            if (back == u"surfaceEnd" && !colors.contains(back)) {
+                continue; // The palette has one colour, `surface`.
+            }
             const double ratio = contrastRatio(colors.value(front), colors.value(back));
             if (ratio < kEnough) {
                 result.append({.front = front, .back = back, .ratio = ratio});

@@ -31,6 +31,9 @@ Window {
     readonly property int headerHeight: 64
     readonly property int footerHeight: 52
     readonly property int edge: 18 // Room around the panel for its soft edge.
+    // Where the palette was when it closed, to be there again when it opens soon (CMD-134).
+    property bool resumes: false // Set by Palette::toggle() just before it shows the window.
+    property real closedAt: 0
     // Tips for the foot of the empty palette, each shown once (Preferences.paletteTip counts
     // them). One with an example types it in when clicked.
     readonly property var tips: [
@@ -87,7 +90,7 @@ Window {
     // Vim's keys take Ctrl+K.
     readonly property string actionKeys: Preferences.paletteListKeys === "vim" ? "Ctrl+Shift+K" : "Ctrl+K"
     // Whether Tab can turn the search into a question for the AI.
-    readonly property bool canAsk: Preferences.aiEnabled && !answer.shown && !paletteModel.onPage && input.text !== "" && !input.text.toLowerCase().startsWith("ask ")
+    readonly property bool canAsk: Preferences.aiEnabled && !argumentFields.visible && !answer.shown && !paletteModel.onPage && input.text !== "" && !input.text.toLowerCase().startsWith("ask ")
 
     // A button in the foot, as in Raycast: what it does, then its keys as caps.
 
@@ -120,9 +123,14 @@ Window {
     }
 
     function run(action) {
+        argumentFields.update();
         const all = root.chosenActions();
         if (action >= all.length)
             return;
+        if (action === 0 && argumentFields.visible && argumentFields.focusMissing()) {
+            panel.visible = false;
+            return; // The row needs what goes in there.
+        }
         const asks = all[action].confirm && (Preferences.confirmDeleting || !all[action].deletes);
         if (asks && root.confirming !== action) {
             panel.visible = false;
@@ -134,7 +142,10 @@ Window {
         panel.visible = false;
         if (!root.paletteModel.onPage && input.text.trim() !== "")
             root.searches = [input.text].concat(root.searches.filter(text => text !== input.text)).slice(0, 20);
-        const result = root.onWidget ? root.paletteModel.runWidget(widgetRow.current, action) : root.paletteModel.run(root.current, action);
+        const filled = action === 0 && argumentFields.visible;
+        const result = root.onWidget ? root.paletteModel.runWidget(widgetRow.current, action) : (filled ? root.paletteModel.runFields(root.current, argumentFields.values()) : root.paletteModel.run(root.current, action));
+        argumentFields.clear();
+        input.forceActiveFocus();
         root.statusText = result.message || "";
         if (result.hide)
             root.hide();
@@ -162,6 +173,14 @@ Window {
     function page(step) {
         const count = root.paletteModel.grid ? grid.count : list.count;
         root.select(Math.max(0, Math.min(count - 1, root.current + step * Preferences.paletteRows)));
+    }
+
+    // A space after a short name goes on to what its command asks for.
+    function goToFields() {
+        argumentFields.update();
+        const alias = root.currentRow?.alias ?? "";
+        if (argumentFields.visible && alias !== "" && alias.toLowerCase() === input.text.trim().toLowerCase())
+            argumentFields.focusAt(0);
     }
 
     function openActions() {
@@ -296,6 +315,12 @@ Window {
         return true;
     }
 
+    // Sends a question or a follow-up to the chat that shows.
+    function askMore() {
+        if (root.ai.send(answer.chatId, input.text))
+            input.clear();
+    }
+
     // While an AI's answer covers the results. The rest goes into the search field: a follow-up.
     function handleAnswerKey(event) {
         const control = (event.modifiers & Qt.ControlModifier) !== 0;
@@ -313,12 +338,15 @@ Window {
             else
                 root.closeAnswer();
         } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (input.text.trim() !== "" && !answer.busy) {
-                root.ai.send(answer.chatId, input.text);
-                input.clear();
+            if (input.text.trim() !== "") {
+                root.askMore();
             } else if (input.text.trim() === "" && answer.take()) {
                 root.hide();
             }
+        } else if (control && event.key === Qt.Key_V) {
+            return root.ai.attachCopiedPicture(answer.chatId); // Text goes into the field.
+        } else if (control && event.key === Qt.Key_U) {
+            answer.attach();
         } else if (control && event.key === Qt.Key_J) {
             answer.goOn();
             root.hide();
@@ -353,6 +381,7 @@ Window {
         const keys = root.paletteModel.keysText(event.key, event.modifiers);
         if (root.paletteModel.takesKeys && keys !== "") {
             input.text = keys;
+            saveKeys.restart();
             return true;
         }
         if (panel.visible)
@@ -412,6 +441,8 @@ Window {
                 const path = root.paletteModel.pathStep(list.currentIndex, event.key === Qt.Key_Backtab);
                 if (path !== "")
                     input.text = path;
+                else if (event.key === Qt.Key_Tab && argumentFields.visible)
+                    argumentFields.focusAt(0);
                 else if (event.key === Qt.Key_Tab)
                     root.askAi();
                 return true;
@@ -444,9 +475,20 @@ Window {
     visible: false
 
     onVisibleChanged: {
+        const stays = resumes && Date.now() - closedAt < Preferences.paletteKeepSeconds * 1000;
+        resumes = false;
         answer.close();
-        if (!visible)
+        if (!visible) {
+            closedAt = Date.now();
             return;
+        }
+        if (stays) {
+            panel.visible = false;
+            forget();
+            paletteModel.refresh();
+            input.forceActiveFocus();
+            return;
+        }
         panel.visible = false;
         previewing = false;
         expanded = false;
@@ -472,6 +514,15 @@ Window {
         if (!active && visible) {
             root.hide();
         }
+    }
+
+    // Keys pressed for a command are saved after a short pause, as with Enter (CMD-138).
+    Timer {
+        id: saveKeys
+
+        interval: 1500
+        onTriggered: if (root.visible && root.paletteModel.takesKeys && input.text !== "" && !panel.visible)
+            root.run(0)
     }
 
     onPreviewingChanged: updatePreview()
@@ -528,6 +579,20 @@ Window {
             anchors.fill: parent
             radius: Tokens.paletteRadius
             color: Tokens.surface
+            gradient: Qt.colorEqual(Tokens.surface, Tokens.surfaceEnd) ? null : themeGradient
+
+            Gradient {
+                id: themeGradient
+
+                GradientStop {
+                    position: 0
+                    color: Tokens.surface
+                }
+                GradientStop {
+                    position: 1
+                    color: Tokens.surfaceEnd
+                }
+            }
         }
 
         // Search field.
@@ -568,9 +633,10 @@ Window {
 
                 anchors.left: back.right
                 anchors.leftMargin: Tokens.padMedium
-                anchors.right: pageName.left
+                anchors.right: argumentFields.visible ? argumentFields.left : pageName.left
                 anchors.rightMargin: Tokens.padMedium
                 height: parent.height
+                echoMode: root.paletteModel.takesSecret ? TextInput.Password : TextInput.Normal
                 color: Tokens.text
                 selectionColor: Tokens.focus
                 selectedTextColor: Tokens.surface
@@ -578,8 +644,8 @@ Window {
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 Accessible.role: Accessible.EditableText
-                Accessible.name: answer.shown ? qsTr("Ask a follow-up") : root.paletteModel.placeholder
-                Accessible.description: qsTr("Up and Down choose a result, Enter runs it, %1 shows more actions, Tab asks the AI, Escape clears the search and then closes.").arg(root.actionKeys)
+                Accessible.name: answer.shown ? (answer.empty ? qsTr("Ask about it") : qsTr("Ask a follow-up")) : root.paletteModel.placeholder
+                Accessible.description: qsTr("Up and Down choose a result, Enter runs it, %1 shows more actions, Tab goes to what the result asks for or asks the AI, Escape clears the search and then closes.").arg(root.actionKeys)
 
                 onTextChanged: {
                     root.forget();
@@ -590,6 +656,8 @@ Window {
                     root.paletteModel.setQuery(text);
                     root.select(0);
                     list.positionViewAtBeginning();
+                    if (text.endsWith(" "))
+                        Qt.callLater(root.goToFields);
                 }
                 Keys.onPressed: event => {
                     event.accepted = root.handleKey(event);
@@ -604,6 +672,24 @@ Window {
                     elide: Text.ElideRight
                     font: input.font
                     Accessible.ignored: true
+                }
+            }
+            ArgumentFields {
+                id: argumentFields
+
+                anchors.right: pageName.left
+                anchors.rightMargin: Tokens.padMedium
+                anchors.verticalCenter: parent.verticalCenter
+                visible: fields.length > 0 && input.text !== "" && !root.onWidget && !answer.shown && !preview.covers
+                row: root.paletteModel.grid ? null : root.currentRow
+                onSubmitted: root.run(0)
+                onLeaving: {
+                    root.forget();
+                    input.forceActiveFocus();
+                }
+                onMoved: key => {
+                    input.forceActiveFocus();
+                    root.move(key);
                 }
             }
             // In the compact bar: the favourites, in the order that Alt+1 to 9 run them.
@@ -743,6 +829,7 @@ Window {
                     required property string alias
                     required property string enterText
                     required property string keys
+                    required property var fields
 
                     readonly property bool chosen: ListView.isCurrentItem && !root.onWidget
 
@@ -837,7 +924,10 @@ Window {
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
                         // Only when the mouse moves: results that change under it stay unchosen.
+                        // Nor while something is typed for the chosen one.
                         onPositionChanged: {
+                            if (argumentFields.typing)
+                                return;
                             widgetRow.current = -1;
                             list.currentIndex = row.index;
                         }
@@ -952,7 +1042,7 @@ Window {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: message.height + 2 * Tokens.padMedium
-                color: Tokens.surface
+                color: Tokens.surfaceEnd
 
                 Divider {
                     width: parent.width
@@ -995,6 +1085,8 @@ Window {
             height: results.height
             backend: root.ai
             onCopied: root.statusText = qsTr("Copied")
+            onSaid: text => root.statusText = text
+            onAttached: input.forceActiveFocus()
         }
 
         // Footer, as Raycast's two floating pills: on the left where you are, a short message or
@@ -1102,7 +1194,7 @@ Window {
                     spacing: Tokens.space
 
                     FooterAction {
-                        visible: answer.shown && (answer.busy || input.text === "")
+                        visible: answer.shown && !answer.empty && (answer.busy || input.text === "")
                         text: answer.busy ? qsTr("Stop") : (answer.types ? qsTr("Paste") : qsTr("Copy"))
                         keys: answer.busy ? "Esc" : "↵"
                         onActivated: {
@@ -1113,16 +1205,20 @@ Window {
                         }
                     }
                     FooterAction {
-                        visible: answer.shown && !answer.busy && input.text !== ""
+                        visible: answer.shown && input.text !== ""
                         text: qsTr("Ask")
                         keys: "↵"
-                        onActivated: {
-                            root.ai.send(answer.chatId, input.text);
-                            input.clear();
-                        }
+                        onActivated: root.askMore()
                     }
                     FooterAction {
-                        visible: answer.shown && !answer.busy
+                        visible: answer.shown
+                        text: qsTr("Attach")
+                        quiet: true
+                        keys: "Ctrl+U"
+                        onActivated: answer.attach()
+                    }
+                    FooterAction {
+                        visible: answer.shown && !answer.busy && !answer.empty
                         text: qsTr("Again")
                         quiet: true
                         keys: "Ctrl+R"

@@ -66,6 +66,10 @@ Settings {
     property string appsAlsoIn: "" // More folders with .desktop files and AppImages, one per line.
     property string scriptsAlsoIn: "" // More folders with scripts, one per line.
     property bool paletteFiles: true // File names in the results.
+    property bool paletteRecentFiles: false // The files opened last, while nothing is typed. Others may see them.
+    property bool appKeysHide: true // A key given to an app hides it when it is in front.
+    // Seconds that the palette stays where it was after it closes; 0 starts anew each time.
+    property int paletteKeepSeconds: 0
     // Folders the file search leaves out, one per line: a name, or a path that may start with ~/.
     // Leave out build output, caches, program data and system folders (see file_index.cpp).
     property bool filesLeaveOutUsual: true
@@ -98,10 +102,20 @@ Settings {
     property bool paletteHistory: false // The browsers' history can be searched.
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
     property string paletteAssistant: "auto" // auto, off, or a model such as claude or ollama/llama3.2
+    property string aiQuickModel: "" // For questions in the palette; empty for paletteAssistant.
+    property string aiChatModel: "" // For new chats in the window.
+    property string aiCommandModel: "" // For AI commands without a model of their own.
+    property string aiSendKey: "enter" // enter, or control for Ctrl+Enter.
+    property real aiZoom: 1 // The size of the text in chats.
+    property bool aiOnTop: false // The chat window stays over the others.
     property bool aiHistory: true // AI chats are saved on this computer.
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
     property int calculatorRemPixels: 16 // CSS pixels to the rem, for "2 rem in px".
     property string calculatorDecimal: "auto" // auto (the computer's language), point or comma
+    property string temperatureUnit: "auto" // auto (the computer's language), c or f
+    property string ownCurrency: "" // A code such as EUR, for "20 usd"; empty for the computer's.
+    property string networkProxy: "system" // system, none, or http://host:port or socks5://host:port
+    property bool trayIcon: false // Where the desktop shows such icons.
     property string translateFrom: "en" // ISO 639-1 codes, for "hello in german".
     property string translateTo: "de"
 
@@ -131,10 +145,29 @@ Settings {
     property bool dictationTidy: true // Leave out "um", put spaces and capitals right.
     property string dictationOutput: "type" // type or copy
     property bool dictationHistory: false
+    property string dictationRewrite: "none" // none, light or strong, by an AI model.
+    property string dictationRewriteModel: "" // Empty for the default of AI answers.
+    property string dictationInstructions: ""
+    property string dictationStyles: "" // "Slack: short and friendly", one app a line.
+    property bool dictationPauseMedia: false
 
     // Windows (settings/WindowsSettings.qml).
     property int windowsGap: 0 // Pixels around and between tiled windows.
     property bool windowsCycleHalves: true // A half run again becomes 2/3, then 1/3.
+    property bool windowsGapEdges: true // The gap is also at the screen's edges.
+    // Dragging windows (launcher/tiling.h); off until the user turns it on.
+    property bool windowsSnapEdges: false
+    property bool windowsSnapCtrl: false // Ctrl shows the places of the screen's layout.
+    property bool windowsSnapBar: true // Layouts at the top; only with one of the two above.
+    property bool windowsFill: true // "What goes here?"; only with one of the two above.
+    property bool windowsNeighbours: false
+    property bool windowsBorder: false
+    property bool windowsAutomatic: false
+    property bool windowsReturn: false // Windows go back when their screen does.
+    property bool windowsSession: false // Offers the last session after login.
+    property bool windowsKeepBoth: false // Another tiling extension stays on; do not ask again.
+    property string windowsLeftAlone: "" // Apps, one per line.
+    property string windowsRules: "" // "Firefox: place 2, desktop 3", one per line.
 
     // Notes (settings/NotesSettings.qml, notes/NotesWindow.qml).
     property string notesFolder: "" // Empty: Documents/Daylayer Notes.

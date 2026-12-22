@@ -117,21 +117,37 @@ Panel {
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
             model: root.shown
 
-            // A line above the third action parts the main ones from the rest.
+            // A line above the third action parts the main ones from the rest; the palette's own
+            // actions follow under headings.
             delegate: Item {
                 id: action
 
                 required property int index
                 required property var modelData
 
-                readonly property bool parted: index > 0 && modelData.index === 2 && root.searchable && root.filter === ""
+                readonly property bool parted: index > 0 && modelData.index === 2 && root.searchable && root.filter === "" && !headed
+                readonly property bool headed: root.filter === "" && (modelData.section ?? "") !== "" && modelData.section !== root.shown[index - 1]?.section
 
                 width: ListView.view.width
-                height: parted ? 36 + 2 * Tokens.space + 1 : 36
+                height: 36 + (headed ? 26 : (parted ? 2 * Tokens.space + 1 : 0))
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
                 Accessible.selected: index === root.current
 
+                Text {
+                    visible: action.headed
+                    x: Tokens.padSmall
+                    width: parent.width - 2 * x
+                    height: 26
+                    verticalAlignment: Text.AlignBottom
+                    bottomPadding: 3
+                    text: action.headed ? action.modelData.section : ""
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                    font.weight: Font.Medium
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                }
                 Rectangle {
                     visible: action.parted
                     y: Tokens.space

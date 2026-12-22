@@ -72,6 +72,55 @@ QString number(double value) {
     return QString::number(value, 'f', 2).remove(QRegularExpression(u"\\.?0+$"_s));
 }
 
+QStringList sorted(QStringList list) {
+    list.sort();
+    return list;
+}
+
+QStringList stringsIn(const QJsonValue& list) {
+    QStringList result;
+    for (const QJsonValue value : list.toArray()) {
+        result.append(value.toString());
+    }
+    return result;
+}
+
+QJsonArray jsonOf(const QRectF& rect) {
+    return {rect.x(), rect.y(), rect.width(), rect.height()};
+}
+
+QRectF rectIn(const QJsonValue& value) {
+    const QJsonArray numbers = value.toArray();
+    return {numbers.at(0).toDouble(), numbers.at(1).toDouble(), numbers.at(2).toDouble(1),
+            numbers.at(3).toDouble(1)};
+}
+
+QJsonArray jsonOf(const QList<WorkspaceWindow>& windows) {
+    QJsonArray result;
+    for (const WorkspaceWindow& window : windows) {
+        result.append(QJsonObject{{u"app"_s, window.app},
+                                  {u"argument"_s, window.argument},
+                                  {u"screen"_s, window.screen},
+                                  {u"place"_s, jsonOf(window.place)},
+                                  {u"maximized"_s, window.maximized},
+                                  {u"desktop"_s, window.desktop}});
+    }
+    return result;
+}
+
+QList<WorkspaceWindow> windowsIn(const QJsonValue& list) {
+    QList<WorkspaceWindow> result;
+    for (const QJsonValue window : list.toArray()) {
+        result.append({.app = window[u"app"].toString(),
+                       .argument = window[u"argument"].toString(),
+                       .screen = window[u"screen"].toString(),
+                       .place = rectIn(window[u"place"]),
+                       .maximized = window[u"maximized"].toBool(),
+                       .desktop = window[u"desktop"].toInt()});
+    }
+    return result;
+}
+
 } // namespace
 
 std::optional<OwnPlace> parsePlace(const QString& text) {
@@ -142,7 +191,7 @@ QString placeOf(const QString& builtIn) {
     constexpr int kSide = 12000;
     const QRect area(0, 0, kSide, kSide);
     const auto frame = windowFrame(builtIn, {0, 0, 100, 100}, area, 0, false);
-    if (!frame || windowFrame(builtIn, {500, 700, 900, 300}, area, 0, false) != frame) {
+    if (!frame || windowFrame(builtIn, {3000, 3500, 6000, 5000}, area, 0, false) != frame) {
         return {};
     }
     const auto part = [](int at) { return number(at * kWhole / kSide) + u'%'; };
@@ -153,27 +202,57 @@ QString placeOf(const QString& builtIn) {
     return text;
 }
 
+QList<WorkspaceWindow> windowsFor(const Workspace& workspace, const QStringList& monitors) {
+    const QStringList now = sorted(monitors);
+    if (sorted(workspace.monitors) != now) {
+        for (const Workspace::Variant& variant : workspace.variants) {
+            if (sorted(variant.monitors) == now) {
+                return variant.windows;
+            }
+        }
+    }
+    return workspace.windows;
+}
+
 QByteArray toJson(const WindowBook& book) {
     QJsonArray commands;
     for (const WindowBook::Command& command : book.commands) {
         commands.append(QJsonObject{{u"name"_s, command.name}, {u"place"_s, command.place}});
     }
-    QJsonArray layouts;
-    for (const Layout& layout : book.layouts) {
-        QJsonArray windows;
-        for (const LayoutWindow& window : layout.windows) {
-            windows.append(
-                QJsonObject{{u"app"_s, window.app},
-                            {u"argument"_s, window.argument},
-                            {u"screen"_s, window.screen},
-                            {u"place"_s, QJsonArray{window.place.x(), window.place.y(),
-                                                    window.place.width(), window.place.height()}},
-                            {u"maximized"_s, window.maximized}});
+    // Workspaces were called layouts before 2026-12-22, and still are in the file.
+    QJsonArray workspaces;
+    for (const Workspace& workspace : book.workspaces) {
+        QJsonArray variants;
+        for (const Workspace::Variant& variant : workspace.variants) {
+            variants.append(
+                QJsonObject{{u"monitors"_s, QJsonArray::fromStringList(variant.monitors)},
+                            {u"windows"_s, jsonOf(variant.windows)}});
         }
-        layouts.append(QJsonObject{
-            {u"name"_s, layout.name}, {u"others"_s, layout.others}, {u"windows"_s, windows}});
+        workspaces.append(
+            QJsonObject{{u"name"_s, workspace.name},
+                        {u"others"_s, workspace.others},
+                        {u"windows"_s, jsonOf(workspace.windows)},
+                        {u"monitors"_s, QJsonArray::fromStringList(workspace.monitors)},
+                        {u"variants"_s, variants}});
     }
-    return QJsonDocument(QJsonObject{{u"commands"_s, commands}, {u"layouts"_s, layouts}}).toJson();
+    QJsonArray layouts;
+    for (const ZoneLayout& layout : book.layouts) {
+        QJsonArray zones;
+        for (const QRectF& zone : layout.zones) {
+            zones.append(jsonOf(zone));
+        }
+        layouts.append(
+            QJsonObject{{u"id"_s, layout.id}, {u"name"_s, layout.name}, {u"zones"_s, zones}});
+    }
+    QJsonObject screens;
+    for (auto it = book.screenLayouts.cbegin(); it != book.screenLayouts.cend(); ++it) {
+        screens.insert(it.key(), it.value());
+    }
+    return QJsonDocument(QJsonObject{{u"commands"_s, commands},
+                                     {u"layouts"_s, workspaces},
+                                     {u"zoneLayouts"_s, layouts},
+                                     {u"screenLayouts"_s, screens}})
+        .toJson();
 }
 
 std::optional<WindowBook> windowBook(const QByteArray& json) {
@@ -187,20 +266,30 @@ std::optional<WindowBook> windowBook(const QByteArray& json) {
             {.name = value[u"name"].toString(), .place = value[u"place"].toString()});
     }
     for (const QJsonValue value : document[u"layouts"].toArray()) {
-        Layout layout{.name = value[u"name"].toString(),
-                      .others = value[u"others"].toString(),
-                      .windows = {}};
-        for (const QJsonValue window : value[u"windows"].toArray()) {
-            const QJsonArray place = window[u"place"].toArray();
-            layout.windows.append(
-                {.app = window[u"app"].toString(),
-                 .argument = window[u"argument"].toString(),
-                 .screen = window[u"screen"].toString(),
-                 .place = QRectF(place.at(0).toDouble(), place.at(1).toDouble(),
-                                 place.at(2).toDouble(1), place.at(3).toDouble(1)),
-                 .maximized = window[u"maximized"].toBool()});
+        Workspace workspace{.name = value[u"name"].toString(),
+                            .others = value[u"others"].toString(),
+                            .windows = windowsIn(value[u"windows"]),
+                            .monitors = stringsIn(value[u"monitors"]),
+                            .variants = {}};
+        for (const QJsonValue variant : value[u"variants"].toArray()) {
+            workspace.variants.append({.monitors = stringsIn(variant[u"monitors"]),
+                                       .windows = windowsIn(variant[u"windows"])});
         }
-        book.layouts.append(layout);
+        book.workspaces.append(workspace);
+    }
+    for (const QJsonValue value : document[u"zoneLayouts"].toArray()) {
+        ZoneLayout layout{
+            .id = value[u"id"].toString(), .name = value[u"name"].toString(), .zones = {}};
+        for (const QJsonValue zone : value[u"zones"].toArray()) {
+            layout.zones.append(rectIn(zone));
+        }
+        if (usable(layout.zones) && !layout.id.isEmpty()) {
+            book.layouts.append(layout);
+        }
+    }
+    const QJsonObject screens = document[u"screenLayouts"].toObject();
+    for (auto it = screens.begin(); it != screens.end(); ++it) {
+        book.screenLayouts.insert(it.key(), it.value().toString());
     }
     return book;
 }

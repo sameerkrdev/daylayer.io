@@ -9,6 +9,7 @@ import Daylayer
 Column {
     id: page
 
+    property AiBackend ai // Set by SettingsWindow.qml.
     readonly property var modelNotes: ({
             tiny: qsTr("Fastest, with the most mistakes"),
             base: qsTr("Fast, good for clear speech"),
@@ -146,6 +147,18 @@ Column {
             }
             Divider {}
             SettingRow {
+                icon: "pause"
+                title: qsTr("Pause music and videos")
+                description: qsTr("While it listens; they go on afterwards.")
+
+                Toggle {
+                    checked: Preferences.dictationPauseMedia
+                    label: qsTr("Pause music and videos")
+                    onToggled: value => Preferences.dictationPauseMedia = value
+                }
+            }
+            Divider {}
+            SettingRow {
                 icon: "text"
                 title: qsTr("Language")
                 description: qsTr("Any lets Whisper find out. Choosing yours is faster and makes fewer mistakes.")
@@ -169,6 +182,136 @@ Column {
                 label: qsTr("Your own words")
                 text: Preferences.dictationVocabulary
                 onEdited: text => Preferences.dictationVocabulary = text
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Try it")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "microphone"
+                title: qsTr("Practise here")
+                description: qsTr("Say something, then press the button again. It goes into the field below only.")
+
+                TextButton {
+                    text: qsTr("Start or finish")
+                    onClicked: LocalTools.practise()
+                }
+            }
+            TextArea {
+                id: practice
+
+                width: parent.width
+                implicitHeight: 80
+                wraps: true
+                label: qsTr("What you said")
+
+                Connections {
+                    function onPractised(text: string) {
+                        practice.text = text;
+                    }
+
+                    target: LocalTools
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Rewriting with AI")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            id: rewriting
+
+            readonly property string where: page.ai?.revision >= 0 ? page.ai.whereOf(Preferences.dictationRewriteModel) : ""
+
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: "callout"
+                title: qsTr("Rewrite what I dictate")
+                description: rewriting.where === "" ? qsTr("Off, or nobody can answer: turn on AI answers first.") : qsTr("Light corrects grammar and slips; Strong also shortens and orders it. The dictated text, your own words and the instructions below are sent to the model. %1. Your voice never is.").arg(rewriting.where)
+
+                Segmented {
+                    options: [
+                        {
+                            value: "none",
+                            label: qsTr("None")
+                        },
+                        {
+                            value: "light",
+                            label: qsTr("Light")
+                        },
+                        {
+                            value: "strong",
+                            label: qsTr("Strong")
+                        }
+                    ]
+                    current: Preferences.dictationRewrite
+                    onChosen: value => Preferences.dictationRewrite = value
+                }
+            }
+            Column {
+                visible: Preferences.dictationRewrite !== "none"
+                width: parent.width
+                spacing: Tokens.padMedium
+
+                SettingRow {
+                    icon: "layers"
+                    title: qsTr("Model")
+
+                    PickList {
+                        title: qsTr("Model that rewrites")
+                        options: [
+                            {
+                                value: "",
+                                label: qsTr("As AI answers")
+                            }
+                        ].concat((page.ai?.models ?? []).map(model => ({
+                                    value: model.ref,
+                                    label: model.label
+                                })))
+                        current: Preferences.dictationRewriteModel
+                        onChosen: value => Preferences.dictationRewriteModel = value
+                    }
+                }
+                SettingRow {
+                    icon: "pen"
+                    title: qsTr("Your instructions")
+                    description: qsTr("For everything you dictate, such as: British spelling, no exclamation marks.")
+                }
+                TextArea {
+                    width: parent.width
+                    implicitHeight: 70
+                    wraps: true
+                    label: qsTr("Your instructions")
+                    text: Preferences.dictationInstructions
+                    onEdited: text => Preferences.dictationInstructions = text
+                }
+                SettingRow {
+                    icon: "grid"
+                    title: qsTr("A style for an app")
+                    description: qsTr("One app per line, its name and how to write there. Needs Daylayer's GNOME extension, which says which app is in front.")
+                }
+                TextArea {
+                    width: parent.width
+                    implicitHeight: 90
+                    label: qsTr("Slack: short and friendly")
+                    text: Preferences.dictationStyles
+                    onEdited: text => Preferences.dictationStyles = text
+                }
             }
         }
     }
@@ -235,6 +378,7 @@ Column {
                 visible: Preferences.dictationHistory
                 icon: "layers"
                 title: LocalTools.dictations === 1 ? qsTr("1 text") : qsTr("%1 texts").arg(LocalTools.dictations)
+                description: LocalTools.dictationStatistics
 
                 TextButton {
                     icon: "trash"

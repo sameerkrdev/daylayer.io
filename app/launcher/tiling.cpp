@@ -1,0 +1,1091 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "tiling.h"
+
+#include "core/window/layout.h"
+#include "core/window/tiling.h"
+#include "launch.h"
+#include "palette_model.h"
+#include "sources.h"
+#include "window_tools.h"
+
+#include <QColor>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonObject>
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QSaveFile>
+#include <QSettings>
+#include <QStandardPaths>
+#include <QUuid>
+
+#include <algorithm>
+#include <chrono>
+#include <iterator>
+#include <utility>
+
+namespace daylayer::app {
+
+using namespace Qt::StringLiterals;
+using namespace std::chrono_literals;
+
+namespace {
+
+using After = PaletteAction::After;
+
+const QString kNotifications = u"org.freedesktop.Notifications"_s;
+constexpr auto kTile = 150ms;     // For a few windows that change together.
+constexpr auto kRemember = 2s;    // After the last change of a window.
+constexpr auto kAfterClose = 20s; // Windows close one after the other at logout.
+constexpr auto kScreens = 1500ms; // For GNOME to move the windows after a screen changed.
+constexpr auto kOffer = 5s;       // After login, for the desktop to be there.
+constexpr int kMostPlaces = 9;    // With a digit.
+
+// Extensions that also move windows.
+QString nameOfOther(const QString& uuid) {
+    static const QHash<QString, QString> known{
+        {u"tiling-assistant@ubuntu.com"_s, u"Tiling Assistant"_s},
+        {u"tiling-assistant@leleat-on-github"_s, u"Tiling Assistant"_s},
+        {u"tilingshell@ferrarodomenico.com"_s, u"Tiling Shell"_s},
+        {u"forge@jmmaranan.com"_s, u"Forge"_s},
+        {u"paperwm@paperwm.github.com"_s, u"PaperWM"_s},
+        {u"pop-shell@system76.com"_s, u"Pop Shell"_s}};
+    return known.value(uuid);
+}
+
+QVariantMap mapOf(const QRectF& zone) {
+    return {{u"x"_s, zone.x()},
+            {u"y"_s, zone.y()},
+            {u"width"_s, zone.width()},
+            {u"height"_s, zone.height()}};
+}
+
+QRectF rectOf(const QVariantMap& map) {
+    return {map.value(u"x"_s).toDouble(), map.value(u"y"_s).toDouble(),
+            map.value(u"width"_s).toDouble(), map.value(u"height"_s).toDouble()};
+}
+
+QVariantList listOf(const std::optional<core::Zones>& zones) {
+    QVariantList result;
+    for (const QRectF& zone : zones.value_or(core::Zones())) {
+        result.append(mapOf(zone));
+    }
+    return result;
+}
+
+core::Zones zonesOf(const QVariantList& list) {
+    core::Zones result;
+    for (const QVariant& zone : list) {
+        result.append(rectOf(zone.toMap()));
+    }
+    return result;
+}
+
+core::ZoneLine lineOf(const QVariantMap& map) {
+    return {.vertical = map.value(u"vertical"_s).toBool(),
+            .at = map.value(u"at"_s).toDouble(),
+            .from = map.value(u"from"_s).toDouble(),
+            .to = map.value(u"to"_s).toDouble()};
+}
+
+QJsonArray jsonOf(const core::Zones& zones) {
+    QJsonArray result;
+    for (const QRectF& zone : zones) {
+        result.append(QJsonArray{zone.x(), zone.y(), zone.width(), zone.height()});
+    }
+    return result;
+}
+
+// Whether `line`, as the user typed it, is this app.
+bool isApp(const QString& line, const sources::InstalledEntry& app) {
+    const QString typed = line.trimmed();
+    return typed.compare(app.entry.name, Qt::CaseInsensitive) == 0 ||
+           typed.compare(app.id, Qt::CaseInsensitive) == 0 ||
+           (typed + u".desktop"_s).compare(app.id, Qt::CaseInsensitive) == 0;
+}
+
+QStringList appIds(const QString& lines) {
+    QStringList result;
+    const QStringList all = lines.split(u'\n', Qt::SkipEmptyParts);
+    if (all.isEmpty()) {
+        return result;
+    }
+    for (const sources::InstalledEntry& app : sources::desktopEntries()) {
+        if (std::ranges::any_of(all, [&app](const QString& line) { return isApp(line, app); })) {
+            result.append(app.id);
+        }
+    }
+    return result;
+}
+
+std::optional<core::Side> sideIn(const QString& what) {
+    static const QHash<QString, core::Side> sides{{u"left"_s, core::Side::Left},
+                                                  {u"right"_s, core::Side::Right},
+                                                  {u"up"_s, core::Side::Up},
+                                                  {u"down"_s, core::Side::Down}};
+    const auto found = sides.constFind(what.section(u'-', 1));
+    return found == sides.cend() ? std::nullopt : std::optional(*found);
+}
+
+// This login: the computer's start and the number of the session in it.
+QString loginId() {
+    QFile file(u"/proc/sys/kernel/random/boot_id"_s);
+    const QString boot =
+        file.open(QIODevice::ReadOnly) ? QString::fromLatin1(file.readAll()).trimmed() : QString();
+    return boot + u'/' + qEnvironmentVariable("XDG_SESSION_ID");
+}
+
+QString dataFile(const QString& name) {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + u"/daylayer/"_s +
+           name;
+}
+
+// The extension put GNOME's own edge tiling aside and is not there to put it back, as when it
+// was removed while GNOME Shell had crashed (ADR 0028).
+void giveEdgesBack() {
+    const QString marker = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) +
+                           u"/daylayer/edge-tiling"_s;
+    QFile file(marker);
+    if (Companion::isRunning() || Companion::isTurnedOn() || !file.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const bool set = file.readAll() == "set";
+    const QStringList key{u"org.gnome.mutter"_s, u"edge-tiling"_s};
+    bool ok = false;
+    (void)launch::output(set ? QStringList{u"gsettings"_s, u"set"_s} + key + QStringList{u"true"_s}
+                             : QStringList{u"gsettings"_s, u"reset"_s} + key,
+                         ok);
+    if (ok) {
+        file.remove();
+    }
+}
+
+bool canTile(const Companion::Window& window) {
+    return window.here && !window.minimized && !window.maximized && !window.belongs &&
+           !window.above && !window.everywhere;
+}
+
+struct Command {
+    const char* what;
+    const char* title;
+    const char16_t* keywords;
+};
+
+const QList<Command>& table() {
+    // NOLINTBEGIN(modernize-use-designated-initializers): a table.
+    static const QList<Command> list{
+        {"zone-left", "To the place on the left", u"zone layout move"},
+        {"zone-right", "To the place on the right", u"zone layout move"},
+        {"zone-up", "To the place above", u"zone layout move"},
+        {"zone-down", "To the place below", u"zone layout move"},
+        {"zone-next", "Next window in this place", u"zone layout cycle"},
+        {"zone-previous", "Previous window in this place", u"zone layout cycle"},
+        {"focus-left", "Go to the window on the left", u"focus switch direction"},
+        {"focus-right", "Go to the window on the right", u"focus switch direction"},
+        {"focus-up", "Go to the window above", u"focus switch direction"},
+        {"focus-down", "Go to the window below", u"focus switch direction"},
+        {"swap-left", "Swap with the window on the left", u"exchange direction"},
+        {"swap-right", "Swap with the window on the right", u"exchange direction"},
+        {"swap-up", "Swap with the window above", u"exchange direction"},
+        {"swap-down", "Swap with the window below", u"exchange direction"},
+        {"layout-picker", "Choose a layout and a place", u"zone snap picker grid"},
+        {"keyboard-mode", "Move windows with the keyboard", u"mode keys resize"},
+        {"edit-layout", "Edit this screen's layout", u"zone editor places"},
+        {"automatic", "Tile all windows, on or off", u"automatic tiling auto"},
+    };
+    // NOLINTEND(modernize-use-designated-initializers)
+    return list;
+}
+
+// The keys of the keyboard mode, and the one row that explains each group.
+QJsonArray modeKeys() {
+    struct Key {
+        const char* key;
+        const char* id;
+        const char* shown;
+        const char* text;
+    };
+    // NOLINTBEGIN(modernize-use-designated-initializers): a table.
+    static const QList<Key> keys{
+        {"Left", "zone-left", "Arrows", "To the next place"},
+        {"Right", "zone-right", "Arrows", ""},
+        {"Up", "zone-up", "Arrows", ""},
+        {"Down", "zone-down", "Arrows", ""},
+        {"h", "focus-left", "H J K L", "To another window"},
+        {"j", "focus-down", "H J K L", ""},
+        {"k", "focus-up", "H J K L", ""},
+        {"l", "focus-right", "H J K L", ""},
+        {"Shift+h", "swap-left", "Shift+H J K L", "Swap two windows"},
+        {"Shift+j", "swap-down", "Shift+H J K L", ""},
+        {"Shift+k", "swap-up", "Shift+H J K L", ""},
+        {"Shift+l", "swap-right", "Shift+H J K L", ""},
+        {"plus", "larger", "+  −", "Larger, smaller"},
+        {"equal", "larger", "+  −", ""},
+        {"minus", "smaller", "+  −", ""},
+        {"m", "maximize", "M", "Maximise or restore"},
+        {"c", "move-center", "C", "Centre"},
+        {"BackSpace", "restore", "Backspace", "Back to the size before"},
+    };
+    // NOLINTEND(modernize-use-designated-initializers)
+    QJsonArray result;
+    for (int i = 1; i <= kMostPlaces; ++i) {
+        result.append(QJsonObject{{u"key"_s, QString::number(i)},
+                                  {u"id"_s, u"zone-%1"_s.arg(i)},
+                                  {u"shown"_s, u"1 – 9"_s},
+                                  {u"text"_s, sources::tr("To that place")}});
+    }
+    for (const Key& key : keys) {
+        result.append(
+            QJsonObject{{u"key"_s, QString::fromLatin1(key.key)},
+                        {u"id"_s, QString::fromLatin1(key.id)},
+                        {u"shown"_s, QString::fromUtf8(key.shown)},
+                        {u"text"_s, *key.text == '\0' ? QString() : sources::tr(key.text)}});
+    }
+    result.append(QJsonObject{{u"key"_s, u"Escape"_s},
+                              {u"id"_s, QString()},
+                              {u"shown"_s, u"Esc"_s},
+                              {u"text"_s, sources::tr("Done")}});
+    return result;
+}
+
+} // namespace
+
+Tiling::Tiling(QQmlEngine& engine, ToolHost host, WindowTools& tools)
+    : m_engine(engine), m_host(std::move(host)), m_tools(tools),
+      m_preferences(engine.singletonInstance<QObject*>("Daylayer", "Preferences")) {
+    if (m_preferences != nullptr) {
+        for (const char* signal :
+             {SIGNAL(windowsSnapEdgesChanged()), SIGNAL(windowsSnapCtrlChanged()),
+              SIGNAL(windowsSnapBarChanged()), SIGNAL(windowsFillChanged()),
+              SIGNAL(windowsNeighboursChanged()), SIGNAL(windowsBorderChanged()),
+              SIGNAL(windowsAutomaticChanged()), SIGNAL(windowsReturnChanged()),
+              SIGNAL(windowsSessionChanged()), SIGNAL(windowsLeftAloneChanged()),
+              SIGNAL(windowsRulesChanged()), SIGNAL(windowsGapChanged()),
+              SIGNAL(windowsGapEdgesChanged()), SIGNAL(windowsEnabledChanged())}) {
+            connect(m_preferences, signal, this, SLOT(push()));
+        }
+    }
+    if (const QObject* tokens = engine.singletonInstance<QObject*>("Daylayer", "Tokens")) {
+        connect(tokens, SIGNAL(colorsChanged()), this, SLOT(push()), Qt::QueuedConnection);
+    }
+    connect(&m_tools, &WindowTools::changed, this, &Tiling::push);
+    connect(m_host.model, &PaletteModel::shortcutsChanged, this, &Tiling::changed);
+    const Companion& companion = *m_host.companion;
+    connect(&companion, &Companion::came, this, &Tiling::push);
+    connect(&companion, &Companion::windowEvent, this, &Tiling::onWindowEvent);
+    connect(&companion, &Companion::modeKey, this, [this](const QString& id) { (void)run(id); });
+    connect(&companion, &Companion::layoutPicked, this,
+            [this](const QString& connector, const QString& layout) {
+                const auto screen = std::ranges::find(std::as_const(m_screens), connector,
+                                                      &Companion::Screen::name);
+                if (screen != m_screens.cend()) {
+                    (void)useLayout(screen->key, layout);
+                }
+            });
+    connect(&companion, &Companion::screensChanged, this, [this] {
+        QTimer::singleShot(kScreens, this, [this] {
+            push();
+            remember();
+        });
+    });
+    m_tile.setSingleShot(true);
+    m_tile.setInterval(kTile);
+    connect(&m_tile, &QTimer::timeout, this, &Tiling::tileAll);
+    m_remember.setSingleShot(true);
+    connect(&m_remember, &QTimer::timeout, this, &Tiling::remember);
+    // Read before this session writes its own.
+    if (QSettings().value(u"windows/login"_s).toString() != loginId()) {
+        QFile file(dataFile(u"session.json"_s));
+        if (on("windowsSession") && file.open(QIODevice::ReadOnly)) {
+            m_session = file.readAll();
+        }
+        QSettings().setValue(u"windows/login"_s, loginId());
+        QTimer::singleShot(kOffer, this, &Tiling::offerSession);
+    }
+    QTimer::singleShot(0, this, [this] {
+        giveEdgesBack();
+        push();
+    });
+}
+
+// The settings as they are now: QML writes them to the file a little later.
+QVariant Tiling::setting(const char* name) const {
+    return m_preferences == nullptr ? QVariant() : m_preferences->property(name);
+}
+
+// What the settings page and the editor show.
+
+QString Tiling::missing() const {
+    if (!Companion::isRunning()) {
+        return tr("Daylayer needs its GNOME companion to move windows. It can still open your "
+                  "apps.");
+    }
+    return m_old ? Companion::oldExtension() : QString();
+}
+
+QList<core::ZoneLayout> Tiling::allLayouts() const {
+    return m_tools.book().layouts + core::zoneTemplates();
+}
+
+core::ZoneLayout Tiling::layoutOf(const Companion::Screen& screen) const {
+    const QList<core::ZoneLayout> all = allLayouts();
+    const auto chosen = std::ranges::find(all, m_tools.book().screenLayouts.value(screen.key),
+                                          &core::ZoneLayout::id);
+    if (chosen != all.end()) {
+        return *chosen;
+    }
+    core::ZoneLayout halves = core::zoneTemplates().constFirst();
+    if (screen.area.height() > screen.area.width()) {
+        halves.zones = core::turned(halves.zones);
+    }
+    return halves;
+}
+
+QList<QRect> Tiling::placesOf(const Companion::Screen& screen) const {
+    QList<QRect> result;
+    for (const QRectF& zone : layoutOf(screen).zones) {
+        result.append(core::zoneFrame(zone, screen.area, gap(), on("windowsGapEdges")));
+    }
+    return result;
+}
+
+QVariantList Tiling::layouts() const {
+    QVariantList result;
+    const qsizetype own = m_tools.book().layouts.size();
+    const QList<core::ZoneLayout> all = allLayouts();
+    for (qsizetype i = 0; i < all.size(); ++i) {
+        result.append(QVariantMap{{u"id"_s, all.at(i).id},
+                                  {u"name"_s, all.at(i).name},
+                                  {u"own"_s, i < own},
+                                  {u"zones"_s, listOf(all.at(i).zones)}});
+    }
+    return result;
+}
+
+QVariantList Tiling::screens() const {
+    QVariantList result;
+    for (const Companion::Screen& screen : m_screens) {
+        result.append(QVariantMap{{u"key"_s, screen.key},
+                                  {u"name"_s, screen.model.isEmpty()
+                                                  ? screen.name
+                                                  : tr("%1 (%2)").arg(screen.model, screen.name)},
+                                  {u"width"_s, screen.area.width()},
+                                  {u"height"_s, screen.area.height()},
+                                  {u"layout"_s, layoutOf(screen).id}});
+    }
+    return result;
+}
+
+QVariantList Tiling::workspaces() const {
+    const QList<sources::InstalledEntry> apps = sources::desktopEntries();
+    QStringList monitors;
+    for (const Companion::Screen& screen : m_screens) {
+        monitors.append(screen.key);
+    }
+    QVariantList result;
+    for (const core::Workspace& workspace : m_tools.book().workspaces) {
+        QVariantList windows;
+        for (const core::WorkspaceWindow& window : core::windowsFor(workspace, monitors)) {
+            const auto app = std::ranges::find(apps, window.app, &sources::InstalledEntry::id);
+            QVariantMap map = mapOf(window.place);
+            map.insert(u"app"_s, window.app);
+            map.insert(u"name"_s, app == apps.end() ? window.app : app->entry.name);
+            map.insert(u"icon"_s, app == apps.end() ? QString() : app->entry.icon);
+            map.insert(u"argument"_s, window.argument);
+            map.insert(u"screen"_s, window.screen);
+            map.insert(u"maximized"_s, window.maximized);
+            map.insert(u"desktop"_s, window.desktop);
+            windows.append(map);
+        }
+        const QString id = u"window.layout:"_s + workspace.name;
+        result.append(QVariantMap{{u"name"_s, workspace.name},
+                                  {u"id"_s, id},
+                                  {u"keys"_s, m_host.store->keysOf(id)},
+                                  {u"others"_s, workspace.others},
+                                  {u"windows"_s, windows}});
+    }
+    return result;
+}
+
+bool Tiling::defaultKeys() const {
+    return m_tools.hasDefaultKeys();
+}
+
+void Tiling::look() {
+    launch::run({.command = {u"gnome-extensions"_s, u"list"_s, u"--active"_s},
+                 .input = {},
+                 .directory = {}},
+                this, [this](const QString& text, bool ok) {
+                    QString found;
+                    for (const QString& uuid : text.split(u'\n')) {
+                        found = ok && found.isEmpty() ? nameOfOther(uuid.trimmed()) : found;
+                    }
+                    if (std::exchange(m_other, found) != found) {
+                        emit otherChanged();
+                    }
+                });
+    push();
+}
+
+void Tiling::openExtensions() {
+    if (!launch::start({u"gnome-extensions-app"_s}).isEmpty()) {
+        launch::notify(
+            tr("Turn off “%1” yourself").arg(m_other),
+            tr("Daylayer does not turn off other extensions. On Ubuntu, Tiling Assistant is "
+               "“Enhanced Tiling” in Settings, Ubuntu Desktop. GNOME's Extensions app has all "
+               "others; it is not installed here."));
+    }
+}
+
+QString Tiling::setDefaultKeys(bool on) {
+    const QString message = m_tools.setDefaultKeys(on);
+    emit changed();
+    return message;
+}
+
+QString Tiling::useLayout(const QString& screen, const QString& layout) {
+    if (m_tools.book().screenLayouts.value(screen) == layout) {
+        return {};
+    }
+    return m_tools.changeBook(
+        [&](core::WindowBook& book) { book.screenLayouts.insert(screen, layout); });
+}
+
+QString Tiling::deleteLayout(const QString& id) {
+    return m_tools.changeBook([&id](core::WindowBook& book) {
+        book.layouts.removeIf([&id](const core::ZoneLayout& layout) { return layout.id == id; });
+        book.screenLayouts.removeIf(
+            [&id](const QHash<QString, QString>::iterator& entry) { return entry.value() == id; });
+    });
+}
+
+QString Tiling::openWorkspace(const QString& name) {
+    return m_tools.openWorkspace(name);
+}
+
+QString Tiling::deleteWorkspace(const QString& name) {
+    m_host.store->setShortcut({.id = u"window.layout:"_s + name, .title = {}, .keys = {}});
+    emit m_host.model->shortcutsChanged();
+    return m_tools.changeBook([&name](core::WindowBook& book) {
+        book.workspaces.removeIf(
+            [&name](const core::Workspace& workspace) { return workspace.name == name; });
+    });
+}
+
+QString Tiling::changeWorkspace(const QString& name, const QVariantList& windows,
+                                const QString& others) {
+    QList<core::WorkspaceWindow> list;
+    for (const QVariant& window : windows) {
+        const QVariantMap map = window.toMap();
+        list.append({.app = map.value(u"app"_s).toString(),
+                     .argument = map.value(u"argument"_s).toString().trimmed(),
+                     .screen = map.value(u"screen"_s).toString(),
+                     .place = rectOf(map),
+                     .maximized = map.value(u"maximized"_s).toBool(),
+                     .desktop = map.value(u"desktop"_s).toInt()});
+    }
+    QStringList monitors;
+    for (const Companion::Screen& screen : std::as_const(m_screens)) {
+        monitors.append(screen.key);
+    }
+    monitors.sort();
+    return m_tools.changeBook([&](core::WindowBook& book) {
+        const auto found = std::ranges::find(book.workspaces, name, &core::Workspace::name);
+        if (found == book.workspaces.end()) {
+            return;
+        }
+        found->others = others;
+        // The ones that windowsFor() showed.
+        const auto variant =
+            std::ranges::find(found->variants, monitors, &core::Workspace::Variant::monitors);
+        if (found->monitors != monitors && variant != found->variants.end()) {
+            variant->windows = list;
+        } else {
+            found->windows = list;
+        }
+    });
+}
+
+// The layout editor.
+
+void Tiling::editLayout(const QString& id, bool asNew) {
+    delete m_editor;
+    QVariantMap start;
+    for (const QVariant& layout : layouts()) {
+        if (layout.toMap().value(u"id"_s) == id || start.isEmpty()) {
+            start = layout.toMap();
+        }
+    }
+    QQmlComponent component(&m_engine, "Daylayer", "LayoutEditor");
+    QObject* object = component.createWithInitialProperties(
+        {{u"backend"_s, QVariant::fromValue(this)},
+         {u"start"_s, start},
+         {u"asNew"_s, asNew || !start.value(u"own"_s).toBool()}});
+    m_editor = qobject_cast<QQuickWindow*>(object);
+    if (m_editor.isNull()) {
+        qWarning().noquote() << "Could not load the layout editor:" << component.errorString();
+        delete object;
+        return;
+    }
+    // It may ask to keep the changes first, so not at closing().
+    connect(m_editor, &QWindow::visibleChanged, m_editor, [editor = m_editor](bool visible) {
+        if (!visible) {
+            editor->deleteLater();
+        }
+    });
+    m_editor->show();
+    m_editor->requestActivate();
+}
+
+QVariantList Tiling::split(const QVariantList& zones, int index, bool sideBySide) {
+    return listOf(core::split(zonesOf(zones), index, sideBySide));
+}
+
+QVariantList Tiling::merge(const QVariantList& zones, const QVariantList& indexes) {
+    QList<int> list;
+    for (const QVariant& index : indexes) {
+        list.append(index.toInt());
+    }
+    return listOf(core::merged(zonesOf(zones), list));
+}
+
+QVariantList Tiling::lines(const QVariantList& zones) {
+    QVariantList result;
+    for (const core::ZoneLine& line : core::linesOf(zonesOf(zones))) {
+        result.append(QVariantMap{{u"vertical"_s, line.vertical},
+                                  {u"at"_s, line.at},
+                                  {u"from"_s, line.from},
+                                  {u"to"_s, line.to}});
+    }
+    return result;
+}
+
+QVariantList Tiling::moveLine(const QVariantList& zones, const QVariantMap& line, qreal to,
+                              bool snap) {
+    return listOf(core::withLineAt(zonesOf(zones), lineOf(line), to, snap));
+}
+
+QVariantList Tiling::deleteLine(const QVariantList& zones, const QVariantMap& line) {
+    return listOf(core::withoutLine(zonesOf(zones), lineOf(line)));
+}
+
+QString Tiling::saveLayout(const QString& id, const QString& name, const QVariantList& zones,
+                           const QString& screen) {
+    const core::ZoneLayout layout{.id = id.isEmpty() ? QUuid::createUuid().toString(QUuid::Id128)
+                                                     : id,
+                                  .name = name.simplified(),
+                                  .zones = zonesOf(zones)};
+    if (layout.name.isEmpty()) {
+        return tr("Type a name.");
+    }
+    if (!core::usable(layout.zones)) {
+        return tr("A place is too small, or there are too many.");
+    }
+    return m_tools.changeBook([&](core::WindowBook& book) {
+        const auto found = std::ranges::find(book.layouts, layout.id, &core::ZoneLayout::id);
+        if (found == book.layouts.end()) {
+            book.layouts.append(layout);
+        } else {
+            *found = layout;
+        }
+        if (!screen.isEmpty()) {
+            book.screenLayouts.insert(screen, layout.id);
+        }
+    });
+}
+
+void Tiling::tryLayout(const QString& screen, const QString& name, const QVariantList& zones) {
+    const auto found = std::ranges::find(std::as_const(m_screens), screen, &Companion::Screen::key);
+    m_host.companion->show(u"layout"_s,
+                           {{u"connector"_s, found == m_screens.cend() ? QString() : found->name},
+                            {u"name"_s, name},
+                            {u"zones"_s, jsonOf(zonesOf(zones))}},
+                           [](bool shown) {
+                               if (!shown) {
+                                   launch::notify(tr("Not shown"), Companion::isRunning()
+                                                                       ? Companion::oldExtension()
+                                                                       : Companion::act(0, {}));
+                               }
+                           });
+}
+
+// What the companion gets.
+
+QJsonObject Tiling::config() const {
+    if (!on("windowsEnabled")) {
+        return {};
+    }
+    QJsonArray layouts;
+    for (const core::ZoneLayout& layout : allLayouts()) {
+        layouts.append(QJsonObject{
+            {u"id"_s, layout.id}, {u"name"_s, layout.name}, {u"zones"_s, jsonOf(layout.zones)}});
+    }
+    QJsonObject screens;
+    for (const Companion::Screen& screen : m_screens) {
+        screens.insert(screen.name, layoutOf(screen).id);
+    }
+    QJsonObject colors;
+    if (const QObject* tokens = m_engine.singletonInstance<QObject*>("Daylayer", "Tokens")) {
+        for (const auto& [name, token] :
+             {std::pair{u"accent"_s, "accentFill"}, std::pair{u"onAccent"_s, "onAccent"},
+              std::pair{u"surface"_s, "surface"}, std::pair{u"canvas"_s, "canvas"},
+              std::pair{u"selected"_s, "selected"}, std::pair{u"text"_s, "text"},
+              std::pair{u"muted"_s, "muted"}, std::pair{u"border"_s, "border"}}) {
+            colors.insert(name, tokens->property(token).value<QColor>().name());
+        }
+    }
+    const bool snaps = on("windowsSnapEdges") || on("windowsSnapCtrl");
+    return {{u"edges"_s, on("windowsSnapEdges")},
+            {u"ctrl"_s, on("windowsSnapCtrl")},
+            {u"bar"_s, snaps && on("windowsSnapBar")},
+            {u"fill"_s, snaps && on("windowsFill")},
+            {u"neighbours"_s, on("windowsNeighbours")},
+            {u"border"_s, on("windowsBorder")},
+            {u"events"_s, on("windowsAutomatic") || on("windowsReturn") || on("windowsSession") ||
+                              !core::appRules(text("windowsRules")).isEmpty()},
+            {u"gap"_s, gap()},
+            {u"gapAtEdges"_s, on("windowsGapEdges")},
+            {u"leftAlone"_s, QJsonArray::fromStringList(appIds(text("windowsLeftAlone")))},
+            {u"layouts"_s, layouts},
+            {u"screens"_s, screens},
+            {u"colors"_s, colors},
+            {u"texts"_s, QJsonObject{{u"fill"_s, tr("What goes here?")},
+                                     {u"none"_s, tr("No other windows on this desktop.")},
+                                     {u"keys"_s, tr("Move windows with the keyboard")}}},
+            {u"keys"_s, modeKeys()}};
+}
+
+void Tiling::push() {
+    if (!Companion::isRunning()) {
+        emit changed();
+        return;
+    }
+    m_host.companion->survey([this](const Windows&, const Screens& screens) {
+        m_screens = screens;
+        m_host.companion->setTiling(config(), [this](bool known) {
+            m_old = !known;
+            emit changed();
+        });
+        if (on("windowsAutomatic")) {
+            m_tile.start();
+        }
+        if (on("windowsReturn") || on("windowsSession")) {
+            m_remember.start(kRemember);
+        }
+    });
+}
+
+// Commands.
+
+QList<PaletteItem> Tiling::commands() {
+    QList<PaletteItem> result;
+    const auto add = [&](const QString& what, const QString& title, const QString& keywords) {
+        PaletteItem command =
+            sources::item(u"window."_s + what, tr("Window: %1").arg(title), u"icon:grid"_s,
+                          {{.title = tr("Run"),
+                            .icon = u"play"_s,
+                            .run = [this, what] { return run(what); },
+                            .after = After::Hide}});
+        command.kind = tr("Window");
+        command.keywords = keywords.split(u' ');
+        result.append(command);
+    };
+    for (const Command& command : table()) {
+        add(QString::fromLatin1(command.what), sources::tr(command.title),
+            QString::fromUtf16(command.keywords));
+    }
+    for (int i = 1; i <= kMostPlaces; ++i) {
+        add(u"zone-%1"_s.arg(i), tr("To place %1").arg(i), u"zone layout number"_s);
+    }
+    if (m_session) {
+        add(u"last-session"_s, tr("Open the windows from before the last login"),
+            u"restore session logout"_s);
+    }
+    result.append(
+        m_host.pageCommand(u"workspaces"_s, u"layers"_s, {u"window workspace open list"_s},
+                           {.title = tr("Workspaces"),
+                            .placeholder = tr("Open the apps you use together"),
+                            .items = [this](const QString&) { return m_tools.workspaceRows(); }}));
+    return result;
+}
+
+QString Tiling::withWindows(const Seen& seen) {
+    if (!Companion::isRunning()) {
+        return Companion::act(0, {}); // Says what is missing.
+    }
+    m_host.companion->survey([this, seen](const Windows& windows, const Screens& screens) {
+        if (screens.isEmpty()) {
+            launch::notify(tr("Not moved"), Companion::oldExtension());
+        } else if (!windows.isEmpty()) {
+            m_screens = screens;
+            seen(windows, screens);
+        }
+    });
+    return {};
+}
+
+QString Tiling::run(const QString& what) {
+    if (what == u"layout-picker" || what == u"keyboard-mode") {
+        showOrSay(what == u"keyboard-mode" ? u"keys"_s : u"picker"_s);
+        return {};
+    }
+    if (what == u"automatic") {
+        if (m_preferences != nullptr) {
+            m_preferences->setProperty("windowsAutomatic", !on("windowsAutomatic"));
+        }
+        return {};
+    }
+    if (what == u"last-session") {
+        return openSession();
+    }
+    if (what == u"edit-layout") {
+        return withWindows([this](const Windows& windows, const Screens& screens) {
+            editLayout(
+                layoutOf(screens.value(windows.constFirst().screen, screens.constFirst())).id);
+        });
+    }
+    if (what == u"zone-next" || what == u"zone-previous") {
+        cycleInZone(what == u"zone-next" ? 1 : -1);
+        return {};
+    }
+    if (const std::optional<core::Side> side = sideIn(what)) {
+        if (what.startsWith(u"zone-")) {
+            toZone(*side);
+            return {};
+        }
+        if (what.startsWith(u"focus-") || what.startsWith(u"swap-")) {
+            focusOrSwap(*side, what.startsWith(u"swap-"));
+            return {};
+        }
+    }
+    if (what.startsWith(u"zone-")) {
+        toPlace(what.section(u'-', 1).toInt());
+        return {};
+    }
+    return m_host.companion->arrange(0, what); // A key of the keyboard mode.
+}
+
+void Tiling::showOrSay(const QString& what) const {
+    m_host.companion->show(what, {}, [](bool shown) {
+        if (!Companion::isRunning()) {
+            launch::notify(tr("Not shown"), Companion::act(0, {}));
+        } else if (!shown) {
+            launch::notify(tr("Not shown"),
+                           tr("There is no window here that can be moved. If there is one, log out "
+                              "and in once, so that GNOME loads the new Daylayer extension."));
+        }
+    });
+}
+
+void Tiling::toZone(core::Side side) {
+    (void)withWindows([this, side](const Windows& windows, const Screens& screens) {
+        QList<QRect> places; // Of all screens: the next place may be on another one.
+        for (const Companion::Screen& screen : screens) {
+            places += placesOf(screen);
+        }
+        const Companion::Window& window = windows.constFirst();
+        if (const int next = core::nextTo(places, window.frame, side); next >= 0) {
+            m_host.companion->moveTo(window.id, window.frame, places.at(next));
+        }
+    });
+}
+
+void Tiling::toPlace(int number) {
+    (void)withWindows([this, number](const Windows& windows, const Screens& screens) {
+        const Companion::Window& window = windows.constFirst();
+        const QList<QRect> places = placesOf(screens.value(window.screen, screens.constFirst()));
+        if (number >= 1 && number <= places.size()) {
+            m_host.companion->moveTo(window.id, window.frame, places.at(number - 1));
+        }
+    });
+}
+
+void Tiling::focusOrSwap(core::Side side, bool swap) {
+    (void)withWindows([this, side, swap](const Windows& windows, const Screens&) {
+        const Companion::Window& front = windows.constFirst();
+        Windows others;
+        QList<QRect> frames;
+        for (const Companion::Window& window : windows.sliced(1)) {
+            if (window.here && !window.minimized && !window.belongs) {
+                others.append(window);
+                frames.append(window.frame);
+            }
+        }
+        const int next = core::nextTo(frames, front.frame, side);
+        if (next < 0) {
+            return;
+        }
+        if (swap) {
+            m_host.companion->moveTo(front.id, front.frame, frames.at(next));
+            m_host.companion->moveTo(others.at(next).id, frames.at(next), front.frame);
+        } else {
+            Companion::act(others.at(next).id, u"activate"_s);
+        }
+    });
+}
+
+void Tiling::cycleInZone(int step) {
+    (void)withWindows([step](const Windows& windows, const Screens&) {
+        const Companion::Window& front = windows.constFirst();
+        QList<uint> same;
+        for (const Companion::Window& window : windows) {
+            if (window.here && !window.minimized && core::isPlaced(window.frame, front.frame)) {
+                same.append(window.id);
+            }
+        }
+        std::ranges::sort(same); // The order in which they were opened.
+        const qsizetype next = (same.indexOf(front.id) + step + same.size()) % same.size();
+        if (same.value(next) != front.id) {
+            Companion::act(same.value(next), u"activate"_s);
+        }
+    });
+}
+
+// Following the windows.
+
+void Tiling::onWindowEvent(const QString& what, uint window, const QString& appId) {
+    if (what == u"opened") {
+        applyRules(window, appId);
+    }
+    if (what == u"moved" || what == u"placed") {
+        m_memory.moved(window);
+    }
+    // What Daylayer placed would otherwise go round in circles.
+    if (what != u"placed" && on("windowsAutomatic")) {
+        m_tile.start();
+    }
+    if (on("windowsReturn") || on("windowsSession")) {
+        m_remember.start(what == u"closed" ? kAfterClose : kRemember);
+    }
+}
+
+void Tiling::applyRules(uint window, const QString& appId) {
+    const QList<core::AppRule> rules = core::appRules(text("windowsRules"));
+    if (rules.isEmpty()) {
+        return;
+    }
+    const QList<sources::InstalledEntry> apps = sources::desktopEntries();
+    const auto app = std::ranges::find(apps, appId, &sources::InstalledEntry::id);
+    if (app == apps.end()) {
+        return;
+    }
+    for (const core::AppRule& rule : rules) {
+        if (!isApp(rule.app, *app)) {
+            continue;
+        }
+        if (rule.desktop > 0) {
+            Companion::toDesktop(window, rule.desktop - 1);
+        }
+        if (rule.place > 0) {
+            (void)withWindows([this, window, rule](const Windows& windows, const Screens& screens) {
+                const auto found = std::ranges::find(windows, window, &Companion::Window::id);
+                if (found == windows.end()) {
+                    return;
+                }
+                const QList<QRect> places =
+                    placesOf(screens.value(found->screen, screens.constFirst()));
+                if (rule.place <= places.size()) {
+                    m_host.companion->moveTo(window, found->frame, places.at(rule.place - 1));
+                }
+            });
+        }
+        return; // The first one counts.
+    }
+}
+
+// Automatic tiling (WRK-019) of the desktop shown now, on each screen.
+void Tiling::tileAll() {
+    if (!on("windowsAutomatic") || !on("windowsEnabled")) {
+        return;
+    }
+    (void)withWindows([this](const Windows& windows, const Screens& screens) {
+        QList<uint> open;
+        for (const Companion::Window& window : windows) {
+            open.prepend(window.id);
+        }
+        m_order.removeIf([&open](uint id) { return !open.contains(id); });
+        for (const uint id : std::as_const(open)) {
+            if (!m_order.contains(id)) {
+                m_order.append(id);
+            }
+        }
+        const QStringList leftAlone = appIds(text("windowsLeftAlone"));
+        for (int screen = 0; screen < static_cast<int>(screens.size()); ++screen) {
+            Windows tiled;
+            std::ranges::copy_if(windows, std::back_inserter(tiled),
+                                 [&](const Companion::Window& window) {
+                                     return window.screen == screen && canTile(window) &&
+                                            !leftAlone.contains(window.appId);
+                                 });
+            tile(tiled, screens.at(screen).area, windows.constFirst().id);
+        }
+    });
+}
+
+// Tiles these windows of one screen. The window in `front`, dragged onto another one's place,
+// changes places with it.
+void Tiling::tile(Windows& windows, const QRect& area, uint front) {
+    std::ranges::sort(windows, {}, [this](const Companion::Window& window) {
+        return m_order.indexOf(window.id);
+    });
+    QList<QRect> places;
+    for (const QRectF& zone : core::tiles(static_cast<int>(windows.size()))) {
+        places.append(core::zoneFrame(zone, area, gap(), on("windowsGapEdges")));
+    }
+    const auto dragged = std::ranges::find(windows, front, &Companion::Window::id);
+    if (dragged != windows.end()) {
+        const qsizetype from = dragged - windows.begin();
+        const QPoint middle = dragged->frame.center();
+        const auto over = std::ranges::find_if(
+            places, [&middle](const QRect& place) { return place.contains(middle); });
+        const qsizetype to = over - places.begin();
+        // Not while the other window is still on its way.
+        if (over != places.end() && to != from && core::isPlaced(windows.at(to).frame, *over)) {
+            m_order.swapItemsAt(m_order.indexOf(front), m_order.indexOf(windows.at(to).id));
+            windows.swapItemsAt(from, to);
+        }
+    }
+    for (qsizetype i = 0; i < windows.size(); ++i) {
+        if (!core::isPlaced(windows.at(i).frame, places.at(i))) {
+            m_host.companion->moveTo(windows.at(i).id, windows.at(i).frame, places.at(i));
+        }
+    }
+}
+
+// Notes where every window is, for a screen that goes away (WRK-022) and for the next login.
+// shortcut: a window that GNOME's own keys moved counts from the next event on; when that is a
+// problem, let the companion follow position-changed.
+void Tiling::remember() {
+    if ((!on("windowsReturn") && !on("windowsSession")) || !Companion::isRunning()) {
+        return;
+    }
+    m_host.companion->survey([this](const Windows& windows, const Screens& screens) {
+        if (screens.isEmpty()) {
+            return;
+        }
+        QList<core::MonitorMemory::Spot> spots;
+        QStringList keys;
+        for (const Companion::Screen& screen : screens) {
+            keys.append(screen.key);
+        }
+        for (const Companion::Window& window : windows) {
+            const Companion::Screen screen = screens.value(window.screen, screens.constFirst());
+            spots.append({.window = window.id,
+                          .screen = screen.key,
+                          .place = core::partOf(window.frame, screen.area),
+                          .maximized = window.maximized});
+        }
+        const QList<core::MonitorMemory::Spot> back = m_memory.update(keys, spots);
+        if (!back.isEmpty() && on("windowsReturn")) {
+            putBack(windows, screens, back);
+        }
+        if (on("windowsSession")) {
+            saveSession(windows, screens);
+        }
+    });
+}
+
+void Tiling::putBack(const Windows& windows, const Screens& screens,
+                     const QList<core::MonitorMemory::Spot>& back) {
+    QList<std::pair<Companion::Window, QRect>> before; // With where it goes.
+    for (const core::MonitorMemory::Spot& spot : back) {
+        const auto window = std::ranges::find(windows, spot.window, &Companion::Window::id);
+        const auto screen = std::ranges::find(screens, spot.screen, &Companion::Screen::key);
+        const QRect target = core::partIn(spot.place, screen->area);
+        if (window->frame == target) {
+            continue; // GNOME did it itself.
+        }
+        before.append({*window, target});
+        m_host.companion->moveTo(window->id, window->frame, target);
+        if (spot.maximized) {
+            Companion::act(window->id, u"maximize"_s);
+        }
+    }
+    if (before.isEmpty()) {
+        return;
+    }
+    notifyWith(tr("Your windows are back on the other screen."), {}, tr("Undo"), [this, before] {
+        for (const auto& [window, now] : before) {
+            m_host.companion->moveTo(window.id, now, window.frame);
+        }
+    });
+}
+
+// The last session (ADR 0016, step 1).
+
+void Tiling::saveSession(const Windows& windows, const Screens& screens) {
+    core::Workspace session;
+    session.name = tr("Last session");
+    session.windows = WindowTools::openWindows(windows, screens, true);
+    if (session.windows.isEmpty()) {
+        return;
+    }
+    const QString path = dataFile(u"session.json"_s);
+    QSaveFile file(path);
+    if (QDir().mkpath(QFileInfo(path).path()) && file.open(QIODevice::WriteOnly)) {
+        file.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
+        file.write(core::toJson(
+            {.commands = {}, .workspaces = {session}, .layouts = {}, .screenLayouts = {}}));
+        file.commit();
+    }
+}
+
+void Tiling::offerSession() {
+    const auto book = m_session ? core::windowBook(*m_session) : std::nullopt;
+    if (!book || book->workspaces.isEmpty()) {
+        m_session.reset();
+        return;
+    }
+    notifyWith(tr("Bring back your %1 windows?").arg(book->workspaces.constFirst().windows.size()),
+               tr("Daylayer opens the apps from before you logged out. What was open in them is up "
+                  "to each app."),
+               tr("Bring back"), [this] {
+                   if (const QString problem = openSession(); !problem.isEmpty()) {
+                       launch::notify(tr("Not brought back"), problem);
+                   }
+               });
+}
+
+QString Tiling::openSession() {
+    const auto book = m_session ? core::windowBook(*m_session) : std::nullopt;
+    return book && !book->workspaces.isEmpty() ? m_tools.runWorkspace(book->workspaces.constFirst())
+                                               : tr("There is no session from before.");
+}
+
+void Tiling::notifyWith(const QString& title, const QString& text, const QString& button,
+                        const std::function<void()>& act) {
+    const QString path = u"/org/freedesktop/Notifications"_s;
+    // Connecting again changes nothing.
+    QDBusConnection::sessionBus().connect(kNotifications, path, kNotifications, u"ActionInvoked"_s,
+                                          this, SLOT(onNotificationAction(uint, QString)));
+    QDBusMessage call =
+        QDBusMessage::createMethodCall(kNotifications, path, kNotifications, u"Notify"_s);
+    call << u"Daylayer"_s << 0U << QStringLiteral(DAYLAYER_APP_ID) << title << text.toHtmlEscaped()
+         << QStringList{u"run"_s, button}
+         << QVariantMap{{u"desktop-entry"_s, QStringLiteral(DAYLAYER_APP_ID)}} << -1;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, act] {
+        watcher->deleteLater();
+        const QDBusPendingReply<uint> reply = *watcher;
+        if (reply.isValid()) {
+            m_buttons.insert(reply.value(), act);
+        }
+    });
+} // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): the watcher has a parent.
+
+// The signal comes for every app's notifications.
+void Tiling::onNotificationAction(uint id, const QString& action) {
+    if (const std::function<void()> act = m_buttons.take(id); act && action == u"run") {
+        act();
+    }
+}
+
+} // namespace daylayer::app

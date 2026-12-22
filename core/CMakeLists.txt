@@ -5,11 +5,39 @@ add_library(daylayer_core STATIC
     ai/ai_library.h
     ai/answer_blocks.cpp
     ai/answer_blocks.h
+    ai/attachment.cpp
+    ai/attachment.h
+    ai/chat_context.cpp
+    ai/chat_context.h
     ai/chat_store.cpp
     ai/chat_store.h
+    ai/memory.cpp
+    ai/memory.h
+    ai/model_info.cpp
+    ai/model_info.h
     ai/private_file.h
     ai/provider.cpp
     ai/provider.h
+    ai/tools/manual.cpp
+    ai/tools/manual.h
+    ai/tools/mcp.cpp
+    ai/tools/mcp.h
+    ai/tools/schedule.cpp
+    ai/tools/schedule.h
+    ai/tools/skill.cpp
+    ai/tools/skill.h
+    ai/tools/tool.cpp
+    ai/tools/tool.h
+    ai/tools/tool_call.cpp
+    ai/tools/tool_call.h
+    ai/tools/tool_files.cpp
+    ai/tools/tool_files.h
+    ai/tools/tool_settings.cpp
+    ai/tools/tool_settings.h
+    ai/tools/web_search.cpp
+    ai/tools/web_search.h
+    ai/word_diff.cpp
+    ai/word_diff.h
     answers/answers.cpp
     answers/answers.h
     answers/calculator.cpp
@@ -30,8 +58,12 @@ add_library(daylayer_core STATIC
     calendar/planning.h
     desktop/desktop_settings.cpp
     desktop/desktop_settings.h
+    desktop/games.cpp
+    desktop/games.h
     desktop/idle_apps.cpp
     desktop/idle_apps.h
+    desktop/proxy.cpp
+    desktop/proxy.h
     desktop/streams.cpp
     desktop/streams.h
     desktop/year_store.cpp
@@ -82,6 +114,8 @@ add_library(daylayer_core STATIC
     window/layout.h
     window/tiling.cpp
     window/tiling.h
+    window/zones.cpp
+    window/zones.h
 )
 target_include_directories(daylayer_core PUBLIC ${PROJECT_SOURCE_DIR})
 target_link_libraries(daylayer_core PUBLIC Qt6::Core PRIVATE daylayer_warnings)

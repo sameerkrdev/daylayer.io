@@ -23,6 +23,7 @@ class PaletteModel : public QAbstractListModel {
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(bool onPage READ onPage NOTIFY pageChanged)
     Q_PROPERTY(bool takesKeys READ takesKeys NOTIFY pageChanged)
+    Q_PROPERTY(bool takesSecret READ takesSecret NOTIFY pageChanged)
     Q_PROPERTY(bool grid READ isGrid NOTIFY pageChanged)
     Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
     Q_PROPERTY(QString placeholder READ placeholder NOTIFY pageChanged)
@@ -38,10 +39,13 @@ public:
     static constexpr int kAliasRole = Qt::UserRole + 6;
     static constexpr int kActionRole = Qt::UserRole + 7; // The first action's title.
     static constexpr int kKeysRole = Qt::UserRole + 8;   // Its shortcut, "Ctrl+Alt+E".
+    // What to type beside the search: [{name, choices: [{label, value}], secret, optional}].
+    static constexpr int kFieldsRole = Qt::UserRole + 9;
 
     enum class Home : std::uint8_t { Listed, SearchOnly };
     enum class Place : std::uint8_t {
-        Home, // At the top while nothing is typed.
+        Home,   // At the top while nothing is typed.
+        Recent, // After the recent commands while nothing is typed.
         BeforeResults,
         AfterResults,
     };
@@ -55,6 +59,7 @@ public:
 
     [[nodiscard]] bool onPage() const { return !m_pages.empty(); }
     [[nodiscard]] bool takesKeys() const { return onPage() && m_pages.back().page.keys; }
+    [[nodiscard]] bool takesSecret() const { return onPage() && m_pages.back().page.secret; }
     [[nodiscard]] bool isGrid() const { return onPage() && m_pages.back().page.grid; }
     [[nodiscard]] QString pageTitle() const { return onPage() ? m_pages.back().page.title : ""; }
     [[nodiscard]] QString placeholder() const;
@@ -63,14 +68,18 @@ public:
     // Leaves all pages and starts an empty search; for when the palette opens.
     Q_INVOKABLE void reset();
     Q_INVOKABLE void popPage();
-    // The actions of a row: [{title, icon, confirm, deletes, keys}]. The row's own come first.
+    // The actions of a row: [{title, icon, confirm, deletes, keys, section}]. The row's own come
+    // first.
     [[nodiscard]] Q_INVOKABLE QVariantList actions(int row);
     // Runs one of them. {message: text for the user, hide: the palette should close}.
     Q_INVOKABLE QVariantMap run(int row, int action);
+    // Runs the first one with what was typed into the row's fields.
+    Q_INVOKABLE QVariantMap runFields(int row, const QStringList& values);
     // The same for a card of `widgets`.
     [[nodiscard]] Q_INVOKABLE QVariantList widgetActions(int widget) const;
     Q_INVOKABLE QVariantMap runWidget(int widget, int action);
     Q_INVOKABLE void toggleFavorite(int row);
+    Q_INVOKABLE void forgetLearned() { m_store.forgetLearned(); }
     Q_INVOKABLE void runCommand(const QString& id) { runById(id); }
     Q_INVOKABLE static void copy(const QString& text);
 
@@ -109,6 +118,11 @@ public:
     // Runs the first action of the item `id` as Enter would. False when there is no such item or
     // it wants to be confirmed.
     bool runById(const QString& id);
+    // Runs an item that has fields with these values, by the fields' names (CMD-145). A message
+    // when it has no such field, one that it needs is missing or a choice is none of its own.
+    // `show` opens the palette for one that answers there.
+    QString runWith(const QString& id, const QMap<QString, QString>& arguments,
+                    const std::function<void()>& show);
 
     // Items found by search, as a group with a heading on the home list. Replaces the group.
     void setGroup(const QString& heading, const QList<PaletteItem>& items, Home home);
@@ -122,7 +136,7 @@ public:
     void addPrefix(const QString& prefix, const QString& heading, const Source& source);
     void pushPage(const PalettePage& page);
     // Asks the sources or the page again, for example when a file search has finished.
-    void refresh();
+    Q_INVOKABLE void refresh();
 
 signals:
     void pageChanged();
@@ -169,8 +183,12 @@ private:
     void appendSources(std::vector<Row>& rows, Place place) const;
     [[nodiscard]] int scoreOf(const PaletteItem& item, const QDateTime& now) const;
     [[nodiscard]] const PaletteItem* find(const QString& id) const;
+    // Counts a use, and what was typed for it.
+    void countUse(const PaletteItem& item);
     [[nodiscard]] QList<PaletteAction> actionsOf(const PaletteItem& item);
-    // Moving a favourite, hiding a command, opening its settings.
+    // Moving a favourite.
+    [[nodiscard]] QList<PaletteAction> moveActions(const QString& id);
+    // Hiding a command, opening its settings.
     [[nodiscard]] QList<PaletteAction> manageActions(const QString& id);
     [[nodiscard]] PaletteAction aliasAction(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction keysAction(const QString& id, const QString& title);

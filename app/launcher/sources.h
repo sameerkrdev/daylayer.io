@@ -63,14 +63,24 @@ struct Apps {
 [[nodiscard]] QString setVolume(int percent);
 // Hosts named in ~/.ssh/config.
 [[nodiscard]] QList<PaletteItem> sshHosts();
-// What a script needs from the palette: to ask for an argument, and to show text.
+// A script whose first line of output is shown beside its name (CMD-147).
+struct InlineScript {
+    QString path;
+    QString directory;
+    int every = 0; // Seconds until it runs again; 0 for only when it is chosen.
+};
+// What a script needs from the palette: to ask for an argument, and to show text or one line.
 struct ScriptHost {
     using Next = std::function<QString(const QString&)>;
     using Choices = QList<std::pair<QString, QString>>; // Label and value.
     std::function<void(const QString& title, const QString& prompt, const Next& next,
-                       const Choices& choices)>
+                       const Choices& choices, bool secret)>
         ask;
     std::function<void(const QString& title, const QString& text)> show;
+    std::function<void(const QString& text)> tell;
+    // What an inline script printed last, and to run it now.
+    std::function<QString(const InlineScript& script)> line;
+    std::function<void(const InlineScript& script)> runInline;
     QObject* context = nullptr;
 };
 // Executable files in scriptFolders(), with Raycast's script-command comments.
@@ -111,5 +121,6 @@ struct ScriptHost {
 [[nodiscard]] QList<PaletteItem> projects();
 // Files that apps opened lately, from the desktop's own list.
 [[nodiscard]] QList<PaletteItem> recentFiles();
+[[nodiscard]] QString recentFilesList(); // The desktop's list, a file.
 
 } // namespace daylayer::app::sources

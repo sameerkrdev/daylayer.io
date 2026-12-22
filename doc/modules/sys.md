@@ -1,6 +1,6 @@
 # SYS — System utilities, resource monitor and dock/favorites
 
-**Status:** Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039 and SYS-050 to SYS-064. SYS-036 to SYS-039, SYS-053, SYS-055, SYS-057, SYS-058 and SYS-062 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
+**Status:** SYS-070 to SYS-072 were written on 2026-12-22 and are not tested by hand; the files of Lutris, Heroic and Bottles were not tried with the real programs. Started as palette commands: keep awake, colour picker, settings pages, ports, programs, sound devices, focus time (SYS-001 to SYS-003, SYS-008 to SYS-011, SYS-016 in part). Added on 2026-12-22, **not tested by hand**: SYS-030 to SYS-039 and SYS-050 to SYS-064. SYS-036 to SYS-039, SYS-053, SYS-055, SYS-057, SYS-058 and SYS-062 need the companion as changed on 2026-12-22, which GNOME loads only after logging out and in. **More references:** Raycast [system](https://www.raycast.com/core-features/system) and [focus](https://www.raycast.com/core-features/focus). **References:** PowerToys Awake/Color Picker/Screen Ruler/ZoomIt/Power Display, Vitals, Conky, Kiwi, Dash to Dock. See [competitors](../03-competitors.md) for source links.
 
 Convenient system information and small desktop actions.
 
@@ -62,6 +62,9 @@ Convenient system information and small desktop actions.
 | SYS-062 | P1 | Daylayer's keys rest while an app fills the screen (setting, off at first) |
 | SYS-063 | P1 | My year with Daylayer: how often the palette, apps, commands and focus time were used. Counts only, in one private file, off at first, with a clear button; copied as text |
 | SYS-064 | P1 | Games page: apps of the Game category and Steam's installed games |
+| SYS-070 | P1 | Start focus time with a time and a goal, from the palette or `daylayer run focus.start` |
+| SYS-071 | P2 | My year as a picture, copied or saved |
+| SYS-072 | P2 | Games of Lutris, Heroic and Bottles |
 
 ## What focus time does not do
 

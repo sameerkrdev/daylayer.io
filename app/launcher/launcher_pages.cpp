@@ -87,6 +87,7 @@ QString extensionOf(const QString& id) {
         {u"page.save-layout"_s, u"windows"_s},
         {u"page.new-layout"_s, u"windows"_s},
         {u"page.window-keys"_s, u"windows"_s},
+        {u"page.workspaces"_s, u"windows"_s},
         {u"page.app-volume"_s, u"systemCommands"_s},
         {u"page.games"_s, u"systemCommands"_s},
         {u"page.year"_s, u"systemCommands"_s},
@@ -111,10 +112,13 @@ QString extensionOf(const QString& id) {
         {u"notes.new"_s, u"notes"_s},
         {u"notes.today"_s, u"notes"_s},
         {u"page.search-notes"_s, u"notes"_s},
+        {u"page.deleted-notes"_s, u"notes"_s},
         {u"page.add-to-note"_s, u"notes"_s},
         {u"palette.dictate"_s, u"dictation"_s},
         {u"palette.dictate-note"_s, u"dictation"_s},
         {u"palette.dictate-cancel"_s, u"dictation"_s},
+        {u"palette.dictate-ai"_s, u"dictation"_s},
+        {u"palette.dictate-word"_s, u"dictation"_s},
         {u"page.dictations"_s, u"dictation"_s},
     };
     return id.startsWith(u"palette.translate-") ? u"web"_s : table.value(id);
@@ -456,6 +460,19 @@ QList<PaletteItem> Launcher::commands() {
         },
         After::Hide);
     result << newScriptCommand();
+    result << pageCommand(u"uses"_s, u"search"_s,
+                          {u"fallback commands order web search ai what you typed no results"_s},
+                          usesPage());
+    if (m_store.hasLearned()) {
+        result << command(
+            u"palette.forget-learned"_s, tr("Forget what I type to find things"), u"trash"_s,
+            {u"clear learned ranking search history reset"_s},
+            [this] {
+                m_store.forgetLearned();
+                return tr("Forgotten. The search learns anew from now on.");
+            },
+            After::Stay);
+    }
     result << pageCommand(u"theme"_s, u"theme"_s,
                           {u"themes colours colors dark light appearance switch"_s},
                           {.title = tr("Switch theme"),

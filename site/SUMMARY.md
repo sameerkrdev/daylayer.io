@@ -25,6 +25,7 @@
 * [Cards](palette/cards.md)
 * [Notes](palette/notes.md)
 * [Ask AI](palette/ai.md)
+* [Give the AI tools](palette/ai-tools.md)
 * [Dictation](palette/dictation.md)
 * [Developer tools](palette/developer.md)
 

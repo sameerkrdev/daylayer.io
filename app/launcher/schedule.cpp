@@ -214,13 +214,20 @@ QList<PaletteItem> Launcher::newEventRows(const QString& query) {
     const auto event = core::parseNewEvent(query, QDateTime::currentDateTime());
     if (!event) {
         return {item({},
-                     tr("Such as “Lunch with Sam tomorrow 13:00” or “Review friday 15:00-15:30”"),
+                     tr("Such as “Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: "
+                        "bring the plan”"),
                      u"icon:info"_s, {})};
     }
     PaletteItem row = item({}, event->title, u"icon:calendar"_s, {});
     row.subtitle = dayText(event->start.date()) + u", "_s +
                    (event->allDay ? tr("all day")
                                   : clockText(event->start) + u" – "_s + clockText(event->end));
+    if (!event->location.isEmpty()) {
+        row.subtitle += u"  ·  "_s + event->location;
+    }
+    if (!event->guests.isEmpty()) {
+        row.subtitle += u"  ·  "_s + tr("with %1").arg(event->guests.join(u", "));
+    }
     if (calendarApp()) {
         row.actions << PaletteAction{.title = tr("Open in the calendar app"),
                                      .icon = u"calendar"_s,
@@ -229,7 +236,9 @@ QList<PaletteItem> Launcher::newEventRows(const QString& query) {
     // Written only after the palette has asked (After::Confirm).
     for (const core::CalendarSource& calendar : m_calendar.writable()) {
         row.actions << PaletteAction{
-            .title = tr("Add it to %1").arg(calendar.name),
+            .title = event->guests.isEmpty()
+                         ? tr("Add it to %1").arg(calendar.name)
+                         : tr("Add it to %1, which may invite the guests").arg(calendar.name),
             .icon = u"plus"_s,
             .run =
                 [this, event, calendar] {

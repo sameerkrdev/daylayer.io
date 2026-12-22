@@ -12,7 +12,7 @@ icon: calculator
 | `12% of 80 + 10` | The result |
 | `10 km in miles`, `72 F in C` | Another unit |
 | `255 in hex` | Another number base |
-| `20 usd in eur`, `usd1k in inr` | Money. Rates are downloaded from the European Central Bank when you choose the row |
+| `20 usd in eur`, `usd1k in inr`, `20 usd` for your own currency | Money. Rates are downloaded from the European Central Bank when you choose the row |
 | `1 btc in usd` | Crypto, from Coinbase's public prices when you choose the row |
 | `15% tip on 80 split 2`, `20% off 80`, `80 + 20% vat`, `120 incl 20% vat` | Tip, discount and tax |
 | `1000 at 5% for 10 years`, `40 to 50 as %`, `20 is what % of 80` | Interest and percentages |
@@ -30,7 +30,7 @@ icon: calculator
 | `lighten #356ac3 by 20%`, `mix #f00 and #00f`, `invert #fff`, `#f00 at 50%` | A changed colour |
 | `contrast #777 on #fff` | The contrast ratio and whether it passes WCAG AA or AAA |
 | `unix 1700000000`, `1700000000 to date` | A date from a Unix time |
-| `weather delhi` | The weather now, in the next hours and for five days, from open-meteo.com |
+| `weather delhi` | The weather now, in the next hours and for five days, from open-meteo.com. **General** has °C and °F |
 | `define serendipity` | What a word means, from dictionaryapi.dev |
 | `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Set the usual languages in **Settings**, **Web** |
 

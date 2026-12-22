@@ -57,8 +57,16 @@ QString skyOf(int code) {
     // NOLINTEND(readability-magic-numbers)
 }
 
+// open-meteo.com answers in Celsius.
 QString degrees(const QJsonValue& value) {
-    return QString::number(qRound(value.toDouble())) + u"°C"_s;
+    const double celsius = value.toDouble();
+    return preferences::fahrenheit() ? QString::number(qRound((celsius * 9 / 5) + 32)) + u"°F"_s
+                                     : QString::number(qRound(celsius)) + u"°C"_s;
+}
+
+// The unit is in it, as the lines found are kept as text.
+QString weatherKey(const QString& place) {
+    return (preferences::fahrenheit() ? u"weather-f:"_s : u"weather:"_s) + place.toLower();
 }
 
 // Every third hour of the next twelve, and the greatest chance of rain in them; empty when the
@@ -98,7 +106,7 @@ QList<PaletteItem> Lookup::answers(const QString& query) {
     }
     const bool weather = match.captured(1).compare(u"weather", Qt::CaseInsensitive) == 0;
     const QString text = match.captured(2);
-    const QString key = (weather ? u"weather:"_s : u"define:"_s) + text.toLower();
+    const QString key = weather ? weatherKey(text) : u"define:"_s + text.toLower();
     QList<PaletteItem> result;
     const QList<Line> lines = m_found.value(key);
     for (const auto& [title, more] : lines) {
@@ -133,7 +141,7 @@ QList<PaletteItem> Lookup::answers(const QString& query) {
 }
 
 QStringList Lookup::weatherNow(const QString& place) {
-    const QString key = u"weather:"_s + place.toLower();
+    const QString key = weatherKey(place);
     const QList<Line> lines = m_found.value(key);
     const bool known = lines.size() > 1; // One line says that nothing was found.
     const auto wait = known ? 30min : 2min;

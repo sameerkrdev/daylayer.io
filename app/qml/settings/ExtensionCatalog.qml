@@ -238,13 +238,13 @@ QtObject {
             tint: "#A2845E",
             icon: "monitor",
             name: qsTr("Windows"),
-            description: qsTr("Switch, move and tile windows, and put whole layouts in place."),
+            description: qsTr("Switch, move and tile windows, drag them into layouts, and open whole workspaces."),
             system: false,
             setting: "windowsEnabled",
             needs: qsTr("The GNOME extension"),
             online: "",
             pictures: [],
-            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other workspaces and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("New window command"), qsTr("Your own size and place, such as 50% x 100% right"), "New window command"], [qsTr("Save the windows on screen as a layout"), qsTr("Opens those apps and puts them back in place later"), "layout"], [qsTr("Next window of the same app"), qsTr("Goes through its windows"), "Next window"], [qsTr("Window keys of another app"), qsTr("The keys of Rectangle, Magnet, Spectacle or Windows, set only when you say so"), "Window keys"], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
+            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other workspaces and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("New window command"), qsTr("Your own size and place, such as 50% x 100% right"), "New window command"], [qsTr("Save what's open as a workspace"), qsTr("Opens those apps and puts them back in place later"), "workspace"], [qsTr("Super+Z, once you turn on Daylayer's shortcuts below"), qsTr("Choose a layout and a place, then what goes beside it"), "Choose a layout"], [qsTr("Drag a window to an edge, or hold Ctrl while dragging"), qsTr("Places appear under it, once you turn them on below")], [qsTr("Next window of the same app"), qsTr("Goes through its windows"), "Next window"], [qsTr("Window keys of another app"), qsTr("The keys of Daylayer, Rectangle, Magnet, Spectacle or Windows, set only when you say so"), "Window keys"], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
             tips: [qsTr("A window command works on the window that you used last. Give the ones you use most a shortcut.")],
             limits: []
         },
@@ -274,9 +274,9 @@ QtObject {
             needs: qsTr("One of: Ollama, another server on your computer such as LM Studio, Claude Code with your own account, or a service with your own key. Some of those have a free tier."),
             online: qsTr("Only when you ask, and only to the model you chose. Each row and chat says where your text goes. With a model on your computer it goes nowhere."),
             pictures: [],
-            uses: [[qsTr("ask and your question"), qsTr("The answer as it is written. Type on for a follow-up, Ctrl+J goes on in the chat window"), "ask "], [qsTr("AI chat"), qsTr("A window with your chats, which you can search, name and pin"), "AI chat"], [qsTr("An AI command, such as Fix spelling and grammar"), qsTr("Shows the selected or copied text it will send and where, then the answer"), "Fix spelling"], [qsTr("Selected text, then Ctrl+T"), qsTr("All AI commands that work on a text")]],
-            tips: [qsTr("The AI has no tools: it cannot read files, see your screen or run commands."), qsTr("Make your own AI commands below, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
-            limits: [qsTr("Ollama and the online services were tried only against a stand-in, not the real ones.")]
+            uses: [[qsTr("ask and your question"), qsTr("The answer as it is written. Type on for a follow-up, Ctrl+J goes on in the chat window"), "ask "], [qsTr("AI chat"), qsTr("A window with your chats, which you can search, name and pin"), "AI chat"], [qsTr("An AI command, such as Fix spelling and grammar"), qsTr("Shows the selected or copied text it will send and where, then the answer"), "Fix spelling"], [qsTr("Quick Fix the selected text"), qsTr("Sends the selected text at once and shows what changed. Enter types it back. Give it a key"), "Quick Fix"], [qsTr("Ask AI about an area of the screen"), qsTr("Also the window in front, the whole screen, a file or the selected text"), "Ask AI about"], [qsTr("Selected text, then Ctrl+T"), qsTr("All AI commands that work on a text")]],
+            tips: [qsTr("The AI gets only what you write and attach, until you turn on tools below. Cards show what will be sent. Then @ and a name in a chat chooses one, such as @notes."), qsTr("Make your own AI commands below, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
+            limits: [qsTr("Ollama and the online services were tried only against a stand-in, not the real ones."), qsTr("Claude Code answers without tools. MCP servers that need a sign-in in the browser do not work.")]
         },
         {
             id: "calendar",

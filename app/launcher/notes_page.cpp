@@ -55,6 +55,11 @@ QList<PaletteItem> Launcher::noteCommands() {
                            .placeholder = tr("Words in the title or the text"),
                            .items = [this](const QString& query) { return noteRows(query); },
                            .filtered = false});
+    result << pageCommand(u"deleted-notes"_s, u"trash"_s,
+                          {u"trash restore recover undo recently removed"_s},
+                          {.title = tr("Recently deleted notes"),
+                           .placeholder = tr("Search deleted notes"),
+                           .items = [this](const QString&) { return deletedNoteRows(); }});
     result << pageCommand(u"add-to-note"_s, u"note"_s,
                           {u"append selection selected copied text clipboard"_s},
                           addToNotePage({}));
@@ -105,6 +110,32 @@ QList<PaletteItem> Launcher::noteRows(const QString& query) {
     }
     if (result.isEmpty() && query.trimmed().isEmpty()) {
         result << item({}, tr("No notes yet. Search for “New note”."), u"icon:info"_s, {});
+    }
+    return result;
+}
+
+QList<PaletteItem> Launcher::deletedNoteRows() {
+    const QDateTime now = QDateTime::currentDateTime();
+    QList<PaletteItem> result;
+    for (const core::NoteStore::Deleted& note : m_notes.deleted()) {
+        PaletteItem row = item({}, note.title.isEmpty() ? note.file : note.title, u"icon:trash"_s,
+                               {{.title = tr("Put it back"),
+                                 .icon = u"undo"_s,
+                                 .run =
+                                     [this, note] {
+                                         const QString problem = m_notes.restore(note);
+                                         if (problem.isEmpty()) {
+                                             m_palette.hide();
+                                         }
+                                         return problem;
+                                     }},
+                                sources::copyAction(tr("Copy the text"), note.text)});
+        row.kind = agoText(note.when, now);
+        row.text = note.text;
+        result << row;
+    }
+    if (result.isEmpty()) {
+        result << item({}, tr("No deleted notes are in the trash."), u"icon:info"_s, {});
     }
     return result;
 }

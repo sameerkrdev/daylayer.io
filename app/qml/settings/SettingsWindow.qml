@@ -446,7 +446,9 @@ Window {
     Component {
         id: windowsSettings
 
-        WindowsSettings {}
+        WindowsSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: everydaySettings
@@ -482,7 +484,9 @@ Window {
     Component {
         id: dictationSettings
 
-        DictationSettings {}
+        DictationSettings {
+            ai: root.backend.ai
+        }
     }
     Component {
         id: clipboardSettings

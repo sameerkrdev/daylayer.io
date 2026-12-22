@@ -10,6 +10,8 @@ Up to four small cards can sit above the results while you have typed nothing. T
 | Card | Shows | Enter | Needs this feature |
 |---|---|---|---|
 | Next event | Your next meeting today | Joins its call when it is near, or shows the details | Calendar |
+| Today | How many events are left today, and until when | Opens **My schedule** | Calendar |
+| Notes | The note you changed last | Opens it | Notes |
 | Now playing | The song or video | Plays or pauses; so does Space | System commands |
 | Focus time | The minutes left | Opens **Focus time** | Everyday tools |
 | Reminders | The next timer or reminder | Opens the list | Everyday tools |

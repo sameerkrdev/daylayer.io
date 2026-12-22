@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/desktop/desktop_settings.h"
+#include "core/desktop/games.h"
 #include "core/desktop/idle_apps.h"
+#include "core/desktop/proxy.h"
 #include "core/desktop/streams.h"
 #include "core/desktop/year_store.h"
 
@@ -161,6 +163,38 @@ private slots:
         QCOMPARE(year.focusMinutes, 25);
         QCOMPARE(year.used.size(), 2);
         QCOMPARE(year.used.constFirst().title, u"B"_s);
+    }
+
+    static void readsProxies() {
+        QCOMPARE(proxyAddress(u" proxy.example:8080 "_s),
+                 (ProxyAddress{.host = u"proxy.example"_s, .port = 8080}));
+        QCOMPARE(proxyAddress(u"socks5://127.0.0.1:1080"_s),
+                 (ProxyAddress{.socks = true, .host = u"127.0.0.1"_s, .port = 1080}));
+        for (const QString& wrong : {u"http://"_s, u"system"_s, u"none"_s, u"http://a"_s,
+                                     u"http://me:secret@a:80"_s, u"ftp://a:21"_s, QString()}) {
+            QVERIFY(!proxyAddress(wrong).has_value());
+        }
+    }
+
+    static void readsGames() {
+        QCOMPARE(lutrisGames(R"([{"id":12,"name":"Osmos"},{"id":0,"name":"x"},{"id":3}])"),
+                 (QList<Game>{{.name = u"Osmos"_s, .link = u"lutris:rungameid/12"_s}}));
+        QCOMPARE(
+            heroicGames(u"legendary"_s, R"({"Sugar":{"title":"A Game"},"Salt":{}})", {}),
+            (QList<Game>{{.name = u"A Game"_s, .link = u"heroic://launch/legendary/Sugar"_s}}));
+        QCOMPARE(heroicGames(u"gog"_s, R"({"installed":[{"appName":"7"},{"appName":"8"}]})",
+                             R"({"games":[{"app_name":"7","title":"Seven"}]})"),
+                 (QList<Game>{{.name = u"Seven"_s, .link = u"heroic://launch/gog/7"_s}}));
+        QCOMPARE(heroicGames(u"sideload"_s, {},
+                             R"({"games":[{"app_name":"a/b","title":"Own","is_installed":true},
+                                          {"app_name":"c","title":"Gone"}]})"),
+                 (QList<Game>{{.name = u"Own"_s, .link = u"heroic://launch/sideload/a%2Fb"_s}}));
+        QCOMPARE(bottlesGames("abc:\n  bottle:\n    name: My Bottle\n    path: My-Bottle\n"
+                              "  icon: ''\n  id: 1\n  name: 'Tom''s game'\n"
+                              "def:\n  name: No bottle\n"),
+                 (QList<Game>{{.name = u"Tom's game"_s,
+                               .link = u"bottles:run/My%20Bottle/Tom%27s%20game"_s}}));
+        QVERIFY(lutrisGames("no").isEmpty() && bottlesGames("- a\n").isEmpty());
     }
 };
 

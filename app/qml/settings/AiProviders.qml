@@ -41,6 +41,10 @@ Card {
     function remove(id) {
         if (Preferences.paletteAssistant.startsWith(id))
             Preferences.paletteAssistant = "auto";
+        for (const surface of ["aiQuickModel", "aiChatModel", "aiCommandModel"]) {
+            if (Preferences[surface].startsWith(id))
+                Preferences[surface] = "";
+        }
         backend.removeProvider(id);
     }
 
@@ -130,6 +134,16 @@ Card {
                     Accessible.role: Accessible.AlertMessage
                     Accessible.name: text
                 }
+                Text {
+                    visible: text !== "" && entry.result === null
+                    x: 34
+                    width: parent.width - x
+                    text: entry.modelData.problem
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Tokens.error
+                    font.pointSize: Tokens.textHint
+                }
                 Row {
                     visible: entry.modelData.id === "ollama" && entry.modelData.installed
                     x: 34
@@ -147,6 +161,12 @@ Card {
                         anchors.verticalCenter: parent.verticalCenter
                         text: qsTr("Download")
                         onClicked: card.backend.pullModel(pullBox.text)
+                    }
+                    TextButton {
+                        visible: entry.modelData.models.length === 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: qsTr("Start Ollama")
+                        onClicked: card.backend.startOllama()
                     }
                 }
                 Text {

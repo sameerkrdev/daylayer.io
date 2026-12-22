@@ -16,6 +16,10 @@ QRect place(const QString& text) {
     return parsed ? placedFrame(*parsed, kWindow, kArea) : QRect();
 }
 
+daylayer::core::WorkspaceWindow window(const QString& app) {
+    return {.app = app, .argument = {}, .screen = {}, .place = {}};
+}
+
 } // namespace
 
 class TestLayout : public QObject {
@@ -54,21 +58,52 @@ private slots:
         QCOMPARE(placeOf(u"center-third"_s), u"33.33%x100% top left +33.33% +0%"_s);
         QCOMPARE(place(placeOf(u"right"_s)), QRect(600, 40, 500, 800));
         QVERIFY(placeOf(u"maximize-height"_s).isEmpty()); // Depends on the window.
+        QVERIFY(placeOf(u"larger"_s).isEmpty());
         QVERIFY(placeOf(u"close"_s).isEmpty());
     }
 
     static void booksAreReadBack() {
-        const WindowBook book{.commands = {{.name = u"Wide"_s, .place = u"80%x100% left"_s}},
-                              .layouts = {{.name = u"Work"_s,
-                                           .others = u"minimize"_s,
-                                           .windows = {{.app = u"a.desktop"_s,
-                                                        .argument = u"https://example.com"_s,
-                                                        .screen = u"DP-1"_s,
-                                                        .place = QRectF(0, 0, 0.5, 1),
-                                                        .maximized = true}}}}};
+        const WindowBook book{
+            .commands = {{.name = u"Wide"_s, .place = u"80%x100% left"_s}},
+            .workspaces = {{.name = u"Work"_s,
+                            .others = u"minimize"_s,
+                            .windows = {{.app = u"a.desktop"_s,
+                                         .argument = u"https://example.com"_s,
+                                         .screen = u"DP-1"_s,
+                                         .place = QRectF(0, 0, 0.5, 1),
+                                         .maximized = true,
+                                         .desktop = 2}},
+                            .monitors = {u"Dell 1"_s},
+                            .variants = {{.monitors = {u"DP-1"_s, u"A"_s}, .windows = {}}}}},
+            .layouts = {{.id = u"mine"_s,
+                         .name = u"Writing"_s,
+                         .zones = {{0, 0, 0.7, 1}, {0.7, 0, 0.3, 1}}}},
+            .screenLayouts = {{u"Dell 1"_s, u"mine"_s}}};
         QCOMPARE(windowBook(toJson(book)), std::optional(book));
         QVERIFY(!windowBook("not json"));
         QVERIFY(!windowBook("[]"));
+    }
+
+    // A file from before 2026-12-22, and a layout with places outside the screen.
+    static void olderAndBrokenBooks() {
+        const WindowBook old =
+            windowBook(R"({"layouts": [{"name": "Work", "windows": [{"app": "a"}]}],
+            "zoneLayouts": [{"id": "x", "name": "X", "zones": [[0, 0, 2, 1]]}]})")
+                .value_or(WindowBook());
+        QCOMPARE(old.workspaces.value(0).windows.value(0).place, QRectF(0, 0, 1, 1));
+        QVERIFY(old.layouts.isEmpty());
+    }
+
+    static void aWorkspacePerSetOfScreens() {
+        const daylayer::core::Workspace workspace{
+            .name = u"Work"_s,
+            .others = {},
+            .windows = {window(u"both"_s)},
+            .monitors = {u"A"_s, u"B"_s},
+            .variants = {{.monitors = {u"A"_s}, .windows = {window(u"alone"_s)}}}};
+        QCOMPARE(windowsFor(workspace, {u"B"_s, u"A"_s}).value(0).app, u"both"_s);
+        QCOMPARE(windowsFor(workspace, {u"A"_s}).value(0).app, u"alone"_s);
+        QCOMPARE(windowsFor(workspace, {u"C"_s}).value(0).app, u"both"_s);
     }
 
     static void partsOfAScreen() {

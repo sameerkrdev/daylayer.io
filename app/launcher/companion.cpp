@@ -69,7 +69,10 @@ Companion::Window readWindow(const QJsonObject& window) {
             .minimized = window.value(u"minimized"_s).toBool(),
             .maximized = window.value(u"maximized"_s).toBool(),
             .dialog = window.value(u"dialog"_s).toBool(),
-            .belongs = window.value(u"belongs"_s).toBool()};
+            .belongs = window.value(u"belongs"_s).toBool(),
+            .desktop = window.value(u"workspace"_s).toInt(),
+            .above = window.value(u"above"_s).toBool(),
+            .everywhere = window.value(u"everywhere"_s).toBool()};
 }
 
 // The connector of the screen at `place`, as Qt knows it; otherwise its number.
@@ -105,6 +108,7 @@ const QList<Operation>& operations() {
         {"center-third", "Middle third", u"tile center"},
         {"right-third", "Right third", u"tile"},
         {"left-two-thirds", "Left two thirds", u"tile"},
+        {"center-two-thirds", "Middle two thirds", u"tile center"},
         {"right-two-thirds", "Right two thirds", u"tile"},
         {"first-fourth", "First fourth", u"tile quarter column"},
         {"second-fourth", "Second fourth", u"tile quarter column"},
@@ -121,6 +125,8 @@ const QList<Operation>& operations() {
         {"center", "Centre", u"center middle"},
         {"move-center", "Centre without resizing", u"center middle move"},
         {"reasonable", "Reasonable size", u"resize medium smaller center"},
+        {"larger", "Larger", u"grow bigger resize"},
+        {"smaller", "Smaller", u"shrink resize"},
         {"maximize-height", "Maximise height", u"maximize tall vertical"},
         {"maximize-width", "Maximise width", u"maximize wide horizontal"},
         {"move-left", "Move to the left edge", u"push side"},
@@ -228,6 +234,14 @@ Companion::Companion() {
                                           SLOT(onAppBlocked(QString)));
     QDBusConnection::sessionBus().connect(kName, kPath, kName, u"Front"_s, this,
                                           SLOT(onFront(QString, bool)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"WindowEvent"_s, this,
+                                          SLOT(onWindowEvent(QString, uint, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ScreensChanged"_s, this,
+                                          SLOT(onScreensChanged()));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"LayoutPicked"_s, this,
+                                          SLOT(onLayoutPicked(QString, QString)));
+    QDBusConnection::sessionBus().connect(kName, kPath, kName, u"ModeKey"_s, this,
+                                          SLOT(onModeKey(QString)));
     auto* watcher = new QDBusServiceWatcher(kName, QDBusConnection::sessionBus(),
                                             QDBusServiceWatcher::WatchForRegistration, this);
     connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, &Companion::came);
@@ -269,10 +283,24 @@ void Companion::survey(const Survey& done) {
             windows.append(readWindow(window.toObject()));
         }
         ask(u"Screens"_s, [windows, done](const QJsonArray& all) {
-            QList<Screen> screens;
+            QList<core::Monitor> monitors;
             for (const QJsonValue screen : all) {
-                screens.append({.name = screenName(rectOf(screen[u"place"]), screens.size() + 1),
-                                .area = rectOf(screen[u"area"])});
+                const QString connector = screen[u"connector"].toString();
+                monitors.append(
+                    {.connector = connector.isEmpty()
+                                      ? screenName(rectOf(screen[u"place"]), monitors.size() + 1)
+                                      : connector,
+                     .maker = screen[u"maker"].toString(),
+                     .model = screen[u"model"].toString(),
+                     .serial = screen[u"serial"].toString()});
+            }
+            const QStringList keys = core::monitorKeys(monitors);
+            QList<Screen> screens;
+            for (qsizetype i = 0; i < keys.size(); ++i) {
+                screens.append({.name = monitors.at(i).connector,
+                                .area = rectOf(all.at(i)[u"area"]),
+                                .key = keys.at(i),
+                                .model = monitors.at(i).model});
             }
             done(windows, screens);
         });
@@ -436,14 +464,7 @@ void Companion::place(const QString& what, const QString& json) {
         return;
     }
     if (what == u"restore") {
-        const auto tiled = m_tiled.constFind(windowId);
-        if (tiled == m_tiled.cend()) {
-            launch::notify(tr("Nothing to restore"), tr("Daylayer has not moved this window yet."));
-            return;
-        }
-        const QRect before = tiled->before;
-        m_tiled.erase(tiled);
-        moveResize(windowId, frame, before);
+        restore(windowId, frame);
         return;
     }
     std::optional<QRect> target;
@@ -452,12 +473,74 @@ void Companion::place(const QString& what, const QString& json) {
                      ? core::resizedFrame(frame, area, {numbers->x(), numbers->y()})
                      : core::movedFrame(frame, area, *numbers);
     } else {
-        target = core::windowFrame(what, frame, area, preferences::windowsGap(),
-                                   preferences::windowsCycleHalves());
+        target =
+            core::windowFrame(what, frame, area, preferences::windowsGap(),
+                              preferences::windowsCycleHalves(), preferences::windowsGapEdges());
     }
     if (target) {
         moveTo(windowId, frame, *target);
     }
+}
+
+// The extension knows of the windows that were dragged into place too; an older one says no.
+void Companion::restore(uint id, const QRect& frame) {
+    QDBusMessage call = companionCall(u"Do"_s);
+    call << id << u"restore"_s;
+    askYesNo(call, [this, id, frame](bool restored) {
+        const auto tiled = m_tiled.constFind(id);
+        const bool known = tiled != m_tiled.cend();
+        const QRect before = known ? tiled->before : QRect();
+        m_tiled.remove(id);
+        if (!restored && known) {
+            moveResize(id, frame, before);
+        } else if (!restored) {
+            launch::notify(tr("Nothing to restore"), tr("Daylayer has not moved this window yet."));
+        }
+    });
+}
+
+void Companion::askYesNo(const QDBusMessage& call, const std::function<void(bool)>& done) {
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher;
+        done(reply.isValid() && reply.value());
+    });
+}
+
+void Companion::setTiling(const QJsonObject& config, const std::function<void(bool)>& done) {
+    if (!isRunning()) {
+        return;
+    }
+    QDBusMessage call = companionCall(u"SetTiling"_s);
+    call << QString::fromUtf8(QJsonDocument(config).toJson(QJsonDocument::Compact));
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        done(!watcher->isError());
+    });
+}
+
+void Companion::show(const QString& what, const QJsonObject& details,
+                     const std::function<void(bool)>& done) {
+    QDBusMessage call = companionCall(u"Show"_s);
+    call << what
+         << (details.isEmpty()
+                 ? QString()
+                 : QString::fromUtf8(QJsonDocument(details).toJson(QJsonDocument::Compact)));
+    askYesNo(call, [done](bool shown) {
+        if (done) {
+            done(shown);
+        }
+    });
+}
+
+void Companion::toDesktop(uint id, int index) {
+    QDBusMessage call = companionCall(u"ToDesktop"_s);
+    call << id << index;
+    QDBusConnection::sessionBus().asyncCall(call);
 }
 
 void Companion::moveTo(uint id, const QRect& frame, const QRect& target) {
@@ -494,11 +577,19 @@ QString Companion::app(const QString& desktopId, const QString& what) {
 }
 
 void Companion::keepNotesAbove(const std::function<void()>& tooOld) {
+    keepAbove(u"notes-above"_s, tooOld);
+}
+
+void Companion::keepChatAbove(bool above, const std::function<void()>& tooOld) {
+    keepAbove(above ? u"chat-above"_s : u"chat-below"_s, tooOld);
+}
+
+void Companion::keepAbove(const QString& action, const std::function<void()>& tooOld) {
     if (!isRunning()) {
         return;
     }
     QDBusMessage call = companionCall(u"Do"_s);
-    call << 0U << u"notes-above"_s;
+    call << 0U << action;
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, tooOld] {

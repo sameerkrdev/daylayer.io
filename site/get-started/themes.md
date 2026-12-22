@@ -36,4 +36,4 @@ Under each theme, one button copies it as JSON and one saves it as a file in Dow
 }
 ```
 
-A colour that is missing stays as in the usual look. The names are `canvas`, `side`, `surface`, `elevated`, `selected`, `fill`, `chip`, `text`, `muted`, `border`, `error`, `accent`, `accentFill` and `onAccent`. Daylayer refuses a file with anything else in it.
+A colour that is missing stays as in the usual look. The names are `canvas`, `side`, `surface`, `elevated`, `selected`, `fill`, `chip`, `text`, `muted`, `border`, `error`, `accent`, `accentFill`, `onAccent` and `surfaceEnd`. With `surfaceEnd` the palette goes from the colour `surface` at its top to this one at its foot. Daylayer refuses a file with anything else in it.

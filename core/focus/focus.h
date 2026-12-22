@@ -29,6 +29,9 @@ constexpr int kMostFocusMinutes = 24 * 60;
 [[nodiscard]] std::optional<FocusPlan> parseFocus(const QString& text, const QDateTime& now,
                                                   int breakMinutes);
 
+// Whether `text` is only a time that parseFocus() reads, or empty.
+[[nodiscard]] bool isFocusTime(const QString& text, const QDateTime& now);
+
 // Runs a plan. Times are milliseconds of a clock that stands still while the computer sleeps, so
 // a session waits for it to wake.
 class FocusClock {

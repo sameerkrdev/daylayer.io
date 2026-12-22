@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QUuid>
 
 #include <algorithm>
@@ -26,6 +27,17 @@ QString outputOf(const QJsonObject& entry) {
     return output == u"copy" || output == u"type" ? output : u"show"_s;
 }
 
+// A name of Icon.qml's and nothing else: a file from elsewhere may say anything.
+QString iconOf(const QJsonObject& entry) {
+    static const QRegularExpression kName(u"^[a-z]{1,20}$"_s);
+    const QString icon = entry.value(u"icon"_s).toString();
+    return kName.match(icon).hasMatch() ? icon : QString();
+}
+
+QString tagsOf(const QJsonObject& entry) {
+    return entry.value(u"tags"_s).toString().simplified().left(kMaxName);
+}
+
 template <typename T> QString put(QList<T>& list, T entry) {
     if (entry.id.isEmpty()) {
         entry.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -40,12 +52,22 @@ template <typename T> QString put(QList<T>& list, T entry) {
     return id;
 }
 
+QHash<QString, AiModelInfo> infosFrom(const QJsonObject& json) {
+    QHash<QString, AiModelInfo> infos;
+    for (auto it = json.begin(); it != json.end(); ++it) {
+        infos.insert(it.key(), modelInfoFrom(it.value().toObject()));
+    }
+    return infos;
+}
+
 QJsonArray toJson(const QList<AiCommand>& commands, bool own) {
     QJsonArray list;
     for (const AiCommand& command : commands) {
         QJsonObject entry{{u"name"_s, command.name},
                           {u"prompt"_s, command.prompt},
-                          {u"output"_s, command.output}};
+                          {u"output"_s, command.output},
+                          {u"icon"_s, command.icon},
+                          {u"tags"_s, command.tags}};
         if (own) {
             entry.insert(u"id"_s, command.id);
             entry.insert(u"model"_s, command.model);
@@ -58,7 +80,10 @@ QJsonArray toJson(const QList<AiCommand>& commands, bool own) {
 QJsonArray toJson(const QList<AiPreset>& presets, bool own) {
     QJsonArray list;
     for (const AiPreset& preset : presets) {
-        QJsonObject entry{{u"name"_s, preset.name}, {u"instructions"_s, preset.instructions}};
+        QJsonObject entry{{u"name"_s, preset.name},
+                          {u"instructions"_s, preset.instructions},
+                          {u"icon"_s, preset.icon},
+                          {u"tags"_s, preset.tags}};
         if (own) {
             entry.insert(u"id"_s, preset.id);
             entry.insert(u"model"_s, preset.model);
@@ -109,6 +134,24 @@ void AiLibrary::setRemembered(const QStringList& facts) {
     save();
 }
 
+void AiLibrary::setMemory(const AiMemory& memory) {
+    m_memory = memory;
+    save();
+}
+
+void AiLibrary::setHidden(const QString& model, bool hidden) {
+    m_hidden.removeAll(model);
+    if (hidden) {
+        m_hidden.append(model);
+    }
+    save();
+}
+
+void AiLibrary::setSees(const QString& model, bool sees) {
+    m_sees.insert(model, sees);
+    save();
+}
+
 QByteArray AiLibrary::exported() const {
     return QJsonDocument(QJsonObject{{u"commands"_s, toJson(m_commands, false)},
                                      {u"presets"_s, toJson(m_presets, false)}})
@@ -140,11 +183,17 @@ qsizetype AiLibrary::import(const QByteArray& data) {
                                       .name = name,
                                       .prompt = prompt,
                                       .model = {},
-                                      .output = outputOf(entry)});
+                                      .output = outputOf(entry),
+                                      .icon = iconOf(entry),
+                                      .tags = tagsOf(entry)});
             ++added;
         } else if (!instructions.isEmpty()) {
-            put(m_presets,
-                AiPreset{.id = {}, .name = name, .instructions = instructions, .model = {}});
+            put(m_presets, AiPreset{.id = {},
+                                    .name = name,
+                                    .instructions = instructions,
+                                    .model = {},
+                                    .icon = iconOf(entry),
+                                    .tags = tagsOf(entry)});
             ++added;
         }
     }
@@ -174,7 +223,8 @@ void AiLibrary::load() {
                             .api = AiApi::OpenAi,
                             .address = entry.value(u"address"_s).toString(),
                             .keyVariable = entry.value(u"keyVariable"_s).toString(),
-                            .models = entry.value(u"models"_s).toVariant().toStringList()});
+                            .models = entry.value(u"models"_s).toVariant().toStringList(),
+                            .infos = infosFrom(entry.value(u"infos"_s).toObject())});
     }
     const QJsonArray commands = root.value(u"commands"_s).toArray();
     for (const QJsonValue value : commands) {
@@ -183,7 +233,9 @@ void AiLibrary::load() {
                            .name = entry.value(u"name"_s).toString(),
                            .prompt = entry.value(u"prompt"_s).toString(),
                            .model = entry.value(u"model"_s).toString(),
-                           .output = outputOf(entry)});
+                           .output = outputOf(entry),
+                           .icon = iconOf(entry),
+                           .tags = tagsOf(entry)});
     }
     const QJsonArray presets = root.value(u"presets"_s).toArray();
     for (const QJsonValue value : presets) {
@@ -191,27 +243,53 @@ void AiLibrary::load() {
         m_presets.append({.id = entry.value(u"id"_s).toString(),
                           .name = entry.value(u"name"_s).toString(),
                           .instructions = entry.value(u"instructions"_s).toString(),
-                          .model = entry.value(u"model"_s).toString()});
+                          .model = entry.value(u"model"_s).toString(),
+                          .icon = iconOf(entry),
+                          .tags = tagsOf(entry)});
     }
     m_profile = root.value(u"profile"_s).toString();
     m_remembered = root.value(u"remembered"_s).toVariant().toStringList();
+    const QJsonObject memory = root.value(u"memory"_s).toObject();
+    m_memory = {.model = memory.value(u"model"_s).toString(),
+                .facts = memory.value(u"facts"_s).toVariant().toStringList(),
+                .read = QDateTime::fromString(memory.value(u"read"_s).toString(), Qt::ISODate)};
+    m_hidden = root.value(u"hidden"_s).toVariant().toStringList();
+    const QJsonObject sees = root.value(u"sees"_s).toObject();
+    for (auto it = sees.begin(); it != sees.end(); ++it) {
+        m_sees.insert(it.key(), it.value().toBool());
+    }
 }
 
 void AiLibrary::save() const {
     QJsonArray providers;
     for (const AiProvider& provider : m_providers) {
+        QJsonObject infos;
+        for (auto it = provider.infos.begin(); it != provider.infos.end(); ++it) {
+            infos.insert(it.key(), toJson(it.value()));
+        }
         providers.append(QJsonObject{{u"id"_s, provider.id},
                                      {u"name"_s, provider.name},
                                      {u"address"_s, provider.address},
                                      {u"keyVariable"_s, provider.keyVariable},
-                                     {u"models"_s, QJsonArray::fromStringList(provider.models)}});
+                                     {u"models"_s, QJsonArray::fromStringList(provider.models)},
+                                     {u"infos"_s, infos}});
+    }
+    QJsonObject sees;
+    for (auto it = m_sees.begin(); it != m_sees.end(); ++it) {
+        sees.insert(it.key(), it.value());
     }
     makePrivateFolder(QFileInfo(m_path).path());
-    const QJsonObject root{{u"providers"_s, providers},
-                           {u"commands"_s, toJson(m_commands, true)},
-                           {u"presets"_s, toJson(m_presets, true)},
-                           {u"profile"_s, m_profile},
-                           {u"remembered"_s, QJsonArray::fromStringList(m_remembered)}};
+    const QJsonObject root{
+        {u"providers"_s, providers},
+        {u"commands"_s, toJson(m_commands, true)},
+        {u"presets"_s, toJson(m_presets, true)},
+        {u"profile"_s, m_profile},
+        {u"remembered"_s, QJsonArray::fromStringList(m_remembered)},
+        {u"memory"_s, QJsonObject{{u"model"_s, m_memory.model},
+                                  {u"facts"_s, QJsonArray::fromStringList(m_memory.facts)},
+                                  {u"read"_s, m_memory.read.toString(Qt::ISODate)}}},
+        {u"hidden"_s, QJsonArray::fromStringList(m_hidden)},
+        {u"sees"_s, sees}};
     if (!writePrivateFile(m_path, QJsonDocument(root).toJson())) {
         qWarning("Could not save the AI settings.");
     }

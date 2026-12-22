@@ -7,6 +7,7 @@ using daylayer::core::movedFrame;
 using daylayer::core::resizedFrame;
 using daylayer::core::twoNumbers;
 using daylayer::core::windowFrame;
+using daylayer::core::zoneFrame;
 
 using namespace Qt::StringLiterals;
 
@@ -68,6 +69,25 @@ private slots:
         const QRect first = place(u"first-fourth"_s, kWindow, 9);
         const QRect second = place(u"second-fourth"_s, kWindow, 9);
         QCOMPARE(second.x() - (first.x() + first.width()), 9);
+    }
+
+    // As zoneRect() in the companion's tiling.js, which was checked in a running GNOME Shell.
+    static void zonesAndGapsAtTheEdges() {
+        const QRect area(0, 32, 1600, 868);
+        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, true), QRect(8, 40, 788, 852));
+        QCOMPARE(zoneFrame({0.5, 0.5, 0.5, 0.5}, area, 8, true), QRect(804, 470, 788, 422));
+        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, false), QRect(0, 32, 796, 868));
+        QCOMPARE(windowFrame(u"left"_s, kWindow, area, 8, false, false), QRect(0, 32, 796, 868));
+        QCOMPARE(windowFrame(u"move-left"_s, kWindow, area, 8, false, false),
+                 QRect(0, 200, 800, 600));
+    }
+
+    static void largerAndSmaller() {
+        QCOMPARE(place(u"larger"_s), QRect(204, 148, 992, 704));
+        QCOMPARE(place(u"smaller"_s), QRect(396, 252, 608, 496));
+        QCOMPARE(place(u"larger"_s, kArea), kArea);
+        QCOMPARE(place(u"smaller"_s, {0, 40, 384, 208}), QRect(0, 40, 384, 208));
+        QCOMPARE(place(u"center-two-thirds"_s), QRect(320, 40, 1280, 1040));
     }
 
     static void keepingTheSize() {

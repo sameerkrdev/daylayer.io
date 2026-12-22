@@ -4,8 +4,11 @@
 #include "core/palette/trigger.h"
 
 #ifdef Q_OS_LINUX
+#include "ai/tools/tool_server.h"
 #include "backup.h"
 #include "capture_controller.h"
+#include "launcher/desktop_extras.h"
+#include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/sources.h"
 #include "platform/linux/global_shortcuts.h"
@@ -14,6 +17,7 @@
 #include "recording_toolbar.h"
 #include "settings_window.h"
 #include "studio.h"
+#include "tray_icon.h"
 #endif
 #include "instance_server.h"
 #include "palette.h"
@@ -69,15 +73,21 @@ void useInterfaceFont() {
     QGuiApplication::setFont(font);
 }
 
-int sendRequest(Action action, const QString& command = {}) {
+int sendRequest(Action action, const QString& command = {}, const QStringList& typed = {}) {
     QString error;
+    const auto arguments = daylayer::core::parseArguments(typed);
+    if (!arguments) {
+        QTextStream(stderr) << "Give what the command needs as name=value, each name once.\n";
+        return 2;
+    }
     if (action == Action::Run && !daylayer::core::isValidCommand(command)) {
         QTextStream(stderr) << "That is not the name of a command.\n";
         return 2;
     }
     if (!InstanceServer::send({.action = action,
                                .activationToken = qEnvironmentVariable("XDG_ACTIVATION_TOKEN"),
-                               .command = command},
+                               .command = command,
+                               .arguments = *arguments},
                               error)) {
         QTextStream(stderr) << error << '\n';
         return 1;
@@ -290,9 +300,13 @@ void setUpShortcuts(const ShortcutParts& keys) {
     SettingsWindow& settings = *keys.settings;
     daylayer::core::PaletteStore& store = *keys.store;
     const auto activate = [keys](const QString& id, const QString& token) {
-        if (!runBuiltIn(id, token, *keys.palette, *keys.capture, *keys.launcher) &&
-            !keys.store->keysOf(id).isEmpty()) {
-            keys.runCommand(id, token);
+        if (runBuiltIn(id, token, *keys.palette, *keys.capture, *keys.launcher) ||
+            keys.store->keysOf(id).isEmpty()) {
+            return;
+        }
+        const auto run = [keys, id, token] { keys.runCommand(id, token); };
+        if (!keys.launcher->toggleApp(id, run)) {
+            run();
         }
     };
     const auto bindThroughPortal = [&shortcuts, &settings, &store] {
@@ -379,22 +393,41 @@ void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher,
 }
 #endif
 
-} // namespace
-
-int main(int argc, char* argv[]) {
-    QElapsedTimer startup;
-    startup.start();
-
+// For the commands that only ask the Daylayer that runs already: what to exit with.
+std::optional<int> onlyAsks(int& argc, char** argv) {
     // The hotkey fallback path: no GUI connection, just one socket request.
     const std::span args(argv, static_cast<std::size_t>(argc));
     if (args.size() == 2 && std::string_view(args[1]) == "toggle") {
         const QCoreApplication app(argc, argv);
         return sendRequest(Action::Toggle);
     }
-    if (args.size() == 3 && std::string_view(args[1]) == "run") {
+#ifdef Q_OS_LINUX
+    if (args.size() == 2 && std::string_view(args[1]) == "mcp") {
         const QCoreApplication app(argc, argv);
-        return sendRequest(Action::Run, QString::fromLocal8Bit(args[2]));
+        return daylayer::app::runToolProxy();
     }
+#endif
+    if (args.size() >= 3 && std::string_view(args[1]) == "run") {
+        const QCoreApplication app(argc, argv);
+        QStringList typed;
+        for (const char* arg : args.subspan(3)) {
+            typed << QString::fromLocal8Bit(arg);
+        }
+        return sendRequest(Action::Run, QString::fromLocal8Bit(args[2]), typed);
+    }
+    return std::nullopt;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    QElapsedTimer startup;
+    startup.start();
+
+    if (const auto exitCode = onlyAsks(argc, argv)) {
+        return *exitCode;
+    }
+    const std::span args(argv, static_cast<std::size_t>(argc));
 
     configureRendering();
     // Before the application exists, so Qt registers the app ID with the portal before its
@@ -423,7 +456,7 @@ int main(int argc, char* argv[]) {
     parser.setApplicationDescription(
         QStringLiteral("Daylayer M0 prototype. Starts Daylayer and shows its window; "
                        "'daylayer toggle' shows or hides the palette and 'daylayer run <id>' "
-                       "runs one of its commands."));
+                       "runs one of its commands. 'daylayer mcp' is for other AI programs."));
     parser.addHelpOption();
     parser.addVersionOption();
     const QCommandLineOption benchOption(
@@ -463,6 +496,10 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_LINUX
     daylayer::app::Launcher launcher(palette, store);
     palette.setAi(&launcher.ai());
+    std::optional<daylayer::app::ToolServer> toolServer;
+    if (benchRounds == 0) { // Otherwise another Daylayer may have its socket.
+        toolServer.emplace(*launcher.ai().tools());
+    }
 #endif
     QObject::connect(&server, &InstanceServer::toggleRequested, &palette,
                      &daylayer::app::Palette::toggle);
@@ -489,6 +526,7 @@ int main(int argc, char* argv[]) {
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
                             launcher.calendar(), store, backup);
     settings.setAi(&launcher.ai());
+    settings.setTiling(&launcher.tiling());
     QObject::connect(&backup, &daylayer::app::Backup::restored, &launcher, [&palette, &launcher] {
         launcher.readAgain();
         emit palette.model().shortcutsChanged();
@@ -510,7 +548,20 @@ int main(int argc, char* argv[]) {
     const auto runCommand = [&palette, &launcher](const QString& id, const QString& token) {
         runById(palette, launcher, id, token);
     };
-    QObject::connect(&server, &InstanceServer::runRequested, runCommand);
+    QObject::connect(
+        &server, &InstanceServer::runRequested, &palette,
+        [&palette, runCommand](const QString& id, const QMap<QString, QString>& arguments,
+                               const QString& token) {
+            if (arguments.isEmpty()) {
+                runCommand(id, token);
+                return;
+            }
+            const QString problem =
+                palette.model().runWith(id, arguments, [&palette, &token] { palette.show(token); });
+            if (!problem.isEmpty()) {
+                daylayer::app::launch::notify(QStringLiteral("Daylayer: %1").arg(id), problem);
+            }
+        });
     QObject::connect(&settings, &SettingsWindow::paletteWanted, &palette,
                      [&palette](const QString& text) {
                          palette.show({});
@@ -523,6 +574,10 @@ int main(int argc, char* argv[]) {
         launcher.showReading(QStringLiteral("Text in the picture"), reading);
     };
     QObject::connect(&capture, &CaptureController::pictureRead, showReading);
+    QObject::connect(&launcher, &daylayer::app::Launcher::pictureWanted, &capture,
+                     &CaptureController::lookFor);
+    QObject::connect(&capture, &CaptureController::pictureForAi, &launcher.ai(),
+                     &daylayer::app::Ai::takeScreen);
     QObject::connect(&studio, &Studio::pictureRead, showReading);
     QObject::connect(&server, &InstanceServer::openRequested, &settings,
                      [&settings](const QString& token) { settings.show(token); });
@@ -539,6 +594,17 @@ int main(int argc, char* argv[]) {
                     .launcher = &launcher,
                     .settings = &settings,
                     .runCommand = runCommand});
+    daylayer::app::TrayIcon tray(
+        [&palette](const QString& token) { palette.toggle(token); },
+        {{.title = QStringLiteral("Open the palette"), .run = [&palette] { palette.show({}); }},
+         {.title = QStringLiteral("Settings"), .run = [&settings] { settings.show({}); }},
+         {.title = QStringLiteral("Quit Daylayer"), .run = [] { QCoreApplication::quit(); }}});
+    const auto showTray = [&tray] { tray.setWanted(daylayer::app::preferences::trayIcon()); };
+    showTray();
+    if (auto* extras = palette.engine().singletonInstance<daylayer::app::DesktopExtras*>(
+            "Daylayer", "DesktopExtras")) {
+        QObject::connect(extras, &daylayer::app::DesktopExtras::settingsChanged, showTray);
+    }
     if (!parser.isSet(backgroundOption)) {
         settings.show({});
     }

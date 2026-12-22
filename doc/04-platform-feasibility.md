@@ -21,7 +21,7 @@ Legend: Y = reasonable supported implementation path (not yet tested); C = condi
 | Global ruler/zoom/drawing overlay | N/C | C | C | Ruler/zoom/annotations inside capture editor; no system overlay guarantee |
 | Always-on-top/pin across apps | N/C | C | C | Own floating window if permitted; ordinary window otherwise. The recording toolbar does it on GNOME Wayland as an X11 client ([ADR 0008](adr/0008-recording-toolbar-x11.md)) |
 | Enumerate other windows | C | C | Y | GNOME: with the optional companion ([ADR 0009](adr/0009-companion-windows-and-clipboard.md)); otherwise protocol enumeration only if exposed, or the app launch list |
-| Move/resize other apps | C | C | C | GNOME: with the optional companion; otherwise OS tiling instructions; launch groups without positioning |
+| Move/resize other apps | C | C | C | GNOME: with the optional companion, also while a window is dragged ([ADR 0028](adr/0028-tiling-in-the-companion.md)); otherwise OS tiling instructions; launch groups without positioning |
 | Workspace save/restore | N/C | C | C | App group launch, manual arrangement; partial restore report. Session restore after login ([ADR 0016](adr/0016-session-save-and-restore.md)): on GNOME Wayland windows are listed and placed only through the optional companion; without it the apps start again and GNOME places them. Running programs cannot be frozen; unsaved state comes back only where the app saves it. Not tested |
 | Dock/taskbar/panel modification | N | C | C | Standalone favorites shelf; link OS settings; no shell injection |
 | True desktop-layer widgets, all workspaces, hidden switcher | N/C | C | C | Normal sticky windows and dashboard grid; geometry request best effort |

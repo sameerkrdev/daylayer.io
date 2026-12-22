@@ -12,8 +12,9 @@
 namespace daylayer::core {
 
 // What the palette remembers, in one JSON file on this computer: how often and when each command
-// was used, favourites, aliases, groups, quick links, snippets and reminders. It never holds what
-// was searched for, file names or results. Every change is saved at once.
+// was used, favourites, aliases, groups, quick links, snippets and reminders. It holds no file
+// names or results, and of what was searched for only a count per short word that led to a command
+// (CMD-130). Every change is saved at once.
 class PaletteStore {
 public:
     struct Entry {
@@ -39,6 +40,13 @@ public:
     [[nodiscard]] int useCount(const QString& id) const { return m_uses.value(id).count; }
     // The last used commands, newest first.
     [[nodiscard]] QStringList recent() const;
+    // Learns which command a typed word means (CMD-130): only that `query` led to `id` once more.
+    // Long texts are not kept.
+    void learn(const QString& query, const QString& id);
+    // Extra ranking points, 0 to 60, for a command that `query` led to before.
+    [[nodiscard]] int learnedScore(const QString& query, const QString& id) const;
+    [[nodiscard]] bool hasLearned() const { return !m_learned.isEmpty(); }
+    void forgetLearned();
 
     [[nodiscard]] const QStringList& favorites() const { return m_favorites; }
     void setFavorite(const QString& id, bool favorite);
@@ -47,6 +55,12 @@ public:
     // Scripts offered for any text that is typed (CMD-102).
     [[nodiscard]] const QStringList& fallbacks() const { return m_fallbacks; }
     void setFallback(const QString& id, bool fallback);
+    // The order of what is offered for any typed text, and what the user took out of it, by
+    // Launcher's keys such as "web" or "link:GitHub" (CMD-131).
+    [[nodiscard]] const QStringList& fallbackOrder() const { return m_fallbackOrder; }
+    void setFallbackOrder(const QStringList& order);
+    [[nodiscard]] const QStringList& fallbacksOff() const { return m_fallbacksOff; }
+    void setFallbackOff(const QString& key, bool off);
     // Key combinations for commands, such as "Ctrl+Alt+E". One combination belongs to one command;
     // an empty one removes it.
     struct Shortcut {
@@ -58,8 +72,9 @@ public:
     [[nodiscard]] QString keysOf(const QString& id) const;
     void setShortcut(const Shortcut& shortcut);
     [[nodiscard]] QString alias(const QString& id) const { return m_aliases.value(id); }
-    // An alias belongs to one command; an empty one removes it.
-    void setAlias(const QString& id, const QString& alias);
+    // An alias belongs to one command; an empty one removes it. It may have several words, with one
+    // space between them (CMD-137).
+    void setAlias(const QString& id, const QString& typed);
 
     // Commands the user switched off: they are neither listed nor found.
     [[nodiscard]] bool isHidden(const QString& id) const { return m_hidden.contains(id); }
@@ -100,7 +115,8 @@ public:
     [[nodiscard]] const QMap<QString, QStringList>& groups() const { return m_groups; }
     void setGroup(const QString& name, const QStringList& ids);
 
-    // Everything above, as the file has it, for backups; and all of it replaced at once.
+    // Everything above but what was learned, as the file has it, for backups; and all of it
+    // replaced at once.
     [[nodiscard]] QJsonObject data() const;
     void restore(const QJsonObject& data);
 
@@ -118,6 +134,9 @@ private:
     QStringList m_favorites;
     QStringList m_hidden;
     QStringList m_fallbacks;
+    QStringList m_fallbackOrder;
+    QStringList m_fallbacksOff;
+    QHash<QString, QHash<QString, int>> m_learned; // Counts by word, then by command.
     QHash<QString, QString> m_aliases;
     QList<Entry> m_links;
     QList<Entry> m_snippets;

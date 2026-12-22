@@ -4,6 +4,8 @@
 #include "core/ai/provider.h"
 
 #include <QByteArray>
+#include <QDateTime>
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -17,6 +19,8 @@ struct AiCommand {
     QString prompt;
     QString model;  // "provider/model"; empty for the one in Settings.
     QString output; // What becomes of the answer: "show", "copy" or "type".
+    QString icon{}; // An Icon.qml name; empty for the usual one.
+    QString tags{}; // Words to find it by (AI-097).
 
     bool operator==(const AiCommand&) const = default;
 };
@@ -27,8 +31,19 @@ struct AiPreset {
     QString name;
     QString instructions;
     QString model;
+    QString icon{};
+    QString tags{};
 
     bool operator==(const AiPreset&) const = default;
+};
+
+// What a model found out about the user in their chats (AI-095).
+struct AiMemory {
+    QString model{}; // The one the user chose for it; empty while it is off.
+    QStringList facts{};
+    QDateTime read{}; // Up to when the chats were read.
+
+    bool operator==(const AiMemory&) const = default;
 };
 
 // The user's providers, AI commands, presets and what they said about themselves, in one private
@@ -43,6 +58,12 @@ public:
     [[nodiscard]] const QString& profile() const { return m_profile; }
     [[nodiscard]] const QStringList& remembered() const { return m_remembered; }
 
+    [[nodiscard]] const AiMemory& memory() const { return m_memory; }
+    // Models, as "provider/model", that the user does not want listed (AI-092).
+    [[nodiscard]] const QStringList& hidden() const { return m_hidden; }
+    // Whether a model takes pictures, by the user's word: for services that do not say.
+    [[nodiscard]] const QHash<QString, bool>& sees() const { return m_sees; }
+
     // Each replaces the entry with the same id, or adds one; without an id it gets a new one,
     // which is returned.
     QString setProvider(AiProvider provider);
@@ -52,6 +73,9 @@ public:
     void remove(const QString& id);
     void setProfile(const QString& profile);
     void setRemembered(const QStringList& facts);
+    void setMemory(const AiMemory& memory);
+    void setHidden(const QString& model, bool hidden);
+    void setSees(const QString& model, bool sees);
 
     // Commands and presets for another computer. Models are left out: they belong to this one's
     // providers, and a file from elsewhere must not choose where texts go.
@@ -70,6 +94,9 @@ private:
     QList<AiPreset> m_presets;
     QString m_profile;
     QStringList m_remembered;
+    AiMemory m_memory;
+    QStringList m_hidden;
+    QHash<QString, bool> m_sees;
 };
 
 } // namespace daylayer::core

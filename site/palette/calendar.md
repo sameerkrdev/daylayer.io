@@ -23,6 +23,14 @@ Daylayer finds links of Google Meet, Zoom, Teams, Webex, Jitsi, Whereby and othe
 
 ## Make an event
 
+Add a place, guests and notes after semicolons, in any order:
+
+```text
+Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: bring the plan
+```
+
+If you add guests, your calendar's server may send them an invitation once the event is in it.
+
 **New event** opens your calendar app, which asks before it keeps the event. Without one, or with Ctrl+K, Daylayer adds it to a calendar itself after you confirm.
 
 ## Settings

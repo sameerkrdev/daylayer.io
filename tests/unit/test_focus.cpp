@@ -106,6 +106,17 @@ private slots:
             QCOMPARE(name, name.toLower());
         }
     }
+
+    static void knowsATimeAlone() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
+        for (const QString& time :
+             {QString(), u"50"_s, u"1h 30m"_s, u"until 16:30"_s, u"4x25/5"_s, u"no limit"_s}) {
+            QVERIFY(daylayer::core::isFocusTime(time, now));
+        }
+        for (const QString& other : {u"50 report"_s, u"report"_s, u"until 25:00"_s, u"99x99"_s}) {
+            QVERIFY(!daylayer::core::isFocusTime(other, now));
+        }
+    }
 };
 
 QTEST_APPLESS_MAIN(TestFocus)

@@ -176,6 +176,11 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
             [this](const QString& reason) {
                 m_busy = false;
                 m_granting = false;
+                if (m_mode == Mode::Ask) {
+                    m_palette.hide(); // It may have asked for the permission.
+                    giveToAi({}, reason);
+                    return;
+                }
                 m_palette.show({});
                 m_palette.setStatus(reason);
             });
@@ -229,6 +234,26 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
     });
 }
 
+void CaptureController::lookFor(const QRect& area, const QString& title) {
+    if (m_busy || m_scroll.isActive() || isRecording() || m_cast != nullptr ||
+        m_countdownTimer.isActive()) {
+        emit pictureForAi({}, title, tr("Finish the screenshot or the recording first."));
+        return;
+    }
+    m_askArea = area;
+    m_askTitle = title;
+    begin(Mode::Ask, {});
+}
+
+void CaptureController::giveToAi(const QImage& picture, const QString& problem) {
+    for (const QPointer<QWindow>& window : std::exchange(m_hidden, {})) {
+        if (window != nullptr) {
+            window->show();
+        }
+    }
+    emit pictureForAi(picture, m_askTitle, problem);
+}
+
 void CaptureController::requestPermission() {
     m_granting = true;
     m_screenshot.capture();
@@ -236,6 +261,15 @@ void CaptureController::requestPermission() {
 
 void CaptureController::captureAfterPaletteHides() {
     m_palette.hide();
+    if (m_mode == Mode::Ask) {
+        const QList<QWindow*> windows = QGuiApplication::topLevelWindows();
+        for (QWindow* window : windows) {
+            if (window->isVisible()) {
+                m_hidden.append(window);
+                window->hide();
+            }
+        }
+    }
     QTimer::singleShot(kPaletteHideDelayMs, this, [this] {
         Companion::skipFlash();
         m_screenshot.capture();
@@ -245,6 +279,15 @@ void CaptureController::captureAfterPaletteHides() {
 void CaptureController::showOverlays(const QImage& desktop) {
     const QList<QScreen*> screens = QGuiApplication::screens();
     const QRect desktopRect = QGuiApplication::primaryScreen()->virtualGeometry();
+    if (m_mode == Mode::Ask && !m_askArea.isEmpty()) {
+        const core::PixelRect part = core::toFramePixels(
+            pixelRectOf(m_askArea.translated(-desktopRect.topLeft())), desktopRect.width(),
+            desktopRect.height(), desktop.width(), desktop.height(), false);
+        m_busy = false;
+        giveToAi(part.isEmpty() ? QImage() : desktop.copy(part.x, part.y, part.width, part.height),
+                 part.isEmpty() ? tr("The window is not on the screen.") : QString());
+        return;
+    }
     std::vector<QImage> images;
     for (const QScreen* screen : screens) {
         const QRect area = screen->geometry().translated(-desktopRect.topLeft());
@@ -271,6 +314,7 @@ void CaptureController::showOverlays(const QImage& desktop) {
             {QStringLiteral("controller"), QVariant::fromValue(this)},
             {QStringLiteral("screenIndex"), i},
             {QStringLiteral("mode"), modeName},
+            {QStringLiteral("forAi"), m_mode == Mode::Ask},
             {QStringLiteral("imageSource"),
              QStringLiteral("image://daylayer-capture/frame/%1/%2").arg(i).arg(serial)},
             {QStringLiteral("pixelatedSource"),
@@ -290,6 +334,9 @@ void CaptureController::showOverlays(const QImage& desktop) {
     }
     if (m_overlays.isEmpty()) {
         m_busy = false;
+        if (m_mode == Mode::Ask) {
+            giveToAi({}, tr("The screen could not be shown."));
+        }
     }
 }
 
@@ -311,7 +358,11 @@ bool CaptureController::flashes() {
 }
 
 void CaptureController::cancel() {
+    const bool asking = m_mode == Mode::Ask && m_busy;
     closeOverlays();
+    if (asking) {
+        giveToAi({});
+    }
 }
 
 QImage CaptureController::renderSelection(int screen, const QRectF& selection,
@@ -367,6 +418,11 @@ QImage CaptureController::renderSelection(int screen, const QRectF& selection,
 
 void CaptureController::readText(int screen, const QRectF& selection) {
     const QImage area = renderSelection(screen, selection, {}, {});
+    if (m_mode == Mode::Ask) {
+        closeOverlays();
+        giveToAi(area);
+        return;
+    }
     if (area.isNull()) {
         closeOverlays();
         return;

@@ -18,12 +18,15 @@ class DesktopExtras : public QObject {
     QML_SINGLETON
     // Whether this desktop has GNOME's keyboard options.
     Q_PROPERTY(bool hasHyper READ hasHyper CONSTANT)
+    // Whether the desktop shows icons of running programs in its panel now.
+    Q_PROPERTY(bool hasTray READ hasTray CONSTANT)
     Q_PROPERTY(bool hyper READ hyper WRITE setHyper NOTIFY hyperChanged)
 
 public:
     explicit DesktopExtras(QObject* parent = nullptr);
 
     [[nodiscard]] static bool hasHyper();
+    [[nodiscard]] static bool hasTray();
     [[nodiscard]] static bool hyper();
     void setHyper(bool on);
     // Deletes the counts. A message for the user.

@@ -5,6 +5,7 @@
 #include "backup.h"
 #include "core/palette/palette_store.h"
 #include "launcher/calendar.h"
+#include "launcher/tiling.h"
 #include "palette_model.h"
 
 #include <QObject>
@@ -38,6 +39,7 @@ class SettingsWindow : public QObject {
     Q_PROPERTY(daylayer::app::PaletteModel* palette READ palette CONSTANT)
     Q_PROPERTY(daylayer::app::Calendar* calendar READ calendar CONSTANT)
     Q_PROPERTY(daylayer::app::Ai* ai READ ai CONSTANT)
+    Q_PROPERTY(daylayer::app::Tiling* tiling READ tiling CONSTANT)
     Q_PROPERTY(daylayer::app::Backup* backup READ backup CONSTANT)
     // The user's own sites to search: [{key, link}].
     Q_PROPERTY(QVariantList sites READ sites NOTIFY sitesChanged)
@@ -102,6 +104,8 @@ public:
     // Before the window is first shown.
     void setAi(Ai* ai) { m_ai = ai; }
     [[nodiscard]] Ai* ai() const { return m_ai; }
+    void setTiling(Tiling* tiling) { m_tiling = tiling; }
+    [[nodiscard]] Tiling* tiling() const { return m_tiling; }
     [[nodiscard]] Backup* backup() const { return &m_backup; }
     [[nodiscard]] QVariantList sites() const;
     // `kind`: "parameter", "path" or "within" (see web::QueryKind). Returns a problem, or nothing.
@@ -127,6 +131,7 @@ private:
     PaletteModel& m_palette;
     Calendar& m_calendar;
     Ai* m_ai = nullptr;
+    Tiling* m_tiling = nullptr;
     core::PaletteStore& m_store;
     Backup& m_backup;
     QPointer<QQuickWindow> m_window;

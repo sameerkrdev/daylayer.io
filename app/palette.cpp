@@ -20,6 +20,11 @@ bool Palette::load() {
     if (m_window == nullptr) {
         return false;
     }
+    connect(m_window, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (!visible) {
+            emit hidden();
+        }
+    });
     // Emitted on the render thread; the queued connection reports it on this thread.
     connect(m_window, &QQuickWindow::frameSwapped, this, [this] {
         if (m_waitingForFrame) {
@@ -71,6 +76,7 @@ void Palette::toggle(const QString& activationToken) {
     if (m_window->isVisible()) {
         hide();
     } else {
+        m_window->setProperty("resumes", true); // Where it was, if it closed a moment ago.
         show(activationToken);
     }
 }

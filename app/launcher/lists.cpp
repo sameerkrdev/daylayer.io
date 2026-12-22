@@ -40,16 +40,35 @@ struct Script {
     QString path;
     QString directory; // Where it runs; empty for the usual place.
     QList<core::ScriptArgument> arguments;
-    bool silent = false;
+    core::ScriptMode mode = core::ScriptMode::Full;
 };
 
 QString runScript(const ScriptHost& host, const Script& script, const QStringList& arguments) {
     if (!script.directory.isEmpty() && !QFileInfo(script.directory).isDir()) {
         return tr("Its folder is not there: %1").arg(script.directory);
     }
-    const QStringList command = QStringList{script.path} + arguments;
-    if (script.silent) {
+    QStringList command{script.path};
+    for (qsizetype i = 0; i < arguments.size(); ++i) {
+        command.append(script.arguments.value(i).encoded
+                           ? QString::fromLatin1(QUrl::toPercentEncoding(arguments.at(i)))
+                           : arguments.at(i));
+    }
+    if (script.mode == core::ScriptMode::Silent) {
         return launch::start(command, script.directory);
+    }
+    if (script.mode == core::ScriptMode::Inline && arguments.isEmpty()) {
+        host.runInline({.path = script.path, .directory = script.directory});
+        return {};
+    }
+    if (script.mode != core::ScriptMode::Full) {
+        host.tell(tr("Running..."));
+        launch::run({.command = command, .input = {}, .directory = script.directory}, host.context,
+                    [host](const QString& text, bool ok) {
+                        const QString line = text.trimmed().section(u'\n', -1);
+                        const QString none = ok ? tr("Done.") : tr("It failed.");
+                        host.tell(line.isEmpty() ? none : line);
+                    });
+        return {};
     }
     host.show(script.title, tr("Running..."));
     launch::run({.command = command, .input = {}, .directory = script.directory}, host.context,
@@ -67,11 +86,18 @@ QString askAndRun(const ScriptHost& host, const Script& script, const QStringLis
         return runScript(host, script, arguments);
     }
     const core::ScriptArgument& argument = script.arguments.at(arguments.size());
+    ScriptHost::Choices offered = argument.choices;
+    if (argument.optional) {
+        offered.append({tr("Leave it empty"), {}});
+    }
     host.ask(
         script.title,
         argument.prompt.isEmpty() ? tr("Type its argument, then press Enter") : argument.prompt,
         // NOLINTNEXTLINE(misc-no-recursion): see above.
         [host, script, arguments, choices = argument.choices](const QString& text) {
+            if (text.isEmpty()) { // Only an optional one offers that.
+                return askAndRun(host, script, arguments + QStringList{QString()});
+            }
             const auto chosen = std::ranges::find_if(choices, [&text](const auto& choice) {
                 return choice.first.compare(text, Qt::CaseInsensitive) == 0 ||
                        choice.second == text;
@@ -84,7 +110,7 @@ QString askAndRun(const ScriptHost& host, const Script& script, const QStringLis
             const QString again = askAndRun(host, script, arguments);
             return again.isEmpty() ? tr("Choose one from the list.") : again;
         },
-        argument.choices);
+        offered, argument.secret);
     return {};
 }
 
@@ -114,13 +140,14 @@ PaletteItem scriptItem(const QFileInfo& file, const ScriptHost& host) {
                   .directory = core::scriptPath(scriptField(head, u"currentDirectoryPath"_s),
                                                 file.path(), QDir::homePath()),
                   .arguments = {},
-                  .silent = scriptField(head, u"mode"_s) == u"silent"};
+                  .mode = core::scriptMode(scriptField(head, u"mode"_s))};
     for (const QString& field : {u"argument1"_s, u"argument2"_s, u"argument3"_s}) {
         if (const QString argument = scriptField(head, field); !argument.isEmpty()) {
             script.arguments << core::scriptArgument(argument);
         }
     }
-    const bool stays = !script.silent || !script.arguments.isEmpty();
+    const bool silent = script.mode == core::ScriptMode::Silent;
+    const bool stays = !silent || !script.arguments.isEmpty();
     After after = stays ? After::Stay : After::Hide;
     if (scriptField(head, u"needsConfirmation"_s) == u"true") {
         after = After::Confirm;
@@ -144,8 +171,28 @@ PaletteItem scriptItem(const QFileInfo& file, const ScriptHost& host) {
         result.runWith = [host, script](const QString& typed) {
             return askAndRun(host, script, {typed});
         };
+        for (const core::ScriptArgument& argument : std::as_const(script.arguments)) {
+            result.fields.append(
+                {.name = argument.prompt.isEmpty() ? tr("Argument") : argument.prompt,
+                 .choices = argument.choices,
+                 .secret = argument.secret,
+                 .optional = argument.optional});
+        }
+        result.runFields = [host, script](const QStringList& values) {
+            return askAndRun(host, script, values);
+        };
+        result.fieldsStay = !silent;
     }
     result.subtitle = scriptField(head, u"description"_s);
+    if (script.mode == core::ScriptMode::Inline && script.arguments.isEmpty()) {
+        const QString line =
+            host.line({.path = path,
+                       .directory = script.directory,
+                       .every = core::refreshSeconds(scriptField(head, u"refreshTime"_s))});
+        if (!line.isEmpty()) {
+            result.subtitle = line;
+        }
+    }
     result.kind = scriptField(head, u"packageName"_s);
     if (result.kind.isEmpty()) {
         result.kind = tr("Script");
@@ -316,10 +363,14 @@ QList<PaletteItem> projects() {
     return result;
 }
 
+QString recentFilesList() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
+           u"/recently-used.xbel"_s;
+}
+
 QList<PaletteItem> recentFiles() {
     constexpr qsizetype kMaxRecent = 60;
-    QFile list(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
-               u"/recently-used.xbel"_s);
+    QFile list(recentFilesList());
     QList<std::pair<QString, QString>> found; // When, as ISO 8601, and which file.
     if (list.open(QIODevice::ReadOnly)) {
         QXmlStreamReader xml(&list);

@@ -49,10 +49,12 @@ QVariantList LocalTools::speechLanguages() {
     return result;
 }
 
-void LocalTools::setCounts(int picturesRead, int dictations) {
-    if (picturesRead != m_picturesRead || dictations != m_dictations) {
+void LocalTools::setCounts(int picturesRead, int dictations, const QString& dictationStatistics) {
+    if (picturesRead != m_picturesRead || dictations != m_dictations ||
+        dictationStatistics != m_dictationStatistics) {
         m_picturesRead = picturesRead;
         m_dictations = dictations;
+        m_dictationStatistics = dictationStatistics;
         emit changed();
     }
 }

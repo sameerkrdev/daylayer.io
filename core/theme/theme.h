@@ -25,7 +25,8 @@ struct ReadTheme {
     QString error; // What is wrong with the file; empty for none.
 };
 
-// The colours a theme may set, as Tokens.qml names them.
+// The colours a theme may set, as Tokens.qml names them. `surfaceEnd` is the lower end of the
+// palette's background, which starts as `surface` (CMD-148).
 [[nodiscard]] const QStringList& themeColorNames();
 // Strict, as the file may come from anyone: only the fields above, known colour names and
 // "#RRGGBB" values.

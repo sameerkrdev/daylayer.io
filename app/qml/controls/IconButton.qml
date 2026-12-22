@@ -60,6 +60,7 @@ Rectangle {
             visible: button.text !== ""
             anchors.verticalCenter: parent.verticalCenter
             text: button.text
+            textFormat: Text.PlainText
             color: button.primary ? Tokens.onAccent : Tokens.text
             font.pointSize: Tokens.textHint
             font.weight: button.primary || button.checked ? Font.DemiBold : Font.Normal
@@ -95,6 +96,7 @@ Rectangle {
 
             anchors.centerIn: parent
             text: button.label
+            textFormat: Text.PlainText
             color: Tokens.surface
             font.pointSize: Tokens.textHint
         }

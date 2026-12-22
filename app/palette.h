@@ -47,6 +47,7 @@ public:
 
 signals:
     void aboutToShow();
+    void hidden();
     // Time from show() to the first frame presented after it.
     void shown(std::chrono::nanoseconds latency);
 

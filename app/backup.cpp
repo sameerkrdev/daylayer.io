@@ -44,9 +44,10 @@ const QString kCalculator = u"calculator/pinned"_s;
 
 // Sections that are fields of the palette's file, under the same name.
 const QStringList& storeSections() {
-    static const QStringList sections{u"aliases"_s,   u"shortcuts"_s, u"favorites"_s, u"hidden"_s,
-                                      u"fallbacks"_s, u"groups"_s,    u"snippets"_s,  u"links"_s,
-                                      u"sites"_s,     u"uses"_s,      u"reminders"_s, u"todos"_s};
+    static const QStringList sections{
+        u"aliases"_s,   u"shortcuts"_s, u"favorites"_s,     u"hidden"_s,      u"fallbacks"_s,
+        u"groups"_s,    u"snippets"_s,  u"links"_s,         u"sites"_s,       u"uses"_s,
+        u"reminders"_s, u"todos"_s,     u"fallbackOrder"_s, u"fallbacksOff"_s};
     return sections;
 }
 
@@ -173,7 +174,8 @@ QVariantList Backup::parts() {
         {u"names"_s, {tr("Short names"), {}}},
         {u"keys"_s, {tr("Keys"), tr("Of Daylayer and of commands")}},
         {u"favorites"_s,
-         {tr("Favourites and groups"), tr("Also hidden commands and fallback scripts")}},
+         {tr("Favourites and groups"),
+          tr("Also hidden commands, and what typed text is used for")}},
         {u"snippets"_s, {tr("Snippets"), {}}},
         {u"links"_s, {tr("Quick links"), tr("Also your own sites to search")}},
         {u"themes"_s, {tr("Themes"), tr("Yours, and which ones are in use")}},

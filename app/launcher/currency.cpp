@@ -2,6 +2,7 @@
 #include "currency.h"
 
 #include "core/answers/calculator.h"
+#include "preferences.h"
 #include "sources.h"
 
 #include <QJsonDocument>
@@ -102,17 +103,40 @@ QHash<QString, double> bankRates(const QByteArray& body) {
     return rates;
 }
 
+PaletteItem downloadRow(bool crypto, const QString& problem, const PaletteAction& download) {
+    QString title = crypto ? sources::tr("Get today's prices from Coinbase")
+                           : sources::tr("Get today's rates from the European Central Bank");
+    if (!problem.isEmpty()) {
+        title = problem;
+    }
+    PaletteItem ask = item({}, title, u"icon:link"_s, {download});
+    ask.subtitle = crypto ? sources::tr("Asks api.coinbase.com, without an account")
+                          : sources::tr("Asks ecb.europa.eu");
+    return ask;
+}
+
 } // namespace
 
 QList<PaletteItem> Currency::answers(const QString& query) {
     static const QRegularExpression pattern(
-        u"^(?<before>[$€£₹¥₩]|[a-z]{3,4}(?=\\s*\\d))?\\s*(?<amount>\\d[\\d,]*(?:\\.\\d+)?)(?<scale>[kmb](?![a-z]))?\\s*(?<after>[a-z]+|[$€£₹¥₩])?\\s+(?:in|to|as)\\s+(?<to>[a-z]+|[$€£₹¥₩])$"_s,
+        u"^(?<before>[$€£₹¥₩]|[a-z]{3,4}(?=\\s*\\d))?\\s*(?<amount>\\d[\\d,]*(?:\\.\\d+)?)(?<scale>[kmb](?![a-z]))?\\s*(?<after>[a-z]+|[$€£₹¥₩])?(?:\\s+(?:in|to|as)\\s+(?<to>[a-z]+|[$€£₹¥₩]))?$"_s,
         QRegularExpression::CaseInsensitiveOption);
     const auto match = pattern.match(query.simplified());
     const QString fromName = match.captured(match.hasCaptured(u"before") ? u"before" : u"after");
-    const bool crypto = !cryptoOf(fromName).isEmpty() || !cryptoOf(match.captured(u"to")).isEmpty();
+    QString toName = match.captured(u"to");
+    if (toName.isEmpty()) {
+        // "20 usd" alone goes into the user's own currency (CMD-139). Only for a code or a sign:
+        // "100 pounds" may be a weight.
+        const QString code = anyCode(fromName);
+        const bool named = fromName.size() > 1 && fromName.compare(code, Qt::CaseInsensitive) != 0;
+        if (named || code.isEmpty() || code == preferences::ownCurrency()) {
+            return {};
+        }
+        toName = preferences::ownCurrency();
+    }
+    const bool crypto = !cryptoOf(fromName).isEmpty() || !cryptoOf(toName).isEmpty();
     const QString from = crypto ? anyCode(fromName) : codeOf(fromName);
-    const QString to = crypto ? anyCode(match.captured(u"to")) : codeOf(match.captured(u"to"));
+    const QString to = crypto ? anyCode(toName) : codeOf(toName);
     if (!match.hasMatch() || from.isEmpty() || to.isEmpty()) {
         return {};
     }
@@ -128,15 +152,7 @@ QList<PaletteItem> Currency::answers(const QString& query) {
                                     },
                                 .after = PaletteAction::After::Stay};
     if (source.rates.isEmpty() || old) {
-        QString title = crypto ? sources::tr("Get today's prices from Coinbase")
-                               : sources::tr("Get today's rates from the European Central Bank");
-        if (!source.problem.isEmpty()) {
-            title = source.problem;
-        }
-        PaletteItem ask = item({}, title, u"icon:link"_s, {refresh});
-        ask.subtitle = crypto ? sources::tr("Asks api.coinbase.com, without an account")
-                              : sources::tr("Asks ecb.europa.eu");
-        return {ask};
+        return {downloadRow(crypto, source.problem, refresh)};
     }
     if (!source.rates.contains(from) || !source.rates.contains(to)) {
         return {};

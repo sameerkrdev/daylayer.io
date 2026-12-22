@@ -24,6 +24,7 @@ class LocalTools : public QObject {
     // Pictures whose text is known, and dictations in the history.
     Q_PROPERTY(int picturesRead READ picturesRead NOTIFY changed)
     Q_PROPERTY(int dictations READ dictations NOTIFY changed)
+    Q_PROPERTY(QString dictationStatistics READ dictationStatistics NOTIFY changed)
 
 public:
     explicit LocalTools(QObject* parent);
@@ -33,7 +34,8 @@ public:
     [[nodiscard]] static QVariantList speechLanguages();
     [[nodiscard]] int picturesRead() const { return m_picturesRead; }
     [[nodiscard]] int dictations() const { return m_dictations; }
-    void setCounts(int picturesRead, int dictations);
+    [[nodiscard]] QString dictationStatistics() const { return m_dictationStatistics; }
+    void setCounts(int picturesRead, int dictations, const QString& dictationStatistics);
 
     // Whether the program is installed.
     [[nodiscard]] Q_INVOKABLE static bool has(const QString& program);
@@ -47,8 +49,13 @@ public:
     // Reads the pictures now, after the user turned the index on.
     Q_INVOKABLE void readPictures() { emit readPicturesWanted(); }
 
+    // Starts dictating for the practice field, or finishes it; practised() follows.
+    Q_INVOKABLE void practise() { emit practiceWanted(); }
+
 signals:
     void changed();
+    void practiceWanted();
+    void practised(const QString& text);
     void forgetPicturesWanted();
     void forgetDictationsWanted();
     void readPicturesWanted();
@@ -57,6 +64,7 @@ private:
     QVariantList m_textLanguages;
     int m_picturesRead = 0;
     int m_dictations = 0;
+    QString m_dictationStatistics;
 };
 
 } // namespace daylayer::app

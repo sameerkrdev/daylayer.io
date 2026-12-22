@@ -720,6 +720,30 @@ QList<PaletteAction> Launcher::restingActions(const QString& desktopId, const QS
              .after = After::Stay}};
 }
 
+bool Launcher::toggleApp(const QString& id, const std::function<void()>& start) {
+    if (!id.startsWith(u"app:") || !preferences::appKeysHide() || !Companion::isRunning() ||
+        m_focus.blocks(id.sliced(4))) {
+        return false;
+    }
+    m_companion.survey([start, desktopId = id.sliced(4)](const QList<Companion::Window>& windows,
+                                                         const QList<Companion::Screen>&) {
+        const auto shown = std::ranges::find_if(windows, [](const Companion::Window& window) {
+            return window.here && !window.minimized;
+        });
+        if (shown != windows.end() && shown->appId == desktopId) {
+            (void)Companion::app(desktopId, u"hide"_s);
+            return;
+        }
+        const auto own = std::ranges::find(windows, desktopId, &Companion::Window::appId);
+        if (own != windows.end()) {
+            (void)Companion::act(own->id, u"activate"_s);
+        } else {
+            start();
+        }
+    });
+    return true;
+}
+
 void Launcher::addAppActions(QList<PaletteItem>& apps) {
     for (PaletteItem& app : apps) {
         const QString id = app.id;
@@ -802,7 +826,7 @@ QList<PaletteItem> Launcher::toolCommands() {
                      });
     if (m_ai.available()) {
         result << pageCommand(u"ask"_s, u"emoji"_s, {u"ai chat question gpt claude ollama llm"_s},
-                              {.title = tr("Ask %1").arg(m_ai.nameOf({})),
+                              {.title = tr("Ask %1").arg(m_ai.nameOf(m_ai.quickModel())),
                                .placeholder = tr("Type a question, then press Enter"),
                                .items = [this](const QString& query) { return askRows(query); },
                                .filtered = false});

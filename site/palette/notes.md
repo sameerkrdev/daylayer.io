@@ -13,6 +13,7 @@ Notes is an extension. Turn it on in the settings, under **Notes**. There you ca
 | **New note** | An empty note |
 | **Today's note** | One note for each day |
 | **Search notes** | Finds words in titles and texts |
+| **Recently deleted notes** | Those in the trash; Enter puts one back |
 | **Add to a note** | Puts the selected or copied text at the end of a note |
 
 With the [GNOME extension](../get-started/gnome-extension.md), the window stays over the others. Without it, press **Alt+Space** in the window and choose **Always on Top**.
@@ -34,7 +35,9 @@ Notes are Markdown. You see the signs, and the text next to them is styled while
 | **Alt+Up**, **Alt+Down** | Moves the line |
 | **Ctrl++**, **Ctrl+-**, **Ctrl+0** | Larger, smaller, normal text |
 
-Pictures of the note show under the text if they are files on your computer. Pictures from the web are not fetched.
+Type `:` and two letters, such as `:ro`, for emoji. To move a list item with everything under it, drag the grip that shows left of it.
+
+Paste a copied picture, or drop picture files on the note. A pasted one is saved in the folder `pictures` beside your notes. Pictures show under the text if they are files on your computer. Pictures from the web are not fetched.
 
 ## Find your way
 
