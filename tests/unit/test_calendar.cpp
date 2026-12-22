@@ -34,11 +34,13 @@ QString calendarWith(const QString& lines) {
            u"\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"_s;
 }
 
-// The starts of the events found, in India's time, as "MM-dd HH:mm".
+// The starts of the events found as "MM-dd HH:mm", in India's time. Whole days have none: they
+// start at midnight wherever the computer is.
 QStringList startsOf(const QList<CalendarEvent>& events) {
     QStringList result;
     for (const CalendarEvent& one : events) {
-        result.append(one.start.toTimeZone(india()).toString(u"MM-dd HH:mm"_s));
+        const QDateTime start = one.allDay ? one.start : one.start.toTimeZone(india());
+        result.append(start.toString(u"MM-dd HH:mm"_s));
     }
     return result;
 }

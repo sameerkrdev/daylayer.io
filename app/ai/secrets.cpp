@@ -4,12 +4,14 @@
 #include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusMetaType>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusVariant>
 #include <QMap>
+#include <QTimer>
 
 #include <utility>
 
@@ -79,6 +81,12 @@ QDBusMessage message(const QString& path, const QString& interface, const QStrin
 }
 
 void call(const QDBusMessage& request, QObject* context, const Reply& done) {
+    if (!QDBusConnection::sessionBus().isConnected()) { // Such a call would never finish.
+        QTimer::singleShot(0, context, [done] {
+            done(QDBusMessage::createError(QDBusError::Disconnected, u"No session bus"_s));
+        });
+        return;
+    }
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(request), context);
     QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context, [watcher, done] {

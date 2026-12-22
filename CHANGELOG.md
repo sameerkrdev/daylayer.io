@@ -178,6 +178,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- AI answers: without a session bus, looking for a key no longer waits forever.
 - Customise: a top bar that hides by itself stays away in the overview too, and the bar keeps its colour, opacity and shape there.
 - Gestures: **Switch the window (Alt+Tab)** shows GNOME's own switcher, with the windows Alt+Tab has. Before, it was a plain row of icons without Daylayer's windows, and did nothing with fewer than two.
 - Monitor: graphs no longer break into pieces when readings come a little late or the window is not in front. Times when nothing was read stay empty.
