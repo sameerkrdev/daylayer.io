@@ -28,7 +28,8 @@ export function partsOf(config, onBattery) {
     const opacity = kept(bar.opacity, 0, 100, 100) / 100;
     const height = Math.round(kept(bar.height, 0, 64, 0));
     const floating = bar.floating === true;
-    if (barBlur || opacity < 1 || height > 0 || floating)
+    // One that hides comes over windows and the overview, so it must not be see-through there.
+    if (barBlur || opacity < 1 || height > 0 || floating || bar.autohide === true)
         parts.bar = {alpha: barBlur ? tint : opacity, height, floating};
     const clock = ['left', 'right'].includes(bar.clock) ? bar.clock : 'center';
     if (clock !== 'center' || bar.hideActivities === true)

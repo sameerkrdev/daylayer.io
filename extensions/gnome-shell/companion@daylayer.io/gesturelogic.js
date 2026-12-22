@@ -3,7 +3,7 @@
 // began to go left", and how far they went since. It knows nothing of the shell, so that Node can
 // check it (tests/companion).
 
-const START = 10; // Pixels until the direction counts. GNOME's own trackers wait for 16.
+const START = 16; // Pixels until the direction counts, as for GNOME's own trackers.
 const START_PINCH = 0.12; // As log2 of the scale.
 const PINCH_LENGTH = 400; // Pixels that a pinch to half the size counts as.
 const RESTED_MS = 450; // Fingers that rest shorter make a tap.
@@ -55,6 +55,10 @@ export class GestureReader {
         }
         if (!FINGERS.includes(event.fingers))
             return false;
+        // Fingers that do not move quite alike make a pinch of a swipe.
+        if (event.type === 'pinch' && !this._has(`${event.fingers}-pinch-in`) &&
+            !this._has(`${event.fingers}-pinch-out`))
+            event = {...event, type: 'swipe'};
         if (event.type === 'hold')
             return this._hold(event);
         return event.phase === 'end' || event.phase === 'cancel'

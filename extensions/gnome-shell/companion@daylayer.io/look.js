@@ -25,6 +25,7 @@ const GROW_MS = 120;
 const SLIDE_MS = 250; // The top bar, in or out.
 const LOOK_MS = 150; // How often a shown top bar looks whether it may hide again.
 const UNUSED_MS = 750; // So long it stays after its last use.
+const EDGE_MS = 150; // So long the pointer rests at the top edge before it comes.
 const REBUILD_MS = 400; // After screens, themes or docks changed; they do so several times.
 const FAR = 100000; // Off every screen.
 const DOCK = 'dashtodockContainer'; // Of Ubuntu Dock and Dash to Dock.
@@ -333,6 +334,7 @@ function autohide(undo) {
     if (!primaryMonitor)
         return;
     const look = undo.timer();
+    const rest = undo.timer();
     let shown = true;
     let unused = 0; // In ms.
     const track = affectsStruts => {
@@ -361,6 +363,7 @@ function autohide(undo) {
             return;
         }
         shown = false;
+        edge.reactive = true;
         // It only slides: fading would show the windows through a bar that is not see-through.
         panelBox.ease({
             translation_y: -panelBox.height,
@@ -377,6 +380,7 @@ function autohide(undo) {
     const show = atOnce => {
         if (!shown) {
             shown = true;
+            edge.reactive = false; // The bar's own buttons reach to the edge.
             // On its way out it turns round where it is.
             const from = Math.max(panelBox.translation_y, -panelBox.height);
             panelBox.remove_transition('translation-y');
@@ -391,13 +395,18 @@ function autohide(undo) {
         look(LOOK_MS, check);
     };
     const edge = new St.Widget({
-        reactive: true, x: primaryMonitor.x, y: primaryMonitor.y,
+        reactive: false, x: primaryMonitor.x, y: primaryMonitor.y,
         width: primaryMonitor.width, height: 1,
     });
+    edge.track_hover = true;
     layoutManager.addChrome(edge, {trackFullscreen: true});
     undo.add(() => edge.destroy());
+    // Not when the pointer only passes, as to a tab at the top of a window.
     edge.connect('enter-event', () => {
-        show(false);
+        rest(panelBox.translation_y > -FAR ? 0 : EDGE_MS, () => { // On its way out: at once.
+            if (edge.hover)
+                show(false);
+        });
         return Clutter.EVENT_PROPAGATE;
     });
     for (const {menu} of [panel.statusArea.quickSettings, panel.statusArea.dateMenu].filter(Boolean)) {
@@ -656,6 +665,8 @@ const PARTS = {
 };
 // Those that do not depend on the theme's colours or the screens.
 const STEADY = ['theme', 'speed', 'items'];
+// The bar would come out and the windows move each time a theme or a dock changes.
+const OF_SCREENS = ['autohide'];
 
 export class Look {
     constructor() {
@@ -685,12 +696,18 @@ export class Look {
         const undo = new Undo();
         this._watching = undo;
         const later = undo.timer();
+        let screens = false; // Whether these changed too.
         const rebuild = () => later(REBUILD_MS, () => {
-            for (const name of [...this._running.keys()].filter(key => !STEADY.includes(key)))
+            const kept = screens ? STEADY : [...STEADY, ...OF_SCREENS];
+            screens = false;
+            for (const name of [...this._running.keys()].filter(key => !kept.includes(key)))
                 this._stop(name);
             this._update();
         });
-        undo.on(Main.layoutManager, 'monitors-changed', rebuild);
+        undo.on(Main.layoutManager, 'monitors-changed', () => {
+            screens = true;
+            rebuild();
+        });
         undo.on(St.ThemeContext.get_for_stage(global.stage), 'changed', rebuild);
         // Docks make themselves anew when one of their settings changes.
         undo.on(Main.uiGroup, 'child-added', (_group, child) => {

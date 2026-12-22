@@ -139,3 +139,16 @@ test("a gesture that failed rests until the fingers leave", () => {
     assert.equal(feed(swipe("update", { dx: -20, time: 110 })), true);
     assert.deepEqual(log.filter(([what]) => what !== "update"), [["begin", "3-left"], ["begin", "3-left"]]);
 });
+
+test("a swipe that the touchpad takes for a pinch", () => {
+    const { log, feed } = reader("3-left");
+    const pinch = (phase, more = {}) => feed({ type: "pinch", phase, scale: 1.05, ...more });
+    pinch("begin");
+    assert.equal(pinch("update", { dx: -30, dy: 4, time: 10 }), true);
+    pinch("end", { time: 12 });
+    assert.deepEqual(log[0], ["begin", "3-left"]);
+    // Not where a pinch has an action.
+    const other = reader("3-left", "3-pinch-in");
+    other.feed({ type: "pinch", phase: "begin", scale: 1 });
+    assert.equal(other.feed({ type: "pinch", phase: "update", scale: 1, dx: -30 }), false);
+});

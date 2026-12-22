@@ -15,7 +15,8 @@ import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
 import {GestureReader, reach, readActions, settle, snapTarget} from './gesturelogic.js';
 
-const ONCE = 60; // Pixels until something that happens once does.
+const ONCE = 60; // Pixels until something that happens once does,
+const FLICK = 0.3; // or pixels a millisecond when the fingers leave.
 const DESKTOP = 350; // For one desktop, or one step of the overview; about GNOME's own.
 const LEVEL = 400; // From silent to loud.
 const WINDOW = 70; // For the next window.
@@ -164,7 +165,10 @@ class Once {
         this._run = null;
     }
 
-    end() {}
+    end({speed, cancelled}) {
+        if (!cancelled && speed > FLICK)
+            this._run?.();
+    }
 }
 
 function soundLevel() {
@@ -242,7 +246,8 @@ export class Gestures {
         this._touchpad = new Gio.Settings({
             schema_id: 'org.gnome.desktop.peripherals.touchpad',
         });
-        this._reader = new GestureReader(id => Object.hasOwn(this._map, id), {
+        const has = id => Object.hasOwn(this._map, id) || this._closesNothing(id);
+        this._reader = new GestureReader(has, {
             begin: id => this._begin(id),
             update: move => this._update(move),
             end: how => this._end(how),
@@ -282,8 +287,8 @@ export class Gestures {
         if (!type || (!this._goes && !(Main.actionMode & (NORMAL | OVERVIEW))))
             return Clutter.EVENT_PROPAGATE;
         try {
-            const [dx, dy] = type === 'swipe'
-                ? event.get_gesture_motion_delta_unaccelerated() : [0, 0];
+            const [dx, dy] = type === 'hold'
+                ? [0, 0] : event.get_gesture_motion_delta_unaccelerated();
             const taken = this._reader.feed({
                 type, phase, dx, dy, fingers: event.get_touchpad_gesture_finger_count(),
                 scale: type === 'pinch' ? event.get_gesture_pinch_scale() : 1,
@@ -299,8 +304,17 @@ export class Gestures {
         }
     }
 
+    // GNOME's swipe that closes the overview fails while there is none, and leaves the overview
+    // half begun. So it is taken from GNOME then, and does nothing.
+    _closesNothing(id) {
+        const way = this._touchpad.get_boolean('natural-scroll') ? 'down' : 'up';
+        return id.slice(2) === way && !Main.overview.visible;
+    }
+
     _begin(id) {
         const action = this._map[id];
+        if (!action)
+            return;
         const kind = id.slice(2);
         let sign = Object.hasOwn(ONWARDS, action) && !ONWARDS[action].includes(kind) ? -1 : 1;
         // As GNOME: what is on the screen goes with the fingers only with natural scrolling.
