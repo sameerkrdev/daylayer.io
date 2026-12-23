@@ -175,6 +175,17 @@ export function reach(points, start) {
     return [before.at(-1) ?? points[0], after[0] ?? points.at(-1)];
 }
 
+// Which of `count` windows the fingers are at, `along` pixels after they began: 0 is the one in
+// front, 1 the last one. An ordinary swipe means the last one; who goes on goes to the next ones,
+// and who goes back stays. `rushed` is how far they were while the swipe was still a quick one,
+// which goes no further however long it is. It stops at the ends.
+export function windowAt(along, rushed, count) {
+    const FIRST = 260; // About 2.5 cm on a touchpad.
+    const NEXT = 110;
+    const more = Math.ceil((along - Math.max(FIRST, rushed)) / NEXT);
+    return Math.min(along < -40 ? 0 : 1 + Math.max(0, more), count - 1);
+}
+
 // For "snap": what the fingers mean after they went `dx`, `dy` from where they began.
 export function snapTarget(dx, dy, reach = 60) {
     if (Math.abs(dx) >= reach)

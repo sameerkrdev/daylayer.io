@@ -14,14 +14,13 @@ import {
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {getMixerControl} from 'resource:///org/gnome/shell/ui/status/volume.js';
 
-import {GestureReader, reach, readActions, settle, snapTarget} from './gesturelogic.js';
+import {GestureReader, reach, readActions, settle, snapTarget, windowAt} from './gesturelogic.js';
 
 const ONCE = 60; // Pixels until something that happens once does,
 const FLICK = 0.3; // or pixels a millisecond when the fingers leave.
 const DESKTOP = 350; // For one desktop, or one step of the overview; about GNOME's own.
 const LEVEL = 400; // From silent to loud.
-const WINDOW = 70; // For the next window.
-const QUICK_MS = 300; // A swipe that is over sooner goes to the window before, like one Alt+Tab.
+const QUICK_MS = 350; // An ordinary swipe is over by then.
 const END_MS = 200;
 
 // Ways in which going on means more, or the next one.
@@ -105,17 +104,19 @@ class Chooser {
         popup.visible = true;
         popup.get_allocation_box(); // Selecting needs the places.
         popup._initialSelection(false, '');
-        this._first = popup._selectedIndex;
         this._begun = GLib.get_monotonic_time();
-        this._step = 0;
+        this._rushed = 0;
+        // As GNOME's show() does through its grab: or a window that covers the screen hides it.
+        global.compositor.disable_unredirect();
+        popup.connect('destroy', () => global.compositor.enable_unredirect());
     }
 
     update({along}) {
-        const step = Math.trunc(along / WINDOW);
-        for (; this._popup && this._step < step; ++this._step)
-            this._popup._select(this._popup._next());
-        for (; this._popup && this._step > step; --this._step)
-            this._popup._select(this._popup._previous());
+        if (GLib.get_monotonic_time() - this._begun < QUICK_MS * 1000)
+            this._rushed = Math.max(this._rushed, along);
+        const at = this._popup ? windowAt(along, this._rushed, this._popup._items.length) : -1;
+        if (at >= 0 && at !== this._popup._selectedIndex)
+            this._popup._select(at);
     }
 
     end({cancelled}) {
@@ -123,8 +124,6 @@ class Chooser {
             this._popup?.fadeAndDestroy();
             return;
         }
-        if (GLib.get_monotonic_time() - this._begun < QUICK_MS * 1000)
-            this._popup._select(Math.min(this._first, this._popup._items.length - 1));
         this._popup._finish(global.display.get_current_time_roundtrip());
     }
 

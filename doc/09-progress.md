@@ -673,3 +673,9 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - Settings: `FeatureUses.qml`, `CommandTable.qml`, `KeyField.qml` and `PickList.qml`.
 - **Tested:** `test_media` with an export that has a video over the video, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and made-up swipes: dragging, snapping, tracks, files from the list, zoom, 12 quick swipes, and the top bar.
 - **Not tested:** a real touchpad, the pinch in the timeline, files dropped from another app, the sound of a video over the video by ear.
+
+## Drawing over a maximised window — 2026-12-23
+
+- With the top bar hidden, a maximised window covers the whole screen, and GNOME may put it on the display without what lies over it. GNOME's own popups and the dock turn that off with `disable_unredirect()`; the hiding bar (`look.js`) and the three-finger switcher (`gestures.js`) now do too. A real full screen keeps it while the bar is hidden.
+- The switcher needed only 70 px for the next window, less than an ordinary swipe. `windowAt()` in `gesturelogic.js` now decides.
+- **Tested:** Node tests and, in a private headless GNOME 50, swipes of 80 to 480 ms with Alt+Tab set to windows, and the bar. **Not tested:** that this was why the bar went away on the maintainer's screen; a private session has no real display.
