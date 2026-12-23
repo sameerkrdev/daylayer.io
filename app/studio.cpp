@@ -5,6 +5,7 @@
 #include "core/capture/frame.h"
 #include "markup_painter.h"
 #include "output_files.h"
+#include "picture_edit.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
 #include "saved_pictures.h"
@@ -217,10 +218,88 @@ void Studio::setCode(const QString& code, const QString& language, const QString
 }
 
 void Studio::setPicture(const QImage& picture) {
-    m_picture = picture.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    m_original = picture.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    m_adjustments.clear();
+    m_undo.clear();
+    m_redo.clear();
+    draw();
+}
+
+void Studio::draw() {
+    m_picture =
+        adjusted(m_original, m_adjustments).convertToFormat(QImage::Format_ARGB32_Premultiplied);
     m_images->set(m_picture);
     ++m_serial;
     emit pictureChanged();
+}
+
+void Studio::remember(const QVariantMap& markup) {
+    constexpr qsizetype kMost = 20; // Each may have a whole picture.
+    m_undo << Step{.picture = m_original, .adjustments = m_adjustments, .markup = markup};
+    if (m_undo.size() > kMost) {
+        m_undo.removeFirst();
+    }
+    m_redo.clear();
+    m_lastAdjusted.clear();
+}
+
+void Studio::adjust(const QVariantMap& values, const QVariantMap& markup) {
+    // A slider that is dragged is one step.
+    constexpr int kTogetherMs = 900;
+    const QString what = values.keys().join(u',');
+    if (what != m_lastAdjusted || m_sinceAdjusted.elapsed() > kTogetherMs ||
+        !markup.value(QStringLiteral("history")).toList().isEmpty()) {
+        remember(markup);
+        m_lastAdjusted = what;
+    }
+    m_sinceAdjusted.start();
+    for (const auto& [key, value] : values.asKeyValueRange()) {
+        if (value.toDouble() == 0) {
+            m_adjustments.remove(key);
+        } else {
+            m_adjustments.insert(key, value);
+        }
+    }
+    draw();
+}
+
+bool Studio::edit(const QString& change, const QVariantMap& options, const QVariantMap& markup) {
+    const QVariantList marks = markup.value(QStringLiteral("marks")).toList();
+    // What is picked by its colour is picked as it is seen.
+    const bool seen = !marks.isEmpty() || change == u"clear";
+    const QImage result = edited(seen ? marked(marks) : m_original, change, options);
+    if (result.isNull()) {
+        emit failed(tr("That is not possible with this picture."));
+        return false;
+    }
+    remember(markup);
+    m_original = result.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+    if (seen) {
+        m_adjustments.clear();
+    }
+    draw();
+    return true;
+}
+
+void Studio::swapStep(QList<Step>& from, QList<Step>& to, const QVariantMap& markup) {
+    if (from.isEmpty()) {
+        return;
+    }
+    to << Step{.picture = m_original, .adjustments = m_adjustments, .markup = markup};
+    const Step step = from.takeLast();
+    m_original = step.picture;
+    m_adjustments = step.adjustments;
+    m_lastAdjusted.clear();
+    draw();
+    emit restored(step.markup);
+}
+
+void Studio::undoEdit(const QVariantMap& markup) {
+    swapStep(m_undo, m_redo, markup);
+}
+
+void Studio::redoEdit(const QVariantMap& markup) {
+    swapStep(m_redo, m_undo, markup);
 }
 
 void Studio::show(const QString& activationToken) {
@@ -240,7 +319,10 @@ void Studio::show(const QString& activationToken) {
         // Built on demand and unloaded on close, with the picture (doc/06-architecture.md).
         connect(m_window, &QQuickWindow::closing, this, [this] {
             m_window->deleteLater();
+            m_original = {};
             m_picture = {};
+            m_undo.clear();
+            m_redo.clear();
             m_images->set({});
             m_repository.reset();
         });
@@ -324,13 +406,17 @@ void Studio::chooseBackground() {
         [this] { activate(); });
 }
 
-QImage Studio::finished(const QVariantMap& style, const QVariantList& marks) const {
-    QImage marked = m_picture;
-    {
-        QPainter painter(&marked);
+QImage Studio::marked(const QVariantList& marks) const {
+    QImage image = m_picture;
+    if (!marks.isEmpty()) {
+        QPainter painter(&image);
         paintMarks(painter, marks, pixelate(m_picture), 1, 1);
     }
-    return composeFrame(marked, style, 1);
+    return image;
+}
+
+QImage Studio::finished(const QVariantMap& style, const QVariantList& marks) const {
+    return composeFrame(marked(marks), style, 1);
 }
 
 bool Studio::copy(const QVariantMap& style, const QVariantList& marks) {

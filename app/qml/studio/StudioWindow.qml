@@ -18,6 +18,31 @@ Window {
 
     readonly property var frameLayout: backend.layout(FrameStyle.style, backend.pictureSize)
 
+    property string side: "frame" // What the sidebar shows: "frame", "adjust" or "edit".
+
+    // What the markup has to come back to when a change of the picture is undone.
+    function markupNow(): var {
+        markup.commitText();
+        return {
+            marks: markup.marks,
+            history: markup.history
+        };
+    }
+    function adjust(values: var): void {
+        const now = markupNow();
+        markup.history = [];
+        markup.future = [];
+        backend.adjust(values, now);
+    }
+    function edit(change: string, options: var): bool {
+        message = "";
+        const now = markupNow();
+        if (!backend.edit(change, options, now))
+            return false;
+        markup.reset();
+        return true;
+    }
+
     function renderCode() {
         root.backend.setCode(codeInput.text, Preferences.codeLanguage, Preferences.codeTheme, titleInput.text);
     }
@@ -58,8 +83,16 @@ Window {
     }
 
     Connections {
+        function onRestored(kept: var) {
+            markup.reset();
+            markup.marks = kept.marks;
+            markup.history = kept.history;
+        }
         function onOpened() {
             markup.reset();
+            fixes.tool = "";
+            if (root.backend.codeMode)
+                root.side = "frame";
             root.message = "";
             if (root.backend.codeMode)
                 root.renderCode();
@@ -179,14 +212,36 @@ Window {
             pixelatedSource: root.backend.pictureSize.width > 0 ? "image://studio/pixel/" + root.backend.serial : ""
             canPickColor: true
             onColorWanted: (x, y) => markup.applyPickedColor(root.backend.colorAt(x, y))
+            moreToUndo: root.backend.canUndo
+            moreToRedo: root.backend.canRedo
+            onUndoMore: root.backend.undoEdit(root.markupNow())
+            onRedoMore: root.backend.redoEdit(root.markupNow())
             onKeyPressed: event => {
-                if (event.matches(StandardKey.Copy))
+                if (fixes.tool !== "" && event.key === Qt.Key_Escape)
+                    fixes.tool = "";
+                else if (fixes.tool === "crop" && [Qt.Key_Return, Qt.Key_Enter].includes(event.key))
+                    fixes.crop();
+                else if (event.matches(StandardKey.Copy))
                     root.copy();
                 else if (event.matches(StandardKey.Save))
                     root.save();
                 else
                     return;
                 event.accepted = true;
+            }
+        }
+        RetouchLayer {
+            id: fixes
+
+            x: markup.x
+            y: markup.y
+            width: markup.width * stage.fit
+            height: markup.height * stage.fit
+            fit: stage.fit
+            onEdited: (change, options) => {
+                if (root.edit(change, options) && change === "crop")
+                    tool = "";
+                markup.restoreFocus();
             }
         }
     }
@@ -300,7 +355,35 @@ Window {
                     }
                 }
 
+                Segmented {
+                    visible: !root.backend.codeMode
+                    options: [["frame", qsTr("Frame")], ["adjust", qsTr("Adjust")], ["edit", qsTr("Crop and fix")]].map(entry => ({
+                                value: entry[0],
+                                label: entry[1]
+                            }))
+                    current: root.side
+                    onChosen: value => {
+                        root.side = value;
+                        if (value !== "edit")
+                            fixes.tool = "";
+                    }
+                }
+                AdjustSettings {
+                    visible: root.side === "adjust"
+                    width: parent.width
+                    values: root.backend.adjustments
+                    onChanged: values => root.adjust(values)
+                }
+                EditSettings {
+                    visible: root.side === "edit"
+                    width: parent.width
+                    retouch: fixes
+                    pictureSize: root.backend.pictureSize
+                    onEdited: (change, options) => root.edit(change, options)
+                    onStarted: markup.restoreFocus()
+                }
                 FrameSettings {
+                    visible: root.side === "frame"
                     width: parent.width
                     onPictureWanted: root.backend.chooseBackground()
                 }

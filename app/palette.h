@@ -51,7 +51,11 @@ signals:
     // Time from show() to the first frame presented after it.
     void shown(std::chrono::nanoseconds latency);
 
-private:
+private slots:
+    // Clicks under the compact bar go to the window behind it.
+    void letClicksThrough();
+
+private: // NOLINT(readability-redundant-access-specifiers)
     PaletteModel m_model;
     QQmlApplicationEngine m_engine;
     QQuickWindow* m_window = nullptr;

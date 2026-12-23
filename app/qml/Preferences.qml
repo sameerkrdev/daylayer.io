@@ -362,6 +362,8 @@ Settings {
     property string studioRatio: "auto"
     property string studioFormat: "png"
     property string videoQuality: "middle" // Of an export: small, middle or good.
+    property string videoFormat: "mp4" // mp4, hevc, av1, webm, mov, gif or mp3.
+    property int videoHeight: 0 // Of its shorter side; 0 for that of the project.
     // The screenshot overlay puts captures on the frame above (its Frame button).
     property bool screenshotFrame: false
     // Code screenshots: language and theme names as KSyntaxHighlighting knows them. The code

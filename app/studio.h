@@ -3,6 +3,7 @@
 
 #include "vision/picture_reader.h"
 
+#include <QElapsedTimer>
 #include <QImage>
 #include <QMutex>
 #include <QObject>
@@ -62,6 +63,10 @@ class Studio : public QObject {
     Q_PROPERTY(int serial READ serial NOTIFY pictureChanged)
     // Image formats this Qt can write, of png, jpg and webp.
     Q_PROPERTY(QStringList formats READ formats CONSTANT)
+    // The light and colours, as adjusted() takes them.
+    Q_PROPERTY(QVariantMap adjustments READ adjustments NOTIFY pictureChanged)
+    Q_PROPERTY(bool canUndo READ canUndo NOTIFY pictureChanged)
+    Q_PROPERTY(bool canRedo READ canRedo NOTIFY pictureChanged)
     Q_PROPERTY(bool codeMode READ codeMode NOTIFY pictureChanged)
     // Code themes as {name, background, dark} and language names, for code mode.
     Q_PROPERTY(QVariantList codeThemes READ codeThemes CONSTANT)
@@ -82,6 +87,9 @@ public:
     [[nodiscard]] QSize pictureSize() const { return m_picture.size(); }
     [[nodiscard]] int serial() const { return m_serial; }
     [[nodiscard]] static QStringList formats();
+    [[nodiscard]] QVariantMap adjustments() const { return m_adjustments; }
+    [[nodiscard]] bool canUndo() const { return !m_undo.isEmpty(); }
+    [[nodiscard]] bool canRedo() const { return !m_redo.isEmpty(); }
     [[nodiscard]] bool codeMode() const { return m_codeMode; }
     [[nodiscard]] QVariantList codeThemes();
     [[nodiscard]] static QStringList codeLanguages();
@@ -89,6 +97,16 @@ public:
     // Code mode: makes `code`, highlighted as `language` in `theme` under `title`, the picture.
     Q_INVOKABLE void setCode(const QString& code, const QString& language, const QString& theme,
                              const QString& title);
+
+    // Changes of the picture itself. `markup` is what the window needs to come back to: {marks,
+    // history}. restored() gives it back after undoEdit() and redoEdit().
+    // Other light and colours; `values` are added to those there are.
+    Q_INVOKABLE void adjust(const QVariantMap& values, const QVariantMap& markup);
+    // One change of edited(). The marks become a part of the picture. False if it cannot.
+    Q_INVOKABLE bool edit(const QString& change, const QVariantMap& options,
+                          const QVariantMap& markup);
+    Q_INVOKABLE void undoEdit(const QVariantMap& markup);
+    Q_INVOKABLE void redoEdit(const QVariantMap& markup);
 
     // Asks the desktop's file chooser for a picture and opens it.
     Q_INVOKABLE void openFile();
@@ -111,6 +129,7 @@ public:
     Q_INVOKABLE void readText();
 
 signals:
+    void restored(const QVariantMap& markup);
     // To the media app (its page "tools" or "editor"), with a picture that was saved, if any.
     void mediaWanted(const QString& page, const QString& path);
     void pictureChanged();
@@ -124,6 +143,15 @@ signals:
     void failed(const QString& message);
 
 private:
+    struct Step {
+        QImage picture;
+        QVariantMap adjustments;
+        QVariantMap markup;
+    };
+    void remember(const QVariantMap& markup);
+    void swapStep(QList<Step>& from, QList<Step>& to, const QVariantMap& markup);
+    void draw();
+    [[nodiscard]] QImage marked(const QVariantList& marks) const;
     [[nodiscard]] QImage finished(const QVariantMap& style, const QVariantList& marks) const;
     void activate();
     void setPicture(const QImage& picture);
@@ -133,7 +161,13 @@ private:
     QQmlEngine& m_engine;
     StudioImages* m_images; // Owned by the engine.
     QPointer<QQuickWindow> m_window;
-    QImage m_picture;
+    QImage m_original; // Before the adjustments.
+    QVariantMap m_adjustments;
+    QImage m_picture; // As it is shown.
+    QList<Step> m_undo;
+    QList<Step> m_redo;
+    QString m_lastAdjusted;
+    QElapsedTimer m_sinceAdjusted;
     int m_serial = 0;
     bool m_codeMode = false;
     std::unique_ptr<KSyntaxHighlighting::Repository> m_repository; // Loaded on first use.

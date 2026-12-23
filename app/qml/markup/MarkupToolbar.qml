@@ -83,13 +83,13 @@ Grid {
             IconButton {
                 icon: "undo"
                 label: qsTr("Undo (Ctrl+Z)")
-                enabled: toolbar.canvas.history.length > 0 || toolbar.canvas.fading.length > 0
+                enabled: toolbar.canvas.history.length > 0 || toolbar.canvas.moreToUndo || toolbar.canvas.fading.length > 0
                 onActivated: toolbar.canvas.undo()
             }
             IconButton {
                 icon: "redo"
                 label: qsTr("Redo (Ctrl+Shift+Z)")
-                enabled: toolbar.canvas.future.length > 0
+                enabled: toolbar.canvas.future.length > 0 || (toolbar.canvas.moreToRedo && toolbar.canvas.history.length === 0)
                 onActivated: toolbar.canvas.redo()
             }
         }

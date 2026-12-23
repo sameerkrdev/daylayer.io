@@ -2,6 +2,8 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
+#include <QString>
 #include <QStringList>
 
 #include <chrono>
@@ -19,6 +21,8 @@ struct ProgramJob {
     QByteArray input;
     std::chrono::seconds limit{60};
     bool gentle = false; // One thread only, for work that nobody waits for.
+    // Added to its environment; for a password, which others could read in the arguments.
+    QHash<QString, QString> environment{};
 };
 
 struct ProgramResult {

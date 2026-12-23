@@ -6,6 +6,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Developer tools window** (in the Developer tools feature): databases (PostgreSQL, MySQL and MariaDB, SQLite, ClickHouse, Redis, MongoDB, Kafka) with tables, queries, search, sorting and CSV; web requests with saved requests, sign-in, values to fill in, and curl in and out; monitors for Docker and Kubernetes with live logs; and a page for regular expressions, comparing and changing texts. Connections only read at first. Passwords are in the desktop's keyring. PostgreSQL and MySQL need a driver package.
+- Download a video: it first looks the address up and lists the qualities the website has, with their sizes; then you choose one, only the sound, or the preview picture.
+- Pictures: convert between PNG, JPEG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO and GIF, read HEIC, and keep below a size you choose.
+- Video editor: looks and LUT files, crop, turn and mirror, zoom and pan over a clip, green screen, blurred background, fades, more transitions, text styles and animation, music that gets quieter under speech, held pictures, markers, and a choice of format, size and quality for the export.
+- Image editor: light and colour adjustments with ready looks, crop, straighten, turn, resize, remove a colour, and cover a spot with what is around it. All of it can be undone.
 - **Media tools and video editor** (off at first), in one window next to the image editor. 22 tools download, shrink, convert, trim, join, crop, resize, turn and speed up videos, clean up sound, and work on pictures and PDFs. The editor has a timeline with clips, texts, subtitles, pictures over the video, music, transitions and colours. What one part made goes on to the next. Needs FFmpeg; downloads need yt-dlp, PDFs Poppler and Ghostscript.
 - Video editor: a timeline with tracks. Clips show their pictures and sound waves, and can be dragged along and between tracks, with snapping. Tracks for texts, sound and videos or pictures over the video can be added and removed. Files can be dragged from the list to their place, and Ctrl with the wheel, or a pinch, zooms around the pointer. It says when the project is saved, which happens by itself. The pinch was not tested.
 - **Screen ruler** (off at first): measures the space around the pointer or an area you drag, in pixels. A click copies the size.
@@ -175,6 +180,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- Compact palette: the bar opens above the middle, so that it and its results are centred together. It no longer grows downwards from the middle.
 - Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
 - The three-finger switch between windows goes to the last window after an ordinary swipe and further only when you go on, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.
 - The hidden top bar, once pushed out, stays until the pointer moves away from it. Tested with a made-up mouse only.

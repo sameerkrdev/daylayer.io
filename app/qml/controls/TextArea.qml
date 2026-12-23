@@ -30,6 +30,12 @@ Rectangle {
         input.insert(input.cursorPosition, words);
         input.forceActiveFocus();
     }
+    // Puts what was copied in place of everything.
+    function pasteOver(): void {
+        input.forceActiveFocus();
+        input.selectAll();
+        input.paste();
+    }
     function selectAll(): void {
         input.selectAll();
     }

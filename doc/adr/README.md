@@ -46,3 +46,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0041](0041-pressing-paste.md) | Pressing paste for what the user picked | Accepted |
 | [0042](0042-mouse-tools-in-the-companion.md) | Mouse tools in the companion | Proposed |
 | [0043](0043-one-media-app.md) | One media app that runs FFmpeg and yt-dlp | Proposed |
+| [0044](0044-developer-tools.md) | A window for developers that talks to databases and services | Proposed |

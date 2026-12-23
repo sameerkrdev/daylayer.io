@@ -9,6 +9,7 @@
 #include "bar_icons.h"
 #include "capture_controller.h"
 #include "core/browser/browser_setup.h"
+#include "dev/dev_tools.h"
 #include "extensions/extension_cli.h"
 #include "launcher/browser_link.h"
 #include "launcher/desktop_extras.h"
@@ -142,7 +143,8 @@ void connectMedia(daylayer::app::Media& media, Studio& studio,
 
 // What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
 QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, Studio& studio,
-                                  daylayer::app::Media& media, SettingsWindow& settings) {
+                                  daylayer::app::Media& media, daylayer::app::DevTools& tools,
+                                  SettingsWindow& settings) {
     using Mode = CaptureController::Mode;
     namespace preferences = daylayer::app::preferences;
     QList<PaletteItem> result;
@@ -201,6 +203,28 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           QStringLiteral("backward"),
                           {QStringLiteral("youtube link mp3 save yt-dlp")},
                           open(QStringLiteral("tools"), QStringLiteral("download")));
+    }
+    if (preferences::extensionOn(QStringLiteral("developer"))) {
+        const auto add = [&](const QString& page, const QString& title, const QString& icon,
+                             const QString& words) {
+            result << command(QStringLiteral("dev.") + page, title, icon, {words},
+                              [&palette, &tools, page] {
+                                  palette.hide();
+                                  tools.open(page, {});
+                              });
+        };
+        add(QStringLiteral("data"), QStringLiteral("Databases"), QStringLiteral("layers"),
+            QStringLiteral("developer sql postgres mysql mariadb sqlite clickhouse redis mongodb "
+                           "kafka query table"));
+        add(QStringLiteral("requests"), QStringLiteral("Web requests"), QStringLiteral("link"),
+            QStringLiteral("developer http api rest postman curl json"));
+        add(QStringLiteral("containers"), QStringLiteral("Docker monitor"), QStringLiteral("box"),
+            QStringLiteral("developer containers images volumes logs"));
+        add(QStringLiteral("cluster"), QStringLiteral("Kubernetes monitor"), QStringLiteral("grid"),
+            QStringLiteral("developer kubectl pods deployments logs k8s"));
+        add(QStringLiteral("text"), QStringLiteral("Regular expressions and texts"),
+            QStringLiteral("text"),
+            QStringLiteral("developer regex compare diff json jwt base64 hash"));
     }
     result << command(QStringLiteral("app.settings"), QStringLiteral("Daylayer settings"),
                       QStringLiteral("sliders"), {QStringLiteral("preferences shortcuts theme")},
@@ -648,6 +672,7 @@ int main(int argc, char* argv[]) {
     Studio studio(palette.engine());
     daylayer::app::Media media(palette.engine());
     connectMedia(media, studio, launcher);
+    daylayer::app::DevTools tools(palette.engine());
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
     daylayer::app::Backup backup(palette.engine(), store, palette.model(), launcher);
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
@@ -676,7 +701,7 @@ int main(int argc, char* argv[]) {
                      });
     const auto listCommands = [&] {
         palette.model().setGroup(QStringLiteral("Daylayer"),
-                                 moduleCommands(palette, capture, studio, media, settings),
+                                 moduleCommands(palette, capture, studio, media, tools, settings),
                                  daylayer::app::PaletteModel::Home::Listed);
         palette.model().setGroup(QStringLiteral("Tools"), launcher.commands(),
                                  daylayer::app::PaletteModel::Home::Listed);

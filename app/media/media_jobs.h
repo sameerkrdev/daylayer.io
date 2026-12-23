@@ -58,7 +58,8 @@ private:
         double part = -1; // 0 to 1; negative while nobody knows.
         QPointer<QProcess> process;
         QByteArray error;
-        bool made = false; // Its file was not there before, so it may go if the job fails.
+        bool again = false; // It was refused once and tried again.
+        bool made = false;  // Its file was not there before, so it may go if the job fails.
     };
 
     [[nodiscard]] Entry* find(int id);

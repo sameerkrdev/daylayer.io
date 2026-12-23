@@ -1,25 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "media/media.h"
 
+#include "core/media/downloads.h"
+#include "core/web/site_rules.h"
 #include "launcher/launch.h"
+#include "media/pictures.h"
 #include "platform/linux/portal.h"
 #include "program_job.h"
 
+#include <QBuffer>
 #include <QDir>
 #include <QFileInfo>
 #include <QImageReader>
-#include <QImageWriter>
 #include <QLocale>
 #include <QMimeDatabase>
-#include <QPageSize>
-#include <QPainter>
-#include <QPdfWriter>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QProcess>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QStandardPaths>
+#include <QVersionNumber>
 
 #include <algorithm>
+#include <chrono>
 
 namespace daylayer::app {
 
@@ -31,63 +37,6 @@ const core::MediaTool& toolOf(const QString& id) {
     const QList<core::MediaTool>& all = core::mediaTools();
     const auto found = std::ranges::find(all, id, &core::MediaTool::id);
     return found == all.end() ? all.constFirst() : *found;
-}
-
-QImage readPicture(const QString& path) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true); // As the camera was held.
-    return reader.read();
-}
-
-QString savePicture(const QString& path, const QVariantMap& options, const QString& target) {
-    QImage image = readPicture(path);
-    if (image.isNull()) {
-        return Media::tr("Could not read the picture.");
-    }
-    const int longest = options.value(u"longest"_s).toInt();
-    if (longest > 0 && std::max(image.width(), image.height()) > longest) {
-        image = image.scaled(longest, longest, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }
-    if (const int turn = options.value(u"turn"_s).toInt(); turn != 0) {
-        image = image.transformed(QTransform().rotate(turn));
-    }
-    if (target.endsWith(u".jpg") && image.hasAlphaChannel()) { // JPEG has no see-through.
-        QImage flat(image.size(), QImage::Format_RGB32);
-        flat.fill(Qt::white);
-        QPainter(&flat).drawImage(0, 0, image);
-        image = flat;
-    }
-    // A new picture: where it was taken and with what camera does not go along.
-    QImageWriter writer(target);
-    writer.setQuality(std::clamp(options.value(u"quality"_s, 85).toInt(), 1, 100));
-    return writer.write(image) ? QString() : writer.errorString();
-}
-
-QString savePdf(const QStringList& paths, const QString& target) {
-    constexpr int kDpi = 150;
-    constexpr double kPoints = 72.0 / kDpi;
-    QPdfWriter pdf(target);
-    pdf.setResolution(kDpi);
-    pdf.setPageMargins({});
-    QPainter painter;
-    for (const QString& path : paths) {
-        const QImage image = readPicture(path);
-        if (image.isNull()) {
-            return Media::tr("Could not read %1.").arg(QFileInfo(path).fileName());
-        }
-        pdf.setPageSize(
-            QPageSize(QSizeF(image.size()) * kPoints, QPageSize::Point, {}, QPageSize::ExactMatch));
-        if (!painter.isActive()) {
-            if (!painter.begin(&pdf)) {
-                return Media::tr("Could not write %1.").arg(target);
-            }
-        } else {
-            pdf.newPage();
-        }
-        painter.drawImage(QRect(0, 0, pdf.width(), pdf.height()), image);
-    }
-    painter.end();
-    return {};
 }
 
 QString problemText(const QString& problem) {
@@ -113,6 +62,8 @@ Media::Media(QQmlEngine& engine, QObject* parent)
     : QObject(parent), m_engine(engine), m_editor(m_jobs) {
     connect(&m_jobs, &MediaJobs::changed, this, &Media::jobsChanged);
 }
+
+Media::~Media() = default;
 
 void Media::open(const QString& page, const QString& tool, const QStringList& paths,
                  const QString& activationToken) {
@@ -326,7 +277,9 @@ void Media::startOne(const QList<core::MediaFile>& files, const QVariantMap& opt
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         QDir().mkpath(folder);
         job.command = core::mediaCommand(m_tool, {}, options, folder + u'/');
-        job.title = QUrl(options.value(u"link"_s).toString().trimmed()).host();
+        const QString title = m_found.value(u"title"_s).toString();
+        job.title =
+            title.isEmpty() ? QUrl(options.value(u"link"_s).toString().trimmed()).host() : title;
     } else {
         const QString first = files.constFirst().path;
         const QFileInfo info(first);
@@ -373,6 +326,188 @@ void Media::startOne(const QList<core::MediaFile>& files, const QVariantMap& opt
         }
     };
     m_jobs.add(job);
+}
+
+QString Media::runtime() const {
+    if (m_oldDownloader) {
+        return {};
+    }
+    // Node is often only there for a terminal.
+    QStringList places{QDir::homePath() + u"/.deno/bin"_s, QDir::homePath() + u"/.bun/bin"_s};
+    const QDir nvm(QDir::homePath() + u"/.nvm/versions/node"_s);
+    const QStringList versions = nvm.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    const auto newest = std::ranges::max_element(versions, {}, [](const QString& version) {
+        return QVersionNumber::fromString(QStringView(version).sliced(version.startsWith(u'v')));
+    });
+    if (newest != versions.end()) {
+        places << nvm.filePath(*newest + u"/bin"_s);
+    }
+    for (const QString& name : {u"deno"_s, u"node"_s, u"bun"_s}) {
+        QString path = QStandardPaths::findExecutable(name);
+        if (path.isEmpty()) {
+            path = QStandardPaths::findExecutable(name, places);
+        }
+        if (!path.isEmpty()) {
+            return name + u':' + path;
+        }
+    }
+    return {};
+}
+
+void Media::lookUp(const QString& link) {
+    if (m_lookUp != nullptr) { // The answer to an earlier one is not wanted any more.
+        m_lookUp->disconnect(this);
+        delete m_lookUp;
+    }
+    m_found.clear();
+    const QUrl url = core::downloadLink(link);
+    if (url.isEmpty()) {
+        m_found = {{u"problem"_s, problemText(u"link"_s)}};
+        emit foundChanged();
+        return;
+    }
+    m_lookUp = runProgram(
+        {.command = QStringList{u"yt-dlp"_s} + core::downloadInfoArguments(url, runtime()),
+         .input = {}},
+        this, [this, link = url.toString(QUrl::FullyEncoded)](const ProgramResult& result) {
+            m_lookUp = nullptr;
+            // One from before the end of 2025.
+            if (!m_oldDownloader && result.error.contains("no such option")) {
+                m_oldDownloader = true;
+                lookUp(link);
+                return;
+            }
+            const core::DownloadInfo info = core::downloadInfo(result.output);
+            if (info.videos.isEmpty() && info.silent.isEmpty() && info.sounds.isEmpty()) {
+                const QString why =
+                    QString::fromUtf8(result.error).trimmed().section(u'\n', -1).left(400);
+                m_found = {
+                    {u"problem"_s, why.isEmpty() ? tr("Found nothing to download there.") : why}};
+                emit foundChanged();
+                return;
+            }
+            const auto list = [](const QList<core::DownloadChoice>& choices) {
+                QVariantList rows;
+                for (const core::DownloadChoice& choice : choices) {
+                    rows << QVariantMap{
+                        {u"name"_s, choice.name},
+                        {u"kind"_s, choice.kind},
+                        {u"size"_s, choice.bytes > 0 ? QLocale().formattedDataSize(choice.bytes, 1)
+                                                     : QString()},
+                        {u"format"_s, choice.format},
+                        {u"url"_s, choice.picture.toString()}};
+                }
+                return rows;
+            };
+            m_found = {{u"link"_s, link},
+                       {u"title"_s, info.title},
+                       {u"who"_s, info.who},
+                       {u"site"_s, info.site},
+                       {u"seconds"_s, info.seconds},
+                       {u"height"_s, info.height},
+                       {u"picture"_s, QString()},
+                       {u"subtitles"_s, info.subtitles},
+                       {u"videos"_s, list(info.videos)},
+                       {u"silent"_s, list(info.silent)},
+                       {u"sounds"_s, list(info.sounds)},
+                       {u"pictures"_s, list(info.pictures)}};
+            emit foundChanged();
+            fetchPicture(info.picture, [this, link](const QByteArray& bytes) {
+                if (m_found.value(u"link"_s) != link) {
+                    return;
+                }
+                const QImage image = QImage::fromData(bytes);
+                if (image.isNull()) {
+                    return;
+                }
+                constexpr int kWidth = 480;
+                QByteArray png;
+                QBuffer buffer(&png);
+                buffer.open(QIODevice::WriteOnly);
+                image.scaledToWidth(kWidth, Qt::SmoothTransformation).save(&buffer, "PNG");
+                m_found[u"picture"_s] =
+                    u"data:image/png;base64,"_s + QString::fromLatin1(png.toBase64());
+                emit foundChanged();
+            });
+        });
+    emit foundChanged();
+}
+
+void Media::fetchPicture(const QUrl& url, const std::function<void(const QByteArray&)>& done) {
+    if (!core::mayFetch(url)) {
+        done({});
+        return;
+    }
+    if (m_network == nullptr) {
+        m_network = std::make_unique<QNetworkAccessManager>();
+    }
+    QNetworkRequest request(url);
+    // Not to another place than the site named.
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::SameOriginRedirectPolicy);
+    request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+    request.setTransferTimeout(std::chrono::seconds(20));
+    QNetworkReply* reply = m_network->get(request);
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 got) {
+        constexpr qint64 kMost = 30'000'000;
+        if (got > kMost) {
+            reply->abort();
+        }
+    });
+    connect(reply, &QNetworkReply::finished, this, [reply, done] {
+        reply->deleteLater();
+        done(reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray());
+    });
+}
+
+QString Media::download(const QString& format, bool subtitles) {
+    if (const QString programs = missing(); !programs.isEmpty()) {
+        return tr("Install %1 first.").arg(programs);
+    }
+    QVariantMap options{{u"link"_s, m_found.value(u"link"_s)},
+                        {u"subtitles"_s, subtitles},
+                        {u"runtime"_s, runtime()}};
+    options.insert(format == u"sound" ? u"what"_s : u"format"_s, format);
+    QString problem;
+    startOne({}, options, problem);
+    return problem;
+}
+
+void Media::savePictureFrom(const QString& url) {
+    fetchPicture(QUrl(url), [this](const QByteArray& bytes) {
+        QBuffer buffer;
+        buffer.setData(bytes);
+        buffer.open(QIODevice::ReadOnly);
+        const QByteArray type = QImageReader::imageFormat(&buffer);
+        QString name = m_found.value(u"title"_s).toString().left(100);
+        static const QRegularExpression odd(u"[/\\\\\\x00-\\x1f]"_s);
+        name = name.replace(odd, u"_"_s).trimmed();
+        while (name.startsWith(u'.')) { // Neither hidden nor "..".
+            name.removeFirst();
+        }
+        const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        QDir().mkpath(folder);
+        const QString target =
+            freeTarget(folder, name.isEmpty() ? tr("Picture") : name,
+                       u'.' + (type == "jpeg" ? u"jpg"_s : QString::fromLatin1(type)));
+        const MediaJobs::Job job{.title = QFileInfo(target).fileName(),
+                                 .command = {},
+                                 .work =
+                                     [bytes, type, target] {
+                                         if (type.isEmpty()) {
+                                             return tr("Could not get the picture.");
+                                         }
+                                         QFile file(target);
+                                         return file.open(QIODevice::NewOnly) &&
+                                                        file.write(bytes) == bytes.size()
+                                                    ? QString()
+                                                    : file.errorString();
+                                     },
+                                 .target = target,
+                                 .keeps = {},
+                                 .done = {}};
+        m_jobs.add(job);
+    });
 }
 
 void Media::openFile(const QString& path) {

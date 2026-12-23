@@ -35,6 +35,7 @@ daylayer_add_test(test_monitor)
 daylayer_add_test(test_layout)
 daylayer_add_test(test_focus)
 daylayer_add_test(test_desktop)
+daylayer_add_test(test_dev)
 daylayer_add_test(test_look)
 daylayer_add_test(test_theme)
 target_link_libraries(test_theme PRIVATE Qt6::Qml) # Reads the built-in themes from their QML file.
@@ -104,6 +105,19 @@ if(LINUX)
     daylayer_add_test(test_markup_painter)
     target_sources(test_markup_painter PRIVATE ${PROJECT_SOURCE_DIR}/app/markup_painter.cpp)
     target_link_libraries(test_markup_painter PRIVATE Qt6::Gui)
+
+    daylayer_add_test(test_picture_edit)
+    target_sources(test_picture_edit PRIVATE ${PROJECT_SOURCE_DIR}/app/picture_edit.cpp)
+    target_link_libraries(test_picture_edit PRIVATE Qt6::Gui)
+
+    daylayer_add_test(test_data_client)
+target_sources(test_data_client PRIVATE ${PROJECT_SOURCE_DIR}/app/dev/data_client.cpp
+    ${PROJECT_SOURCE_DIR}/app/dev/data_client.h ${PROJECT_SOURCE_DIR}/app/dev/table_rows.cpp
+    ${PROJECT_SOURCE_DIR}/app/dev/table_rows.h ${PROJECT_SOURCE_DIR}/app/program_job.cpp)
+target_link_libraries(test_data_client PRIVATE Qt6::Network Qt6::Qml Qt6::Sql)
+daylayer_add_test(test_pictures)
+    target_sources(test_pictures PRIVATE ${PROJECT_SOURCE_DIR}/app/media/pictures.cpp)
+    target_link_libraries(test_pictures PRIVATE Qt6::Gui)
 
     # With stubs in place of Tesseract, zbarimg, pw-record and Whisper.
     daylayer_add_test(test_picture_reader)

@@ -25,6 +25,8 @@ bool Palette::load() {
             emit hidden();
         }
     });
+    connect(m_window, SIGNAL(unusedChanged()), this, SLOT(letClicksThrough()));
+    letClicksThrough();
     // Emitted on the render thread; the queued connection reports it on this thread.
     connect(m_window, &QQuickWindow::frameSwapped, this, [this] {
         if (m_waitingForFrame) {
@@ -33,6 +35,13 @@ bool Palette::load() {
         }
     });
     return true;
+}
+
+void Palette::letClicksThrough() {
+    const int unused = m_window->property("unused").toInt();
+    // An empty mask is the whole window.
+    m_window->setMask(unused > 0 ? QRegion(0, 0, m_window->width(), m_window->height() - unused)
+                                 : QRegion());
 }
 
 void Palette::show(const QString& activationToken) {

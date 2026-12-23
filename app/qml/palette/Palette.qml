@@ -32,6 +32,9 @@ Window {
     readonly property int headerHeight: 64
     readonly property int footerHeight: 52
     readonly property int edge: 18 // Room around the panel for its soft edge.
+    // What stays see-through under the compact bar. The window keeps its full height, so that the
+    // desktop centres the bar and its results together, not the bar alone. Palette lets clicks through.
+    readonly property int unused: compact ? height - headerHeight - 2 * edge : 0
     // Where the palette was when it closed, to be there again when it opens soon (CMD-134).
     property bool resumes: false // Set by Palette::toggle() just before it shows the window.
     property real closedAt: 0
@@ -529,7 +532,7 @@ Window {
 
     title: qsTr("Daylayer")
     width: Tokens.paletteWidth + 2 * edge
-    height: compact ? headerHeight + 2 * edge : headerHeight + Tokens.paletteVisibleRows * Tokens.paletteRowHeight + 2 * Tokens.space + footerHeight + 2 * edge
+    height: headerHeight + Tokens.paletteVisibleRows * Tokens.paletteRowHeight + 2 * Tokens.space + footerHeight + 2 * edge
     flags: Qt.FramelessWindowHint
     color: "transparent"
     visible: false
@@ -624,6 +627,7 @@ Window {
 
             anchors.fill: parent
             anchors.margins: index
+            anchors.bottomMargin: index + root.unused
             radius: Tokens.paletteRadius + root.edge - index
             color: "transparent"
             border.width: 1
@@ -636,6 +640,7 @@ Window {
 
         anchors.fill: parent
         anchors.margins: root.edge
+        anchors.bottomMargin: root.edge + root.unused
 
         Rectangle {
             anchors.fill: parent

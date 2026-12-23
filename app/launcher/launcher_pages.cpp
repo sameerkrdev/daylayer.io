@@ -719,6 +719,7 @@ QString Launcher::featureOf(const QString& id) {
         {u"ext:"_s, u"extensions"_s},
         {u"desk."_s, u"desktopWidgets"_s},
         {u"media."_s, u"media"_s},
+        {u"dev."_s, u"developer"_s},
         {u"app.store"_s, u"extensions"_s},
     };
     for (const auto& [prefix, feature] : kPrefixes) {

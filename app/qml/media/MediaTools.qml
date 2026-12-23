@@ -221,6 +221,12 @@ Item {
                 }
             }
 
+            DownloadPage {
+                visible: root.byLink
+                width: parent.width
+                backend: root.backend
+            }
+
             // The options.
             Repeater {
                 model: root.tool.options
@@ -252,7 +258,7 @@ Item {
                     }
                     TextArea {
                         visible: typeof option.modelData.start === "string" && option.modelData.choices === undefined
-                        width: option.modelData.key === "link" ? page.width : 200
+                        width: 200
                         singleLine: true
                         label: option.modelData.label
                         onEdited: text => root.setValue(option.modelData, text)
@@ -263,8 +269,9 @@ Item {
             }
 
             TextButton {
+                visible: !root.byLink
                 primary: true
-                enabled: root.backend.missing === "" && (root.byLink || root.backend.files.length > 0)
+                enabled: root.backend.missing === "" && root.backend.files.length > 0
                 text: root.tool.action
                 onClicked: root.start()
             }

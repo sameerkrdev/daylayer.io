@@ -70,6 +70,7 @@ void MediaJobs::next() {
     emit changed();
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one connection after the other.
 void MediaJobs::start(Entry& entry) {
     const int id = entry.id;
     if (QFileInfo(entry.job.target).isFile()) { // Made by someone else while this one waited.
@@ -122,8 +123,24 @@ void MediaJobs::start(Entry& entry) {
                 const bool ffmpeg = found != nullptr && found->job.command.program == u"ffmpeg";
                 const QString error =
                     found == nullptr ? QString() : QString::fromUtf8(found->error).trimmed();
+                // Websites refuse now and then, and give another address the next time.
+                if (Entry* refused = find(id); refused != nullptr && code != 0 && !refused->again &&
+                                               refused->state == u"running" &&
+                                               refused->job.command.program == u"yt-dlp" &&
+                                               error.contains(u"HTTP Error 403")) {
+                    refused->again = true;
+                    refused->error.clear();
+                    constexpr int kWaitMs = 1500;
+                    QTimer::singleShot(kWaitMs, this, [this, id] {
+                        if (Entry* waited = find(id);
+                            waited != nullptr && waited->state == u"running") {
+                            start(*waited);
+                        }
+                    });
+                    return;
+                }
                 finish(id, status == QProcess::NormalExit && code == 0,
-                       ffmpeg ? error.section(u'\n', 0, 1) : error.section(u'\n', -2));
+                       ffmpeg ? error.section(u'\n', 0, 1) : error.section(u'\n', -1));
             });
     connect(process, &QProcess::errorOccurred, this,
             [this, process, id](QProcess::ProcessError error) {
