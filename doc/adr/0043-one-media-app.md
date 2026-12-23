@@ -31,3 +31,9 @@ Option B.
 - Sound and picture of the preview follow two clocks and can drift apart by parts of a second. The export is exact.
 - Large files and many effects make the preview slow.
 - Which formats work depends on the FFmpeg of the distribution.
+
+## Later — 2026-12-23
+
+- Before a download, yt-dlp is asked what the address has. That happens when the user presses the button, and the preview picture is fetched from the address yt-dlp gave, only over a web address that is allowed for icons ([ADR 0032](0032-fetching-from-websites.md)).
+- yt-dlp needs a JavaScript runtime for some websites. Daylayer gives it Deno, Node or Bun if one is installed.
+- AVIF, JPEG XL, GIF and HEIC pictures go through FFmpeg. The changes to a picture in the image editor are Daylayer's own code. There is no background removal by AI.

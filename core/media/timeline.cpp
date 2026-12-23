@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/media/timeline.h"
 
+#include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +51,16 @@ QString colorOf(const QJsonObject& object, const char* key, const QString& other
     return color.match(wanted).hasMatch() ? wanted : otherwise;
 }
 
+struct ColorParts {
+    int red = 0;
+    int green = 0;
+    int blue = 0;
+};
+ColorParts colorParts(const QString& color) { // Of "#rrggbb".
+    const int all = color.sliced(1).toInt(nullptr, 16);
+    return {.red = all >> 16, .green = (all >> 8) & 0xFF, .blue = all & 0xFF};
+}
+
 // A path inside a filter graph, where these characters mean something, twice over.
 QString escaped(QString path) {
     static const QRegularExpression option(uR"(([\\':]))"_s);
@@ -57,10 +70,28 @@ QString escaped(QString path) {
 }
 
 const QStringList& transitions() {
-    static const QStringList list{u"fade"_s,     u"fadeblack"_s, u"fadewhite"_s,  u"dissolve"_s,
-                                  u"wipeleft"_s, u"wiperight"_s, u"slideleft"_s,  u"slideright"_s,
-                                  u"slideup"_s,  u"slidedown"_s, u"circleopen"_s, u"zoomin"_s,
-                                  u"pixelize"_s};
+    static const QStringList list{
+        u"fade"_s,       u"fadeblack"_s,   u"fadewhite"_s,  u"dissolve"_s,   u"wipeleft"_s,
+        u"wiperight"_s,  u"slideleft"_s,   u"slideright"_s, u"slideup"_s,    u"slidedown"_s,
+        u"circleopen"_s, u"zoomin"_s,      u"pixelize"_s,   u"wipeup"_s,     u"wipedown"_s,
+        u"smoothleft"_s, u"smoothright"_s, u"smoothup"_s,   u"smoothdown"_s, u"circleclose"_s,
+        u"radial"_s,     u"hblur"_s,       u"diagtl"_s,     u"hlslice"_s,    u"coverleft"_s,
+        u"revealleft"_s, u"squeezeh"_s};
+    return list;
+}
+
+// Ready mixes of colours.
+const QHash<QString, QString>& looks() {
+    static const QHash<QString, QString> list{
+        {u"grey"_s, u"hue=s=0,"_s},
+        {u"noir"_s, u"hue=s=0,eq=contrast=1.4:brightness=-0.04,"_s},
+        {u"sepia"_s, u"colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131,"_s},
+        {u"vivid"_s, u"eq=saturation=1.45:contrast=1.08,"_s},
+        {u"faded"_s, u"curves=all='0/0.1 1/0.92',eq=saturation=0.8,"_s},
+        {u"vintage"_s, u"curves=preset=vintage,"_s},
+        {u"cinema"_s, u"colorbalance=rs=-0.12:bs=0.14:rh=0.12:bh=-0.12,eq=contrast=1.08,"_s},
+        {u"night"_s, u"colorbalance=rm=-0.12:bm=0.18,eq=brightness=-0.1:saturation=0.75,"_s},
+    };
     return list;
 }
 
@@ -82,6 +113,32 @@ VideoClip clipOf(const QJsonObject& json) {
     const QString transition = json.value(u"transition").toString();
     clip.transition = transitions().contains(transition) ? transition : QString();
     clip.transitionLength = get(json, "transitionLength", 0.5, 0.1, 3);
+    const QString look = json.value(u"look").toString();
+    clip.look = looks().contains(look) ? look : QString();
+    clip.lut = json.value(u"lut").toString();
+    clip.temperature = get(json, "temperature", 0, -1, 1);
+    clip.vignette = get(json, "vignette", 0, 0, 1);
+    clip.blur = get(json, "blur", 0, 0, 1);
+    clip.sharpen = get(json, "sharpen", 0, 0, 1);
+    constexpr double kMostCrop = 0.95; // Something has to be left.
+    clip.cropLeft = get(json, "cropLeft", 0, 0, kMostCrop);
+    clip.cropRight = get(json, "cropRight", 0, 0, kMostCrop - clip.cropLeft);
+    clip.cropTop = get(json, "cropTop", 0, 0, kMostCrop);
+    clip.cropBottom = get(json, "cropBottom", 0, 0, kMostCrop - clip.cropTop);
+    clip.turn = static_cast<int>(get(json, "turn", 0, 0, 270)) / 90 * 90;
+    clip.mirror = json.value(u"mirror").toBool();
+    clip.flip = json.value(u"flip").toBool();
+    clip.blurred = json.value(u"blurred").toBool();
+    constexpr double kMostZoom = 8;
+    clip.zoom = get(json, "zoom", 1, 1, kMostZoom);
+    clip.zoomEnd = get(json, "zoomEnd", clip.zoom, 1, kMostZoom);
+    clip.centerX = get(json, "centerX", 0.5, 0, 1);
+    clip.centerY = get(json, "centerY", 0.5, 0, 1);
+    clip.centerXEnd = get(json, "centerXEnd", clip.centerX, 0, 1);
+    clip.centerYEnd = get(json, "centerYEnd", clip.centerY, 0, 1);
+    clip.fadeIn = get(json, "fadeIn", 0, 0, 10);
+    clip.fadeOut = get(json, "fadeOut", 0, 0, 10);
+    clip.clear = json.value(u"clear").toBool();
     return clip;
 }
 
@@ -120,12 +177,98 @@ QList<qsizetype> byTrack(const auto& list) {
     return order;
 }
 
-QString colorsGraph(const VideoClip& clip) {
-    if (clip.brightness == 0 && clip.contrast == 1 && clip.saturation == 1) {
+// What changes the colours of a clip; `height` is that of the whole video.
+QString colorsGraph(const VideoClip& clip, int height) {
+    QString graph;
+    if (clip.brightness != 0 || clip.contrast != 1 || clip.saturation != 1) {
+        graph += u"eq=brightness=%1:contrast=%2:saturation=%3,"_s.arg(
+            number(clip.brightness), number(clip.contrast), number(clip.saturation));
+    }
+    if (clip.temperature != 0) {
+        constexpr double kDaylight = 6500;
+        graph += u"colortemperature=temperature=%1,"_s.arg(
+            number(kDaylight - (clip.temperature * (clip.temperature > 0 ? 3500 : 5500))));
+    }
+    graph += looks().value(clip.look);
+    if (!clip.lut.isEmpty() && QFileInfo(clip.lut).isFile()) {
+        graph += u"lut3d=file=%1,"_s.arg(escaped(clip.lut));
+    }
+    if (clip.blur > 0) {
+        graph += u"gblur=sigma=%1,"_s.arg(number(clip.blur * height / 20));
+    }
+    if (clip.sharpen > 0) {
+        graph += u"unsharp=5:5:%1,"_s.arg(number(clip.sharpen * 2));
+    }
+    if (clip.vignette > 0) {
+        graph += u"vignette=angle=%1,"_s.arg(number(clip.vignette));
+    }
+    return graph;
+}
+
+QString shapeGraph(const VideoClip& clip) {
+    QString graph;
+    const double width = 1 - clip.cropLeft - clip.cropRight;
+    const double height = 1 - clip.cropTop - clip.cropBottom;
+    if (width < 1 || height < 1) {
+        graph += u"crop=iw*%1:ih*%2:iw*%3:ih*%4,"_s.arg(
+            number(width), number(height), number(clip.cropLeft), number(clip.cropTop));
+    }
+    if (clip.turn == 90 || clip.turn == 270) {
+        graph += clip.turn == 90 ? u"transpose=1,"_s : u"transpose=2,"_s;
+    }
+    // Half around is both.
+    if (clip.mirror != (clip.turn == 180)) {
+        graph += u"hflip,"_s;
+    }
+    if (clip.flip != (clip.turn == 180)) {
+        graph += u"vflip,"_s;
+    }
+    return graph;
+}
+
+// The zoom, for frames that come `fps` times a second. FFmpeg's perspective filter moves by parts
+// of a pixel; its zoompan shakes.
+QString motionGraph(const VideoClip& clip, int fps) {
+    if (clip.zoom == 1 && clip.zoomEnd == 1) {
         return {};
     }
-    return u"eq=brightness=%1:contrast=%2:saturation=%3,"_s.arg(
-        number(clip.brightness), number(clip.contrast), number(clip.saturation));
+    const auto between = [&](double from, double to) {
+        const double frames = std::max(1.0, ((clip.cut + clip.length()) * fps) - 1);
+        return u"(%1+(%2)*min(1,(on+%3)/%4))"_s.arg(number(from), number(to - from),
+                                                    number(clip.cut * fps), number(frames));
+    };
+    const QString half = u"0.5/"_s + between(clip.zoom, clip.zoomEnd);
+    const auto middle = [&half](const QString& wanted) { // So that no edge comes into view.
+        return u"clip(%1,%2,1-%2)"_s.arg(wanted, half);
+    };
+    const QString x = middle(between(clip.centerX, clip.centerXEnd));
+    const QString y = middle(between(clip.centerY, clip.centerYEnd));
+    const QString left = u"'W*(%1-%2)'"_s.arg(x, half);
+    const QString right = u"'W*(%1+%2)'"_s.arg(x, half);
+    const QString top = u"'H*(%1-%2)'"_s.arg(y, half);
+    const QString bottom = u"'H*(%1+%2)'"_s.arg(y, half);
+    return u"perspective=x0=%1:y0=%3:x1=%2:y1=%3:x2=%1:y2=%4:x3=%2:y3=%4:eval=frame,"_s.arg(
+        left, right, top, bottom);
+}
+
+// The fades of a clip whose times start at what was cut off: `name` is FFmpeg's filter.
+QString fadeGraph(const VideoClip& clip, const QString& name, const QString& how = {}) {
+    const double end = clip.cut + clip.length();
+    QString graph;
+    if (clip.fadeIn > 0) {
+        graph += u"%1=t=in:st=0:d=%2%3,"_s.arg(name, number(std::min(clip.fadeIn, end)), how);
+    }
+    if (clip.fadeOut > 0) {
+        const double length = std::min(clip.fadeOut, end);
+        graph += u"%1=t=out:st=%2:d=%3%4,"_s.arg(name, number(end - length), number(length), how);
+    }
+    return graph;
+}
+
+QString soundGraph(const VideoClip& clip) {
+    return u"asetpts=PTS-STARTPTS,"_s +
+           (clip.clear ? u"highpass=f=80,afftdn=nr=12,dynaudnorm=f=250:g=15,"_s : QString()) +
+           u"%1,volume=%2,"_s.arg(tempo(clip.speed), number(clip.volume));
 }
 
 // What FFmpeg reads for a clip.
@@ -138,28 +281,44 @@ QStringList clipInput(const VideoClip& clip, int fps) {
 
 // One clip as [v<n>] and [a<n>], all alike, so that they can be joined.
 QString clipGraph(const VideoClip& clip, qsizetype index, const VideoProject& project) {
-    const QString width = QString::number(project.size.width());
-    const QString height = QString::number(project.size.height());
-    const QString size = width + u':' + height;
-    QString graph = u"[%1:v:0]setpts=(PTS-STARTPTS)/%2,"_s.arg(index).arg(number(clip.speed));
-    graph += clip.fill
-                 ? u"scale=%1:force_original_aspect_ratio=increase,crop=%1,"_s.arg(size)
-                 : u"scale=%1:force_original_aspect_ratio=decrease,pad=%1:-1:-1:color=0x%2,"_s.arg(
-                       size, project.background.sliced(1));
-    graph += colorsGraph(clip);
+    const QString size = u"%1:%2"_s.arg(project.size.width()).arg(project.size.height());
+    const QString back = project.background.sliced(1);
+    QString graph = u"[%1:v:0]setpts=(PTS-STARTPTS)/%2,"_s.arg(index).arg(number(clip.speed)) +
+                    shapeGraph(clip);
+    const QString cover = u"scale=%1:force_original_aspect_ratio=increase,crop=%1,"_s.arg(size);
+    if (clip.fill) {
+        graph += cover;
+    } else if (clip.blurred) {
+        graph += u"split[cb%1][cf%1];[cb%1]%2gblur=sigma=%3[cc%1];"
+                 "[cf%1]scale=%4:force_original_aspect_ratio=decrease[cg%1];"
+                 "[cc%1][cg%1]overlay=(W-w)/2:(H-h)/2,"_s.arg(index)
+                     .arg(cover, number(project.size.height() / 25.0), size);
+    } else {
+        graph += u"scale=%1:force_original_aspect_ratio=decrease,pad=%1:-1:-1:color=0x%2,"_s.arg(
+            size, back);
+    }
+    graph += colorsGraph(clip, project.size.height());
     // The last picture stays if the sound is a little longer.
-    graph += u"setsar=1,fps=%1,format=yuv420p,tpad=stop_mode=clone:stop_duration=1,trim=0:%2,"
-             "settb=AVTB,setpts=PTS-STARTPTS[v%3];"_s.arg(project.fps)
-                 .arg(number(clip.length()))
-                 .arg(index);
+    graph +=
+        u"setsar=1,fps=%1,format=yuv420p,"_s.arg(project.fps) + motionGraph(clip, project.fps) +
+        u"tpad=stop_mode=clone:stop_duration=1,trim=0:%1,settb=AVTB,"_s.arg(number(clip.length()));
+    const QString late = u"PTS-STARTPTS+%1/TB,"_s.arg(number(clip.cut));
+    if (const QString fades = fadeGraph(clip, u"fade"_s, u":color=0x"_s + back); !fades.isEmpty()) {
+        graph += u"setpts="_s + late + fades;
+    }
+    graph += u"setpts=PTS-STARTPTS[v%1];"_s.arg(index);
     if (clip.sound) {
-        graph += u"[%1:a:0]asetpts=PTS-STARTPTS,%2,volume=%3,aresample=48000,"
-                 "aformat=sample_fmts=fltp:channel_layouts=stereo,apad,"_s.arg(index)
-                     .arg(tempo(clip.speed), number(clip.volume));
+        graph += u"[%1:a:0]"_s.arg(index) + soundGraph(clip) +
+                 u"aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,"_s;
     } else {
         graph += u"anullsrc=r=48000:cl=stereo,aformat=sample_fmts=fltp:channel_layouts=stereo,"_s;
     }
-    return graph + u"atrim=0:%1,asetpts=PTS-STARTPTS[a%2];"_s.arg(number(clip.length())).arg(index);
+    graph += u"atrim=0:%1,"_s.arg(number(clip.length()));
+    if (const QString fades = clip.sound ? fadeGraph(clip, u"afade"_s) : QString();
+        !fades.isEmpty()) {
+        graph += u"asetpts="_s + late + fades;
+    }
+    return graph + u"asetpts=PTS-STARTPTS[a%1];"_s.arg(index);
 }
 
 } // namespace
@@ -192,6 +351,7 @@ qsizetype VideoProject::clipPlace(double at) const {
     return place;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one value after the other.
 VideoProject videoProject(const QJsonObject& json) {
     constexpr double kDay = 86400;
     constexpr int kTracks = 50;
@@ -236,6 +396,17 @@ VideoProject videoProject(const QJsonObject& json) {
                        .size = get(object, "size", 0.07, 0.01, 0.5),
                        .box = object.value(u"box").toBool()};
         text.color = colorOf(object, "color", text.color);
+        // Nothing that means more than a name to Fontconfig.
+        static const QRegularExpression family(uR"(^[\p{L}\p{N} ._]{1,80}$)"_s);
+        if (const QString font = object.value(u"font").toString(); family.match(font).hasMatch()) {
+            text.font = font;
+        }
+        text.bold = object.value(u"bold").toBool();
+        text.outline = object.value(u"outline").toBool();
+        text.shadow = object.value(u"shadow").toBool();
+        static const QStringList animations{u"fade"_s, u"rise"_s, u"slide"_s};
+        const QString animation = object.value(u"animation").toString();
+        text.animation = animations.contains(animation) ? animation : QString();
         if (text.to > text.from) {
             put(object, u"texts"_s, project.texts, text);
         }
@@ -253,23 +424,34 @@ VideoProject videoProject(const QJsonObject& json) {
         picture.x = get(object, "x", 0.5, 0, 1);
         picture.y = get(object, "y", 0.5, 0, 1);
         picture.width = get(object, "width", 0.3, 0.02, 1);
+        picture.opacity = get(object, "opacity", 1, 0, 1);
+        picture.key = colorOf(object, "key", {});
+        picture.keyAmount = get(object, "keyAmount", 0.3, 0, 1);
         if (!picture.file.isEmpty() && picture.length() >= kShortest) {
             put(object, u"pictures"_s, project.pictures, picture);
         }
     });
     each("music", [&project, &put](const QJsonObject& object) {
         const double whole = get(object, "whole", 0, 0, kDay);
-        const VideoMusic music{.file = object.value(u"file").toString(),
-                               .at = get(object, "at", 0, 0, kDay),
-                               .from = get(object, "from", 0, 0, kDay),
-                               .to = get(object, "to", 0, 0, whole > 0 ? whole : kDay),
-                               .whole = whole,
-                               .volume = get(object, "volume", 0.5, 0, 3),
-                               .fade = get(object, "fade", 0, 0, 10)};
+        VideoMusic music{.file = object.value(u"file").toString(),
+                         .at = get(object, "at", 0, 0, kDay),
+                         .from = get(object, "from", 0, 0, kDay),
+                         .to = get(object, "to", 0, 0, whole > 0 ? whole : kDay),
+                         .whole = whole,
+                         .volume = get(object, "volume", 0.5, 0, 3),
+                         .fade = get(object, "fade", 0, 0, 10)};
+        music.duck = object.value(u"duck").toBool();
         if (!music.file.isEmpty() && music.to - music.from >= kShortest) {
             put(object, u"music"_s, project.music, music);
         }
     });
+    const QJsonArray markers = json.value(u"markers").toArray();
+    for (const QJsonValue marker : markers) {
+        if (const double at = marker.toDouble(-1); at >= 0 && at <= kDay) {
+            project.markers << at;
+        }
+    }
+    std::ranges::sort(project.markers);
     for (const auto& kind : {u"texts"_s, u"pictures"_s, u"music"_s}) {
         withList(project, kind, [](const auto& list, int& tracks) {
             for (const auto& item : list) {
@@ -296,7 +478,30 @@ QJsonObject clipJson(const VideoClip& clip) {
             {u"saturation"_s, clip.saturation},
             {u"fill"_s, clip.fill},
             {u"transition"_s, clip.transition},
-            {u"transitionLength"_s, clip.transitionLength}};
+            {u"transitionLength"_s, clip.transitionLength},
+            {u"look"_s, clip.look},
+            {u"lut"_s, clip.lut},
+            {u"temperature"_s, clip.temperature},
+            {u"vignette"_s, clip.vignette},
+            {u"blur"_s, clip.blur},
+            {u"sharpen"_s, clip.sharpen},
+            {u"cropLeft"_s, clip.cropLeft},
+            {u"cropRight"_s, clip.cropRight},
+            {u"cropTop"_s, clip.cropTop},
+            {u"cropBottom"_s, clip.cropBottom},
+            {u"turn"_s, clip.turn},
+            {u"mirror"_s, clip.mirror},
+            {u"flip"_s, clip.flip},
+            {u"blurred"_s, clip.blurred},
+            {u"zoom"_s, clip.zoom},
+            {u"zoomEnd"_s, clip.zoomEnd},
+            {u"centerX"_s, clip.centerX},
+            {u"centerY"_s, clip.centerY},
+            {u"centerXEnd"_s, clip.centerXEnd},
+            {u"centerYEnd"_s, clip.centerYEnd},
+            {u"fadeIn"_s, clip.fadeIn},
+            {u"fadeOut"_s, clip.fadeOut},
+            {u"clear"_s, clip.clear}};
 }
 
 } // namespace
@@ -308,10 +513,13 @@ QJsonObject projectJson(const VideoProject& project) {
     }
     QJsonArray texts;
     for (const VideoText& text : project.texts) {
-        texts << QJsonObject{
-            {u"text"_s, text.text},   {u"from"_s, text.from}, {u"to"_s, text.to},
-            {u"x"_s, text.x},         {u"y"_s, text.y},       {u"size"_s, text.size},
-            {u"color"_s, text.color}, {u"box"_s, text.box},   {u"track"_s, text.track}};
+        texts << QJsonObject{{u"text"_s, text.text},     {u"from"_s, text.from},
+                             {u"to"_s, text.to},         {u"x"_s, text.x},
+                             {u"y"_s, text.y},           {u"size"_s, text.size},
+                             {u"color"_s, text.color},   {u"box"_s, text.box},
+                             {u"track"_s, text.track},   {u"font"_s, text.font},
+                             {u"bold"_s, text.bold},     {u"outline"_s, text.outline},
+                             {u"shadow"_s, text.shadow}, {u"animation"_s, text.animation}};
     }
     QJsonArray pictures;
     for (const VideoPicture& picture : project.pictures) {
@@ -321,14 +529,21 @@ QJsonObject projectJson(const VideoProject& project) {
         object.insert(u"y"_s, picture.y);
         object.insert(u"width"_s, picture.width);
         object.insert(u"track"_s, picture.track);
+        object.insert(u"opacity"_s, picture.opacity);
+        object.insert(u"key"_s, picture.key);
+        object.insert(u"keyAmount"_s, picture.keyAmount);
         pictures << object;
     }
     QJsonArray music;
     for (const VideoMusic& piece : project.music) {
-        music << QJsonObject{{u"file"_s, piece.file},   {u"at"_s, piece.at},
-                             {u"from"_s, piece.from},   {u"to"_s, piece.to},
-                             {u"whole"_s, piece.whole}, {u"volume"_s, piece.volume},
-                             {u"fade"_s, piece.fade},   {u"track"_s, piece.track}};
+        music << QJsonObject{
+            {u"file"_s, piece.file}, {u"at"_s, piece.at},       {u"from"_s, piece.from},
+            {u"to"_s, piece.to},     {u"whole"_s, piece.whole}, {u"volume"_s, piece.volume},
+            {u"fade"_s, piece.fade}, {u"track"_s, piece.track}, {u"duck"_s, piece.duck}};
+    }
+    QJsonArray markers;
+    for (const double marker : project.markers) {
+        markers << marker;
     }
     return {{u"width"_s, project.size.width()},
             {u"height"_s, project.size.height()},
@@ -338,31 +553,79 @@ QJsonObject projectJson(const VideoProject& project) {
             {u"texts"_s, texts},
             {u"pictures"_s, pictures},
             {u"music"_s, music},
+            {u"markers"_s, markers},
             {u"textTracks"_s, project.textTracks},
             {u"pictureTracks"_s, project.pictureTracks},
             {u"musicTracks"_s, project.musicTracks}};
 }
 
-bool splitClip(VideoProject& project, double at) {
-    // During a transition two clips are shown; the later one is cut.
-    for (qsizetype i = project.clips.size() - 1; i >= 0; --i) {
-        const double start = project.start(i);
-        if (at < start) {
-            continue;
-        }
-        VideoClip first = project.clips.at(i);
-        VideoClip second = first;
-        first.to = first.from + ((at - start) * first.speed);
-        first.transition.clear();
-        second.from = first.to;
-        if (first.length() < kShortest || second.length() < kShortest) {
-            return false;
-        }
-        project.clips[i] = first;
-        project.clips.insert(i + 1, second);
-        return true;
+namespace {
+
+// What goes on over the whole clip goes on over both halves of it.
+void shareMotion(VideoClip& first, VideoClip& second) {
+    const double part = first.length() / (first.length() + second.length());
+    const auto halve = [part](double from, double& firstEnd, double& secondStart) {
+        firstEnd = secondStart = from + ((firstEnd - from) * part);
+    };
+    halve(first.zoom, first.zoomEnd, second.zoom);
+    halve(first.centerX, first.centerXEnd, second.centerX);
+    halve(first.centerY, first.centerYEnd, second.centerY);
+    first.fadeOut = 0;
+    second.fadeIn = 0;
+}
+
+} // namespace
+
+qsizetype clipAt(const VideoProject& project, double at) {
+    qsizetype index = project.clips.size() - 1;
+    while (index >= 0 && at < project.start(index)) {
+        --index;
     }
-    return false;
+    return index;
+}
+
+bool splitClip(VideoProject& project, double at) {
+    const qsizetype index = clipAt(project, at);
+    if (index < 0) {
+        return false;
+    }
+    VideoClip first = project.clips.at(index);
+    VideoClip second = first;
+    first.to = first.from + ((at - project.start(index)) * first.speed);
+    first.transition.clear();
+    second.from = first.to;
+    if (first.length() < kShortest || second.length() < kShortest) {
+        return false;
+    }
+    shareMotion(first, second);
+    project.clips[index] = first;
+    project.clips.insert(index + 1, second);
+    return true;
+}
+
+void freezeClip(VideoProject& project, double at, const QString& still, double seconds) {
+    const qsizetype index = clipAt(project, at);
+    if (index < 0) {
+        return;
+    }
+    // Near an end nothing is split, and the picture goes beside the clip.
+    const bool early = at - project.start(index) < project.clips.at(index).length() / 2;
+    const bool split = splitClip(project, at);
+    const qsizetype place = split || !early ? index + 1 : index;
+    VideoClip clip = project.clips.at(split ? index + 1 : index);
+    clip.file = still;
+    clip.image = true;
+    clip.sound = false;
+    clip.from = 0;
+    clip.to = seconds;
+    clip.whole = 0;
+    clip.speed = 1;
+    clip.fadeIn = clip.fadeOut = 0;
+    clip.zoomEnd = clip.zoom;
+    clip.centerXEnd = clip.centerX;
+    clip.centerYEnd = clip.centerY;
+    clip.transition.clear();
+    project.clips.insert(place, clip);
 }
 
 bool splitItem(VideoProject& project, const QString& kind, qsizetype index, double at) {
@@ -388,6 +651,9 @@ bool splitItem(VideoProject& project, const QString& kind, qsizetype index, doub
         } else {
             first.to = at;
             second.from = at;
+        }
+        if constexpr (requires { shareMotion(first, second); }) {
+            shareMotion(first, second);
         }
         list[index] = first;
         list.insert(index + 1, second);
@@ -516,6 +782,7 @@ VideoProject startingAt(const VideoProject& project, double at) {
         if (at > start) {
             clip.transitionLength = std::min(clip.transitionLength, start + clip.length() - at);
             clip.from += (at - start) * clip.speed;
+            clip.cut = at - start;
         }
         rest.clips << clip;
     }
@@ -528,6 +795,7 @@ VideoProject startingAt(const VideoProject& project, double at) {
         picture.at -= at;
         if (picture.at < 0) {
             picture.from -= picture.at * picture.speed;
+            picture.cut = -picture.at;
             picture.at = 0;
         }
     }
@@ -537,6 +805,7 @@ VideoProject startingAt(const VideoProject& project, double at) {
         music.at -= at;
         if (music.at < 0) {
             music.from -= music.at;
+            music.cut = -music.at;
             music.at = 0;
         }
     }
@@ -560,6 +829,86 @@ VideoProject onePictureAt(const VideoProject& project, double at) {
     rest.music.clear();
     return rest;
 }
+
+namespace {
+
+// A picture or video over the video as [p<name>], at its time; what is see-through stays so.
+QString pictureGraph(const VideoPicture& picture, qsizetype input, qsizetype name,
+                     const VideoProject& project) {
+    QString graph = u"[%1:v:0]setpts=(PTS-STARTPTS)/%2+%3/TB,"_s.arg(input).arg(
+                        number(picture.speed), number(picture.cut)) +
+                    shapeGraph(picture);
+    if (!picture.key.isEmpty()) {
+        const ColorParts key = colorParts(picture.key);
+        graph += u"chromakey=0x%1:%2:0.08,format=rgba,"_s.arg(
+            picture.key.sliced(1), number(0.03 + (0.4 * picture.keyAmount)));
+        // The light of the screen on what is in front of it.
+        if (key.green > key.red && key.green > key.blue) {
+            graph += u"despill=type=green,"_s;
+        } else if (key.blue > key.red && key.blue > key.green) {
+            graph += u"despill=type=blue,"_s;
+        }
+    }
+    if (QString colors = colorsGraph(picture, project.size.height()); !colors.isEmpty()) {
+        colors.chop(1);
+        graph += u"format=rgba,split[pa%1][pb%1];[pb%1]alphaextract[pc%1];[pa%1]%2[pd%1];"
+                 "[pd%1][pc%1]alphamerge,"_s.arg(name)
+                     .arg(colors);
+    }
+    // An even height too, which the filters below need.
+    graph += u"scale=%1:-2,"_s.arg(
+        std::max(2, static_cast<int>(picture.width * project.size.width()) / 2 * 2));
+    if (const QString motion = motionGraph(picture, project.fps); !motion.isEmpty()) {
+        graph += u"fps=%1,format=yuva420p,"_s.arg(project.fps) + motion;
+    }
+    if (picture.opacity < 1) {
+        graph += u"format=rgba,colorchannelmixer=aa=%1,"_s.arg(number(picture.opacity));
+    }
+    if (const QString fades = fadeGraph(picture, u"fade"_s, u":alpha=1"_s); !fades.isEmpty()) {
+        graph += u"format=rgba,"_s + fades;
+    }
+    return graph + u"setpts=PTS+(%1)/TB[p%2];"_s.arg(number(picture.at - picture.cut)).arg(name);
+}
+
+QString textGraph(const VideoText& text, const QString& file, int height) {
+    const int size = std::max(4, static_cast<int>(text.size * height));
+    // From 0 to 1 when the text comes, and back when it goes.
+    const double takes = std::min(0.4, (text.to - text.from) / 2);
+    const QString here = u"clip(min((t-(%1))/%3,((%2)-t)/%3),0,1)"_s.arg(
+        number(text.from), number(text.to), number(takes));
+    QString x = u"w*%1-tw/2"_s.arg(number(text.x));
+    QString y = u"h*%1-th/2"_s.arg(number(text.y));
+    if (text.animation == u"rise") {
+        y += u"+h*0.06*(1-%1)"_s.arg(here);
+    } else if (text.animation == u"slide") {
+        x += u"-w*0.15*(1-%1)"_s.arg(here);
+    }
+    const QString font =
+        (text.font.isEmpty() ? u"Sans"_s : text.font) + (text.bold ? u":bold"_s : QString());
+    QString graph = u"drawtext=textfile="_s + escaped(file) + u":expansion=none:font="_s +
+                    escaped(font) + u":fontcolor=0x"_s + text.color.sliced(1) + u":fontsize="_s +
+                    QString::number(size) + u":x='"_s + x + u"':y='"_s + y +
+                    u"':enable='between(t,"_s + number(text.from) + u',' + number(text.to) +
+                    u")'"_s;
+    if (!text.animation.isEmpty()) {
+        graph += u":alpha='"_s + here + u'\'';
+    }
+    if (text.box) {
+        graph += u":box=1:boxcolor=0x000000@0.6:boxborderw=%1"_s.arg(std::max(2, size / 6));
+    }
+    if (text.outline) { // The other way round from the letters.
+        const ColorParts color = colorParts(text.color);
+        const bool dark = color.red + color.green + color.blue < 3 * 90;
+        graph += u":borderw=%1:bordercolor=0x%2"_s.arg(std::max(1, size / 16))
+                     .arg(dark ? u"ffffff"_s : u"000000"_s);
+    }
+    if (text.shadow) {
+        graph += u":shadowx=%1:shadowy=%1:shadowcolor=0x000000@0.7"_s.arg(std::max(1, size / 14));
+    }
+    return graph;
+}
+
+} // namespace
 
 QStringList videoGraph(const VideoProject& project, const QStringList& textFiles) {
     QStringList arguments;
@@ -594,6 +943,7 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
     }
     QString more; // The sounds beside those of the clips.
     qsizetype sounds = 1;
+    int ducks = 0;
     const auto mix = [&](const QString& chain, double at) {
         graph += chain + u"adelay=%1:all=1[m%2];"_s.arg(static_cast<qint64>(at * 1000)).arg(sounds);
         more += u"[m%1]"_s.arg(sounds++);
@@ -603,10 +953,7 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
         const VideoPicture& picture = project.pictures.at(i);
         input(clipInput(picture, project.fps), picture.file);
         const qsizetype from = inputs++;
-        graph += u"[%1:v:0]setpts=(PTS-STARTPTS)/%2+%3/TB,%4scale=%5:-1[p%6];"_s.arg(from)
-                     .arg(number(picture.speed), number(picture.at), colorsGraph(picture))
-                     .arg(std::max(2, static_cast<int>(picture.width * project.size.width())))
-                     .arg(i);
+        graph += pictureGraph(picture, from, i, project);
         graph +=
             u"[%1][p%2]overlay=x=W*%3-w/2:y=H*%4-h/2:eof_action=pass:enable='between(t,%5,%6)'[vp%2];"_s
                 .arg(video)
@@ -615,10 +962,12 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
                      number(picture.at + picture.length()));
         video = u"vp%1"_s.arg(i);
         if (picture.sound) {
-            mix(u"[%1:a:0]asetpts=PTS-STARTPTS,%2,volume=%3,"_s.arg(from).arg(
-                    tempo(picture.speed), number(picture.volume)) +
-                    alike,
-                picture.at);
+            QString chain = u"[%1:a:0]"_s.arg(from) + soundGraph(picture) + alike;
+            if (const QString fades = fadeGraph(picture, u"afade"_s); !fades.isEmpty()) {
+                chain += u"asetpts=PTS-STARTPTS+%1/TB,"_s.arg(number(picture.cut)) + fades +
+                         u"asetpts=PTS-STARTPTS,"_s;
+            }
+            mix(chain, picture.at);
         }
     }
     for (const qsizetype i : byTrack(project.texts)) {
@@ -626,35 +975,123 @@ QStringList videoGraph(const VideoProject& project, const QStringList& textFiles
         if (i >= textFiles.size() || text.text.trimmed().isEmpty()) {
             continue;
         }
-        graph +=
-            u"[%1]drawtext=textfile=%2:expansion=none:font=Sans:fontcolor=0x%3:fontsize=%4:"
-            "x=w*%5-tw/2:y=h*%6-th/2:enable='between(t,%7,%8)'%9[vt"_s.arg(
-                video, escaped(textFiles.at(i)), text.color.sliced(1),
-                QString::number(std::max(4, static_cast<int>(text.size * project.size.height()))),
-                number(text.x), number(text.y), number(text.from), number(text.to),
-                text.box ? u":box=1:boxcolor=0x000000@0.6:boxborderw=12"_s : QString()) +
-            QString::number(i) + u"];"_s;
+        graph += u"[%1]"_s.arg(video) + textGraph(text, textFiles.at(i), project.size.height()) +
+                 u"[vt%1];"_s.arg(i);
         video = u"vt%1"_s.arg(i);
     }
     for (const VideoMusic& music : project.music) {
         const double length = music.to - music.from;
         input({u"-ss"_s, number(music.from), u"-t"_s, number(length)}, music.file);
-        const double fade = std::min(music.fade, length / 2);
-        QString chain =
-            u"[%1:a:0]asetpts=PTS-STARTPTS,volume=%2,"_s.arg(inputs++).arg(number(music.volume)) +
-            alike;
+        const double end = music.cut + length;
+        const double fade = std::min(music.fade, end / 2);
+        QString chain = u"[%1:a:0]asetpts=PTS-STARTPTS+%2/TB,volume=%3,"_s.arg(inputs++).arg(
+                            number(music.cut), number(music.volume)) +
+                        alike;
         if (fade > 0) {
-            chain += u"afade=t=in:d=%1,afade=t=out:st=%2:d=%1,"_s.arg(number(fade),
-                                                                      number(length - fade));
+            chain +=
+                u"afade=t=in:d=%1,afade=t=out:st=%2:d=%1,"_s.arg(number(fade), number(end - fade));
+        }
+        chain += u"asetpts=PTS-STARTPTS,"_s;
+        if (music.duck) {
+            // Where it plays in the video first, so that both are at the same place.
+            graph +=
+                chain +
+                u"adelay=%1:all=1[md%2];"_s.arg(static_cast<qint64>(music.at * 1000)).arg(ducks);
+            mix(u"[md%1][mk%1]sidechaincompress=threshold=0.02:ratio=8:attack=80:release=700,"_s
+                    .arg(ducks++),
+                0);
+            continue;
         }
         mix(chain, music.at);
     }
-    graph += u"[%1]null[v];[%2]"_s.arg(video, sound);
+    if (ducks > 0) { // What the clips say is heard, and makes each of these quieter.
+        graph += u"[%1]asplit=%2[main]"_s.arg(sound).arg(ducks + 1);
+        for (int i = 0; i < ducks; ++i) {
+            graph += u"[mk%1]"_s.arg(i);
+        }
+        graph += u';';
+        sound = u"main"_s;
+    }
+    graph += u"[%1]format=yuv420p[v];[%2]"_s.arg(video, sound);
     graph += sounds == 1
                  ? u"anull[a]"_s
                  : more + u"amix=inputs=%1:duration=first:normalize=0,alimiter=limit=0.95[a]"_s.arg(
                               sounds);
     return arguments << u"-filter_complex"_s << graph;
+}
+
+VideoExport videoExport(const QString& format, const QString& quality) {
+    int level = quality == u"good" ? 2 : 1;
+    if (quality == u"small") {
+        level = 0;
+    }
+    const auto crf = [level](std::array<int, 3> levels) {
+        return QStringList{u"-crf"_s, QString::number(levels.at(static_cast<size_t>(level)))};
+    };
+    const QStringList both{u"-map"_s, u"[v]"_s, u"-map"_s, u"[a]"_s};
+    const QStringList aac{u"-c:a"_s, u"aac"_s,       u"-b:a"_s,
+                          u"192k"_s, u"-movflags"_s, u"+faststart"_s};
+    if (format == u"hevc") {
+        return {.ending = u".mp4"_s,
+                .graph = {},
+                .arguments =
+                    both +
+                    QStringList{u"-c:v"_s, u"libx265"_s, u"-preset"_s, u"medium"_s, u"-tag:v"_s,
+                                u"hvc1"_s, u"-x265-params"_s, u"log-level=error"_s} +
+                    crf({31, 26, 21}) + aac};
+    }
+    if (format == u"av1") {
+        return {.ending = u".mp4"_s,
+                .graph = {},
+                .arguments = both + QStringList{u"-c:v"_s, u"libsvtav1"_s, u"-preset"_s, u"7"_s} +
+                             crf({42, 34, 26}) + aac};
+    }
+    if (format == u"webm") {
+        return {.ending = u".webm"_s,
+                .graph = {},
+                .arguments = both +
+                             QStringList{u"-c:v"_s, u"libvpx-vp9"_s, u"-b:v"_s, u"0"_s,
+                                         u"-row-mt"_s, u"1"_s, u"-cpu-used"_s, u"3"_s} +
+                             crf({40, 33, 26}) +
+                             QStringList{u"-c:a"_s, u"libopus"_s, u"-b:a"_s, u"160k"_s}};
+    }
+    if (format == u"mov") { // For other editors.
+        return {.ending = u".mov"_s,
+                .graph = {},
+                .arguments =
+                    both + QStringList{u"-c:v"_s, u"prores_ks"_s, u"-profile:v"_s,
+                                       QString::number(level + 1), u"-c:a"_s, u"pcm_s16le"_s}};
+    }
+    if (format == u"gif") {
+        // Colours for each picture: for all of them FFmpeg had to keep the whole video in memory.
+        return {.ending = u".gif"_s,
+                .graph = u";[v]fps=%1,split[ga][gb];[ga]palettegen=stats_mode=single[gp];"
+                         "[gb][gp]paletteuse=new=1[g];[a]anullsink"_s.arg(10 + (5 * level)),
+                .arguments = {u"-map"_s, u"[g]"_s}};
+    }
+    if (format == u"mp3") {
+        static const std::array<QString, 3> rates{u"128k"_s, u"192k"_s, u"320k"_s};
+        return {.ending = u".mp3"_s,
+                .graph = u";[v]nullsink"_s,
+                .arguments = {u"-map"_s, u"[a]"_s, u"-c:a"_s, u"libmp3lame"_s, u"-b:a"_s,
+                              rates.at(static_cast<size_t>(level))}};
+    }
+    return {.ending = u".mp4"_s,
+            .graph = {},
+            .arguments = both + QStringList{u"-c:v"_s, u"libx264"_s, u"-preset"_s, u"medium"_s} +
+                         crf({29, 23, 18}) + aac};
+}
+
+VideoProject resized(VideoProject project, int height) {
+    const int shorter = std::min(project.size.width(), project.size.height());
+    if (height > 0 && height != shorter) {
+        const auto even = [&](int side) {
+            return std::max(2,
+                            static_cast<int>(std::lround(1.0 * side * height / shorter / 2)) * 2);
+        };
+        project.size = {even(project.size.width()), even(project.size.height())};
+    }
+    return project;
 }
 
 } // namespace daylayer::core

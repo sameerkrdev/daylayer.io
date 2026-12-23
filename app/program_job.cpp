@@ -11,11 +11,14 @@ QProcess* runProgram(const ProgramJob& job, QObject* context,
                      const std::function<void(const ProgramResult&)>& done) {
     auto* process = new QProcess(context);
     auto* limit = new QTimer(process);
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     if (job.gentle) {
-        QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert(QStringLiteral("OMP_THREAD_LIMIT"), QStringLiteral("1"));
-        process->setProcessEnvironment(environment);
     }
+    for (auto it = job.environment.begin(); it != job.environment.end(); ++it) {
+        environment.insert(it.key(), it.value());
+    }
+    process->setProcessEnvironment(environment);
     QObject::connect(limit, &QTimer::timeout, process, &QProcess::kill);
     QObject::connect(process, &QProcess::errorOccurred, context,
                      [process, done](QProcess::ProcessError error) {

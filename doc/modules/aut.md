@@ -1,6 +1,6 @@
 # AUT — Automation, community modules and developer tools
 
-**Status:** Started as palette commands: scripts, aliases, groups, projects, ports, containers (AUT-006 to AUT-010, AUT-012, AUT-014 in part). Extension kit and store (AUT-018, AUT-019, AUT-022 to AUT-024, AUT-030 to AUT-041): written on 2026-12-22, not tested by hand; the store is not open. **References:** Raycast/Vicinae scripts, PowerToys, Kando, BetterTouchTool. [How extension stores work](../18-launcher-research.md#how-other-stores-work), [ADR 0010](../adr/0010-community-extension-store.md). See [competitors](../03-competitors.md) for source links.
+**Status:** Started as palette commands: scripts, aliases, groups, projects, ports, containers (AUT-006 to AUT-010, AUT-012, AUT-014 in part). Extension kit and store (AUT-018, AUT-019, AUT-022 to AUT-024, AUT-030 to AUT-041): written on 2026-12-22, not tested by hand; the store is not open. Developer tools window (AUT-042 to AUT-046): built on 2026-12-23, see [progress](../09-progress.md) for what was tested. **References:** Raycast/Vicinae scripts, PowerToys, Kando, BetterTouchTool. [How extension stores work](../18-launcher-research.md#how-other-stores-work), [ADR 0010](../adr/0010-community-extension-store.md). See [competitors](../03-competitors.md) for source links.
 
 Reuse commands as workflows and make the ecosystem extensible.
 
@@ -48,6 +48,11 @@ Reuse commands as workflows and make the ecosystem extensible.
 | AUT-039 | P2 | Withdrawn extensions are turned off, with the reason |
 | AUT-040 | P2 | Developer kit: Python and Node modules, templates, examples, `daylayer extension new`, `check` and `run`, a folder read again on change, log |
 | AUT-041 | P2 | Public repository prepared in `store/`: checks, packing, signing, review checklist |
+| AUT-042 | P1 | Databases: PostgreSQL, MySQL, SQLite, ClickHouse, Redis, MongoDB and Kafka; what is in them, queries, server activity, CSV ([ADR 0044](../adr/0044-developer-tools.md)) |
+| AUT-043 | P1 | Web requests: method, headers, body, sign-in, values to fill in, saved requests, curl in and out |
+| AUT-044 | P1 | Docker monitor: containers with their use, images, volumes, networks, logs, start, stop, delete after a question |
+| AUT-045 | P1 | Kubernetes monitor: clusters, namespaces, 13 kinds of objects, logs, details, restart, delete a pod after a question |
+| AUT-046 | P2 | Texts: regular expressions with replacing, compare two texts, the text tools of the palette |
 
 ## User experience and implementation
 

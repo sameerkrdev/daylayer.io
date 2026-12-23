@@ -28,6 +28,32 @@ struct VideoClip {
     QString transition;    // To the next clip, as FFmpeg's xfade calls it; empty for a cut.
     double transitionLength = 0;
 
+    QString look = {};      // A ready mix of colours, one of looks(); empty for none.
+    QString lut = {};       // A .cube file with colours from another program.
+    double temperature = 0; // -1, cold, to 1, warm.
+    double vignette = 0;    // These three from 0 to 1.
+    double blur = 0;
+    double sharpen = 0;
+    double cropLeft = 0; // Parts of the picture that are cut off.
+    double cropRight = 0;
+    double cropTop = 0;
+    double cropBottom = 0;
+    int turn = 0; // 0, 90, 180 or 270 degrees to the right.
+    bool mirror = false;
+    bool flip = false;
+    bool blurred = false; // The same picture, blurred, in place of bars at the sides.
+    // Goes evenly from the first zoom and middle to the last ones. 1 is the whole picture.
+    double zoom = 1;
+    double zoomEnd = 1;
+    double centerX = 0.5;
+    double centerY = 0.5;
+    double centerXEnd = 0.5;
+    double centerYEnd = 0.5;
+    double fadeIn = 0; // Of picture and sound, in seconds of the video.
+    double fadeOut = 0;
+    bool clear = false; // Less noise, and quiet and loud parts more alike.
+    double cut = 0;     // What startingAt() left out before `from`, in seconds of the video.
+
     [[nodiscard]] double length() const { return (to - from) / speed; }
 };
 struct VideoText {
@@ -38,8 +64,14 @@ struct VideoText {
     double y = 0.85;
     double size = 0.07; // Of the picture's height.
     QString color = QStringLiteral("#ffffff");
-    bool box = false; // A dark box behind it.
-    int track = 0;    // Higher ones are over the others.
+    bool box = false;  // A dark box behind it.
+    QString font = {}; // A family; empty for the usual one.
+    bool bold = false;
+    bool outline = false;
+    bool shadow = false;
+    QString animation = {}; // How it comes and goes: "fade", "rise", "slide" or empty.
+                            // Not by its size: FFmpeg 8.0 crashes when that changes.
+    int track = 0;          // Higher ones are over the others.
 };
 // A picture or a video over the video. Of a clip it has all but the transition.
 struct VideoPicture : VideoClip {
@@ -47,6 +79,9 @@ struct VideoPicture : VideoClip {
     double x = 0.5;
     double y = 0.5;
     double width = 0.3; // Of the picture's width.
+    double opacity = 1;
+    QString key = {}; // The colour that is see-through, as of a green screen; empty for none.
+    double keyAmount = 0.3;
     int track = 0;
 };
 struct VideoMusic {
@@ -56,7 +91,9 @@ struct VideoMusic {
     double to = 0;
     double whole = 0;
     double volume = 0.5;
-    double fade = 0; // At both ends.
+    double fade = 0;   // At both ends.
+    bool duck = false; // Quieter while the clips can be heard.
+    double cut = 0;    // As in a clip.
     int track = 0;
 };
 struct VideoProject {
@@ -67,6 +104,7 @@ struct VideoProject {
     QList<VideoText> texts;
     QList<VideoPicture> pictures;
     QList<VideoMusic> music;
+    QList<double> markers; // Places the user wants to find again.
     // How many tracks there are, also empty ones. The clips have only one.
     int textTracks = 1;
     int pictureTracks = 1;
@@ -92,6 +130,10 @@ bool splitItem(VideoProject& project, const QString& kind, qsizetype index, doub
 void settle(VideoProject& project, const QString& kind, qsizetype index);
 // Takes a track away with all that is on it. The last one stays, but empty.
 void removeTrack(VideoProject& project, const QString& kind, int track);
+// Holds the picture shown at `at` for `seconds`: puts `still`, a file with that picture, there.
+void freezeClip(VideoProject& project, double at, const QString& still, double seconds);
+// The clip shown at `at`, the later one during a transition; -1 if there is none.
+[[nodiscard]] qsizetype clipAt(const VideoProject& project, double at);
 // Takes a clip out of the row and puts it over the video, and the other way round.
 void liftClip(VideoProject& project, qsizetype index, double at, int track);
 void lowerPicture(VideoProject& project, qsizetype index, qsizetype place);
@@ -108,5 +150,16 @@ void lowerPicture(VideoProject& project, qsizetype index, qsizetype place);
 // The inputs and the filter graph, with the outputs [v] and [a]. `textFiles` has a file with the
 // text of each of project.texts: so no text has to be escaped.
 [[nodiscard]] QStringList videoGraph(const VideoProject& project, const QStringList& textFiles);
+
+// What a video can be exported as: "mp4", "hevc", "av1", "webm", "mov", "gif" and "mp3".
+struct VideoExport {
+    QString ending;
+    QString graph;         // To add to the filter graph.
+    QStringList arguments; // For what follows it, without the file.
+};
+// `quality` is "small", "middle" or "good".
+[[nodiscard]] VideoExport videoExport(const QString& format, const QString& quality);
+// The project in another size: `height` is that of the shorter side; 0 for as it is.
+[[nodiscard]] VideoProject resized(VideoProject project, int height);
 
 } // namespace daylayer::core

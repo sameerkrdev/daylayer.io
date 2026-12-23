@@ -154,7 +154,7 @@ Rectangle {
     function snapped(times: var, except: var): var {
         if (!snaps)
             return [];
-        const ends = [0, editor.position];
+        const ends = [0, editor.position, ...project.markers];
         for (const kind of ["texts", "pictures", "clips", "music"]) {
             project[kind].forEach((item, i) => {
                 if (except === null || except.kind !== kind || except.index !== i)
@@ -285,6 +285,14 @@ Rectangle {
         }
         letGo();
     }
+    // Sets a marker at the playhead, or takes away the one there.
+    function mark(): void {
+        const at = editor.position;
+        const others = project.markers.filter(marker => Math.abs(marker - at) * zoom > 4);
+        editor.changeProject({
+            markers: others.length < project.markers.length ? others : [...others, at]
+        });
+    }
     function letGo(): void {
         if (moving)
             editor.hold(false);
@@ -338,6 +346,17 @@ Rectangle {
             label: qsTr("Remove (Delete)")
             enabled: root.kind !== ""
             onActivated: root.removed()
+        }
+        IconButton {
+            icon: "image"
+            label: qsTr("Hold the picture at the playhead for two seconds (F)")
+            enabled: root.editor.length > 0
+            onActivated: root.editor.freeze()
+        }
+        IconButton {
+            icon: "flag"
+            label: qsTr("Set or remove a marker at the playhead (M)")
+            onActivated: root.mark()
         }
         IconButton {
             icon: "link"
@@ -747,6 +766,22 @@ Rectangle {
                             height: ruler.height
                             color: Tokens.border
                         }
+                    }
+                }
+                Repeater {
+                    model: root.project.markers
+
+                    Rectangle {
+                        required property real modelData
+
+                        x: modelData * root.zoom - 4
+                        y: ruler.height - 9
+                        width: 8
+                        height: 8
+                        rotation: 45
+                        color: "#FF9F0A"
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: qsTr("Marker at %1 seconds").arg(modelData.toFixed(1))
                     }
                 }
                 MouseArea {

@@ -11,7 +11,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(DAYLAYER_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Core DBus Gui Network Quick Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Core DBus Gui Network Quick Sql Test)
 if(LINUX)
     # Code screenshots (CAP-027); MIT, see doc/07-tech-libraries.md.
     find_package(KF6SyntaxHighlighting REQUIRED)

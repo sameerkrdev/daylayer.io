@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/media/tools.h"
 
+#include "core/media/downloads.h"
+
 #include <QFileInfo>
 #include <QHash>
 #include <QUrl>
@@ -116,13 +118,14 @@ MediaCommand compress(const QList<MediaFile>& files, const QVariantMap& options,
 }
 
 MediaCommand download(const QVariantMap& options, const QString& target) {
-    const QUrl link(text(options, "link").trimmed(), QUrl::StrictMode);
+    const QUrl link = downloadLink(text(options, "link"));
     MediaCommand command{.program = u"yt-dlp"_s, .arguments = {}, .problem = {}};
-    if (!link.isValid() || link.host().isEmpty() ||
-        (link.scheme() != u"https" && link.scheme() != u"http")) {
+    const QString format = text(options, "format");
+    if (link.isEmpty() || (!format.isEmpty() && !isDownloadFormat(format))) {
         command.problem = u"link"_s;
         return command;
     }
+    command.arguments << runtimeArguments(text(options, "runtime"));
     // Not the user's own settings, which could run programs; one video, never a whole list.
     command.arguments << u"--ignore-config"_s << u"--no-playlist"_s << u"--newline"_s
                       << u"--no-overwrites"_s << u"--restrict-filenames"_s << u"--no-mtime"_s
@@ -131,6 +134,8 @@ MediaCommand download(const QVariantMap& options, const QString& target) {
     const QString what = text(options, "what", u"1080"_s);
     if (what == u"sound") {
         command.arguments << u"--extract-audio"_s << u"--audio-format"_s << u"mp3"_s;
+    } else if (!format.isEmpty()) { // One of downloadInfo().
+        command.arguments << u"--format"_s << format << u"--merge-output-format"_s << u"mp4/mkv"_s;
     } else {
         const int height = what.toInt();
         const QString most = height > 0 ? u"[height<=%1]"_s.arg(height) : QString();
@@ -420,7 +425,9 @@ QString mediaEnding(const QString& tool, const QVariantMap& options, const QStri
         return tool == u"trim" && !sounds.contains(own) ? u".mp4"_s : own;
     }
     if (tool == u"image") {
-        return format == u"png" || format == u"webp" || format == u"jpg" ? u'.' + format : own;
+        static const QStringList known{u"png"_s,  u"jpg"_s, u"webp"_s, u"avif"_s, u"jxl"_s,
+                                       u"tiff"_s, u"bmp"_s, u"ico"_s,  u"gif"_s};
+        return known.contains(format) ? u'.' + format : u".png"_s;
     }
     static const QHash<QString, QString> endings{
         {u"to-gif"_s, u".gif"_s},       {u"mute"_s, own},

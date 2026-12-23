@@ -37,6 +37,11 @@ Item {
     property var marks: []
     property var history: [] // Earlier versions of `marks`, for undo.
     property var future: [] // Undone versions, for redo.
+    // The owner has changes of its own before the first and after the last of these.
+    property bool moreToUndo: false
+    property bool moreToRedo: false
+    signal undoMore
+    signal redoMore
     // Disappearing marks, each with `expires`, the time it is gone (ms). They are kept out of
     // `marks` so that undo never brings one back.
     property var fading: []
@@ -193,8 +198,11 @@ Item {
             canvas.fading = canvas.fading.slice(0, -1);
             return;
         }
-        if (canvas.history.length === 0)
+        if (canvas.history.length === 0) {
+            if (canvas.moreToUndo)
+                canvas.undoMore();
             return;
+        }
         canvas.future = canvas.future.concat([canvas.marks]);
         canvas.marks = canvas.history[canvas.history.length - 1];
         canvas.history = canvas.history.slice(0, -1);
@@ -203,8 +211,11 @@ Item {
 
     function redo() {
         canvas.commitText();
-        if (canvas.future.length === 0)
+        if (canvas.future.length === 0) {
+            if (canvas.moreToRedo && canvas.history.length === 0)
+                canvas.redoMore();
             return;
+        }
         canvas.history = canvas.history.concat([canvas.marks]);
         canvas.marks = canvas.future[canvas.future.length - 1];
         canvas.future = canvas.future.slice(0, -1);

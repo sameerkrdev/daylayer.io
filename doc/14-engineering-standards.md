@@ -81,7 +81,7 @@ scripts/test-lint-commit-msg.sh
 scripts/check-code.sh   # clang-format, qmlformat, debug build with sanitizers, unit tests, qmllint, clang-tidy
 ```
 
-Build tools on Ubuntu 26.04: `cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript clang-format clang-tidy shellcheck libssl-dev`. The `debug` preset builds with sanitizers; use `release` for measurements:
+Build tools on Ubuntu 26.04: `cmake ninja-build g++ qt6-base-dev qt6-declarative-dev qt6-declarative-dev-tools qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtqml-workerscript clang-format clang-tidy shellcheck libssl-dev libqt6sql6-sqlite`. The `debug` preset builds with sanitizers; use `release` for measurements:
 
 ```sh
 cmake --preset release && cmake --build --preset release

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The video editor: what can be added on the left, the preview in the middle, the settings of what
-// is chosen on the right, and the timeline below. Space plays, S cuts, Delete removes, the arrows
-// step by one picture.
+// is chosen on the right, and the timeline below. Space plays, S cuts, F holds the picture, M sets
+// a marker, Delete removes, the arrows step by one picture.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -49,7 +49,7 @@ FocusScope {
         else if (control && event.key === Qt.Key_Y)
             editor.redo();
         else if (control && event.key === Qt.Key_E)
-            editor.exportVideo(Preferences.videoQuality);
+            editor.exportVideo(Preferences.videoFormat, Preferences.videoQuality, Preferences.videoHeight);
         else if (control && event.key === Qt.Key_D && chosen !== null)
             editor.duplicate(kind, index);
         else if (event.key === Qt.Key_Space && !control)
@@ -58,6 +58,10 @@ FocusScope {
             editor.split(kind, index);
         else if (event.key === Qt.Key_Delete || event.key === Qt.Key_Backspace)
             removeChosen();
+        else if (event.key === Qt.Key_M)
+            timeline.mark();
+        else if (event.key === Qt.Key_F)
+            editor.freeze();
         else if (event.key === Qt.Key_Left)
             editor.seek(editor.position - step);
         else if (event.key === Qt.Key_Right)
@@ -370,7 +374,7 @@ FocusScope {
                         font.pointSize: Tokens.textHint
                     }
                     Repeater {
-                        model: [["", qsTr("None, a cut")], ["fade", qsTr("Fade")], ["dissolve", qsTr("Dissolve")], ["fadeblack", qsTr("Through black")], ["fadewhite", qsTr("Through white")], ["wipeleft", qsTr("Wipe left")], ["wiperight", qsTr("Wipe right")], ["slideleft", qsTr("Slide left")], ["slideright", qsTr("Slide right")], ["slideup", qsTr("Slide up")], ["slidedown", qsTr("Slide down")], ["circleopen", qsTr("Circle")], ["zoomin", qsTr("Zoom in")], ["pixelize", qsTr("Pixels")]]
+                        model: [["", qsTr("None, a cut")], ["fade", qsTr("Fade")], ["dissolve", qsTr("Dissolve")], ["fadeblack", qsTr("Through black")], ["fadewhite", qsTr("Through white")], ["wipeleft", qsTr("Wipe left")], ["wiperight", qsTr("Wipe right")], ["slideleft", qsTr("Slide left")], ["slideright", qsTr("Slide right")], ["slideup", qsTr("Slide up")], ["slidedown", qsTr("Slide down")], ["circleopen", qsTr("Circle")], ["zoomin", qsTr("Zoom in")], ["pixelize", qsTr("Pixels")], ["wipeup", qsTr("Wipe up")], ["wipedown", qsTr("Wipe down")], ["smoothleft", qsTr("Soft wipe left")], ["smoothright", qsTr("Soft wipe right")], ["smoothup", qsTr("Soft wipe up")], ["smoothdown", qsTr("Soft wipe down")], ["circleclose", qsTr("Circle, closing")], ["radial", qsTr("Clock")], ["hblur", qsTr("Blur")], ["diagtl", qsTr("Corner")], ["hlslice", qsTr("Slices")], ["coverleft", qsTr("Cover")], ["revealleft", qsTr("Reveal")], ["squeezeh", qsTr("Squeeze")]]
 
                         NavItem {
                             required property var modelData
@@ -392,7 +396,28 @@ FocusScope {
                     spacing: Tokens.padMedium
 
                     SectionHeader {
-                        text: qsTr("Quality of the export")
+                        text: qsTr("Export")
+                    }
+                    PickList {
+                        width: parent.width
+                        title: qsTr("Format")
+                        options: [["mp4", qsTr("MP4 (H.264), plays everywhere")], ["hevc", qsTr("MP4 (H.265), smaller")], ["av1", qsTr("MP4 (AV1), smallest")], ["webm", qsTr("WebM (VP9), for websites")], ["mov", qsTr("MOV (ProRes), for other editors")], ["gif", qsTr("GIF, without sound")], ["mp3", qsTr("MP3, only the sound")]].map(entry => ({
+                                    value: entry[0],
+                                    label: entry[1]
+                                }))
+                        current: Preferences.videoFormat
+                        onChosen: value => Preferences.videoFormat = value
+                    }
+                    PickList {
+                        visible: Preferences.videoFormat !== "mp3"
+                        width: parent.width
+                        title: qsTr("Size")
+                        options: [["0", qsTr("As the project")], ["2160", "4K (2160p)"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]].map(entry => ({
+                                    value: entry[0],
+                                    label: entry[1]
+                                }))
+                        current: String(Preferences.videoHeight)
+                        onChosen: value => Preferences.videoHeight = Number(value)
                     }
                     Segmented {
                         wrapWidth: parent.width
@@ -415,10 +440,17 @@ FocusScope {
                     }
                     Text {
                         width: parent.width
-                        text: qsTr("An MP4 in Videos/Daylayer.")
+                        text: qsTr("It goes to Videos/Daylayer.")
                         wrapMode: Text.Wrap
                         color: Tokens.muted
                         font.pointSize: Tokens.textHint
+                    }
+                    TextButton {
+                        primary: true
+                        enabled: root.editor.length > 0
+                        icon: "film"
+                        text: qsTr("Export")
+                        onClicked: root.editor.exportVideo(Preferences.videoFormat, Preferences.videoQuality, Preferences.videoHeight)
                     }
                     JobList {
                         width: parent.width

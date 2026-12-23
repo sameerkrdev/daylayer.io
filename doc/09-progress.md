@@ -679,3 +679,11 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - With the top bar hidden, a maximised window covers the whole screen, and GNOME may put it on the display without what lies over it. GNOME's own popups and the dock turn that off with `disable_unredirect()`; the hiding bar (`look.js`) and the three-finger switcher (`gestures.js`) now do too. A real full screen keeps it while the bar is hidden.
 - The switcher needed only 70 px for the next window, less than an ordinary swipe. `windowAt()` in `gesturelogic.js` now decides.
 - **Tested:** Node tests and, in a private headless GNOME 50, swipes of 80 to 480 ms with Alt+Tab set to windows, and the bar. **Not tested:** that this was why the bar went away on the maintainer's screen; a private session has no real display.
+
+## Downloads, editors and developer tools — 2026-12-23
+
+- Downloader (DWN-002 to DWN-005): `core/media/downloads.*`, `DownloadPage.qml`. Pictures: `app/media/pictures.*`. Video editor: `core/media/timeline.*`. Image editor: `app/picture_edit.*`, `app/qml/studio/`.
+- Developer tools (AUT-042 to AUT-046, [ADR 0044](adr/0044-developer-tools.md)): `core/dev/` reads and writes what the servers speak and runs nothing; `app/dev/` asks them; `app/qml/dev/` shows it.
+- **Tested:** `test_media`, `test_pictures`, `test_picture_edit`, `test_dev` and `test_data_client`. The last one was also run against real servers in containers: PostgreSQL 16, MariaDB 11, ClickHouse 25.8, Redis 7, MongoDB 8 and Kafka 4.1. In a private headless GNOME 50 with a made-up mouse: a lookup and a download, the new effects, the changes to a picture with undo, all five pages of the developer tools, a refused write, a curl command sent to a local server, and a live container log.
+- **Not tested:** a server with TLS, MySQL itself (only MariaDB), saving a password in a real keyring from this window, starting, stopping or deleting containers and pods from it, a LUT file from another program, and downloads of only the sound.
+- Known limits: no transactions over several queries, 1000 rows, no Kafka with a sign-in, no editing of cells, no removal of a background by AI, no playing backwards.

@@ -99,6 +99,13 @@ if(LINUX)
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
+        qml/dev/ConnectionForm.qml
+        qml/dev/ContainersPage.qml
+        qml/dev/DataPage.qml
+        qml/dev/DevTable.qml
+        qml/dev/DevWindow.qml
+        qml/dev/RequestPage.qml
+        qml/dev/TextPage.qml
         qml/monitor/MonitorGraph.qml
         qml/monitor/MonitorPages.qml
         qml/monitor/MonitorProcesses.qml
@@ -197,6 +204,7 @@ if(LINUX)
         qml/windows/LayoutEditor.qml
         qml/windows/ZonePicture.qml
         qml/media/ClipSettings.qml
+        qml/media/DownloadPage.qml
         qml/media/JobList.qml
         qml/media/MediaSwitch.qml
         qml/media/MediaTools.qml
@@ -204,8 +212,11 @@ if(LINUX)
         qml/media/ToolCatalog.qml
         qml/media/VideoEditor.qml
         qml/media/VideoTimeline.qml
+        qml/studio/AdjustSettings.qml
+        qml/studio/EditSettings.qml
         qml/studio/FrameSettings.qml
         qml/studio/FrameStyle.qml
+        qml/studio/RetouchLayer.qml
         qml/studio/StudioWindow.qml
         qml/translate/TranslateWindow.qml
     )
@@ -222,10 +233,14 @@ if(LINUX)
         launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
+        dev/containers.cpp dev/containers.h dev/data_client.cpp dev/data_client.h
+        dev/databases.cpp dev/databases.h dev/dev_tools.cpp dev/dev_tools.h
+        dev/table_rows.cpp dev/table_rows.h dev/web_requests.cpp dev/web_requests.h
         desktop/desktop_widgets.cpp desktop/desktop_widgets.h desktop/widget_contents.cpp
         desktop/widget_kinds.cpp desktop/widget_kinds.h
         media/clip_previews.cpp media/clip_previews.h
         media/media.cpp media/media.h media/media_jobs.cpp media/media_jobs.h
+        media/pictures.cpp media/pictures.h
         media/video_editor.cpp media/video_editor.h media/video_player.cpp media/video_player.h
         monitor/monitor.cpp monitor/monitor.h monitor/process_table.cpp monitor/process_table.h
         monitor/readings.cpp monitor/readings.h
@@ -269,6 +284,7 @@ if(LINUX)
         note_view.cpp note_view.h notes_content.cpp notes_pages.cpp notes_tabs.cpp network_proxy.cpp network_proxy.h output_files.h preferences.h shortcut_owner.h helper_path.h recording_devices.cpp
         recording_devices.h recording_toolbar.cpp recording_toolbar.h scroll_capture.cpp scroll_capture.h
         customiser.cpp customiser.h
+        picture_edit.cpp picture_edit.h
         picker.cpp picker.h placeholder_highlighter.cpp placeholder_highlighter.h settings_window.cpp settings_window.h smooth_scroll.cpp smooth_scroll.h studio.cpp studio.h
         translate_window.cpp translate_window.h tray_icon.cpp tray_icon.h
         bar_icons.cpp bar_icons.h)
@@ -283,7 +299,7 @@ qt_add_qml_module(daylayer
 # The generated type registration includes launcher/desktop_extras.h by its bare name.
 target_include_directories(daylayer PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/launcher ${CMAKE_CURRENT_SOURCE_DIR}/extensions
-    ${CMAKE_CURRENT_SOURCE_DIR}/desktop ${CMAKE_CURRENT_SOURCE_DIR}/media
+    ${CMAKE_CURRENT_SOURCE_DIR}/desktop ${CMAKE_CURRENT_SOURCE_DIR}/dev ${CMAKE_CURRENT_SOURCE_DIR}/media
     ${CMAKE_CURRENT_SOURCE_DIR}/monitor)
 # Emoji names and search words from Unicode; see data/emoji/LICENSE.Unicode.
 qt_add_resources(daylayer emoji PREFIX /daylayer BASE ${PROJECT_SOURCE_DIR}/data/emoji
@@ -355,7 +371,7 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/platform/linux/screenshot_portal.cpp
         ${PROJECT_SOURCE_DIR}/platform/linux/screenshot_portal.h
     )
-    target_link_libraries(daylayer PRIVATE Qt6::DBus KF6::SyntaxHighlighting)
+    target_link_libraries(daylayer PRIVATE Qt6::DBus Qt6::Sql KF6::SyntaxHighlighting)
 
     # GNOME's portals only accept an app ID with an installed .desktop file.
     configure_file(${PROJECT_SOURCE_DIR}/data/io.daylayer.Daylayer.desktop.in

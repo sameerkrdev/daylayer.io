@@ -34,6 +34,7 @@ class VideoEditor : public QObject {
     Q_PROPERTY(daylayer::app::ClipPreviews* previews READ previews CONSTANT)
     // Whether the last change is kept already, for the next time.
     Q_PROPERTY(bool saved READ isSaved NOTIFY savedChanged)
+    Q_PROPERTY(QStringList fonts READ fonts CONSTANT)
     Q_PROPERTY(QImage picture READ picture NOTIFY pictureChanged)
     Q_PROPERTY(double position READ position NOTIFY moved)
     Q_PROPERTY(bool playing READ isPlaying NOTIFY playingChanged)
@@ -47,6 +48,7 @@ public:
     [[nodiscard]] bool canRedo() const { return !m_redo.isEmpty(); }
     [[nodiscard]] QVariantList files() const { return m_files; }
     [[nodiscard]] ClipPreviews* previews() { return &m_previews; }
+    [[nodiscard]] static QStringList fonts();
     [[nodiscard]] bool isSaved() const { return m_saved; }
     [[nodiscard]] QImage picture() const { return m_player.picture(); }
     [[nodiscard]] double position() const { return m_player.position(); }
@@ -95,8 +97,12 @@ public:
 
     Q_INVOKABLE void seek(double at);
     Q_INVOKABLE void playOrPause();
-    // `quality` is "small", "middle" or "good".
-    Q_INVOKABLE void exportVideo(const QString& quality);
+    // As core::videoExport() and core::resized() take them.
+    Q_INVOKABLE void exportVideo(const QString& format, const QString& quality, int height);
+    // Holds the picture at the playhead for two seconds.
+    Q_INVOKABLE void freeze();
+    // Asks for a .cube file with colours for a clip or a picture.
+    Q_INVOKABLE void chooseLut(const QString& kind, int index);
     // The picture at the playhead, as a file for the image editor.
     Q_INVOKABLE void takePicture();
 

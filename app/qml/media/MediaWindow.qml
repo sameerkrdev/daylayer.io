@@ -80,9 +80,9 @@ Window {
             IconButton {
                 primary: true
                 text: qsTr("Export")
-                label: qsTr("Export the video as MP4 (Ctrl+E)")
+                label: qsTr("Export the video as chosen under Exports (Ctrl+E)")
                 enabled: root.backend.editor.length > 0
-                onActivated: root.backend.editor.exportVideo(Preferences.videoQuality)
+                onActivated: root.backend.editor.exportVideo(Preferences.videoFormat, Preferences.videoQuality, Preferences.videoHeight)
             }
         }
         Divider {

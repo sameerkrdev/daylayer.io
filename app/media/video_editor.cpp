@@ -6,12 +6,16 @@
 #include "platform/linux/portal.h"
 #include "program_job.h"
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeDatabase>
+#include <QRegularExpression>
 #include <QSaveFile>
+#include <QUuid>
 
 #include <algorithm>
 #include <utility>
@@ -523,38 +527,93 @@ void VideoEditor::playOrPause() {
     }
 }
 
-void VideoEditor::exportVideo(const QString& quality) {
+void VideoEditor::exportVideo(const QString& format, const QString& quality, int height) {
     if (m_project.clips.isEmpty()) {
         emit failed(tr("Add a video or a picture first."));
         return;
     }
     m_player.show(m_project, m_player.position()); // Not both at once.
-    const QString first = outputPath({}, QStandardPaths::MoviesLocation, u"Daylayer"_s, u".mp4"_s);
+    const core::VideoProject project = core::resized(m_project, height);
+    const core::VideoExport as = core::videoExport(format, quality);
+    const QString first = outputPath({}, QStandardPaths::MoviesLocation, u"Daylayer"_s, as.ending);
     const QFileInfo info(first);
     QString target = first;
     for (int number = 2; QFileInfo::exists(target) || m_jobs.takes(target); ++number) {
-        target = u"%1/%2 %3.mp4"_s.arg(info.path(), info.completeBaseName()).arg(number);
+        target =
+            u"%1/%2 %3%4"_s.arg(info.path(), info.completeBaseName()).arg(number).arg(as.ending);
     }
-    const TextFiles texts = writeTexts(m_project);
-    static const QHash<QString, QString> qualities{{u"small"_s, u"29"_s}, {u"good"_s, u"18"_s}};
-    const QString crf = qualities.value(quality, u"23"_s);
-    m_jobs.add(
-        {.title = tr("Video"),
-         .command = {.program = u"ffmpeg"_s,
-                     .arguments =
-                         QStringList{u"-nostdin"_s, u"-hide_banner"_s, u"-n"_s, u"-loglevel"_s,
-                                     u"error"_s, u"-progress"_s, u"pipe:1"_s} +
-                         core::videoGraph(m_project, texts.files) +
-                         QStringList{u"-map"_s, u"[v]"_s, u"-map"_s, u"[a]"_s, u"-c:v"_s,
-                                     u"libx264"_s, u"-preset"_s, u"medium"_s, u"-crf"_s, crf,
-                                     u"-c:a"_s, u"aac"_s, u"-b:a"_s, u"192k"_s, u"-movflags"_s,
-                                     u"+faststart"_s, u"file:"_s + target},
-                     .seconds = m_project.length(),
-                     .problem = {}},
-         .work = {},
-         .target = target,
-         .keeps = texts.folder,
-         .done = {}});
+    const TextFiles texts = writeTexts(project);
+    QStringList graph = core::videoGraph(project, texts.files);
+    graph.last() += as.graph;
+    m_jobs.add({.title = as.ending == u".mp3" ? tr("Sound") : tr("Video"),
+                .command = {.program = u"ffmpeg"_s,
+                            .arguments = QStringList{u"-nostdin"_s, u"-hide_banner"_s, u"-n"_s,
+                                                     u"-loglevel"_s, u"error"_s, u"-progress"_s,
+                                                     u"pipe:1"_s} +
+                                         graph + as.arguments + QStringList{u"file:"_s + target},
+                            .seconds = project.length(),
+                            .problem = {}},
+                .work = {},
+                .target = target,
+                .keeps = texts.folder,
+                .done = {}});
+}
+
+QStringList VideoEditor::fonts() {
+    QStringList families = QFontDatabase::families();
+    // Those that videoProject() takes.
+    static const QRegularExpression plain(uR"(^[\p{L}\p{N} ._]{1,80}$)"_s);
+    families.removeIf([](const QString& family) { return !plain.match(family).hasMatch(); });
+    return families;
+}
+
+void VideoEditor::freeze() {
+    const double at = position();
+    const qsizetype index = core::clipAt(m_project, at);
+    if (index < 0 || m_project.clips.at(index).image) {
+        emit failed(index < 0 ? tr("Add a video or a picture first.")
+                              : tr("This is a picture already."));
+        return;
+    }
+    const core::VideoClip clip = m_project.clips.at(index);
+    constexpr double kFrame = 0.05;
+    const double in = std::clamp(clip.from + ((at - m_project.start(index)) * clip.speed),
+                                 clip.from, std::max(clip.from, clip.to - kFrame));
+    // shortcut: these pictures stay when no project has them any more, until there are many.
+    const QString folder =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/video-pictures"_s;
+    QDir().mkpath(folder);
+    const QString still =
+        u"%1/%2.png"_s.arg(folder, QUuid::createUuid().toString(QUuid::WithoutBraces));
+    runProgram({.command = {u"ffmpeg"_s, u"-nostdin"_s, u"-loglevel"_s, u"error"_s, u"-ss"_s,
+                            QString::number(in, 'f', 3), u"-i"_s, u"file:"_s + clip.file,
+                            u"-frames:v"_s, u"1"_s, still},
+                .input = {}},
+               this, [this, at, still, file = clip.file](const ProgramResult& result) {
+                   constexpr double kSeconds = 2;
+                   core::VideoProject project = m_project;
+                   const qsizetype now = core::clipAt(project, at);
+                   if (!result.ok || !QFileInfo::exists(still) || now < 0 ||
+                       project.clips.at(now).file != file) { // Or it was changed meanwhile.
+                       emit failed(tr("Could not take the picture."));
+                       return;
+                   }
+                   core::freezeClip(project, at, still, kSeconds);
+                   set(project);
+                   add(still, {});
+               });
+}
+
+void VideoEditor::chooseLut(const QString& kind, int index) {
+    platform::chooseFile(this, tr("A colour table (.cube)"), false,
+                         [this, kind, index](const QUrl& url) {
+                             const QString path = url.toLocalFile();
+                             if (path.endsWith(u".cube", Qt::CaseInsensitive)) {
+                                 change(kind, index, {{u"lut"_s, path}});
+                             } else {
+                                 emit failed(tr("This is not a .cube file."));
+                             }
+                         });
 }
 
 void VideoEditor::takePicture() {

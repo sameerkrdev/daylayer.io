@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The media tools and the video editor's graph. Where FFmpeg is installed, both really run it.
+#include "core/media/downloads.h"
 #include "core/media/media_info.h"
 #include "core/media/timeline.h"
 #include "core/media/tools.h"
 
 #include <QDir>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPoint>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -26,6 +29,7 @@ private slots:
     void readsClocks();
     void refusesOddLinks();
     void refusesWhatCannotWork();
+    void listsDownloads();
     void readsProgress();
     void everyToolRuns_data();
     void everyToolRuns();
@@ -35,6 +39,12 @@ private slots:
     void startsInTheMiddle();
     void makesAVideo();
     void keepsAProject();
+    void drawsEffects_data();
+    void drawsEffects();
+    void makesMusicQuieter();
+    void exports_data();
+    void exports();
+    void freezes();
     void cutsAClip();
     void hasTracks();
     void findsPeaks();
@@ -48,6 +58,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
         return {.path = at(name), .info = probe(at(name))};
     }
     [[nodiscard]] QJsonObject project() const;
+    // The picture at `at` as 320 × 180 pixels of red, green and blue.
+    [[nodiscard]] QByteArray pictureAt(const VideoProject& project, double at) const;
 
     QTemporaryDir m_dir;
     bool m_ffmpeg = false;
@@ -94,6 +106,14 @@ void TestMedia::initTestCase() {
     run(u"ffmpeg"_s,
         quiet + QStringList{u"color=red:s=100x50"_s, u"-frames:v"_s, u"1"_s, at(u"red.png"_s)}, ok);
     QVERIFY(ok);
+    // Red and green above blue and white.
+    run(u"ffmpeg"_s,
+        quiet + QStringList{u"color=red:s=160x90[a];color=lime:s=160x90[b];color=blue:s=160x90[c];"
+                            "color=white:s=160x90[d];[a][b][c][d]xstack=inputs=4:"
+                            "layout=0_0|w0_0|0_h0|w0_h0"_s,
+                            u"-frames:v"_s, u"1"_s, at(u"four.png"_s)},
+        ok);
+    QVERIFY(ok);
 }
 
 void TestMedia::readsClocks() {
@@ -133,6 +153,53 @@ void TestMedia::refusesWhatCannotWork() {
     QCOMPARE(problem(u"compress"_s, {{u"megabytes"_s, 0.1}}), u"size"_s);
     QCOMPARE(problem(u"to-sound"_s, {}), u"sound"_s);
     QCOMPARE(problem(u"get-subtitles"_s, {}), u"subtitles"_s);
+}
+
+void TestMedia::listsDownloads() {
+    const QByteArray page = R"({"title": "A <b>name</b>", "uploader": "Someone", "duration": 100,
+        "extractor_key": "Site", "thumbnail": "https://example.org/a.jpg", "formats": [
+        {"format_id": "sb0", "ext": "mhtml", "vcodec": "none", "acodec": "none", "height": 90},
+        {"format_id": "140-drc", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "tbr": 129},
+        {"format_id": "140", "ext": "m4a", "vcodec": "none", "acodec": "mp4a", "tbr": 129,
+         "filesize": 1000, "language": "en"},
+        {"format_id": "251", "ext": "webm", "vcodec": "none", "acodec": "opus", "tbr": 143},
+        {"format_id": "617", "ext": "mp4", "vcodec": "vp09", "acodec": "none", "height": 1080,
+         "fps": 60, "tbr": 9000, "protocol": "m3u8_native"},
+        {"format_id": "303", "ext": "webm", "vcodec": "vp9", "acodec": "none", "height": 1080,
+         "fps": 60, "tbr": 1700, "filesize": 5000},
+        {"format_id": "299", "ext": "mp4", "vcodec": "avc1", "acodec": "none", "height": 1080,
+         "fps": 60, "tbr": 1600, "filesize": 4000},
+        {"format_id": "18", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 360,
+         "fps": 30, "tbr": 500},
+        {"format_id": "--exec=x", "ext": "mp4", "vcodec": "avc1", "acodec": "mp4a", "height": 720}],
+        "thumbnails": [{"url": "https://example.org/s.webp", "width": 100, "height": 50},
+                       {"url": "https://example.org/l.jpg", "width": 200, "height": 100},
+                       {"url": "file:///etc/passwd", "width": 300, "height": 100}]})";
+    const DownloadInfo info = downloadInfo(page);
+    QCOMPARE(info.title, u"A <b>name</b>"_s);
+    QCOMPARE(info.height, 1080);
+    QCOMPARE(info.videos.size(), 2);
+    QCOMPARE(info.videos.at(0).name, u"1080p60"_s);
+    QCOMPARE(info.videos.at(0).format, u"299+140"_s); // A whole MP4 before a larger one in pieces.
+    QCOMPARE(info.videos.at(0).bytes, 5000);
+    QCOMPARE(info.videos.at(1).name, u"360p"_s);
+    QCOMPARE(info.videos.at(1).format, u"18"_s);
+    QCOMPARE(info.silent.size(), 1);
+    QCOMPARE(info.silent.at(0).format, u"299"_s);
+    QCOMPARE(info.sounds.size(), 2);
+    QCOMPARE(info.sounds.at(1).name, u"129 kbps · English"_s);
+    QCOMPARE(info.pictures.size(), 2);
+    QCOMPARE(info.pictures.at(0).name, u"200 × 100"_s);
+    QVERIFY(downloadInfo("no json").videos.isEmpty());
+
+    QVERIFY(isDownloadFormat(u"299+140"_s));
+    QVERIFY(isDownloadFormat(u"hls-1.2_a"_s));
+    for (const QString& odd : {u"-x"_s, u"a b"_s, u"best[height>1]"_s, u""_s, u"a+"_s, u"a\n"_s}) {
+        QVERIFY2(!isDownloadFormat(odd), qPrintable(odd));
+    }
+    const QVariantMap options{{u"link"_s, u"https://example.org/v"_s}, {u"format"_s, u"299+140"_s}};
+    const MediaCommand command = mediaCommand(u"download"_s, {}, options, u"/tmp/"_s);
+    QCOMPARE(command.arguments.at(command.arguments.indexOf(u"--format"_s) + 1), u"299+140"_s);
 }
 
 void TestMedia::readsProgress() {
@@ -371,6 +438,264 @@ void TestMedia::makesAVideo() {
 void TestMedia::keepsAProject() {
     const QJsonObject once = projectJson(videoProject(project()));
     QCOMPARE(projectJson(videoProject(once)), once);
+}
+
+QByteArray TestMedia::pictureAt(const VideoProject& project, double at) const {
+    QFile words(this->at(u"words.txt"_s));
+    if (!words.open(QIODevice::WriteOnly)) {
+        return {};
+    }
+    words.write("MMMMMMMM");
+    words.close();
+    bool ok = false;
+    const QByteArray picture =
+        run(u"ffmpeg"_s,
+            QStringList{u"-nostdin"_s, u"-loglevel"_s, u"error"_s} +
+                videoGraph(onePictureAt(project, at),
+                           QStringList(project.texts.size(), words.fileName())) +
+                QStringList{u"-map"_s, u"[v]"_s, u"-frames:v"_s, u"1"_s, u"-f"_s, u"rawvideo"_s,
+                            u"-pix_fmt"_s, u"rgb24"_s, u"pipe:1"_s, u"-map"_s, u"[a]"_s, u"-t"_s,
+                            u"0.04"_s, u"-f"_s, u"null"_s, u"-"_s},
+            ok);
+    return ok ? picture : QByteArray();
+}
+
+// Each effect on a picture with four colours: what is seen at a time and a place. "r" is red, "k"
+// is black, "x" any other colour than the four and black.
+void TestMedia::drawsEffects_data() {
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<QJsonObject>("values");
+    QTest::addColumn<double>("at");
+    // Seen at the middles of the four quarters: above left, above right, below left, below right.
+    QTest::addColumn<QString>("seen");
+    const auto clip = [](const char* name, const QJsonObject& values, double at, const char* seen) {
+        QTest::newRow(name) << u"clips"_s << values << at << QString::fromLatin1(seen);
+    };
+    clip("nothing", {}, 0, "rgbw");
+    clip("mirror", {{u"mirror"_s, true}}, 0, "grwb");
+    clip("flip", {{u"flip"_s, true}}, 0, "bwrg");
+    clip("half around", {{u"turn"_s, 180}}, 0, "wbgr");
+    clip("half around and mirrored", {{u"turn"_s, 180}, {u"mirror"_s, true}}, 0, "bwrg");
+    clip("right, filled", {{u"turn"_s, 90}, {u"fill"_s, true}}, 0, "brwg");
+    clip("left, filled", {{u"turn"_s, 270}, {u"fill"_s, true}}, 0, "gwrb");
+    clip("crop", {{u"cropLeft"_s, 0.5}, {u"fill"_s, true}}, 0, "ggww");
+    clip("bars", {{u"cropLeft"_s, 0.75}}, 0, "kkkk");
+    clip("zoomed", {{u"zoom"_s, 2}, {u"centerX"_s, 0}, {u"centerY"_s, 0}}, 1, "rrrr");
+    const QJsonObject across{{u"zoom"_s, 1},       {u"zoomEnd"_s, 2}, {u"centerX"_s, 1},
+                             {u"centerXEnd"_s, 1}, {u"centerY"_s, 1}, {u"centerYEnd"_s, 1}};
+    clip("zoom at first", across, 0, "rgbw");
+    clip("zoom at last", across, 1.9, "wwww");
+    clip("fade in at first", {{u"fadeIn"_s, 1}}, 0, "kkkk");
+    clip("fade in, over", {{u"fadeIn"_s, 0.5}}, 1, "rgbw");
+    clip("fade in, halfway", {{u"fadeIn"_s, 1}}, 0.5, "xxxx");
+    clip("fade out, not yet", {{u"fadeOut"_s, 0.5}}, 1, "rgbw");
+    clip("fade out, halfway", {{u"fadeOut"_s, 1}}, 1.5, "xxxx");
+    clip("grey", {{u"look"_s, u"grey"_s}}, 0, "xxkw"); // Blue is dark.
+    clip("odd look", {{u"look"_s, u"grey,[x]"_s}}, 0, "rgbw");
+    clip("lost colour table", {{u"lut"_s, u"/none/it's.cube"_s}}, 0, "rgbw");
+    for (const char* key : {"temperature", "vignette", "blur", "sharpen"}) {
+        QTest::newRow(key) << u"clips"_s << QJsonObject{{QString::fromLatin1(key), 1}} << 1.0
+                           << QString();
+    }
+    for (const char* look : {"noir", "sepia", "vivid", "faded", "vintage", "cinema", "night"}) {
+        QTest::newRow(look) << u"clips"_s << QJsonObject{{u"look"_s, QString::fromLatin1(look)}}
+                            << 0.0 << QString();
+    }
+    // Over a black clip and as large.
+    const auto over = [](const char* name, QJsonObject values, double at, const char* seen) {
+        values.insert(u"width"_s, 1);
+        QTest::newRow(name) << u"pictures"_s << values << at << QString::fromLatin1(seen);
+    };
+    over("over", {}, 0, "rgbw");
+    over("see-through", {{u"opacity"_s, 0}}, 0, "kkkk");
+    over("half see-through", {{u"opacity"_s, 0.5}}, 0, "xxxx");
+    over("green screen", {{u"key"_s, u"#00ff00"_s}}, 0, "rkbw");
+    over("blue screen", {{u"key"_s, u"#0000ff"_s}}, 0, "rgkw");
+    over("green screen and colours", {{u"key"_s, u"#00ff00"_s}, {u"look"_s, u"grey"_s}}, 0, "xkkw");
+    over("over, fade in", {{u"fadeIn"_s, 1}}, 0, "kkkk");
+    over("over, faded in", {{u"fadeIn"_s, 0.5}}, 1, "rgbw");
+    over("over, fade out", {{u"fadeOut"_s, 1}}, 1.5, "xxxx");
+    over("over, zoom", across, 1.9, "wwww");
+    over("over, turned", {{u"turn"_s, 180}}, 0, "wbgr");
+    for (const char* animation : {"", "fade", "rise", "slide"}) {
+        const QByteArray name = QByteArray("text ") + animation;
+        QTest::newRow(name.constData())
+            << u"texts"_s
+            << QJsonObject{{u"animation"_s, QString::fromLatin1(animation)},
+                           {u"font"_s, u"DejaVu Sans"_s},
+                           {u"bold"_s, true},
+                           {u"outline"_s, true},
+                           {u"shadow"_s, true},
+                           {u"box"_s, true}}
+            << 1.0 << QString();
+    }
+}
+
+void TestMedia::drawsEffects() {
+    if (!m_ffmpeg) {
+        QSKIP("FFmpeg is not installed.");
+    }
+    QFETCH(const QString, kind);
+    QFETCH(QJsonObject, values);
+    QFETCH(const double, at);
+    QFETCH(const QString, seen);
+    const QJsonObject still{{u"file"_s, this->at(u"four.png"_s)}, {u"image"_s, true}, {u"to"_s, 2}};
+    QJsonObject clip = still;
+    QJsonObject json{{u"width"_s, 320}, {u"height"_s, 180}, {u"fps"_s, 25}};
+    if (kind == u"texts") {
+        values.insert(u"text"_s, u"MMMMMMMM"_s);
+        values.insert(u"y"_s, 0.5);
+        values.insert(u"to"_s, 2);
+        json.insert(kind, QJsonArray{values});
+    } else {
+        for (auto it = still.begin(); it != still.end(); ++it) {
+            values.insert(it.key(), it.value());
+        }
+        values.insert(u"at"_s, 0);
+        if (kind == u"clips") {
+            clip = values;
+        } else {
+            clip.insert(u"brightness"_s, -1); // Black.
+            clip.insert(u"saturation"_s, 0);
+            json.insert(kind, QJsonArray{values});
+        }
+    }
+    json.insert(u"clips"_s, QJsonArray{clip});
+    const QByteArray picture = pictureAt(videoProject(json), at);
+    QCOMPARE(picture.size(), 320 * 180 * 3);
+    if (seen.isEmpty()) { // Only that it does something.
+        const QByteArray plain = pictureAt(videoProject({{u"width"_s, 320},
+                                                         {u"height"_s, 180},
+                                                         {u"fps"_s, 25},
+                                                         {u"clips"_s, QJsonArray{still}}}),
+                                           at);
+        QVERIFY(picture != plain);
+        return;
+    }
+    QString found;
+    for (const QPoint& place :
+         {QPoint(80, 45), QPoint(240, 45), QPoint(80, 135), QPoint(240, 135)}) {
+        const qsizetype offset = ((place.y() * 320LL) + place.x()) * 3;
+        int bits = 0;
+        bool between = false;
+        for (int i = 0; i < 3; ++i) {
+            const int value = static_cast<uchar>(picture.at(offset + i));
+            bits |= value > 215 ? 1 << i : 0;
+            between = between || (value > 40 && value <= 215);
+        }
+        const QHash<int, QChar> names{{0, u'k'}, {1, u'r'}, {2, u'g'}, {4, u'b'}, {7, u'w'}};
+        found += between ? u'x' : names.value(bits, u'x');
+    }
+    QCOMPARE(found, seen);
+}
+
+void TestMedia::makesMusicQuieter() {
+    if (!m_ffmpeg) {
+        QSKIP("FFmpeg is not installed.");
+    }
+    // A clip with sound for a second, then one without; the music goes on over both.
+    const auto loudness = [this](bool duck, double from, double seconds) {
+        const VideoProject project = videoProject(
+            {{u"width"_s, 64},
+             {u"height"_s, 36},
+             {u"clips"_s,
+              QJsonArray{
+                  QJsonObject{
+                      {u"file"_s, at(u"-a:b, 'c' [d].mkv"_s)}, {u"sound"_s, true}, {u"to"_s, 2}},
+                  QJsonObject{{u"file"_s, at(u"red.png"_s)}, {u"image"_s, true}, {u"to"_s, 2}}}},
+             {u"music"_s, QJsonArray{QJsonObject{{u"file"_s, at(u"music.mp3"_s)},
+                                                 {u"to"_s, 4},
+                                                 {u"volume"_s, 1},
+                                                 {u"duck"_s, duck}}}}});
+        bool ok = false;
+        // The music has 300 Hz, the clip 440.
+        QStringList arguments = videoGraph(project, {});
+        arguments.last() +=
+            u";[a]lowpass=f=320:p=2,lowpass=f=320:p=2,lowpass=f=320:p=2,"
+            "aformat=sample_fmts=s16:sample_rates=48000:channel_layouts=mono[low]"_s;
+        const QByteArray sound =
+            run(u"ffmpeg"_s,
+                QStringList{u"-nostdin"_s, u"-loglevel"_s, u"error"_s} + arguments +
+                    QStringList{u"-map"_s, u"[low]"_s, u"-f"_s, u"s16le"_s, u"pipe:1"_s, u"-map"_s,
+                                u"[v]"_s, u"-f"_s, u"null"_s, u"-"_s},
+                ok);
+        const auto bytes = [](double time) { return static_cast<qsizetype>(time * 48000) * 2; };
+        const QByteArray peaks =
+            soundPeaks(sound.mid(bytes(from), bytes(seconds)), bytes(seconds) / 2);
+        return ok && !peaks.isEmpty() ? static_cast<int>(static_cast<uchar>(peaks.at(0))) : -1;
+    };
+    const int loud = loudness(false, 1, 0.5);
+    const int quiet = loudness(true, 1, 0.5);
+    QVERIFY2(quiet > 0 && quiet < loud * 0.8, qPrintable(u"%1 and %2"_s.arg(quiet).arg(loud)));
+    QVERIFY(std::abs(loudness(true, 3.4, 0.5) - loudness(false, 3.4, 0.5)) < 6); // Back again.
+}
+
+void TestMedia::exports_data() {
+    QTest::addColumn<QSize>("size");
+    QTest::addColumn<bool>("sound");
+    const QSize small(160, 90);
+    QTest::newRow("mp4") << small << true;
+    QTest::newRow("hevc") << small << true;
+    QTest::newRow("av1") << small << true;
+    QTest::newRow("webm") << small << true;
+    QTest::newRow("mov") << small << true;
+    QTest::newRow("gif") << small << false;
+    QTest::newRow("mp3") << QSize() << true;
+}
+
+void TestMedia::exports() {
+    if (!m_ffmpeg) {
+        QSKIP("FFmpeg is not installed.");
+    }
+    QFETCH(const QSize, size);
+    QFETCH(const bool, sound);
+    const QString format = QString::fromLatin1(QTest::currentDataTag());
+    const VideoProject small = resized(videoProject(project()), 90);
+    const VideoExport as = videoExport(format, u"small"_s);
+    const QString target = at(u"export "_s + format + as.ending);
+    QStringList arguments = videoGraph(small, {});
+    arguments.last() += as.graph;
+    bool ok = false;
+    run(u"ffmpeg"_s,
+        QStringList{u"-nostdin"_s, u"-loglevel"_s, u"error"_s} + arguments + as.arguments +
+            QStringList{target},
+        ok);
+    QVERIFY(ok);
+    const MediaInfo made = probe(target);
+    QCOMPARE(made.video ? made.size : QSize(), size);
+    QCOMPARE(made.audio, sound);
+    QVERIFY2(std::abs(made.seconds - small.length()) < 0.25,
+             qPrintable(QString::number(made.seconds)));
+}
+
+void TestMedia::freezes() {
+    VideoProject whole = videoProject(project()); // 2 s, with a fade of 0.5 s, 1 s and 1.5 s.
+    freezeClip(whole, 1, u"/still.png"_s, 3);
+    QCOMPARE(whole.clips.size(), 5);
+    QCOMPARE(whole.clips.at(0).to, 1.5);
+    QCOMPARE(whole.clips.at(1).file, u"/still.png"_s);
+    QCOMPARE(whole.start(2), 4.0);
+    QCOMPARE(whole.clips.at(2).from, 1.5);
+    QCOMPARE(whole.clips.at(2).transition, u"fade"_s);
+    whole = videoProject(project());
+    freezeClip(whole, 0, u"/still.png"_s, 3); // Nothing to split.
+    QCOMPARE(whole.clips.size(), 4);
+    QCOMPARE(whole.clips.at(0).file, u"/still.png"_s);
+
+    // Both halves of a zoom that is cut go on as the whole did.
+    whole = videoProject({{u"clips"_s, QJsonArray{QJsonObject{{u"file"_s, u"/a"_s},
+                                                              {u"to"_s, 4},
+                                                              {u"zoom"_s, 1},
+                                                              {u"zoomEnd"_s, 3},
+                                                              {u"fadeIn"_s, 1},
+                                                              {u"fadeOut"_s, 1}}}}});
+    QVERIFY(splitClip(whole, 1));
+    QCOMPARE(whole.clips.at(0).zoomEnd, 1.5);
+    QCOMPARE(whole.clips.at(1).zoom, 1.5);
+    QCOMPARE(whole.clips.at(1).zoomEnd, 3.0);
+    QCOMPARE(whole.clips.at(0).fadeOut, 0.0);
+    QCOMPARE(whole.clips.at(1).fadeIn, 0.0);
+    QCOMPARE(whole.clips.at(1).fadeOut, 1.0);
 }
 
 void TestMedia::cutsAClip() {

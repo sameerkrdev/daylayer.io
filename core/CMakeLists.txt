@@ -72,6 +72,16 @@ add_library(daylayer_core STATIC
     calendar/planning.h
     crypto/sealed.cpp
     crypto/sealed.h
+    dev/compare.cpp
+    dev/compare.h
+    dev/connection.cpp
+    dev/connection.h
+    dev/redis.cpp
+    dev/redis.h
+    dev/table.cpp
+    dev/table.h
+    dev/web_request.cpp
+    dev/web_request.h
     desktop/desktop_settings.cpp
     desktop/desktop_settings.h
     desktop/games.cpp
@@ -114,6 +124,8 @@ add_library(daylayer_core STATIC
     look/sun.h
     look/theme_scan.cpp
     look/theme_scan.h
+    media/downloads.cpp
+    media/downloads.h
     media/media_info.cpp
     media/media_info.h
     media/timeline.cpp
