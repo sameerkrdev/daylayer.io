@@ -50,7 +50,7 @@ jobs:
             qml6-module-qtquick-window qml6-module-qtqml-workerscript qml6-module-qtcore clang-format clang-tidy \
             pkg-config libpipewire-0.3-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev \
             libkf6syntaxhighlighting-dev libssl-dev bubblewrap ffmpeg fonts-dejavu-core \
-            ghostscript poppler-utils libqt6sql6-sqlite
+            ghostscript poppler-utils libqt6sql6-sqlite qt6-image-formats-plugins
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: scripts/check-code.sh
