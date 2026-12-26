@@ -953,6 +953,14 @@ void Companion::keepCaptureAbove(bool above) {
     }
 }
 
+void Companion::started(const QString& token) {
+    if (isRunning() && !token.isEmpty()) {
+        QDBusMessage call = companionCall(u"Do"_s);
+        call << 0U << u"started:"_s + token;
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
+}
+
 void Companion::skipFlash() {
     if (isRunning()) {
         QDBusConnection::sessionBus().asyncCall(companionCall(u"SkipFlash"_s));

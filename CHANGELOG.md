@@ -197,6 +197,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Fixed
 
 - Screenshots: Daylayer's palette can be in the picture. Open it and press the screenshot keys. Before, it was always hidden first. The same goes for the keys that record, copy text or measure.
+- Sticky notes on the desktop: a click writes in them again when the desktop icons started after them, the text starts at the top while you write, and **New sticky note** in the top bar no longer leaves a busy cursor. A note is resized by any edge or corner; its one corner did nothing with Ubuntu's desktop icons on.
 - Notes: one window that looks the same at any size, with the list of pages, tabs and all buttons. The small window with its own layout is gone; its button and F11 now maximise the whole window, or restore it. There is a button to minimise it too.
 - Notes: files opened from other folders save themselves while you type, as pages do. If another program changed the file, Notes still asks first.
 - Notes: a **File** menu: new, open, save, save as, close, and open a closed tab again.

@@ -23,7 +23,7 @@ Right-click a widget and choose **Edit widgets**, or type `edit widgets` in the 
 
 * **Add:** drag a widget out of the gallery, or click it.
 * **Move:** drag it. It snaps to a light grid.
-* **Resize:** right-click it and choose a size. Drag the corner of a note.
+* **Resize:** right-click it and choose a size. Drag a note by any edge or corner, also without **Edit widgets**.
 * **Remove:** press the cross.
 
 | Key while editing | What it does |

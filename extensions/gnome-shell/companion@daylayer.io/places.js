@@ -31,14 +31,21 @@ export function snapped(place, screen) {
     return fitted({...place, x: stepped(place.x), y: stepped(place.y)}, screen);
 }
 
-// The size of a note that is dragged at its corner.
-export function resized(place, dx, dy, screen) {
+// The place of a note that is dragged by an edge or a corner: `across` and `down` are -1 for the left
+// and the top one, 1 for the right and the bottom one, 0 for neither. The other side stays.
+export function resized(place, dx, dy, screen, across = 1, down = 1) {
     const size = (now, by, least, most) =>
         Math.max(least, Math.min(most, LARGEST, stepped(now + by)));
+    const right = place.x + place.width;
+    const bottom = place.y + place.height;
+    const width = across === 0 ? place.width
+        : size(place.width, dx * across, SMALLEST[0], across < 0 ? right : screen.width - place.x);
+    const height = down === 0 ? place.height
+        : size(place.height, dy * down, SMALLEST[1], down < 0 ? bottom : screen.height - place.y);
     return {
-        ...place,
-        width: size(place.width, dx, SMALLEST[0], screen.width - place.x),
-        height: size(place.height, dy, SMALLEST[1], screen.height - place.y),
+        ...place, width, height,
+        x: across < 0 ? right - width : place.x,
+        y: down < 0 ? bottom - height : place.y,
     };
 }
 

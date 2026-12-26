@@ -127,6 +127,8 @@ public:
     static void skipFlash();
     // Puts the frozen screen of a capture over all windows, also those that are kept above.
     static void keepCaptureAbove(bool above);
+    // Ends the busy cursor of an activation token that no window will use.
+    static void started(const QString& token);
     // Lets the extension take these keys in place of the ones so far (ADR 0014); keysGrabbed()
     // follows.
     void grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts);

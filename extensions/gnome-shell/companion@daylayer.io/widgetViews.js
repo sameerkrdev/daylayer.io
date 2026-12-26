@@ -929,6 +929,7 @@ class NoteView {
         const inner = box(true, 0, {x_expand: true, y_expand: true});
         inner.add_child(actor);
         this._scroll.set_child(inner);
+        return inner;
     }
 
     _line({kind, markup, plain, level, done, indent, line}) {
@@ -967,7 +968,7 @@ class NoteView {
         if (this._entry || this._host.preview)
             return;
         const entry = new St.Entry({
-            can_focus: true, x_expand: true, y_expand: true,
+            can_focus: true, x_expand: true, // No higher than its text, which it would centre.
             accessible_name: 'Sticky note',
             style: `font-size: ${this._size}px; color: ${INK}; caret-color: ${INK};` +
                 'background-color: transparent; border: none; padding: 0; box-shadow: none;' +
@@ -980,7 +981,14 @@ class NoteView {
             y_align: Clutter.ActorAlign.START,
         });
         area.set_text(this._sync.text);
-        this._show(entry);
+        const paper = this._show(entry);
+        paper.reactive = true;
+        const below = new Clutter.ClickGesture();
+        below.connect('recognize', () => {
+            area.grab_key_focus();
+            area.set_selection(-1, -1);
+        });
+        paper.add_action(below);
         this._entry = entry;
         this._before = {text: area.text, start: -1, end: -1};
         this._look();

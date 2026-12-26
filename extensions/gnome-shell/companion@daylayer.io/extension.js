@@ -643,6 +643,12 @@ export default class DaylayerCompanion extends Extension {
                 GLOBAL_ACTIONS[what]();
                 return true;
             }
+            const token = /^started:(.+)$/.exec(what)?.[1];
+            if (token) {
+                Shell.WindowTracker.get_default().get_startup_sequences()
+                    .find(sequence => sequence.get_id() === token)?.complete();
+                return true;
+            }
             const window = findWindow(id);
             const [, how, number] = /^(desktop|(?:follow-)?to-desktop)-([1-9])$/.exec(what) ?? [];
             if (how)

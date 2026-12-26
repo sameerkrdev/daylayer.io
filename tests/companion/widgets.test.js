@@ -50,6 +50,15 @@ test('places are on the grid and on the screen', () => {
     assert.equal(resized({...note, y: 1000}, 0, 900, LAPTOP).height, 168);
 });
 
+test('a note is resized by any edge, and the other one stays', () => {
+    const note = {screen: 'laptop', x: 640, y: 320, width: 240, height: 240};
+    assert.deepEqual(resized(note, -64, 32, LAPTOP, -1, 0), {...note, x: 576, width: 304});
+    assert.deepEqual(resized(note, -64, 32, LAPTOP, 0, -1), {...note, y: 352, height: 208});
+    assert.deepEqual(resized(note, 900, 900, LAPTOP, -1, -1),
+        {...note, x: 752, y: 464, width: 128, height: 96});
+    assert.deepEqual(resized(note, -900, 0, LAPTOP, -1, 0), {...note, x: 0, width: 880});
+});
+
 test('a new widget takes a free place', () => {
     const taken = [];
     for (let i = 0; i < 8; i++)

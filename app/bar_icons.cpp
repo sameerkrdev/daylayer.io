@@ -125,7 +125,12 @@ QList<TrayIcon::Entry> BarIcons::menuOf(const QString& feature) {
 }
 
 TrayIcon::Entry BarIcons::entry(const QString& title, const QString& id) const {
-    return {.title = title, .run = [this, id](const QString& token) { m_run(id, token); }};
+    return {.title = title, .run = [this, id](const QString& token) {
+                m_run(id, token);
+                if (id.startsWith(u"desk.")) { // The companion shows widgets, no window does.
+                    Companion::started(token);
+                }
+            }};
 }
 
 QList<TrayIcon::Entry> BarIcons::clipboard() {
@@ -137,8 +142,10 @@ QList<TrayIcon::Entry> BarIcons::clipboard() {
         if (title.isEmpty()) {
             title = clip.image.isEmpty() ? clip.text : tr("Picture, %1").arg(sizeText(clip));
         }
-        result.append(
-            {.title = shortened(title), .run = [this, clip](const QString&) { paste(clip); }});
+        result.append({.title = shortened(title), .run = [this, clip](const QString& token) {
+                           paste(clip);
+                           Companion::started(token);
+                       }});
     }
     if (result.isEmpty()) {
         result.append({.title = tr("Nothing copied yet"), .run = {}});

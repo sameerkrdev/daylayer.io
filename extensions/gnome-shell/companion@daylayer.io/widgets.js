@@ -31,7 +31,14 @@ const PREVIEW = 0.62;
 const EDITING = 'edit';
 const PEEKING = 'peek';
 
-// One widget: its paper, the grip to drag it by, the corner of a note, and what is in it.
+// What a note is resized by: across, down (as in places.js) and the pointer there. Corners last, to
+// lie over the edges.
+const EDGES = [
+    [0, -1, 'N'], [0, 1, 'S'], [-1, 0, 'W'], [1, 0, 'E'],
+    [-1, -1, 'NW'], [1, -1, 'NE'], [-1, 1, 'SW'], [1, 1, 'SE'],
+];
+
+// One widget: its paper, the grip to drag it by, the edges of a note, and what is in it.
 class Frame {
     constructor(owner, id) {
         this.id = id;
@@ -53,14 +60,20 @@ class Frame {
         });
         this._grip.add_child(this._bar);
         this.actor.add_child(this._grip);
-        this._corner = new St.Widget({
-            reactive: true, width: px(18), height: px(18), x_expand: true, y_expand: true,
-            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.END,
-            cursor_type: Clutter.CursorType.SE_RESIZE,
+        this._hold(this._grip, this._drag(this._grip));
+        const {START, FILL, END} = Clutter.ActorAlign;
+        this._edges = EDGES.map(([across, down, way]) => {
+            const thick = px(across && down ? 18 : 6);
+            const edge = new St.Widget({
+                reactive: true, width: across ? thick : -1, height: down ? thick : -1,
+                x_expand: true, y_expand: true,
+                x_align: [START, FILL, END][across + 1], y_align: [START, FILL, END][down + 1],
+                cursor_type: Clutter.CursorType[`${way}_RESIZE`],
+            });
+            this.actor.add_child(edge);
+            this._hold(edge, this._drag(edge, [across, down]));
+            return edge;
         });
-        this.actor.add_child(this._corner);
-        this._drag(this._grip, false);
-        this._drag(this._corner, true);
         this.actor.connect('notify::hover', () => this._showGrip());
         const right = new Clutter.ClickGesture({required_button: Clutter.BUTTON_SECONDARY});
         right.connect('recognize', () => this._owner.openMenu(this));
@@ -89,7 +102,8 @@ class Frame {
         const {colors} = this._owner;
         this._bar.style = `background-color: ${rgba(this.isNote ? '#2b2a27' : colors.text, 0.4)};` +
             'border-radius: 2px;';
-        this._corner.visible = this.isNote && !this._owner.locked;
+        for (const edge of this._edges)
+            edge.visible = this.isNote && !this._owner.locked;
         this._grip.visible = !this._owner.locked;
         this.actor.style = this.isNote
             ? `background-color: ${paper}; border-radius: 12px; border: 1px solid rgba(0,0,0,0.12);`
@@ -156,8 +170,8 @@ class Frame {
         });
     }
 
-    // Drags the whole widget, or its corner, by `actor`.
-    _drag(actor, corner) {
+    // Drags the whole widget, or one `edge` of it, by `actor`.
+    _drag(actor, edge = null) {
         const pan = new Clutter.PanGesture({
             min_n_points: 1, max_n_points: 1, required_button: Clutter.BUTTON_PRIMARY,
         });
@@ -170,10 +184,10 @@ class Frame {
             if (!this._from)
                 return;
             const by = pan.get_accumulated_delta_abs();
-            if (corner) {
+            if (edge) {
                 const one = px(1);
                 this.place = resized(this._was, by.get_x() / one, by.get_y() / one,
-                    this._owner.screen(this._was.screen));
+                    this._owner.screen(this._was.screen), ...edge);
                 this.lay(false);
             } else {
                 this.actor.set_position(this._from.x + by.get_x(), this._from.y + by.get_y());
@@ -183,7 +197,7 @@ class Frame {
             if (!this._from)
                 return;
             this._from = null;
-            if (!corner)
+            if (!edge)
                 this.place = this._owner.fromStage(this.actor.x, this.actor.y, this.place);
             this.lay(true);
             this._owner.placed(this);
@@ -194,6 +208,32 @@ class Frame {
             this.lay(true);
         });
         actor.add_action(pan);
+        return pan;
+    }
+
+    // Keeps the pointer for a narrow `actor` while the button is down. It soon leaves the actor, and a
+    // window below, such as the one of the desktop icons, would end the drag before it began.
+    _hold(actor, pan) {
+        let grab = null;
+        const release = () => {
+            grab?.dismiss();
+            grab = null;
+            return Clutter.EVENT_PROPAGATE;
+        };
+        actor.connect('button-press-event', (_actor, event) => {
+            release();
+            if (event.get_button() === Clutter.BUTTON_PRIMARY)
+                grab = global.stage.grab(actor);
+            return Clutter.EVENT_PROPAGATE;
+        });
+        // A click ends with the first, a drag with the second: the gesture takes its last event away.
+        actor.connect('button-release-event', release);
+        pan.connect('notify::state', () => {
+            if (pan.state === Clutter.GestureState.WAITING)
+                release();
+        });
+        // Hidden or removed meanwhile.
+        actor.connect('notify::mapped', release);
     }
 
     // While editing, all of it is one button: drag it, press it for its menu, or use the keys.
@@ -231,8 +271,10 @@ class Frame {
             this._cover.style = look(false);
         });
         this._cover.connect('key-press-event', (_actor, event) => this._key(event));
-        this._drag(this._cover, false);
+        this._drag(this._cover);
         this.actor.add_child(this._cover);
+        for (const edge of this._edges)
+            this.actor.set_child_above_sibling(edge, null);
         this._remove = button({
             icon: 'window-close-symbolic', name: 'Remove from the desktop', colors, size: 11,
             filled: true, onClick: () => this._owner.remove(this),
@@ -242,7 +284,6 @@ class Frame {
             x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
         });
         this.actor.add_child(this._remove);
-        this.actor.set_child_above_sibling(this._corner, null);
     }
 
     focusCover() {
@@ -450,6 +491,11 @@ export class DesktopWidgets {
     // Above the wallpaper and the icons of a desktop icons extension, whose window is of the kind
     // "desktop", and below the rest. Mutter only knows its own windows and may put them lower.
     _seat() {
+        this._sit();
+        this._lookSoon();
+    }
+
+    _sit() {
         if (!this._layer || this._layer.get_parent() !== this._group)
             return;
         const children = this._group.get_children();
@@ -466,7 +512,6 @@ export class DesktopWidgets {
             this._group.set_child_below_sibling(this._layer, null);
         else if (this._layer.get_previous_sibling() !== below)
             this._group.set_child_above_sibling(this._layer, below);
-        this._lookSoon();
     }
 
     // The monitors as places.js knows them, the primary one first.
@@ -606,6 +651,7 @@ export class DesktopWidgets {
             return;
         this._lookId = GLib.timeout_add(GLib.PRIORITY_DEFAULT_IDLE, 400, () => {
             this._lookId = 0;
+            this._sit(); // A new window may have become a "desktop" one only by now.
             this._look();
             return GLib.SOURCE_REMOVE;
         });
