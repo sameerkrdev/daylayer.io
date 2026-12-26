@@ -1,9 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The same shapes are drawn by app/qml/controls/Logo.qml. -->
+<!-- The day rising over layers. The same shapes are drawn by app/qml/controls/Logo.qml. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#2A2F5B"/>
-  <path fill="#F0664F" d="M17 9H26A23 23 0 0 1 26 55H17A1.5 1.5 0 0 1 15.5 53.5V10.5A1.5 1.5 0 0 1 17 9Z"/>
-  <path fill="#FFA552" d="M15.5 16.7H26A15.3 15.3 0 0 1 26 47.3H15.5Z"/>
-  <path fill="#FFE6AA" d="M15.5 24.3H26A7.7 7.7 0 0 1 26 39.7H15.5Z"/>
+  <defs>
+    <linearGradient id="night" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="62">
+      <stop offset="0" stop-color="#262A52"/>
+      <stop offset="1" stop-color="#0E1024"/>
+    </linearGradient>
+    <linearGradient id="sun" gradientUnits="userSpaceOnUse" x1="0" y1="11" x2="0" y2="35">
+      <stop offset="0" stop-color="#FFD681"/>
+      <stop offset="0.5" stop-color="#FF8A4C"/>
+      <stop offset="1" stop-color="#EE4B6A"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#night)" d="M32 2C52.5 2 62 11.5 62 32S52.5 62 32 62 2 52.5 2 32 11.5 2 32 2Z"/>
+  <circle cx="32" cy="24.5" r="13.5" fill="url(#sun)"/>
+  <path fill="#4A5192" d="M28.56 35.94Q32 34.4 35.44 35.94L50.49 42.66Q53.5 44 50.49 45.34L35.44 52.06Q32 53.6 28.56 52.06L13.51 45.34Q10.5 44 13.51 42.66Z"/>
+  <path fill="none" stroke="#191C3B" stroke-width="3" d="M28.56 27.44Q32 25.9 35.44 27.44L50.49 34.16Q53.5 35.5 50.49 36.84L35.44 43.56Q32 45.1 28.56 43.56L13.51 36.84Q10.5 35.5 13.51 34.16Z"/>
+  <path fill="#8A93DE" d="M28.56 27.44Q32 25.9 35.44 27.44L50.49 34.16Q53.5 35.5 50.49 36.84L35.44 43.56Q32 45.1 28.56 43.56L13.51 36.84Q10.5 35.5 13.51 34.16Z"/>
 </svg>

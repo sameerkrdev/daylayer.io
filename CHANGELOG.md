@@ -180,6 +180,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- New logo and app icon: a sun rising over layers, day + layer.
 - Compact palette: the bar opens above the middle, so that it and its results are centred together. It no longer grows downwards from the middle.
 - Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
 - The three-finger switch between windows goes to the last window after an ordinary swipe and further only when you go on, waits when a swipe starts slanted, and counts when the fingers leave one after the other. Tested with made-up swipes only.

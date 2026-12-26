@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Daylayer's logo: a D made of the layers of a sunrise. On its tile as in the app icon
+// Daylayer's logo: the day, a sun, rising over layers. On its tile as in the app icon
 // (data/icons), or with `mono` in one colour.
 import QtQuick
 import Daylayer
@@ -13,33 +13,61 @@ Canvas {
     onColorChanged: requestPaint()
     onPaint: {
         const ctx = getContext("2d");
-        const layer = (left, middle, radius, color) => {
-            ctx.fillStyle = color;
+        // A sheet with round corners, seen from the side, around a height.
+        const sheet = y => {
+            const [w, h] = [21.5, 9.6];
+            const [a, b, c, d] = [w * 0.16, h * 0.84, w * 0.86, h * 0.14];
             ctx.beginPath();
-            ctx.moveTo(left, 32 - radius);
-            ctx.lineTo(middle, 32 - radius);
-            ctx.arc(middle, 32, radius, -Math.PI / 2, Math.PI / 2);
-            ctx.lineTo(left, 32 + radius);
+            ctx.moveTo(32 - a, y - b);
+            ctx.quadraticCurveTo(32, y - h, 32 + a, y - b);
+            ctx.lineTo(32 + c, y - d);
+            ctx.quadraticCurveTo(32 + w, y, 32 + c, y + d);
+            ctx.lineTo(32 + a, y + b);
+            ctx.quadraticCurveTo(32, y + h, 32 - a, y + b);
+            ctx.lineTo(32 - c, y + d);
+            ctx.quadraticCurveTo(32 - w, y, 32 - c, y - d);
             ctx.closePath();
-            ctx.fill();
+        };
+        const shade = (from, to, stops) => {
+            const result = ctx.createLinearGradient(0, from, 0, to);
+            stops.forEach((stop, i) => result.addColorStop(i / (stops.length - 1), stop));
+            return result;
         };
         ctx.reset();
         ctx.scale(width / 64, height / 64);
         if (mono) {
-            layer(12, 22, 27, logo.color);
-            ctx.globalCompositeOperation = "destination-out";
-            layer(11, 22, 19.5, "black");
-            ctx.globalCompositeOperation = "source-over";
-            layer(12, 22, 11.5, logo.color);
-            return;
+            // Without the tile there is room to be larger.
+            ctx.translate(32, 32);
+            ctx.scale(1.4, 1.4);
+            ctx.translate(-32, -33.3);
+        } else {
+            ctx.fillStyle = shade(2, 62, ["#262A52", "#0E1024"]);
+            ctx.beginPath();
+            ctx.moveTo(32, 2);
+            ctx.bezierCurveTo(52.5, 2, 62, 11.5, 62, 32);
+            ctx.bezierCurveTo(62, 52.5, 52.5, 62, 32, 62);
+            ctx.bezierCurveTo(11.5, 62, 2, 52.5, 2, 32);
+            ctx.bezierCurveTo(2, 11.5, 11.5, 2, 32, 2);
+            ctx.fill();
         }
-        ctx.fillStyle = "#2A2F5B";
+        ctx.fillStyle = mono ? logo.color : shade(11, 35, ["#FFD681", "#FF8A4C", "#EE4B6A"]);
         ctx.beginPath();
-        ctx.roundedRect(2, 2, 60, 60, 14, 14);
+        ctx.arc(32, 24.5, 13.5, 0, 2 * Math.PI);
         ctx.fill();
-        layer(15.5, 26, 23, "#F0664F");
-        layer(15.5, 26, 15.3, "#FFA552");
-        layer(15.5, 26, 7.7, "#FFE6AA");
+        ctx.fillStyle = mono ? logo.color : "#4A5192";
+        ctx.globalAlpha = mono ? 0.5 : 1;
+        sheet(mono ? 46 : 44);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        // The upper sheet, with a gap around it.
+        sheet(35.5);
+        ctx.lineWidth = mono ? 6 : 3;
+        ctx.strokeStyle = "#191C3B";
+        ctx.globalCompositeOperation = mono ? "destination-out" : "source-over";
+        ctx.stroke();
+        ctx.globalCompositeOperation = "source-over";
+        ctx.fillStyle = mono ? logo.color : "#8A93DE";
+        ctx.fill();
     }
     Accessible.ignored: true
 }
