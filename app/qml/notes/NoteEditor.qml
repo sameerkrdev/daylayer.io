@@ -13,7 +13,6 @@ Item {
     id: root
 
     required property NotesBackend backend
-    required property bool compact
     required property var handleKey // function(event): bool
     required property var barFormats // [{id, title, icon, keys}] for the bar over chosen words.
     property bool previewing: false
@@ -116,10 +115,10 @@ Item {
         id: page
 
         readonly property int before: 60 // Room for the handles or the line numbers.
-        readonly property int after: root.compact ? Tokens.padLarge : 40
+        readonly property int after: 40
         readonly property real room: width - before - after
         // About as wide as lines read well, unless the page is set to be wide.
-        readonly property real column: root.isPage && !root.compact && !root.look.wide ? Math.min(720, room) : room
+        readonly property real column: root.isPage && !root.look.wide ? Math.min(720, room) : room
 
         // Keeps the cursor in view while typing.
         function follow(r) {
@@ -180,7 +179,7 @@ Item {
         Row {
             id: head
 
-            visible: !root.compact && root.isPage && !root.backend.locked && root.backend.path === ""
+            visible: root.isPage && !root.backend.locked && root.backend.path === ""
             x: editor.x
             y: Tokens.space
             height: 28
@@ -202,7 +201,7 @@ Item {
             id: editor
 
             x: page.before + (root.wraps ? Math.max(0, (page.room - page.column) / 2) : 0)
-            y: root.compact ? Tokens.space : 36
+            y: 36
             width: root.wraps ? page.column : Math.max(page.room, contentWidth)
             height: Math.max(page.height - y - links.height, contentHeight)
             textFormat: TextEdit.PlainText
@@ -706,7 +705,8 @@ Item {
         readonly property rect from: visible ? editor.positionToRectangle(editor.selectionStart) : Qt.rect(0, 0, 0, 0)
         readonly property point place: visible ? Qt.point(editor.x + from.x - page.contentX, editor.y + from.y - page.contentY) : Qt.point(0, 0)
 
-        visible: !root.compact && root.isPage && page.visible && !root.backend.locked && editor.activeFocus && editor.selectedText.trim() !== "" && !press.active
+        radius: 8
+        visible: root.isPage && page.visible && !root.backend.locked && editor.activeFocus && editor.selectedText.trim() !== "" && !press.active
         x: Math.max(Tokens.space, Math.min(page.width - width - Tokens.space, place.x))
         y: place.y - height - 6 >= 0 ? place.y - height - 6 : Math.min(page.height - height, place.y + from.height + 6)
         width: barRow.implicitWidth + 2 * Tokens.space
@@ -716,6 +716,19 @@ Item {
 
             anchors.centerIn: parent
 
+            IconButton {
+                height: 30
+                text: qsTr("Turn into")
+                label: text
+                activeFocusOnTab: false
+                onActivated: root.turnMenuWanted(mapToItem(null, 0, height))
+            }
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: 1
+                height: 18
+                color: Tokens.border
+            }
             Repeater {
                 model: root.barFormats.filter(format => root.formatted.includes(format.id))
 
@@ -728,12 +741,6 @@ Item {
                     activeFocusOnTab: false
                     onActivated: root.formatWanted(modelData.id)
                 }
-            }
-            IconButton {
-                height: 30
-                text: qsTr("Turn into")
-                activeFocusOnTab: false
-                onActivated: root.turnMenuWanted(mapToItem(null, 0, height))
             }
         }
     }

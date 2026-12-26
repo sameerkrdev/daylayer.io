@@ -269,6 +269,7 @@ private:
     bool keepDraft();
     void dropDraft();
     void writeOutside(core::TextEncoding encoding);
+    bool autoSave();
     void closeNow(int index);
     void afterTabs();
 

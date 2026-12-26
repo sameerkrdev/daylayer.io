@@ -94,7 +94,7 @@ Notes::Notes(QQmlEngine& engine, Companion& companion, QObject* parent)
         if (outsidePath().isEmpty()) {
             flush();
         } else {
-            keepDraft();
+            autoSave();
         }
         describe();
     });
@@ -207,8 +207,12 @@ void Notes::raise(const QString& activationToken) {
         // Qt's Wayland plugin consumes and clears this variable in requestActivate().
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
     }
-    m_raise = (m_raise || !m_window->isVisible()) && m_window->property("compact").toBool();
-    m_window->show();
+    m_raise = (m_raise || !m_window->isVisible()) && m_window->property("onTop").toBool();
+    if (m_window->property("maximised").toBool()) {
+        m_window->showMaximized(); // show() would make it smaller.
+    } else {
+        m_window->show();
+    }
     m_window->raise();
     m_window->requestActivate();
 }
@@ -442,7 +446,7 @@ bool Notes::leave() {
         if (!flush() && m_tabs.current().draft.isEmpty()) {
             return false;
         }
-    } else if (m_unsaved && !keepDraft()) {
+    } else if (!autoSave()) {
         return false;
     }
     const QString name = QFileInfo(file()).fileName();
@@ -505,7 +509,7 @@ void Notes::load(int cursor) {
                    true);
     } else if (lost) {
         setMessage(tr("This file is gone or cannot be read any more."));
-    } else if (m_unsaved && tab.path.isEmpty()) {
+    } else if (m_unsaved) {
         m_save.start(kSaveDelay); // Perhaps it can be saved now.
     }
     watch();

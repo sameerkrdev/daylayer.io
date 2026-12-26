@@ -320,7 +320,17 @@ const GLOBAL_ACTIONS = {
     // The same for the AI chat window, whose title ends as app/qml/ai/ChatWindow.qml sets it.
     'chat-above': () => chatWindows().forEach(w => w.make_above()),
     'chat-below': () => chatWindows().forEach(w => w.unmake_above()),
+    // The frozen screen of a capture, over windows that are kept above; below for a file dialog.
+    'capture-above': () => captureWindows().forEach(w => w.make_above()),
+    'capture-below': () => captureWindows().forEach(w => w.unmake_above()),
 };
+
+// The titles are the ones that CaptureOverlay.qml and RulerOverlay.qml in app/qml/capture/ set.
+function captureWindows() {
+    return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
+        w => w.get_wm_class() === DAYLAYER &&
+            ['Daylayer capture', 'Daylayer ruler'].includes(w.get_title()));
+}
 
 function chatWindows() {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(

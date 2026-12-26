@@ -21,9 +21,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Shortcuts for desktops and gestures: both pages in Settings list their commands with a field for keys, and **Add them** sets ready-made ones that are free. They work with the Windows feature off too. Needs the GNOME extension.
 - Twelve more dark themes in the Theme gallery: Midnight, Deep sea, Pine forest, Slate, Indigo ink, Espresso, Wine cellar, Desert night, Neon arcade, Storm, Aubergine and Sunset strip.
 - Icons in the top bar for single features, each with a small menu, where the desktop has a place for such icons: clipboard (click a copy to paste it), notes, monitor and calendar where these features are on, and, when you turn them on, screenshots, Customise, focus time, AI and widgets. The switch is on each feature's page.
-- Notes is a new window with two sizes: a full one with all pages at its side, tabs and a status line, and the small one from before (F11 changes it). Pages can hold other pages and link to each other with `[[`. New pages can be to-do lists, Markdown, plain text, code or JSON, or start from a template. Not tested by hand.
+- Notes is a new window with all pages at its side, tabs and a status line. Pages can hold other pages and link to each other with `[[`. New pages can be to-do lists, Markdown, plain text, code or JSON, or start from a template. Not tested by hand.
 - Notes: Markdown's signs show only where you type, unless you turn them on. Tables, coloured boxes, folding, pictures in their place, a handle to move blocks, icons, a preview, and find and replace. Not tested by hand.
-- Notes opens and saves any text file (Ctrl+O, Ctrl+S, dropping a file, or `daylayer notes <file>`), with its encoding and line ends. Changes you have not saved come back after a restart. Not tested by hand.
+- Notes opens and saves any text file (Ctrl+O, Ctrl+S, dropping a file, or `daylayer notes <file>`), with its encoding and line ends. Changes that could not be saved come back after a restart. Not tested by hand.
 - Customise (off at first; Settings, Customise): a window to change how the desktop looks. Six ready looks, your own ones, and looks as files; mode, accent, Night Light, wallpaper, slideshow and gradients; the dock; the top bar; blur; themes, fonts and title bars. Changes take effect at once, Ctrl+Z undoes them, and **Put everything back** restores what was there before. The top bar, blur, the dock's corners and growing icons, shell themes and animation speed need the GNOME extension. Not tested by hand yet.
 - Dark mode can follow the sun, worked out on this computer from a city you type. Not tested by hand yet.
 - Windows by mouse (off until you turn on **Arrange windows by mouse** in Settings, Windows): places come at every side of the screen while you drag, the free places show live pictures of your other windows, the right mouse button shows your layout, title bars have places in their menu, and an icon in the top bar chooses layouts, one for each desktop if you like. Also layouts to export and import, a layout editor that splits with a click, and a border with your own colour. Not tested by hand yet.
@@ -195,6 +195,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Screenshots: Daylayer's palette can be in the picture. Open it and press the screenshot keys. Before, it was always hidden first. The same goes for the keys that record, copy text or measure.
+- Notes: one window that looks the same at any size, with the list of pages, tabs and all buttons. The small window with its own layout is gone; its button and F11 now maximise the whole window, or restore it. There is a button to minimise it too.
+- Notes: files opened from other folders save themselves while you type, as pages do. If another program changed the file, Notes still asks first.
+- Notes: a **File** menu: new, open, save, save as, close, and open a closed tab again.
+- Notes: no fixed bar of formats. Select text for a bar right over it, or type `/`.
+- Notes no longer stays over the window you work in. To have that back, turn on **Keep the window over the others** in Settings, Notes.
+- Screenshots, recordings and the ruler: windows that stay over others, such as Notes when you keep it there, no longer cover the frozen screen, so you can select them. Needs the GNOME extension; log out and in once after the update.
 - Gestures: swiping down with no overview open no longer leaves GNOME's overview half open. Quick short swipes count, and so do swipes that the touchpad takes for a pinch, unless a pinch has an action.
 - Desktop widgets: while you edit the widgets, a click on a sticky note writes in it instead of opening a menu (the menu is on a right-click or the Menu key).
 - Desktop widgets: one that needs something chosen first, such as a place or a folder, has a "Choose" button that opens its settings. The gallery is no longer behind the dock, and the text of a note starts at its top.

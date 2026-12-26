@@ -11,7 +11,6 @@ Item {
     id: root
 
     required property NotesBackend backend
-    required property bool compact
     readonly property NoteViewBackend view: backend.view
     readonly property bool isPage: ["page", "tasks", "markdown"].includes(backend.kind)
     signal placeWanted(int position)
@@ -20,7 +19,7 @@ Item {
     signal actionsWanted
     signal lineWanted
 
-    height: compact ? 52 : 40
+    height: 40
 
     // A word at the foot that does something.
     component Word: Rectangle {
@@ -76,8 +75,7 @@ Item {
             if (root.backend.message !== "")
                 return root.backend.message;
             const parts = [];
-            if (!root.compact)
-                parts.push(qsTr("Line %1, column %2").arg(root.view.line).arg(root.view.column));
+            parts.push(qsTr("Line %1, column %2").arg(root.view.line).arg(root.view.column));
             if (root.view.chosen > 0)
                 parts.push(qsTr("%1 chosen").arg(root.view.chosen));
             parts.push(root.view.words === 1 ? qsTr("1 word") : qsTr("%1 words").arg(root.view.words));
@@ -95,7 +93,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            enabled: !root.compact && root.backend.message === ""
+            enabled: root.backend.message === ""
             cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: root.lineWanted()
         }
@@ -114,7 +112,7 @@ Item {
             onActivated: root.placeWanted(root.view.mistakeAt)
         }
         Word {
-            visible: root.backend.kind === "json" && root.view.mistake === "" && !root.compact
+            visible: root.backend.kind === "json" && root.view.mistake === ""
             text: qsTr("No mistakes")
             onActivated: root.typeWanted()
         }
@@ -149,25 +147,22 @@ Item {
             }
         }
         Word {
-            visible: !root.compact
             text: Preferences.notesZoom + " %"
             label: qsTr("Text size %1. Back to normal").arg(text)
             onActivated: root.zoomWanted()
         }
         Word {
-            visible: !root.compact && !root.isPage
+            visible: !root.isPage
             text: root.backend.lineEnds
             label: qsTr("Line ends: %1").arg(text)
             onActivated: root.actionsWanted()
         }
         Word {
-            visible: !root.compact
             text: root.backend.encoding
             label: qsTr("Encoding: %1").arg(text)
             onActivated: root.actionsWanted()
         }
         Word {
-            visible: !root.compact
             text: ({
                     page: qsTr("Page"),
                     tasks: qsTr("To-do"),

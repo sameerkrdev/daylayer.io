@@ -169,7 +169,8 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
                 if (m_granting) {
                     // The permission capture still shows the palette; take the real one without it.
                     m_granting = false;
-                    captureAfterPaletteHides();
+                    m_palette.hide();
+                    captureSoon();
                     return;
                 }
                 showOverlays(image);
@@ -217,7 +218,7 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
     m_mode = mode;
     m_activationToken = activationToken;
     if (platform::ScreenshotPortal::isAllowed(m_appId)) {
-        captureAfterPaletteHides();
+        captureSoon();
         return;
     }
     // GNOME shows its one-time permission dialog only while a Daylayer window has focus.
@@ -261,9 +262,11 @@ void CaptureController::requestPermission() {
     m_screenshot.capture();
 }
 
-void CaptureController::captureAfterPaletteHides() {
-    m_palette.hide();
+// A palette that was open when the shortcut came stays for the picture; one that ran the command
+// closes by itself meanwhile.
+void CaptureController::captureSoon() {
     if (m_mode == Mode::Ask) {
+        m_palette.hide(); // First, so that it is not shown again afterwards.
         const QList<QWindow*> windows = QGuiApplication::topLevelWindows();
         for (QWindow* window : windows) {
             if (window->isVisible()) {
@@ -332,6 +335,12 @@ void CaptureController::showOverlays(const QImage& desktop) {
             qWarning("Capture overlay failed: %s", qPrintable(component.errorString()));
             continue;
         }
+        // GNOME knows the window only once it has shown it.
+        connect(window, &QWindow::activeChanged, window, [window] {
+            if (window->isActive()) {
+                Companion::keepCaptureAbove(true);
+            }
+        });
         window->setScreen(screens.at(i));
         window->showFullScreen();
         if (i == 0) {
@@ -339,6 +348,7 @@ void CaptureController::showOverlays(const QImage& desktop) {
         }
         m_overlays.append(window);
     }
+    m_palette.hide(); // It is in the frozen frame, and must not be in a recording.
     if (m_overlays.isEmpty()) {
         m_busy = false;
         if (m_mode == Mode::Ask) {
@@ -849,6 +859,7 @@ void CaptureController::makeGif(const QString& video) {
 }
 
 void CaptureController::chooseImage(int screen) {
+    Companion::keepCaptureAbove(false); // Until it is active again; the dialog must be over it.
     platform::chooseFile(
         this, tr("Add image"), false,
         [this, screen](const QUrl& url) { emit imageChosen(screen, url); },

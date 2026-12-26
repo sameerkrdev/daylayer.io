@@ -945,6 +945,14 @@ void Companion::knows(const QString& method, QObject* context,
     });
 }
 
+void Companion::keepCaptureAbove(bool above) {
+    if (isRunning()) {
+        QDBusMessage call = companionCall(u"Do"_s);
+        call << 0U << (above ? u"capture-above"_s : u"capture-below"_s);
+        QDBusConnection::sessionBus().asyncCall(call);
+    }
+}
+
 void Companion::skipFlash() {
     if (isRunning()) {
         QDBusConnection::sessionBus().asyncCall(companionCall(u"SkipFlash"_s));

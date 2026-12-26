@@ -50,7 +50,7 @@ Fast plain-text editor and lightweight structured local productivity system.
 | NOT-040 | P2 | note-to-workflow links |
 | NOT-041 | P2 | optional user-controlled backup/sync |
 | NOT-042 | P2 | no full Notion database/collaboration parity promised |
-| NOT-050 | P0 | one notes window that a command or its keys show and hide; it remembers its size and the last note, and stays over other windows where the desktop allows |
+| NOT-050 | P0 | one notes window that a command or its keys show and hide; it remembers its size and the last note, and stays over other windows if the user turns that on (off since 2026-12-27) and the desktop allows |
 | NOT-051 | P0 | notes as Markdown files in a folder the user can choose; saved while typing, atomically; files changed elsewhere are read again and a conflict keeps both versions |
 | NOT-052 | P0 | list of all notes, search in titles and texts |
 | NOT-053 | P0 | pin up to nine notes, Ctrl+1 to Ctrl+9 open them |
@@ -78,8 +78,8 @@ Fast plain-text editor and lightweight structured local productivity system.
 | NOT-090 | P1 | Markdown's signs show only in the line with the cursor, faint; a setting shows them always |
 | NOT-091 | P1 | types of pages: page, to-do list, Markdown, plain text, code and JSON; a page can be turned into another type |
 | NOT-092 | P2 | an emoji as the icon of a page |
-| NOT-093 | P1 | two sizes of the window: a full one, and the small one that stays over others |
-| NOT-094 | P1 | a list of all pages at the side of the full window, with search, pinned pages and the tree |
+| NOT-093 | P1 | one window that looks the same at any size; a button and F11 fill the screen (until 2026-12-27 a small one with its own layout as well) |
+| NOT-094 | P1 | a list of all pages at the side of the window, with search, pinned pages and the tree |
 | NOT-095 | P2 | what is under a heading or list item can be folded away |
 | NOT-096 | P2 | coloured note, tip and warning boxes, written as `> [!note]` |
 | NOT-097 | P1 | a status line with line, column, words, characters, zoom, line ends, encoding and type |
@@ -137,10 +137,10 @@ Fast plain-text editor and lightweight structured local productivity system.
 - **Types.** The type follows from the file's ending and its text: a Markdown file with a title at most and tasks besides is a to-do list. Only how a page is shown (type, font, width, lock) is kept in the settings, by its path. No text is ever kept there.
 - **Names.** A new page is a file named after its date once it has text. It gets its first line as name when the user leaves it, once.
 - **Saving pages.** At most a second after typing, on leaving the page, on closing and on quitting, with `QSaveFile`. Before each save the file is compared with what Daylayer last read. If it differs, it is copied to `<name> (conflict <date>).md` first; if that fails, nothing is written. A change in the few milliseconds between comparing and writing is not seen.
-- **Other files** (any text file up to 4 MiB) are written only when the user saves them. Changes are kept in a private draft in `~/.local/share/daylayer/note-drafts` until they are saved or thrown away, also after a restart. If the file changed meanwhile, Daylayer asks which text to keep.
+- **Other files** (any text file up to 4 MiB) save themselves like pages do, since 2026-12-27, but only while the file is as Daylayer last read it. If another program changed it, it is gone, it cannot be written, or its encoding lacks a character, the changes are kept in a private draft in `~/.local/share/daylayer/note-drafts`, also after a restart, until the user saves or drops them. If the file changed meanwhile, Daylayer asks which text to keep.
 - **Encodings.** UTF-8 with or without a mark, UTF-16 with a mark, and Latin-1 for what is not valid UTF-8. New lines get the line end the file uses most. Files with zero bytes, or that would not come out the same when written again, are refused. A text with signs the editor cannot hold is shown but can only be read.
 - **Editing.** Plain text in a `TextEdit`. `app/note_highlighter.cpp` styles it and makes signs tiny and clear, `app/note_view.cpp` finds what is drawn around it, and `app/qml/notes/NoteEditor.qml` draws that. The rules are in `core/notes/`; they cover what the menus offer, not all of CommonMark.
-- **Over other windows.** GNOME Wayland lets only its Shell extensions do that: the companion's `notes-above`, for the small window. X11 takes Qt's flag. Elsewhere on Wayland, and without the companion, the user chooses it in the window's menu.
+- **Over other windows.** GNOME Wayland lets only its Shell extensions do that: the companion's `notes-above`, only while **Keep the window over the others** is on. X11 takes Qt's flag. Elsewhere on Wayland, and without the companion, the user chooses it in the window's menu.
 - **Pictures** of this computer show in the text when they are alone on their line, else in a row under it: PNG, JPEG, GIF, WebP and BMP. Web pictures are never fetched. Links open on Ctrl+click only, also in the preview.
 
 Limits: undo does not reach over a change of tab, a renamed page or a change of its links. Table columns are lined up by characters, so wide signs such as Chinese ones are a little off. The trash of other drives is not listed. There is no printing (the build has no Qt Print Support), no entry in the desktop's "Open with" menu, no database views, no comments and no sync.

@@ -128,6 +128,7 @@ void Notes::closeTab(int index) {
         }
         return;
     }
+    autoSave();
     if (!m_unsaved) {
         closeNow(index);
         return;
@@ -300,6 +301,26 @@ void Notes::writeOutside(core::TextEncoding encoding) {
     watch();
     describe();
     setMessage(tr("Saved."));
+}
+
+// Saves the open file without a question. Where that needs one (another program changed the file,
+// it is gone, or its encoding lacks a character), only the draft is written. False when the text
+// can be kept nowhere.
+bool Notes::autoSave() {
+    if (!m_unsaved) {
+        return true;
+    }
+    const core::NoteTab& tab = m_tabs.current();
+    const QString now = fileHash(tab.path);
+    if (m_inexact || !m_question.isEmpty() || now.isEmpty() || now != tab.hash ||
+        !core::encodeText(core::withLineEnds(m_disk.raw, m_text), m_disk.encoding)) {
+        return keepDraft();
+    }
+    writeOutside(m_disk.encoding);
+    if (!m_unsaved) {
+        setMessage({}); // "Saved." after every word would be in the way.
+    }
+    return !m_unsaved || !tab.draft.isEmpty();
 }
 
 void Notes::saveAs() {

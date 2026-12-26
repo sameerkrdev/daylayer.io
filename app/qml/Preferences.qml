@@ -245,10 +245,8 @@ Settings {
 
     // Notes (settings/NotesSettings.qml, notes/NotesWindow.qml).
     property string notesFolder: "" // Empty: Documents/Daylayer Notes.
-    property bool notesCompact: false // The small window over the others.
-    property int notesWidth: 420 // The small window's size, as it was last.
-    property int notesHeight: 560
-    property int notesFullWidth: 1000
+    property bool notesOnTop: false // The window stays over the others.
+    property int notesFullWidth: 1000 // The window's size, as it was last.
     property int notesFullHeight: 680
     property bool notesSidebar: true
     property int notesSidebarWidth: 240

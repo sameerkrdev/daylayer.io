@@ -41,14 +41,14 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "fullscreen"
-                title: qsTr("Small window")
-                description: qsTr("Stays over the other windows. Off gives the full one, with all pages at its side. F11 in the window changes it too.")
+                icon: "layers"
+                title: qsTr("Keep the window over the others")
+                description: qsTr("Also while you work in another window. On GNOME it needs Daylayer's extension.")
 
                 Toggle {
-                    checked: Preferences.notesCompact
-                    label: qsTr("Small window")
-                    onToggled: value => Preferences.notesCompact = value
+                    checked: Preferences.notesOnTop
+                    label: qsTr("Keep the window over the others")
+                    onToggled: value => Preferences.notesOnTop = value
                 }
             }
             SettingRow {

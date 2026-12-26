@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The notes window (see notes.h) in two sizes: the full one with all pages at its side, tabs and a
-// line at the foot, and the small one that stays over other windows. This file has the keys, the
-// menus and what holds the parts together; the parts are in NotesSidebar, NotesTabs, NoteEditor,
+// The notes window (see notes.h): all pages at its side, tabs, the text and a line at the foot, the
+// same at any size. This file has the keys, the menus and what holds the parts together; the parts are in NotesSidebar, NotesTabs, NoteEditor,
 // NotesFind, NotesStatus and NotesQuestion.
 // Ctrl+K lists every action with its keys. The text keeps the keyboard, but in the list of pages.
 // GNOME finds the window by its title to keep it over the others, so the title is not translated.
@@ -15,19 +14,17 @@ Window {
 
     required property NotesBackend backend
     readonly property NoteViewBackend view: backend.view
-    readonly property bool compact: Preferences.notesCompact // Notes::raise() reads it.
-    property bool browsing: false // The small window shows all pages.
-    property bool maximised: false
-    property bool switching: false // Between the two sizes: nothing to remember.
+    readonly property bool onTop: Preferences.notesOnTop // Notes::raise() reads it.
+    property bool maximised: false // And this.
     property int slashFrom: -1 // Where the sign of the open menu at the cursor is.
     property string slashSign: "/" // Or ":" for emoji, or "[[" for a page.
     property int leftLink: -1 // The "[[" whose menu was closed with Escape.
     property var menuRun: null // What the open menu does with the chosen id.
     property point menuPlace: Qt.point(-1, -1) // Where the menu is; at the foot when it is negative.
     readonly property string slashWord: slashFrom >= 0 && editor.text.cursorPosition >= slashFrom + slashSign.length ? editor.text.getText(slashFrom + slashSign.length, editor.text.cursorPosition) : ""
-    readonly property bool sidebarShown: !compact && Preferences.notesSidebar
+    readonly property bool sidebarShown: Preferences.notesSidebar
     readonly property bool isPage: editor.isPage
-    // What the bar, the "/" menu and the keys do; ids are those of core::formatNote().
+    // What the bar over chosen words, the "/" menu and the keys do; ids are those of core::formatNote().
     readonly property var formats: [
         {
             id: "plain",
@@ -225,7 +222,6 @@ Window {
             keys: "Ctrl+L"
         }
     ]
-    readonly property var barFormats: ["heading2", "bold", "italic", "strike", "code", "link", "bullets", "numbers", "tasks", "quote"]
     readonly property var turnFormats: ["plain", "heading1", "heading2", "heading3", "tasks", "bullets", "numbers", "quote", "callout-note", "callout-tip", "callout-warning", "codeBlock"]
     // Every action, for Ctrl+K and the keys. Those whose last word is false do nothing here.
     readonly property var actions: {
@@ -279,11 +275,11 @@ Window {
             list.push(...formats.map(format => Object.assign({}, format, {
                     section: qsTr("Blocks and words")
                 })));
-        add("full", compact ? qsTr("Full window") : qsTr("Small window over the others"), "fullscreen", "F11", qsTr("Look"));
-        add("sidebar", qsTr("Show or hide the list of pages"), "sidebar", "Ctrl+\\", qsTr("Look"), !compact);
+        add("full", maximised ? qsTr("Restore the window") : qsTr("Maximise the window"), "fullscreen", "F11", qsTr("Look"));
+        add("sidebar", qsTr("Show or hide the list of pages"), "sidebar", "Ctrl+\\", qsTr("Look"));
         add("preview", editor.previewing ? qsTr("Without the preview") : qsTr("Preview"), "monitor", "Ctrl+Shift+M", qsTr("Look"), isPage);
         add("signs", Preferences.notesSigns ? qsTr("Hide the Markdown signs") : qsTr("Show the Markdown signs"), "heading", "", qsTr("Look"), isPage);
-        add("wide", backend.look.wide ? qsTr("Lines as wide as they read well") : qsTr("Lines as wide as the window"), "width", "", qsTr("Look"), isPage && !compact);
+        add("wide", backend.look.wide ? qsTr("Lines as wide as they read well") : qsTr("Lines as wide as the window"), "width", "", qsTr("Look"), isPage);
         add("small", backend.look.small ? qsTr("Normal text on this page") : qsTr("Small text on this page"), "text", "", qsTr("Look"));
         add("font", qsTr("Font of this page…"), "text", "", qsTr("Look"), !editor.isCode);
         add("wrap", Preferences.notesWrap ? qsTr("Long lines go on to the right") : qsTr("Wrap long lines"), "width", "Alt+Z", qsTr("Look"), !isPage);
@@ -310,7 +306,6 @@ Window {
     function run(id: string): void {
         const text = editor.text, part = id.split("-");
         const tab = backend.tab, count = backend.tabs.length;
-        browsing = false;
         editor.focusText();
         switch (id) {
         case "new":
@@ -393,7 +388,7 @@ Window {
             openBlock(text.cursorPosition, editor.cursorPlace());
             break;
         case "full":
-            switchSize();
+            maximise();
             break;
         case "sidebar":
             Preferences.notesSidebar = !Preferences.notesSidebar;
@@ -466,38 +461,17 @@ Window {
     }
 
     // The full window has all pages at its side; in the small one they take its place.
-    function browse(on: bool): void {
-        browsing = on && compact;
-        if (!on) {
-            editor.focusText();
-            return;
-        }
-        if (!compact)
-            Preferences.notesSidebar = true;
+    function browse(): void {
+        Preferences.notesSidebar = true;
         sidebar.start();
     }
-    function switchSize(): void {
-        keepSize();
-        Preferences.notesCompact = !Preferences.notesCompact;
-    }
     function keepSize(): void {
-        if (maximised || switching)
+        if (maximised)
             return;
-        if (compact) {
-            Preferences.notesWidth = width;
-            Preferences.notesHeight = height;
-        } else {
-            Preferences.notesFullWidth = width;
-            Preferences.notesFullHeight = height;
-        }
-    }
-    function takeSize(): void {
-        width = compact ? Preferences.notesWidth : Preferences.notesFullWidth;
-        height = compact ? Preferences.notesHeight : Preferences.notesFullHeight;
+        Preferences.notesFullWidth = width;
+        Preferences.notesFullHeight = height;
     }
     function maximise(): void {
-        if (compact)
-            return;
         keepSize();
         if (maximised)
             showNormal();
@@ -515,6 +489,10 @@ Window {
     }
     function openTypes(place: point, stem: string): void {
         openMenu(backend.types(), qsTr("New page"), type => backend.create(type, stem), place);
+    }
+    function openFileMenu(place: point): void {
+        const ids = ["new", "newType", "open", "save", "saveAs", "close", "reopen"];
+        openMenu(actions.filter(action => ids.includes(action.id)), qsTr("File"), id => run(id), place);
     }
     function openTurnInto(): void {
         openMenu(backend.types().filter(type => !type.id.startsWith("template-") && !type.id.startsWith("note-")), qsTr("Turn into"), type => backend.turnInto(type));
@@ -618,7 +596,7 @@ Window {
         const control = (event.modifiers & Qt.ControlModifier) !== 0;
         const id = actionFor(event);
         if (id === "browse") {
-            browse(!browsing);
+            browse();
             return true;
         }
         if (id !== "") {
@@ -626,7 +604,6 @@ Window {
             return true;
         }
         if (control && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier)) && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
-            browse(false);
             backend.openPinned(event.key - Qt.Key_0);
             return true;
         }
@@ -653,10 +630,7 @@ Window {
         return false;
     }
     function takeKeys(): void {
-        if (browsing)
-            sidebar.takeKeys();
-        else
-            editor.focusText();
+        editor.focusText();
     }
 
     function editorKey(event, plain: bool): bool {
@@ -765,40 +739,41 @@ Window {
     }
 
     title: "Daylayer Notes"
-    minimumWidth: compact ? 380 : 680
-    minimumHeight: compact ? 320 : 420
-    flags: compact ? Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint : Qt.Window | Qt.FramelessWindowHint
+    minimumWidth: 680
+    minimumHeight: 420
+    width: 1000
+    height: 680
+    flags: Qt.Window | Qt.FramelessWindowHint | (onTop ? Qt.WindowStaysOnTopHint : 0)
     color: "transparent"
     visible: false
 
     onSlashFromChanged: if (slashFrom < 0)
         slashMenu.visible = false
-    // GNOME gives a window its size and its place over others when it is shown.
-    onCompactChanged: {
-        const shown = visible;
-        switching = shown; // Until it is there again.
-        browsing = false;
-        if (maximised) {
-            showNormal();
-            visible = shown;
+    // GNOME gives a window its place over others when it is shown.
+    Connections {
+        function onNotesOnTopChanged() {
+            if (root.visible)
+                root.backend.showAgain();
         }
-        takeSize();
-        if (shown)
-            backend.showAgain();
+
+        target: Preferences
     }
-    onVisibilityChanged: if (visibility !== Window.Hidden)
+
+    onVisibilityChanged: if (visibility !== Window.Hidden && visibility !== Window.Minimized)
         maximised = visibility === Window.Maximized
     onVisibleChanged: {
         if (visible) {
-            switching = false;
-            browse(false);
+            editor.focusText();
             return;
         }
         menu.visible = false;
         slashFrom = -1;
         keepSize();
     }
-    Component.onCompleted: takeSize()
+    Component.onCompleted: {
+        width = Preferences.notesFullWidth;
+        height = Preferences.notesFullHeight;
+    }
 
     Connections {
         function onLoaded() {
@@ -856,7 +831,6 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
 
                 IconButton {
-                    visible: !root.compact
                     icon: "sidebar"
                     checked: root.sidebarShown
                     label: qsTr("List of pages (Ctrl+\\)")
@@ -877,9 +851,14 @@ Window {
                     activeFocusOnTab: false
                     onActivated: root.backend.forward()
                 }
+                IconButton {
+                    text: qsTr("File")
+                    label: text
+                    activeFocusOnTab: false
+                    onActivated: root.openFileMenu(mapToItem(null, 0, height))
+                }
             }
             NotesTabs {
-                visible: !root.compact
                 x: Math.max(headLeft.x + headLeft.width, root.sidebarShown ? sidebar.width : 0) + Tokens.space
                 width: Math.max(0, headRight.x - x - 40) // Some room to take the window at.
                 height: parent.height
@@ -891,22 +870,6 @@ Window {
                 }
                 onClosed: index => root.backend.closeTab(index)
                 onMoved: (from, to) => root.backend.moveTab(from, to)
-            }
-            Text {
-                visible: root.compact
-                anchors.left: headLeft.right
-                anchors.right: headRight.left
-                anchors.margins: Tokens.padSmall
-                anchors.verticalCenter: parent.verticalCenter
-                horizontalAlignment: Text.AlignHCenter
-                text: root.browsing ? qsTr("All pages") : (root.backend.icon !== "" ? root.backend.icon + " " : "") + (root.backend.title || qsTr("New page")) + (root.backend.unsaved ? " •" : "")
-                color: Tokens.muted
-                font.pointSize: Tokens.textHint
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
             }
             Row {
                 id: headRight
@@ -925,31 +888,28 @@ Window {
                     onActivated: root.run("pin")
                 }
                 IconButton {
-                    visible: root.compact
-                    icon: "search"
-                    checked: root.browsing
-                    label: qsTr("All pages (Ctrl+P)")
-                    activeFocusOnTab: false
-                    onActivated: root.browse(!root.browsing)
-                }
-                IconButton {
                     icon: "plus"
                     label: qsTr("New page (Ctrl+N)")
                     activeFocusOnTab: false
                     onActivated: root.run("new")
                 }
                 IconButton {
-                    visible: !root.compact
                     icon: "layers"
                     label: qsTr("New page of a type (Ctrl+Shift+N)")
                     activeFocusOnTab: false
                     onActivated: root.openTypes(mapToItem(null, 0, height), "")
                 }
                 IconButton {
-                    icon: "fullscreen"
-                    label: root.compact ? qsTr("Full window (F11)") : qsTr("Small window over the others (F11)")
+                    icon: "minus"
+                    label: qsTr("Minimise")
                     activeFocusOnTab: false
-                    onActivated: root.switchSize()
+                    onActivated: root.showMinimized()
+                }
+                IconButton {
+                    icon: "fullscreen"
+                    label: root.maximised ? qsTr("Restore (F11)") : qsTr("Maximise (F11)")
+                    activeFocusOnTab: false
+                    onActivated: root.maximise()
                 }
                 IconButton {
                     icon: "close"
@@ -964,20 +924,19 @@ Window {
             id: sidebar
 
             backend: root.backend
-            visible: root.sidebarShown || root.browsing
-            details: root.compact
+            visible: root.sidebarShown
             menuKey: root.menuKey
             anchors.top: head.bottom
             anchors.bottom: parent.bottom
-            width: root.compact ? parent.width : Math.max(180, Math.min(420, Preferences.notesSidebarWidth))
+            width: Math.max(180, Math.min(420, Preferences.notesSidebarWidth))
             onOpened: (file, newTab) => {
                 root.backend.open(file, newTab);
-                root.browse(false);
+                editor.focusText();
             }
-            onWentBack: root.browse(false)
+            onWentBack: editor.focusText()
             onCreateWanted: stem => {
                 root.backend.create("page", stem);
-                root.browse(false);
+                editor.focusText();
             }
             onTypesWanted: place => root.openTypes(place, "")
             onMenuWanted: (page, place) => {
@@ -996,14 +955,14 @@ Window {
                     switch (id) {
                     case "open":
                         root.backend.open(page.file, true);
-                        root.browse(false);
+                        editor.focusText();
                         break;
                     case "pin":
                         root.backend.togglePin(page.file);
                         break;
                     case "inside":
                         root.backend.create("page", isFile ? page.file.slice(0, -3) : page.stem);
-                        root.browse(false);
+                        editor.focusText();
                         break;
                     case "rename":
                         root.backend.askRename(which);
@@ -1035,10 +994,8 @@ Window {
         Item {
             id: middle
 
-            visible: !root.browsing
             anchors.top: head.bottom
-            anchors.bottom: pictures.visible ? pictures.top : (bar.visible ? bar.top : status.top)
-            anchors.bottomMargin: root.compact ? Tokens.padSmall : 0
+            anchors.bottom: pictures.visible ? pictures.top : status.top
             x: root.sidebarShown ? sidebar.width : 0
             width: parent.width - x - 1
 
@@ -1063,7 +1020,6 @@ Window {
                 id: editor
 
                 backend: root.backend
-                compact: root.compact
                 handleKey: root.handleKey
                 barFormats: root.formats
                 anchors.top: finder.visible ? finder.bottom : parent.top
@@ -1120,8 +1076,8 @@ Window {
         ListView {
             id: pictures
 
-            visible: !root.browsing && count > 0
-            anchors.bottom: bar.visible ? bar.top : status.top
+            visible: count > 0
+            anchors.bottom: status.top
             anchors.bottomMargin: Tokens.padSmall
             x: middle.x + Tokens.padLarge
             width: middle.width - 2 * Tokens.padLarge
@@ -1165,42 +1121,10 @@ Window {
             }
         }
 
-        // The small window has its formats at the foot, as there is little room beside the text.
-        Pill {
-            id: bar
-
-            visible: root.compact && !root.browsing && root.isPage
-            anchors.bottom: status.top
-            x: Tokens.padSmall
-            width: parent.width - 2 * x
-
-            Row {
-                anchors.centerIn: parent
-
-                Repeater {
-                    model: root.barFormats.map(id => root.formats.find(format => format.id === id))
-
-                    IconButton {
-                        required property var modelData
-
-                        width: Math.floor((bar.width - 2 * Tokens.padSmall) / root.barFormats.length)
-                        height: 30
-                        radius: height / 2
-                        icon: modelData.icon
-                        label: (modelData.id === "heading2" ? qsTr("Heading") : modelData.title) + " (" + modelData.keys + ")"
-                        activeFocusOnTab: false
-                        onActivated: root.run(modelData.id)
-                    }
-                }
-            }
-        }
-
         NotesStatus {
             id: status
 
-            visible: !root.browsing
             backend: root.backend
-            compact: root.compact
             anchors.bottom: parent.bottom
             x: middle.x
             width: middle.width
@@ -1276,7 +1200,7 @@ Window {
             y: below.y + height + Tokens.padSmall <= root.height ? below.y + Tokens.space : Math.max(Tokens.padSmall, below.y - editor.text.cursorRectangle.height - height - Tokens.space)
             searchable: false
             ownKeys: true
-            mostHeight: root.compact ? 210 : 320
+            mostHeight: 320
             onChosen: index => {
                 const id = actions[index].id, text = editor.text;
                 // The "]]" that may be there already goes too.

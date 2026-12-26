@@ -12,7 +12,6 @@ Item {
     id: root
 
     required property NotesBackend backend
-    property bool details: false // In the small window: when and what, under each title.
     property bool showsDeleted: false
     required property var menuKey // function(event): bool, for an open menu.
     // What the list shows; see refresh().
@@ -47,15 +46,8 @@ Item {
     function rowsOf(words: string): var {
         if (words !== "")
             return backend.find(words);
-        const about = ({});
-        if (details) {
-            for (const page of backend.find(""))
-                about[page.file] = page;
-        }
         const row = (page, section) => Object.assign({}, page, {
-                section,
-                details: about[page.file]?.details ?? "",
-                excerpt: about[page.file]?.excerpt ?? ""
+                section
             });
         return backend.pinnedPages().map(page => row(page, qsTr("Pinned"))).concat(backend.tree().map(page => row(page, qsTr("Pages"))));
     }
@@ -71,9 +63,6 @@ Item {
         } else {
             backend.toggleInside(page.stem);
         }
-    }
-    function takeKeys(): void {
-        search.forceActiveFocus();
     }
     function handleKey(event): bool {
         if (menuKey(event))
@@ -124,7 +113,6 @@ Item {
 
     onVisibleChanged: refresh()
     onShowsDeletedChanged: refresh()
-    onDetailsChanged: refresh()
 
     Connections {
         function onChanged() {
@@ -224,7 +212,7 @@ Item {
             required property var modelData
             required property int index
             readonly property bool headed: (modelData.section ?? "") !== "" && modelData.section !== root.rows[index - 1]?.section
-            readonly property string under: root.showsDeleted ? modelData.details : (root.details || search.text !== "" ? [modelData.pin > 0 ? "Ctrl+" + modelData.pin : "", modelData.details ?? "", modelData.excerpt ?? ""].filter(part => part !== "").join("  ·  ") : "")
+            readonly property string under: root.showsDeleted ? modelData.details : (search.text !== "" ? [modelData.pin > 0 ? "Ctrl+" + modelData.pin : "", modelData.details ?? "", modelData.excerpt ?? ""].filter(part => part !== "").join("  ·  ") : "")
             readonly property bool open: !root.showsDeleted && (modelData.file ?? "") !== "" && modelData.file === root.backend.file
             readonly property bool current: ListView.isCurrentItem && search.activeFocus
 

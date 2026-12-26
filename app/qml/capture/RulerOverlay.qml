@@ -38,7 +38,7 @@ Window {
         copied = true;
     }
 
-    title: qsTr("Daylayer ruler")
+    title: "Daylayer ruler" // The GNOME companion finds it by this.
     flags: Qt.FramelessWindowHint
     color: "black"
     onToleranceChanged: measure()

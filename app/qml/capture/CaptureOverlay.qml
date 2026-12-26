@@ -212,7 +212,7 @@ Window {
         root.controller.startScrolling(root.screenIndex, root.selection, automatic);
     }
 
-    title: qsTr("Daylayer capture")
+    title: "Daylayer capture" // The GNOME companion finds it by this.
     flags: Qt.FramelessWindowHint
     color: "black"
     onSelectionChanged: dimCanvas.requestPaint()

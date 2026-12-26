@@ -125,6 +125,8 @@ public:
     static void watchClipboard(bool on);
     // GNOME does not flash for the next screenshot.
     static void skipFlash();
+    // Puts the frozen screen of a capture over all windows, also those that are kept above.
+    static void keepCaptureAbove(bool above);
     // Lets the extension take these keys in place of the ones so far (ADR 0014); keysGrabbed()
     // follows.
     void grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts);

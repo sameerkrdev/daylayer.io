@@ -136,7 +136,7 @@ private:
     // Ends a picture for the AI and shows Daylayer's windows again.
     void giveToAi(const QImage& picture, const QString& problem = {});
     void requestPermission();
-    void captureAfterPaletteHides();
+    void captureSoon();
     void showOverlays(const QImage& desktop);
     void closeOverlays();
     void startCast();
