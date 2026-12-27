@@ -386,7 +386,6 @@ QList<PaletteItem> Launcher::dictationCommands() {
         PaletteItem result = item(id, title, u"icon:"_s + icon,
                                   {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
         result.keywords = {keywords};
-        result.kind = tr("Command");
         return result;
     };
     QList<PaletteItem> result;
@@ -398,7 +397,7 @@ QList<PaletteItem> Launcher::dictationCommands() {
                       });
     result << command(u"palette.dictate-note"_s, tr("Dictate a note"), u"pen"_s,
                       u"speech voice memo write down"_s, [this] {
-                          dictate({}, [](const QString& text) {
+                          dictate({}, [this](const QString& text) {
                               const QString problem = writeNote(text);
                               launch::notify(problem.isEmpty() ? tr("Added to your notes")
                                                                : tr("Not written down"),

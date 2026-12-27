@@ -108,7 +108,7 @@ They are set only when you turn on **Daylayer's shortcuts**, and you can change 
 | Super+Ctrl+M | Keyboard mode: a panel lists its keys |
 | Super+Ctrl+T | Tile all windows, on or off |
 | Super+Z, Super+Shift+Z | Choose a layout, edit this screen's layout |
-| Super+Ctrl+O | Your workspaces |
+| Super+Ctrl+O | Your sets of apps |
 
 Press **Super+W**, let go, and a list shows what a second key does:
 
@@ -124,9 +124,9 @@ Press **Super+W**, let go, and a list shows what a second key does:
 
 **Back to the first ones** forgets the keys you gave to window commands yourself.
 
-## Workspaces
+## Sets of apps
 
-A workspace is a set of apps with a place for each window. GNOME also has workspaces; here they are called desktops. **Save what's open as a workspace...** takes the windows of the desktop you see. **New workspace...** starts empty.
+A set of apps opens several apps at once and puts each window in its place. **Save what's open as a set of apps...** takes the windows of the desktop you see. **New set of apps...** starts empty.
 
 Search for its name to open it. Daylayer starts the apps that are missing, waits up to 25 seconds for their windows and puts them in place. A panel shows how each one is getting on. Some apps keep a size of their own.
 

@@ -141,6 +141,11 @@ private slots:
                  u"A bold both link\n- [ ] x\n# code\n2 * 3 * 4 snake_case_name"_s);
         QCOMPARE(noteTitle(u"\n\n# Shopping **list**\n- milk"_s), u"Shopping list"_s);
         QCOMPARE(noteTitle(u"- [ ] milk"_s), u"milk"_s);
+        const QString list = u"# To-do\n- [ ] milk\n- [x] bread\n  * [ ] milk\n- [ ]\n"_s;
+        QCOMPARE(openTasks(list), (QStringList{u"milk"_s, u"milk"_s}));
+        QCOMPARE(withTaskDone(list, u"milk"_s),
+                 u"# To-do\n- [x] milk\n- [x] bread\n  * [ ] milk\n- [ ]\n"_s);
+        QCOMPARE(withTaskDone(list, u"eggs"_s), list);
         QCOMPARE(noteTitle(u" \n"_s), QString());
     }
 
@@ -213,6 +218,19 @@ private slots:
         QVERIFY(QFile::remove(store.path(u"a.md"_s)));
         QVERIFY(store.save(u"a.md"_s, u"y"_s, u"x"_s).ok);
         QCOMPARE(contents(store.path(u"a.md"_s)), "y");
+    }
+
+    static void refusesWhatItCouldNotReadAgain() {
+        const QTemporaryDir dir;
+        NoteStore store;
+        store.setFolder(dir.path());
+        write(store.path(u"a.md"_s), "one");
+        const QString huge(qsizetype{5} * 1024 * 1024, u'x');
+        const NoteStore::Saved saved = store.save(u"a.md"_s, huge, u"one"_s);
+        QVERIFY(!saved.ok);
+        QVERIFY(saved.tooLarge);
+        QCOMPARE(contents(store.path(u"a.md"_s)), "one");
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files).size(), 1); // No copy either.
     }
 
     static void seesChangedFiles() {

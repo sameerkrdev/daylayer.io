@@ -21,11 +21,10 @@ Column {
             SettingRow {
                 icon: "timer"
                 title: qsTr("Quit unused apps")
-                description: qsTr("One app per line, by name or .desktop file, and its own time if it needs one: Slack = 10. They are asked to close, as with their close button, after that time without the keyboard. Never while they play or record sound, or while a window asks something or shows unsaved work in its title. Needs the GNOME extension.")
+                description: qsTr("For a time of its own, edit the list as text: Slack = 10. They are asked to close, as with their close button, after that time without the keyboard. Never while they play or record sound, or while a window asks something or shows unsaved work in its title. Needs the GNOME extension.")
             }
-            TextArea {
+            AppField {
                 width: parent.width
-                implicitHeight: 110
                 label: qsTr("Apps that quit when unused")
                 text: Preferences.autoQuitApps
                 onEdited: text => {

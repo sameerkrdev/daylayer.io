@@ -101,22 +101,22 @@ QString extensionOf(const QString& id) {
         {u"page.app-volume"_s, u"systemCommands"_s},
         {u"page.games"_s, u"systemCommands"_s},
         {u"page.year"_s, u"systemCommands"_s},
-        {u"page.focus-snooze"_s, u"everyday"_s},
+        {u"page.focus-snooze"_s, u"focus"_s},
         {u"page.new-link"_s, u"web"_s},
         {u"page.links"_s, u"web"_s},
         {u"page.export-links"_s, u"web"_s},
         {u"page.import-links"_s, u"web"_s},
         {u"page.new-site"_s, u"web"_s},
         {u"page.ask"_s, u"ai"_s},
-        {u"page.emoji"_s, u"everyday"_s},
-        {u"page.snippets"_s, u"everyday"_s},
-        {u"page.new-snippet"_s, u"everyday"_s},
-        {u"page.export-snippets"_s, u"everyday"_s},
-        {u"page.import-snippets"_s, u"everyday"_s},
+        {u"page.emoji"_s, u"emoji"_s},
+        {u"page.snippets"_s, u"emoji"_s},
+        {u"page.new-snippet"_s, u"emoji"_s},
+        {u"page.export-snippets"_s, u"emoji"_s},
+        {u"page.import-snippets"_s, u"emoji"_s},
         {u"page.reminders"_s, u"everyday"_s},
         {u"page.awake"_s, u"awake"_s},
         {u"palette.awake"_s, u"awake"_s},
-        {u"page.focus"_s, u"everyday"_s},
+        {u"page.focus"_s, u"focus"_s},
         {u"page.todo"_s, u"everyday"_s},
         {u"palette.notes"_s, u"everyday"_s},
         {u"notes.toggle"_s, u"notes"_s},
@@ -351,7 +351,6 @@ PaletteItem Launcher::pageCommand(const QString& id, const QString& icon,
                                      },
                                  .after = After::Stay}});
     command.keywords = keywords;
-    command.kind = tr("Command");
     return command;
 }
 
@@ -363,7 +362,6 @@ QList<PaletteItem> Launcher::commands() {
             item(id, title, u"icon:"_s + icon,
                  {{.title = tr("Run"), .icon = u"play"_s, .run = run, .after = after}});
         result.keywords = keywords;
-        result.kind = tr("Command");
         return result;
     };
     QList<PaletteItem> result;
@@ -542,7 +540,6 @@ QList<PaletteItem> Launcher::desktopWidgetCommands() {
         PaletteItem result = item(id, title, u"icon:"_s + icon,
                                   {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
         result.keywords = {keywords};
-        result.kind = tr("Command");
         return result;
     };
     const bool hidden = m_desktop.isHidden();
@@ -576,7 +573,6 @@ QList<PaletteItem> Launcher::mouseCommands() {
         PaletteItem result = item(id, title, u"icon:"_s + icon,
                                   {{.title = tr("Run"), .icon = u"play"_s, .run = run}});
         result.keywords = {keywords};
-        result.kind = tr("Command");
         return result;
     };
     const auto once = [this](const QString& what, const QString& otherwise) {
@@ -647,7 +643,6 @@ PaletteItem Launcher::newScriptCommand() {
               },
           .after = After::Stay}});
     command.keywords = {u"create script command template bash python"_s};
-    command.kind = tr("Command");
     return command;
 }
 
@@ -707,7 +702,7 @@ QString Launcher::featureOf(const QString& id) {
         {u"system."_s, u"systemCommands"_s},
         {u"window."_s, u"windows"_s},
         {u"look."_s, u"look"_s},
-        {u"focus."_s, u"everyday"_s},
+        {u"focus."_s, u"focus"_s},
         {u"capture."_s, u"screenshot"_s},
         {u"page.captures"_s, u"screenshot"_s},
         {u"page.ai."_s, u"ai"_s},
@@ -719,6 +714,7 @@ QString Launcher::featureOf(const QString& id) {
         {u"ext:"_s, u"extensions"_s},
         {u"desk."_s, u"desktopWidgets"_s},
         {u"media."_s, u"media"_s},
+        {u"dev.containers"_s, u"docker"_s},
         {u"dev."_s, u"developer"_s},
         {u"app.store"_s, u"extensions"_s},
     };

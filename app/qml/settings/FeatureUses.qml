@@ -12,8 +12,11 @@ Card {
 
     required property var entry
     required property SettingsBackend backend
+    property bool folds: false // Three examples first.
+    property bool all: !folds
 
     width: parent ? parent.width : 0
+    onEntryChanged: all = !folds
 
     // "Selected text, then Ctrl+T" as words and shortcuts: [{words} or {keys}], word by word, so
     // that a long one can go on in the next line.
@@ -38,7 +41,7 @@ Card {
         spacing: 0
 
         Repeater {
-            model: uses.entry.uses
+            model: uses.all ? uses.entry.uses : uses.entry.uses.slice(0, 3)
 
             Item {
                 id: use
@@ -123,6 +126,11 @@ Card {
                     onClicked: uses.backend.tryInPalette(use.tryText)
                 }
             }
+        }
+        TextButton {
+            visible: !uses.all && uses.entry.uses.length > 3
+            text: qsTr("Show all %1").arg(uses.entry.uses.length)
+            onClicked: uses.all = true
         }
         Item {
             visible: uses.entry.tips?.length > 0

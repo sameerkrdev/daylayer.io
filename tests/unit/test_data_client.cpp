@@ -168,6 +168,22 @@ private slots:
             QVERIFY(rows.rows.contains(QStringList({u"9007199254740993"_s, QString()})));
             QCOMPARE(run(core::structureQuery(kind, names)).table.rows.size(), 2);
             QCOMPARE(run(core::activityQuery(kind)).problem, QString());
+            if (kind != u"clickhouse") {
+                app::DataClient slow;
+                const bool mysql = kind == u"mysql";
+                slow.ask(connection, password,
+                         mysql ? u"SELECT SLEEP(31)"_s : u"SELECT pg_sleep(31)"_s,
+                         [](const DataAnswer&) {});
+                const QString left =
+                    mysql ? u"SELECT count(*) FROM information_schema.processlist WHERE info LIKE "
+                            "'%(31)' AND id <> CONNECTION_ID()"_s
+                          : u"SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%(31)' AND "
+                            "state = 'active' AND pid <> pg_backend_pid()"_s;
+                const auto running = [&] { return run(left).table.rows.value(0).value(0); };
+                QTRY_COMPARE(running(), u"1"_s);
+                slow.stop();
+                QTRY_COMPARE(running(), u"0"_s);
+            }
             connection.readOnly = true;
             QVERIFY(!ask(connection, password, u"INSERT INTO %1 VALUES (3, '')"_s.arg(name))
                          .problem.isEmpty());

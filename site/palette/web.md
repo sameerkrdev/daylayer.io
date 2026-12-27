@@ -7,7 +7,7 @@ icon: globe
 
 Type anything and choose **Search the web**. Or start with `??`.
 
-Daylayer uses your default browser and that browser's search engine. Change both in **Settings**, **Web**.
+Daylayer uses your default browser and that browser's search engine. Change both in **Settings**, **Web search and translation**.
 
 ## Search one site
 
@@ -34,7 +34,7 @@ Type `!` alone for the whole list.
 
 ### Open the form
 
-Go to **Settings**, **Web**, **Sites to search**.
+Go to **Settings**, **Web search and translation**, **Sites to search**.
 
 {% endstep %}
 
@@ -79,11 +79,11 @@ To find a site's search address, search for `test` on it and look at the address
 * **Ctrl+Shift+S** swaps the languages, **Ctrl+Shift+C** copies the translation.
 * **Save this pair as a command** makes, for example, **Translate English to French**. Give it its own keys in **Settings**, **Shortcuts**.
 
-The text goes to MyMemory (mymemory.translated.net), a free service, when you press **Ctrl+Enter**. Do not send it secrets. It takes about 5000 letters a day. **Translate while I type** in **Settings**, **Web** sends it whenever you pause. It is off at first.
+The text goes to MyMemory (mymemory.translated.net), a free service, when you press **Ctrl+Enter**. Do not send it secrets. It takes about 5000 letters a day. **Translate while I type** in **Settings**, **Web search and translation** sends it whenever you pause. It is off at first.
 
 ### Translate on your computer
 
-Choose **This computer** under **Translate with** in **Settings**, **Web**. Then no text goes to a website, also when a language is missing. It needs Argos Translate and a package for each pair of languages. For English to German:
+Choose **This computer** under **Translate with** in **Settings**, **Web search and translation**. Then no text goes to a website, also when a language is missing. It needs Argos Translate and a package for each pair of languages. For English to German:
 
 ```sh
 pipx install argostranslate
@@ -95,7 +95,7 @@ The window translates while you type, and gives you the commands for a pair that
 
 ## Icons and pictures of websites
 
-Two switches in **Settings**, **Web**, both off at first:
+Two switches in **Settings**, **Web search and translation**, both off at first:
 
 * **Icons of websites** shows them for quick links and bookmarks.
 * **Title and picture of links** shows them for the marked link in the clipboard history, and in the palette's preview (**Ctrl+Space**).
@@ -104,7 +104,7 @@ Daylayer asks the website itself and nobody else. The website then sees your int
 
 ## Search the pages you visited
 
-Turn on **Browser history** in **Settings**, **Web**. Then search for **Browser history** and type part of a title or address. It finds pages from Chrome, Chromium, Brave, Edge, Vivaldi and Firefox.
+Turn on **Browser history** in **Settings**, **Web search and translation**. Then search for **Browser history** and type part of a title or address. It finds pages from Chrome, Chromium, Brave, Edge, Vivaldi and Firefox.
 
 It needs the `sqlite3` program: `sudo apt install sqlite3`. Daylayer reads a copy of the browsers' files when you open the page, deletes the copy at once, and forgets the pages when you open the palette again.
 

@@ -1009,6 +1009,8 @@ export class Tiler {
         let panel = null;
         const place = (chosen, index) => {
             this._closeModal();
+            if (!window.get_compositor_private())
+                return; // It closed meanwhile.
             this._place(window, chosen.zones[index], monitor);
             this.useLayout(chosen, monitor);
             this._offerRest(chosen.zones, [index], monitor, [window], true);

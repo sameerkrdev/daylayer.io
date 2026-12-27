@@ -27,7 +27,7 @@ Search for **Focus time** and choose a length, or type one with your goal. Notif
 | `4x25/5 study` | Four rounds of 25 minutes with breaks of 5 |
 | `no limit`, or only a goal | Until you finish, 24 hours at most |
 
-A small bar shows the goal and the time left. It pauses, adds five minutes and finishes. Drag it where you like, or turn it off in the Everyday tools settings. The time stands still while your computer sleeps.
+A small bar shows the goal and the time left. It pauses, adds five minutes and finishes. Drag it where you like, or turn it off in the settings of **Focus time**. The time stands still while your computer sleeps.
 
 **Start focus time for...** takes the time and the goal beside the search text.
 
@@ -35,7 +35,7 @@ Open **Focus time** again to pause with a reminder, add minutes, change the goal
 
 ### Blocked apps
 
-In the Everyday tools settings, list the apps to block, or allow only some. `@social`, `@email`, `@games`, `@media`, `@news` and `@browsers` name whole categories, and you can make your own. The [GNOME extension](../get-started/gnome-extension.md) asks blocked apps to quit when focus starts and whenever they start. The palette does not start them either. In breaks and pauses they are free.
+In the settings of **Focus time**, list the apps to block, or allow only some. `@social`, `@email`, `@games`, `@media`, `@news` and `@browsers` name whole categories, and you can make your own. The [GNOME extension](../get-started/gnome-extension.md) asks blocked apps to quit when focus starts and whenever they start. The palette does not start them either. In breaks and pauses they are free.
 
 If you need one for a moment, snooze its block from the bar or with **Snooze a blocked app**.
 
@@ -49,4 +49,6 @@ Added on 2026-12-22 and not tested by hand yet.
 
 ## Your notes
 
-`Daylayer notes.md` is a normal text file. **Open my notes** opens it in your editor. For more than one note, turn on [Notes](notes.md).
+With [Notes](notes.md) on, tasks go to its page **To-do** and quick notes to its page **Quick notes**, so both are in one place. The tasks you had move there; `Daylayer notes.md` is copied once and stays where it is.
+
+Without Notes, `Daylayer notes.md` is a normal text file. **Open my notes** opens it in your editor. For more than one note, turn on [Notes](notes.md).

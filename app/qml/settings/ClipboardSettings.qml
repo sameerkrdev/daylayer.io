@@ -34,18 +34,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "clipboard"
-                title: qsTr("Clipboard history")
-                description: qsTr("Remember copied text and pictures. GNOME lets Daylayer see only what is on the clipboard when a Daylayer window opens, unless its optional extension is on. Turning it off forgets everything in it.")
-
-                Toggle {
-                    checked: Preferences.paletteClipboard
-                    label: qsTr("Clipboard history")
-                    onToggled: value => Preferences.paletteClipboard = value
-                }
-            }
-            SettingRow {
-                visible: Preferences.paletteClipboard
                 icon: "folder"
                 title: qsTr("Keep it after a restart")
                 description: qsTr("Saves the history encrypted in Daylayer's data folder. The key is in the desktop's keyring only: without it nobody can read the history, not even you.")
@@ -57,7 +45,7 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard && Preferences.clipboardKeep && ClipboardVault.problem !== ""
+                visible: Preferences.clipboardKeep && ClipboardVault.problem !== ""
                 icon: "info"
                 title: qsTr("The history is not saved as it should be")
                 description: ClipboardVault.problem
@@ -77,7 +65,6 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard
                 icon: "layers"
                 title: qsTr("Clips kept")
                 description: qsTr("The oldest go when there are more. Pinned clips stay.")
@@ -94,7 +81,6 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard
                 icon: "calculator"
                 title: qsTr("Days kept")
                 description: qsTr("Older clips go. Pinned clips stay. 0 keeps them for as long as there is room.")
@@ -110,7 +96,24 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard
+                icon: "trash"
+                title: qsTr("Forget everything")
+                description: qsTr("Pinned clips and the saved history too. Turning the feature off only stops it from remembering more.")
+
+                TextButton {
+                    id: forget
+
+                    property bool sure: false
+
+                    text: sure ? qsTr("Press again to forget") : qsTr("Forget")
+                    onClicked: {
+                        if (sure)
+                            ClipboardVault.forgetAll();
+                        sure = !sure;
+                    }
+                }
+            }
+            SettingRow {
                 icon: "keyboard"
                 title: qsTr("Enter in the history")
                 description: qsTr("Paste types the clip into the app you were in, where Daylayer's extension can; otherwise it is copied. Ctrl+Enter does the other one.")
@@ -131,7 +134,6 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard
                 icon: "forward"
                 title: qsTr("Move a used clip to the top")
                 description: qsTr("As if you copied it again. Otherwise the history stays in the order you copied.")
@@ -143,16 +145,12 @@ Column {
                 }
             }
             SettingRow {
-                visible: Preferences.paletteClipboard
                 icon: "close"
                 title: qsTr("Leave out copies from these apps")
-                description: qsTr("One app per line, by its name or its id, such as KeePassXC or org.gnome.Terminal. Needs Daylayer's GNOME extension, which says where a copy came from.")
+                description: qsTr("Such as your password manager. Needs Daylayer's GNOME extension, which says where a copy came from.")
             }
-            TextArea {
-                visible: Preferences.paletteClipboard
+            AppField {
                 width: parent.width
-                implicitHeight: 100
-                monospace: true
                 label: qsTr("Leave out copies from these apps")
                 text: Preferences.clipboardIgnoredApps
                 onEdited: text => Preferences.clipboardIgnoredApps = text

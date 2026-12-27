@@ -29,7 +29,7 @@ Press **Ctrl+K** for all actions, and type to filter them. For an app, for examp
 | Open with arguments... | Starts the app with extra words, such as a file or an option |
 | Add to favourites | Keeps it at the top |
 | Move up, Move down | Changes the order of the favourites |
-| Set an alias... | Gives it a short name |
+| Set a short name... | Gives it a short name |
 | Set a keyboard shortcut... | Gives it keys |
 | Add to a group... | Starts several things together |
 | Hide from the palette | Leaves it out. **Settings**, **Shortcuts** brings it back |

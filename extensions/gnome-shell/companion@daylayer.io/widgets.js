@@ -27,7 +27,7 @@ const COLORS = {
 };
 const MOVE = 160; // Milliseconds; none when the system asks for less motion.
 const NOTE_SIZE = [240, 240];
-const PREVIEW = 0.62;
+const PREVIEW = 0.8;
 const EDITING = 'edit';
 const PEEKING = 'peek';
 

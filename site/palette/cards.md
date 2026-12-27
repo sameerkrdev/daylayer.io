@@ -5,7 +5,7 @@ icon: table-cells-large
 
 # Cards
 
-Up to four small cards can sit above the results while you have typed nothing. Turn them on in Daylayer's settings, under **Cards**, and choose and order them there.
+Up to four small cards can sit above the results while you have typed nothing. Turn them on in Daylayer's settings, under **Palette cards**, and choose and order them there.
 
 | Card | Shows | Enter | Needs this feature |
 |---|---|---|---|
@@ -13,8 +13,8 @@ Up to four small cards can sit above the results while you have typed nothing. T
 | Today | How many events are left today, and until when | Opens **My schedule** | Calendar |
 | Notes | The note you changed last | Opens it | Notes |
 | Now playing | The song or video | Plays or pauses; so does Space | System commands |
-| Focus time | The minutes left | Opens **Focus time** | Everyday tools |
-| Reminders | The next timer or reminder | Opens the list | Everyday tools |
+| Focus time | The minutes left | Opens **Focus time** | Focus time |
+| Reminders | The next timer or reminder | Opens the list | Timers, reminders and to-dos |
 | Weather | Now and today, for one place | Shows the next days | Web |
 | Clock | The time in another city | Copies the time | Calculator and clock |
 | A card of an [extension](../store/README.md) | What the extension says, asked again after five minutes | Opens its command | Extension store |

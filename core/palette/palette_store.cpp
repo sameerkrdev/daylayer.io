@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/palette/palette_store.h"
 
+#include "core/ai/private_file.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -114,9 +116,8 @@ QString wordOf(const QString& query) {
 } // namespace
 
 PaletteStore::PaletteStore(QString path) : m_path(std::move(path)) {
-    QFile file(m_path);
-    if (file.open(QIODevice::ReadOnly)) {
-        const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
+    const QJsonObject root = readKeptFile(m_path).object();
+    if (!root.isEmpty()) {
         read(root);
         const QJsonObject learned = root.value(u"learned"_s).toObject();
         for (auto word = learned.begin(); word != learned.end(); ++word) {

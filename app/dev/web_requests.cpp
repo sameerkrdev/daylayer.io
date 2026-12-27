@@ -47,12 +47,9 @@ QString secretName(const QString& id) {
 
 WebRequests::WebRequests(QObject* parent) : QObject(parent) {
     m_network.setTransferTimeout(60s);
-    QFile file(filePath());
-    if (file.open(QIODevice::ReadOnly)) {
-        const QJsonObject root = QJsonDocument::fromJson(file.readAll()).object();
-        m_saved = root.value(u"requests").toArray().toVariantList();
-        m_values = root.value(u"values").toArray().toVariantList();
-    }
+    const QJsonObject root = core::readKeptFile(filePath()).object();
+    m_saved = root.value(u"requests").toArray().toVariantList();
+    m_values = root.value(u"values").toArray().toVariantList();
 }
 
 void WebRequests::write() {
@@ -227,7 +224,7 @@ void WebRequests::stop() {
     }
 }
 
-QVariantMap WebRequests::save(const QVariantMap& request, const QString& secret) {
+QVariantMap WebRequests::save(const QVariantMap& request, const QString& secret, bool known) {
     QVariantMap kept = request;
     QString id = kept.value(u"id"_s).toString();
     if (id.isEmpty()) {
@@ -252,9 +249,10 @@ QVariantMap WebRequests::save(const QVariantMap& request, const QString& secret)
             emit answered();
         }
     };
-    if (secret.isEmpty() || kept.value(u"auth"_s).toString() == u"none") {
+    const bool none = kept.value(u"auth"_s).toString() == u"none";
+    if (none || (secret.isEmpty() && known)) {
         secrets::remove(secretName(id), this, [](const QString&) {});
-    } else {
+    } else if (!secret.isEmpty()) {
         secrets::store(secretName(id), secret, this, done);
     }
     return kept;
@@ -272,6 +270,7 @@ void WebRequests::readSecret(const QString& id) {
         if (!problem.isEmpty()) {
             m_problem = problem;
             emit answered();
+            return;
         }
         emit secretRead(id, secret);
     });
@@ -289,12 +288,13 @@ void WebRequests::copyAsCurl(const QVariantMap& request) {
 }
 
 void WebRequests::saveBody() {
-    platform::chooseSaveFile(this, tr("Save the answer"), u"answer"_s, {}, [this](const QUrl& url) {
-        if (!url.isLocalFile() || !core::writePrivateFile(url.toLocalFile(), m_body)) {
-            m_problem = tr("The file could not be written.");
-            emit answered();
-        }
-    });
+    platform::chooseSaveFile(
+        this, tr("Save the answer"), u"answer"_s, {}, [this, body = m_body](const QUrl& url) {
+            if (!url.isLocalFile() || !core::writePrivateFile(url.toLocalFile(), body)) {
+                m_problem = tr("The file could not be written.");
+                emit answered();
+            }
+        });
 }
 
 } // namespace daylayer::app

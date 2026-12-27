@@ -111,12 +111,16 @@ Column {
 
         readonly property real cell: columns === 1 ? pages.width : (pages.width - spacing) / 2
 
+        // Side by side they are all as high as the highest.
+        readonly property real tallest: columns === 1 ? 0 : Math.max(0, ...children.filter(card => card.visible && card.natural !== undefined).map(card => card.natural))
+
         columns: pages.overview && pages.width > 560 ? 2 : 1
         spacing: Tokens.padMedium
 
         MonitorGraph {
             visible: pages.overview || pages.page === "processor"
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Processor")
             value: pages.now.processor + (pages.now.temperature !== "" ? "  " + pages.now.temperature : "")
             detail: pages.now.name + (pages.now.clock !== "" ? ", " + pages.now.clock : "")
@@ -125,6 +129,7 @@ Column {
         MonitorGraph {
             visible: pages.overview || pages.page === "memory"
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Memory")
             value: pages.now.memory
             detail: pages.now.memoryText + (pages.now.hasSwap ? qsTr(". Grey: swap, %1").arg(pages.now.swap) : "")
@@ -133,6 +138,7 @@ Column {
         MonitorGraph {
             visible: (pages.overview || pages.page === "graphics") && pages.now.graphics !== undefined
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Graphics")
             value: pages.now.graphics ?? ""
             lines: visible ? [pages.past(pages.backend.reading, "graphics")] : []
@@ -140,6 +146,7 @@ Column {
         MonitorGraph {
             visible: pages.overview || pages.page === "network"
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Network")
             value: pages.now.network
             detail: qsTr("Grey: sent. Top of the graph: %1").arg(pages.backend.rateText(highest))
@@ -149,15 +156,70 @@ Column {
         MonitorGraph {
             visible: pages.overview || pages.page === "disks"
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Disks")
             value: pages.now.disk
             detail: qsTr("Grey: written. Top of the graph: %1").arg(pages.backend.rateText(highest))
             most: 0
             lines: visible ? [pages.past(pages.backend.reading, "read"), pages.past(pages.backend.reading, "write")] : []
         }
+        Card {
+            id: busiest
+
+            readonly property real natural: programs.height + 2 * Tokens.padLarge
+
+            visible: pages.overview
+            width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
+            clickable: true
+            Accessible.name: qsTr("Busiest apps. Show all processes")
+            onClicked: pages.backend.page = "processes"
+
+            Column {
+                id: programs
+
+                width: parent.width
+                spacing: Tokens.space
+
+                Text {
+                    text: qsTr("Busiest apps")
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
+                    font.weight: Font.Medium
+                }
+                Repeater {
+                    model: busiest.visible && pages.backend.reading >= 0 ? pages.backend.processes.busiest(5) : []
+
+                    Item {
+                        id: program
+
+                        required property var modelData
+
+                        width: programs.width
+                        height: 20
+
+                        Text {
+                            width: parent.width - 60
+                            text: program.modelData.name
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Tokens.muted
+                            font.pointSize: Tokens.textBody
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            text: Math.round(program.modelData.processor * 100) + " %"
+                            color: Tokens.text
+                            font.pointSize: Tokens.textBody
+                        }
+                    }
+                }
+            }
+        }
         MonitorGraph {
             visible: pages.page === "processor" && pages.now.temperature !== ""
             width: graphs.cell
+            height: Math.max(natural, graphs.tallest)
             title: qsTr("Temperature")
             value: pages.now.temperature
             detail: qsTr("Top of the graph: 110 °C")

@@ -226,7 +226,7 @@ PaletteItem windowItem(Companion* companion, const QJsonObject& window) {
     result.subtitle = window.value(u"app"_s).toString();
     result.kind = window.value(u"minimized"_s).toBool()
                       ? tr("Minimised")
-                      : tr("Workspace %1").arg(window.value(u"workspace"_s).toInt() + 1);
+                      : tr("Desktop %1").arg(window.value(u"workspace"_s).toInt() + 1);
     return result;
 }
 
@@ -418,7 +418,7 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
                    .icon = u"play"_s,
                    .run = [this, what] { return arrange(0, what); },
                    .after = operation.after}});
-        command.kind = operation.global ? tr("System") : tr("Window");
+        command.kind = operation.global ? QString() : tr("Window");
         command.keywords = QString::fromUtf16(operation.keywords).split(u' ');
         result.append(command);
     }

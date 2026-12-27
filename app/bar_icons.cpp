@@ -47,7 +47,7 @@ constexpr std::array kFeatures{
     Feature{.id = "look",
             .title = QT_TRANSLATE_NOOP("BarIcons", "Customise"),
             .icon = "preferences-desktop-appearance-symbolic"},
-    Feature{.id = "everyday",
+    Feature{.id = "focus",
             .title = QT_TRANSLATE_NOOP("BarIcons", "Focus time"),
             .icon = "alarm-symbolic"},
     Feature{.id = "ai",
@@ -115,7 +115,7 @@ QList<TrayIcon::Entry> BarIcons::menuOf(const QString& feature) {
     if (feature == u"look") {
         return look();
     }
-    if (feature == u"everyday") {
+    if (feature == u"focus") {
         return focus();
     }
     if (feature == u"ai") {
@@ -255,7 +255,9 @@ QList<TrayIcon::Entry> BarIcons::capture() {
     if (preferences::extensionOn(u"reader"_s)) {
         result << entry(tr("Copy text from the screen"), u"read-text"_s);
     }
-    result << entry(tr("Pick a colour from the screen"), u"palette.pick-color"_s);
+    if (preferences::extensionOn(u"colorPicker"_s) || preferences::extensionOn(u"developer"_s)) {
+        result << entry(tr("Pick a colour from the screen"), u"palette.pick-color"_s);
+    }
     return result;
 }
 

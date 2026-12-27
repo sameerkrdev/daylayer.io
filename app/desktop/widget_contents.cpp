@@ -287,15 +287,19 @@ QJsonObject DesktopWidgets::weatherContent(const QJsonObject& settings) const {
             {u"small"_s, lines.constFirst().section(u',', 1).trimmed() + u'\n' + lines.at(1)}};
 }
 
+QString DesktopWidgets::listOf(const QJsonObject& settings) {
+    const QString chosen = settings.value(u"list").toString();
+    return chosen.isEmpty() ? Notes::kTodoPage + u".md" : chosen;
+}
+
 QJsonObject DesktopWidgets::todoContent(const QJsonObject& settings) const {
-    const QString file = settings.value(u"list").toString();
-    if (file.isEmpty()) {
+    m_from.notes->flush();
+    const std::optional<QString> text = m_lists.read(listOf(settings));
+    if (!text && settings.value(u"list").toString().isEmpty()) {
         return {{u"title"_s, tr("To-do list")},
-                {u"message"_s, tr("Choose one of your notes with a task list.")},
+                {u"message"_s, tr("Type “todo buy milk” in the palette, or choose a note.")},
                 {u"buttons"_s, chooseButton()}};
     }
-    m_from.notes->flush();
-    const std::optional<QString> text = m_lists.read(file);
     if (!text) {
         return {{u"title"_s, tr("To-do list")},
                 {u"message"_s, tr("The note with this list is gone or cannot be read.")},
@@ -328,9 +332,9 @@ QJsonObject DesktopWidgets::todoContent(const QJsonObject& settings) const {
 }
 
 void DesktopWidgets::tickTask(const Widget& widget, const QString& value) {
-    const QString file = widget.settings.value(u"list").toString();
+    const QString file = listOf(widget.settings);
     // What is typed in the notes window goes first.
-    if (file.isEmpty() || !m_from.notes->flush()) {
+    if (!m_from.notes->flush()) {
         return;
     }
     const std::optional<QString> text = m_lists.read(file);

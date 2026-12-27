@@ -25,8 +25,10 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <memory>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -108,10 +110,16 @@ QString problemOf(const QSqlError& error) {
     return text.isEmpty() ? error.driverText().trimmed() : text;
 }
 
+// A question to a server while it runs, for the thread that asks and the one that stops it.
+struct SqlRun {
+    std::atomic<qint64> session = 0; // The server's number for the connection; 0 when it has none.
+    std::atomic<bool> stopped = false;
+};
+
 // Runs in a thread of its own.
 // NOLINTNEXTLINE(readability-function-cognitive-complexity): one step after the other.
 DataAnswer sqlAnswer(const core::DataConnection& connection, const QString& password,
-                     const QString& question) {
+                     const QString& question, SqlRun* run = nullptr) {
     const SqlKind kind = sqlKind(connection);
     if (!QSqlDatabase::isDriverAvailable(kind.driver)) {
         return {
@@ -144,8 +152,17 @@ DataAnswer sqlAnswer(const core::DataConnection& connection, const QString& pass
         } else {
             QSqlQuery query(database);
             query.setForwardOnly(true);
-            if (connection.kind == u"mysql" && connection.readOnly &&
-                !query.exec(u"SET SESSION TRANSACTION READ ONLY"_s)) {
+            if (run != nullptr && connection.kind != u"sqlite" &&
+                query.exec(connection.kind == u"mysql" ? u"SELECT CONNECTION_ID()"_s
+                                                       : u"SELECT pg_backend_pid()"_s) &&
+                query.next()) {
+                run->session = query.value(0).toLongLong();
+                query.finish();
+            }
+            if (run != nullptr && run->stopped) {
+                answer.problem = tr("Stopped");
+            } else if (connection.kind == u"mysql" && connection.readOnly &&
+                       !query.exec(u"SET SESSION TRANSACTION READ ONLY"_s)) {
                 answer.problem = problemOf(query.lastError());
             } else if (query.exec(question)) {
                 bool more = true;
@@ -175,6 +192,9 @@ DataAnswer sqlAnswer(const core::DataConnection& connection, const QString& pass
                     }
                     more = !answer.cut && query.nextResult();
                 }
+            }
+            if (run != nullptr) {
+                run->session = 0;
             }
             if (answer.problem.isEmpty() && query.lastError().isValid()) {
                 answer.problem = problemOf(query.lastError());
@@ -217,6 +237,9 @@ DataClient::DataClient(QObject* parent) : QObject(parent) {
 }
 
 void DataClient::stop() {
+    if (const auto cancel = std::exchange(m_cancel, {})) {
+        cancel();
+    }
     delete m_job;
 }
 
@@ -226,6 +249,7 @@ void DataClient::ask(const core::DataConnection& connection, const QString& pass
     m_job = new QObject(this);
     // Not from within ask(), and after the job is over: `done` may ask again.
     const Done finish = [this, done, job = m_job](const DataAnswer& answer) {
+        m_cancel = {};
         QTimer::singleShot(0, job, [this, done, answer] {
             stop();
             DataAnswer cut = answer;
@@ -265,10 +289,22 @@ void DataClient::askSql(const core::DataConnection& connection, const QString& p
     auto promise = std::make_shared<QPromise<DataAnswer>>();
     promise->start();
     promise->future().then(m_job, done);
-    threads->start([promise, connection, password, query] {
-        promise->addResult(sqlAnswer(connection, password, query));
+    auto run = std::make_shared<SqlRun>();
+    threads->start([promise, connection, password, query, run] {
+        promise->addResult(sqlAnswer(connection, password, query, run.get()));
         promise->finish();
     });
+    m_cancel = [connection, password, run] {
+        run->stopped = true; // One that has no session yet looks at this first.
+        if (const qint64 session = run->session; session != 0) {
+            threads->start([connection, password, session] {
+                (void)sqlAnswer(connection, password,
+                                (connection.kind == u"mysql" ? u"KILL QUERY %1"_s
+                                                             : u"SELECT pg_cancel_backend(%1)"_s)
+                                    .arg(session));
+            });
+        }
+    };
 }
 
 void DataClient::askClickHouse(const core::DataConnection& connection, const QString& password,
@@ -281,7 +317,9 @@ void DataClient::askClickHouse(const core::DataConnection& connection, const QSt
     QUrlQuery settings{{u"default_format"_s, u"JSONCompact"_s},
                        {u"max_result_rows"_s, QString::number(kMostRows + 1)},
                        {u"result_overflow_mode"_s, u"break"_s},
-                       {u"max_execution_time"_s, u"60"_s}};
+                       {u"max_execution_time"_s, u"60"_s},
+                       // Stop hangs up, and the server then ends a query that only reads.
+                       {u"cancel_http_readonly_queries_on_client_close"_s, u"1"_s}};
     if (!connection.database.isEmpty()) {
         settings.addQueryItem(u"database"_s,
                               QString::fromLatin1(QUrl::toPercentEncoding(connection.database)));

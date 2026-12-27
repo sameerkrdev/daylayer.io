@@ -179,7 +179,7 @@ PreparedCall BuiltInTools::focusState() const {
 }
 
 PreparedCall BuiltInTools::startFocus(const QJsonObject& arguments) const {
-    if (!preferences::extensionOn(u"everyday"_s)) {
+    if (!preferences::extensionOn(u"focus"_s)) {
         return problem(u"Focus time is off in Daylayer's settings."_s);
     }
     if (m_sources.focus->isOn()) {

@@ -15,9 +15,14 @@ Card {
     property real plotHeight: 72
     readonly property real highest: most > 0 ? most : Math.max(1, ...lines.map(line => Math.max(0, ...line)))
 
+    readonly property real natural: inside.height + 2 * Tokens.padLarge
+
+    height: natural
     Accessible.name: title + ": " + value
 
     Column {
+        id: inside
+
         width: parent.width
         spacing: Tokens.padSmall
 

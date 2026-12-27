@@ -6,6 +6,7 @@
 #include "core/palette/suggest_keys.h"
 #include "core/palette/trigger.h"
 
+#include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -17,6 +18,32 @@ class TestPaletteCore : public QObject {
     Q_OBJECT
 
 private slots:
+    void findsFeaturesByName() {
+        const QString name = "Emoji, timers and snippets";
+        QVERIFY(startsWords("emoji", name));
+        QVERIFY(startsWords("Snip tim", name));
+        QVERIFY(!startsWords("and", name));
+        QVERIFY(!startsWords("em", name));
+        QVERIFY(!startsWords("emoji keyboard", name));
+        QVERIFY(!startsWords("moji", name));
+    }
+
+    void putsADamagedFileAside() {
+        const QTemporaryDir dir;
+        const QString path = dir.filePath("palette.json");
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("{\"snippets\": [");
+        file.close();
+        PaletteStore store(path);
+        store.addSnippet({.name = "new", .value = "text"});
+        const QStringList aside = QDir(dir.path()).entryList({"palette.json.damaged-*"});
+        QCOMPARE(aside.size(), 1);
+        QFile kept(dir.filePath(aside.first()));
+        QVERIFY(kept.open(QIODevice::ReadOnly));
+        QCOMPARE(kept.readAll(), "{\"snippets\": [");
+    }
+
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.
     void ranksMatches() {
         const auto score = [](const char* query, const char* text) {

@@ -11,13 +11,24 @@ Column {
 
     required property SettingsBackend backend
     property string shortcut
-    property string keys: backend.builtInKeys(shortcut) // While the companion holds them.
+    property string keys // While the companion holds them.
     property string refused // Why the keys pressed last were not taken.
     readonly property bool taken: backend.takenShortcuts.includes(shortcut)
 
     width: parent ? parent.width : 0
     spacing: Tokens.padMedium
-    Component.onCompleted: backend.readGnomeKeys()
+    Component.onCompleted: {
+        keys = backend.builtInKeys(shortcut);
+        backend.readGnomeKeys();
+    }
+
+    Connections {
+        function onShortcutsChanged() { // In a list of commands, or in the palette.
+            shortcutCard.keys = shortcutCard.backend.builtInKeys(shortcutCard.shortcut);
+        }
+
+        target: shortcutCard.backend.palette
+    }
 
     SectionHeader {
         text: qsTr("Shortcut")
@@ -27,7 +38,7 @@ Column {
 
         SettingRow {
             icon: "keyboard"
-            title: qsTr("Activation shortcut")
+            title: qsTr("Shortcut")
             description: {
                 if (field.message !== "")
                     return field.message;
@@ -57,19 +68,17 @@ Column {
                     combination: true
                     pairs: true
                     paletteModel: shortcutCard.backend.palette
-                    label: shortcutCard.taken ? qsTr("Activation shortcut, used by something else") : qsTr("Activation shortcut")
+                    label: shortcutCard.taken ? qsTr("Shortcut, used by something else") : qsTr("Shortcut")
                     key: shortcutCard.keys
                     border.color: shortcutCard.taken && !activeFocus ? Tokens.error : (activeFocus ? Tokens.focus : Tokens.border)
                     onRecorded: keys => {
                         shortcutCard.refused = shortcutCard.backend.keyClash(shortcutCard.shortcut, keys).text ?? "";
                         if (shortcutCard.refused !== "")
                             return;
-                        shortcutCard.keys = keys;
                         shortcutCard.backend.setBuiltInKeys(shortcutCard.shortcut, keys);
                     }
                     onCaptured: {
                         shortcutCard.refused = "";
-                        shortcutCard.keys = "";
                         shortcutCard.backend.setBuiltInKeys(shortcutCard.shortcut, "");
                     }
                 }

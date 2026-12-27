@@ -9,8 +9,8 @@ export class Shake {
         this._points = [];
     }
 
-    // The pointer is at x, y now; whether that ended a shake.
-    add(at, x, y) {
+    // The pointer is at x, y now; whether that ended a shake. `effort` is 1 for the usual one.
+    add(at, x, y, effort = 1) {
         const points = this._points;
         while (points.length > 0 && points[0].at < at - SHAKE_MS)
             points.shift();
@@ -20,7 +20,7 @@ export class Shake {
             way += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
         const xs = points.map(point => point.x), ys = points.map(point => point.y);
         const box = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-        if (way < LEAST || way < box * TURNS)
+        if (way < LEAST * effort || way < box * TURNS)
             return false;
         this._points = [];
         return true;

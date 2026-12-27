@@ -21,7 +21,7 @@ Row {
     property bool bordered: false
     property bool compact: false
     property bool editable: false
-    property real boxWidth: compact ? 36 : 40
+    property real boxWidth: compact ? 36 : Math.max(40, valueText.implicitWidth + 12)
     signal moved(real value)
 
     function nudge(steps) {
@@ -86,6 +86,8 @@ Row {
                 restore();
                 focus = false;
             }
+            // Before a shortcut of the window, which would close it.
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onEscapePressed: {
                 restore();
                 focus = false;

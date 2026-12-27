@@ -76,7 +76,7 @@ It is off until you connect a browser and load the extension. The extension talk
 
 * It does not run in private windows.
 * It has no code that runs in your pages by itself. It reads a page only at the moments above.
-* **Disconnect** in **Settings**, **Browser** removes the file that lets the browser start Daylayer. Remove the extension itself in the browser.
+* **Disconnect** in **Settings**, **Browser tabs** removes the file that lets the browser start Daylayer. Remove the extension itself in the browser.
 * A page you asked about is saved with the chat, if you keep your chats.
 
 ## What it never does

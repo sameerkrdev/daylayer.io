@@ -400,10 +400,14 @@ bool Notes::flush() {
         m_store.save(tab.file, text, m_base, tab.folder, tab.ending);
     if (!saved.ok) {
         const bool kept = keepDraft();
-        const QString problem =
-            kept ? tr("Not saved: could not write to %1. Your text is kept until that works.")
-                       .arg(m_store.folder())
-                 : tr("Not saved: could not write to %1.").arg(m_store.folder());
+        QString problem = tr("Not saved: could not write to %1.").arg(m_store.folder());
+        if (saved.tooLarge) {
+            problem = tr("Not saved: a note can have 4 MB at most. Make it shorter, or put a "
+                         "part of it into another note.");
+        } else if (kept) {
+            problem = tr("Not saved: could not write to %1. Your text is kept until that works.")
+                          .arg(m_store.folder());
+        }
         setMessage(problem, true);
         if (m_window.isNull() || !m_window->isVisible()) {
             launch::notify(tr("Note not saved"), problem);
@@ -700,6 +704,7 @@ void Notes::movedFile(const QString& from, const QString& to) {
     settings.setValue(kPinsKey, m_pins);
     settings.setValue(kOpenKey, m_open);
     settings.setValue(kLooksKey, m_looks);
+    emit fileMoved(from, to);
 }
 
 void Notes::toggleInside(const QString& stem) {
@@ -763,17 +768,60 @@ QString Notes::append(const QString& file, const QString& text) {
         joined += u'\n';
     }
     joined += text.trimmed() + u'\n';
+    if (!file.isEmpty()) {
+        return replaceText(file, *old, joined);
+    }
     const core::NoteStore::Saved saved = m_store.save(file, joined, *old);
     if (!saved.ok) {
         return tr("Could not write to %1.").arg(m_store.folder());
     }
-    if (file.isEmpty()) {
-        (void)m_store.settleName(saved.file, core::noteTitle(joined));
-    } else if (m_loaded && file == this->file()) {
+    (void)m_store.settleName(saved.file, core::noteTitle(joined));
+    touch();
+    return {};
+}
+
+QString Notes::replaceText(const QString& file, const QString& old, const QString& text) {
+    if (!m_store.save(file, text, old).ok) {
+        return tr("Could not write to %1.").arg(m_store.folder());
+    }
+    if (m_loaded && file == this->file()) {
         load(m_view.position());
     }
     touch();
     return {};
+}
+
+std::optional<QString> Notes::textOf(const QString& title) {
+    useFolder();
+    return flush() ? m_store.read(title + u".md") : std::nullopt;
+}
+
+QString Notes::addLine(const QString& title, const QString& line) {
+    useFolder();
+    if (!flush()) {
+        return tr("Could not write to %1.").arg(m_store.folder());
+    }
+    const QString file = title + u".md";
+    if (!QFileInfo::exists(m_store.path(file))) {
+        const QString made = m_store.add(title, u"# "_s + title + u"\n\n"_s + line + u'\n', {});
+        touch();
+        return made.isEmpty() ? tr("Could not write to %1.").arg(m_store.folder()) : QString();
+    }
+    const std::optional<QString> old = m_store.read(file);
+    if (!old) {
+        return tr("This note cannot be read.");
+    }
+    QString text = *old;
+    if (!text.isEmpty() && !text.endsWith(u'\n')) {
+        text += u'\n';
+    }
+    return replaceText(file, *old, text + line + u'\n');
+}
+
+QString Notes::finishTask(const QString& title, const QString& task) {
+    const std::optional<QString> old = textOf(title);
+    return old ? replaceText(title + u".md", *old, core::withTaskDone(*old, task))
+               : tr("This note cannot be read.");
 }
 
 void Notes::describe() {

@@ -713,6 +713,37 @@ QString noteSlide(const QString& text, qsizetype position) {
     return text.sliced(start).trimmed();
 }
 
+namespace {
+
+const QRegularExpression& openTaskPattern() {
+    static const QRegularExpression pattern(uR"(^(\s*[-*+] \[) (\] )(.*\S)\s*$)"_s);
+    return pattern;
+}
+
+} // namespace
+
+QStringList openTasks(const QString& text) {
+    QStringList result;
+    for (const QString& line : text.split(u'\n')) {
+        if (const auto task = openTaskPattern().match(line); task.hasMatch()) {
+            result.append(task.captured(3));
+        }
+    }
+    return result;
+}
+
+QString withTaskDone(const QString& text, const QString& task) {
+    QStringList lines = text.split(u'\n');
+    for (QString& line : lines) {
+        const auto found = openTaskPattern().match(line);
+        if (found.hasMatch() && found.captured(3) == task) {
+            line = found.captured(1) + u'x' + found.captured(2) + task;
+            break;
+        }
+    }
+    return lines.join(u'\n');
+}
+
 QString plainNote(const QString& text) {
     int state = 0;
     QStringList result;

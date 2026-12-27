@@ -211,7 +211,7 @@ void Monitor::tick() {
             (m_page == u"graphics" || m_ticks == 0)) {
             m_readings.readNvidia();
         }
-        if (m_page == u"processes") {
+        if (m_page == u"processes" || m_page == u"overview") {
             m_processes.refresh();
         }
         ++m_ticks;

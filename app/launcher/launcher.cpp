@@ -4,6 +4,7 @@
 #include "core/answers/answers.h"
 #include "core/answers/calculator.h"
 #include "core/files/file_search.h"
+#include "core/palette/fuzzy.h"
 #include "core/palette/quick_link.h"
 #include "launch.h"
 #include "network_proxy.h"
@@ -29,6 +30,8 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QMetaMethod>
+#include <QMetaProperty>
 #include <QMimeData>
 #include <QRegularExpression>
 #include <QSet>
@@ -75,9 +78,12 @@ QString forTyping(const QString& answer) {
 QString extensionState() {
     QString state;
     for (const QString& id :
-         {u"apps"_s, u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s, u"web"_s,
-          u"windows"_s, u"clipboard"_s, u"everyday"_s, u"ai"_s, u"extensions"_s, u"look"_s,
-          u"desktops"_s, u"gestures"_s, u"developer"_s, u"mouse"_s, u"awake"_s, u"colorPicker"_s}) {
+         {u"apps"_s,       u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
+          u"web"_s,        u"windows"_s,        u"clipboard"_s,      u"everyday"_s,
+          u"emoji"_s,      u"focus"_s,          u"docker"_s,         u"notes"_s,
+          u"ai"_s,         u"extensions"_s,     u"look"_s,           u"desktops"_s,
+          u"gestures"_s,   u"developer"_s,      u"mouse"_s,          u"awake"_s,
+          u"colorPicker"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();
@@ -301,7 +307,28 @@ void Launcher::connectSnippets() {
     connect(companionWatcher, &QDBusServiceWatcher::serviceRegistered, this, [this] {
         m_watched.reset(); // It starts without any.
         watchSnippets();
+        // After a login or the lock screen.
+        Companion::watchClipboard(preferences::paletteClipboard());
+        m_companion.refresh(); // Lists the window commands.
     });
+}
+
+// The switch of a feature is on several pages, and a backup brings all of them.
+void Launcher::watchSwitches(DesktopExtras& settings) {
+    if (m_preferences == nullptr) {
+        return;
+    }
+    const QMetaObject* known = m_preferences->metaObject();
+    const QMetaObject* target = settings.metaObject();
+    const QMetaMethod changed = target->method(target->indexOfMethod("changed()"));
+    for (int i = 0; i < known->propertyCount(); ++i) {
+        const QMetaProperty property = known->property(i);
+        const QByteArray name = property.name();
+        if (property.hasNotifySignal() &&
+            (name.endsWith("Enabled") || name == "clipboardKeep" || name == "notesFolder")) {
+            connect(m_preferences, property.notifySignal(), &settings, changed);
+        }
+    }
 }
 
 void Launcher::connectTools() {
@@ -312,9 +339,22 @@ void Launcher::connectTools() {
     auto* settings =
         m_palette.engine().singletonInstance<DesktopExtras*>("Daylayer", "DesktopExtras");
     if (settings != nullptr) {
+        watchSwitches(*settings);
         connect(settings, &DesktopExtras::settingsChanged, this, [this] {
             m_frontWatch.update();
             m_darkSchedule.update();
+            Companion::watchClipboard(preferences::paletteClipboard());
+            if (preferences::paletteClipboard()) {
+                m_vault.check();
+            }
+            m_notes.useFolder();
+            // What still runs could not be ended any more: its commands are gone.
+            if (m_focus.isOn() && !on(u"focus"_s)) {
+                m_focus.finish(true);
+            }
+            if (m_awake && !on(u"awake"_s) && !on(u"everyday"_s)) {
+                letSleep();
+            }
             // The page of a feature that was just turned on lists its commands.
             if (extensionState() != m_extensions) {
                 loadGroups();
@@ -358,6 +398,45 @@ void Launcher::loadWindowCommands() {
     m_model.setGroup(tr("Window"), commands, PaletteModel::Home::SearchOnly);
 }
 
+// Features that are off, by what their name says.
+QList<PaletteItem> Launcher::offRows(const QString& query) {
+    if (m_features.isEmpty()) {
+        if (const auto* catalog =
+                m_palette.engine().singletonInstance<QObject*>("Daylayer", "ExtensionCatalog")) {
+            m_features = catalog->property("all").value<QJSValue>().toVariant().toList();
+        }
+    }
+    QList<PaletteItem> rows;
+    for (const QVariant& one : std::as_const(m_features)) {
+        const QVariantMap feature = one.toMap();
+        const QString name = feature.value(u"name"_s).toString();
+        const QByteArray setting = feature.value(u"setting"_s).toString().toLatin1();
+        if (m_preferences == nullptr || m_preferences->property(setting.constData()).toBool() ||
+            !core::startsWords(query, name)) {
+            continue;
+        }
+        const QString id = feature.value(u"id"_s).toString();
+        PaletteItem row =
+            item({}, tr("%1 is off").arg(name), u"icon:"_s + feature.value(u"icon"_s).toString(),
+                 {{.title = tr("Turn it on"),
+                   .icon = u"check"_s,
+                   .run =
+                       [this, setting, name] {
+                           m_preferences->setProperty(setting.constData(), true);
+                           QTimer::singleShot(0, &m_model, &PaletteModel::refresh);
+                           return tr("%1 is on").arg(name);
+                       },
+                   .after = After::Stay},
+                  {.title = tr("Open its settings"), .icon = u"sliders"_s, .run = [this, id] {
+                       emit settingsWanted(id);
+                       return QString();
+                   }}});
+        row.subtitle = feature.value(u"description"_s).toString();
+        rows << row;
+    }
+    return rows;
+}
+
 void Launcher::addSources() {
     using Place = PaletteModel::Place;
     // shortcut: a prefix of an extension that is off still takes the query and shows nothing;
@@ -380,11 +459,26 @@ void Launcher::addSources() {
                       [this](const QString&) { return m_recentFiles; });
     m_model.addSource(tr("Answer"), Place::BeforeResults,
                       [this](const QString& query) { return answers(query); });
-    m_model.addSource(tr("Files"), Place::AfterResults, [this](const QString& query) {
-        return on(u"files"_s) && preferences::paletteFiles()
-                   ? files(query, core::FileType::All).mid(0, kMaxFilesInResults)
-                   : QList<PaletteItem>();
+    m_model.addSource(tr("Turned off"), Place::AfterResults,
+                      [this](const QString& query) { return offRows(query); });
+    // Files that start with what was typed come before weak matches, the others at the end. The
+    // first source is asked right before the second.
+    m_model.addSource(tr("Files"), Place::BeforeWeak, [this](const QString& query) {
+        m_filesFound = on(u"files"_s) && preferences::paletteFiles()
+                           ? files(query, core::FileType::All).mid(0, kMaxFilesInResults)
+                           : QList<PaletteItem>();
+        const QString typed = query.trimmed();
+        constexpr qsizetype kLeast = 3;
+        const auto others = std::ranges::stable_partition(m_filesFound, [&](const auto& row) {
+            return typed.size() >= kLeast && row.title.startsWith(typed, Qt::CaseInsensitive);
+        });
+        const qsizetype count = std::distance(m_filesFound.begin(), others.begin());
+        const QList<PaletteItem> first = m_filesFound.first(count);
+        m_filesFound.remove(0, count);
+        return first;
     });
+    m_model.addSource(tr("Files"), Place::AfterResults,
+                      [this](const QString&) { return std::exchange(m_filesFound, {}); });
     m_model.addSource(tr("Use what you typed"), Place::AfterResults,
                       [this](const QString& query) { return otherUses(query); });
 }
@@ -440,7 +534,7 @@ void Launcher::loadGroups() {
         tr("System"),
         ifOn(u"systemCommands"_s, sources::systemCommands() + extras::commands(m_tools)),
         Home::SearchOnly);
-    m_model.setGroup(tr("Focus time"), ifOn(u"everyday"_s, m_focus.commands()), Home::SearchOnly);
+    m_model.setGroup(tr("Focus time"), ifOn(u"focus"_s, m_focus.commands()), Home::SearchOnly);
     loadScripts();
     m_model.setGroup(tr("SSH"), ifOn(u"terminal"_s, sources::sshHosts()), Home::SearchOnly);
     m_withBookmarks = preferences::paletteBookmarks();
@@ -634,7 +728,10 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
         }
     }
     if (on(u"everyday"_s)) {
-        result += m_reminders.answers(text) + jotRows(text);
+        result += m_reminders.answers(text);
+    }
+    if (on(u"everyday"_s) || on(u"notes"_s)) {
+        result += jotRows(text);
     }
     if (webOn) {
         result += m_currency.answers(text) + m_lookup.answers(text);
@@ -826,7 +923,7 @@ void Launcher::watchSnippets() {
     // From QML, which writes its settings a moment later.
     const QString when = m_preferences->property("snippetExpand").toString();
     Companion::Expansion wanted;
-    if (when != u"off" && on(u"everyday"_s)) {
+    if (when != u"off" && on(u"emoji"_s)) {
         for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
             if (!snippet.keyword.isEmpty()) {
                 wanted.keywords.append(snippet.keyword);

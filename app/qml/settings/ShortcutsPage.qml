@@ -34,12 +34,12 @@ Column {
 
         SettingRow {
             icon: "keyboard"
-            title: qsTr("Caps Lock as the Hyper key")
+            title: qsTr("Use Caps Lock as an extra shortcut key")
             description: page.backend.ownsShortcuts ? qsTr("Hold Caps Lock with another key for shortcuts that no app uses, such as Hyper+E. It changes GNOME's own keyboard setting; turning it off puts back what was there.") : qsTr("Changes GNOME's own keyboard setting; turning it off puts back what was there. Keys with Hyper work everywhere only with the GNOME extension.")
 
             Toggle {
                 checked: DesktopExtras.hyper
-                label: qsTr("Caps Lock as the Hyper key")
+                label: qsTr("Use Caps Lock as an extra shortcut key")
                 onToggled: value => DesktopExtras.hyper = value
             }
         }
@@ -140,7 +140,6 @@ Column {
     SuggestedKeys {
         width: parent.width
         backend: page.backend
-        onChanged: page.refresh()
     }
     CommandTable {
         width: parent.width

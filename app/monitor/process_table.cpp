@@ -237,6 +237,16 @@ QList<ProcessTable::Row> ProcessTable::byApp(const QList<Row>& rows) const {
     return result;
 }
 
+QVariantList ProcessTable::busiest(int count) const {
+    QList<Row> rows = byApp(m_all);
+    std::ranges::sort(rows, std::ranges::greater{}, &Row::processor);
+    QVariantList result;
+    for (const Row& row : std::as_const(rows).first(std::min<qsizetype>(count, rows.size()))) {
+        result << QVariantMap{{u"name"_s, row.name}, {u"processor"_s, row.processor}};
+    }
+    return result;
+}
+
 void ProcessTable::show() {
     QList<Row> rows;
     for (const Row& row : std::as_const(m_all)) {

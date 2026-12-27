@@ -295,8 +295,12 @@ Item {
                 }
             }
             Row {
+                id: rowTools
+
+                readonly property bool below: buttons.width + width + Tokens.padMedium > parent.width
+
                 anchors.right: parent.right
-                y: buttons.y
+                y: below ? buttons.y + buttons.height + Tokens.padSmall : buttons.y
                 spacing: Tokens.padSmall
 
                 TextArea {
@@ -322,7 +326,7 @@ Item {
             Text {
                 id: said
 
-                y: buttons.y + buttons.height + Tokens.padSmall
+                y: (rowTools.below ? rowTools.y + rowTools.height : buttons.y + buttons.height) + Tokens.padSmall
                 width: parent.width
                 text: page.backend.busy ? qsTr("Asking…") : (page.backend.problem !== "" ? page.backend.problem : page.backend.note)
                 textFormat: Text.PlainText

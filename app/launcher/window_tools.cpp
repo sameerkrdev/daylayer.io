@@ -369,12 +369,12 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
             editCommand({}, {});
             return QString();
         }));
-    add(u"page.save-layout"_s, tr("Save what's open as a workspace..."), u"layers"_s,
+    add(u"page.save-layout"_s, tr("Save what's open as a set of apps..."), u"layers"_s,
         u"layout arrangement current windows"_s,
         action(tr("Save"), u"check"_s, [this] { return saveArrangement(); }));
-    add(u"page.new-layout"_s, tr("New workspace..."), u"layers"_s,
+    add(u"page.new-layout"_s, tr("New set of apps..."), u"layers"_s,
         u"layout arrangement create apps"_s, action(tr("Start"), u"plus"_s, [this] {
-            nameLayout(tr("New workspace"), {});
+            nameLayout(tr("New set of apps"), {});
             return QString();
         }));
     // Also "daylayer run window.set size=50%x100% place=right screen=2" (WRK-091).
@@ -555,7 +555,7 @@ PaletteItem WindowTools::layoutItem(const core::Workspace& saved) {
                   },
                   After::Confirm)});
     result.subtitle = tr("%1 windows").arg(saved.windows.size());
-    result.kind = tr("Workspace");
+    result.kind = tr("Set of apps");
     result.keywords = {u"layout arrangement workspace open"_s};
     return result;
 }
@@ -607,7 +607,7 @@ QString WindowTools::saveArrangement() {
             launch::notify(tr("Not saved"), tr("There are no app windows on this desktop."));
             return;
         }
-        nameLayout(tr("Save %1 windows as a workspace").arg(current.windows.size()), current);
+        nameLayout(tr("Save %1 windows as a set of apps").arg(current.windows.size()), current);
     });
     return {};
 }
@@ -677,7 +677,7 @@ QString WindowTools::updateWorkspace(const QString& name) {
 }
 
 void WindowTools::editLayout(const QString& name) {
-    m_host.model->pushPage({.title = tr("Workspace: %1").arg(name),
+    m_host.model->pushPage({.title = tr("Set of apps: %1").arg(name),
                             .placeholder = tr("Ctrl+K on a window changes its place"),
                             .items = [this, name](const QString&) { return layoutRows(name); }});
 }
@@ -789,10 +789,10 @@ QList<PaletteItem> WindowTools::layoutRows(const QString& name) {
                  m_host.model->refresh();
                  return problem;
              })});
-    others.subtitle = tr("On this desktop, when the workspace opens");
+    others.subtitle = tr("On this desktop, when the set opens");
     result << others;
     result << item(
-        {}, tr("Open the workspace"), u"icon:play"_s,
+        {}, tr("Open them all"), u"icon:play"_s,
         {action(tr("Open"), u"play"_s, [this, name] { return openWorkspace(name); }, After::Hide)});
     return result;
 }
@@ -835,7 +835,7 @@ QString WindowTools::runWorkspace(const core::Workspace& workspace) {
         return tr("It has no apps yet. Add one with Ctrl+K, “Change”.");
     }
     if (m_run) {
-        return tr("Another workspace is still opening.");
+        return tr("Another set of apps is still opening.");
     }
     m_run = std::make_unique<Run>();
     m_run->layout = workspace;

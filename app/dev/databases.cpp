@@ -43,13 +43,11 @@ QString inQuotes(QString text) {
 } // namespace
 
 Databases::Databases(QObject* parent) : QObject(parent) {
-    QFile file(filePath());
-    if (file.open(QIODevice::ReadOnly)) {
-        for (const QJsonValue entry : QJsonDocument::fromJson(file.readAll()).array()) {
-            const core::DataConnection connection = core::dataConnection(entry.toObject());
-            if (!connection.kind.isEmpty() && !connection.id.isEmpty()) {
-                m_connections << connection;
-            }
+    const QJsonArray kept = core::readKeptFile(filePath()).array();
+    for (const QJsonValue entry : kept) {
+        const core::DataConnection connection = core::dataConnection(entry.toObject());
+        if (!connection.kind.isEmpty() && !connection.id.isEmpty()) {
+            m_connections << connection;
         }
     }
 }
@@ -280,7 +278,9 @@ void Databases::end(const DataAnswer& answer) {
 
 void Databases::stop() {
     m_client.stop();
-    m_note = tr("Stopped");
+    m_note = m_chosen.kind == u"postgres" || m_chosen.kind == u"mysql"
+                 ? tr("Stopped. The database was told to end it.")
+                 : tr("No longer waiting. The database may still finish it.");
     emit answered();
 }
 

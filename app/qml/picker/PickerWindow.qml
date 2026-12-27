@@ -431,6 +431,22 @@ Window {
         search.forceActiveFocus();
     }
 
+    // Runs `change`, which replaces the lists, and goes on where it was: at the same clip or snippet, or
+    // at the one that took its place.
+    function keepPlace(change: var): void {
+        const clip = currentClip?.key;
+        const snippet = currentSnippet?.name;
+        const back = (view, at, entries, same) => {
+            const now = entries.findIndex(same);
+            view.currentIndex = now >= 0 ? now : Math.min(at, entries.length - 1);
+        };
+        const clipAt = list.currentIndex;
+        const snippetAt = snippetList.currentIndex;
+        change();
+        back(list, clipAt, clips, entry => entry.key === clip);
+        back(snippetList, snippetAt, snippets, entry => entry.name === snippet);
+    }
+
     function finishEntering(save) {
         const done = entering;
         const value = search.text;
@@ -443,7 +459,7 @@ Window {
         if (done.id === "words")
             backend.setEmojiWords(done.key, value);
         else if (done.id === "rename")
-            backend.renameClip(done.key, value);
+            keepPlace(() => backend.renameClip(done.key, value));
         else if (done.id === "snippet")
             backend.saveSnippet(done.key, value);
     }
@@ -582,17 +598,17 @@ Window {
             // At the end of the search text, Delete removes the chosen clip.
             if (!root.clipsTab || !root.currentClip || search.cursorPosition < search.text.length)
                 return false;
-            root.backend.remove(root.currentClip.key);
+            root.keepPlace(() => root.backend.remove(root.currentClip.key));
             return true;
         case Qt.Key_P:
             if (!control)
                 return false;
             if (root.clipsTab && root.currentClip)
-                root.backend.pin(root.currentClip.key, !root.currentClip.pinned);
+                root.keepPlace(() => root.backend.pin(root.currentClip.key, !root.currentClip.pinned));
             else if (root.emojiTab && root.currentEmoji)
                 root.backend.pinEmoji(root.currentEmoji.base, !root.currentEmoji.pinned);
             else if (root.snippetsTab && root.currentSnippet && !root.asking)
-                root.backend.pinSnippet(root.currentSnippet.name, !root.currentSnippet.pinned);
+                root.keepPlace(() => root.backend.pinSnippet(root.currentSnippet.name, !root.currentSnippet.pinned));
             else
                 return false;
             return true;
@@ -1115,14 +1131,14 @@ Window {
                         checked: card.modelData.pinned
                         label: card.modelData.pinned ? qsTr("Unpin (Ctrl+P)") : qsTr("Pin, to keep it (Ctrl+P)")
                         activeFocusOnTab: false
-                        onActivated: root.backend.pin(card.modelData.key, !card.modelData.pinned)
+                        onActivated: root.keepPlace(() => root.backend.pin(card.modelData.key, !card.modelData.pinned))
                     }
                     IconButton {
                         opacity: entry.ListView.isCurrentItem ? 1 : 0
                         icon: "trash"
                         label: qsTr("Remove (Delete)")
                         activeFocusOnTab: false
-                        onActivated: root.backend.remove(card.modelData.key)
+                        onActivated: root.keepPlace(() => root.backend.remove(card.modelData.key))
                     }
                 }
             }
@@ -1246,7 +1262,7 @@ Window {
                     icon: "duplicate"
                     label: qsTr("Duplicate")
                     activeFocusOnTab: false
-                    onActivated: root.backend.duplicateSnippet(snippetCard.modelData.name)
+                    onActivated: root.keepPlace(() => root.backend.duplicateSnippet(snippetCard.modelData.name))
                 }
                 IconButton {
                     icon: "trash"
@@ -1259,7 +1275,7 @@ Window {
                             return;
                         }
                         root.deleting = "";
-                        root.backend.removeSnippet(snippetCard.modelData.name);
+                        root.keepPlace(() => root.backend.removeSnippet(snippetCard.modelData.name));
                     }
                 }
             }

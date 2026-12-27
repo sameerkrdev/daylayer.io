@@ -126,6 +126,8 @@ signals:
 
 private:
     void finishScrolling(const QImage& picture);
+    // What was pressed on the card after a screenshot.
+    void onShotCard(const QByteArray& command);
     void stopRecording();
     // Paused time is left out of the video.
     void setPaused(bool paused);
@@ -174,6 +176,8 @@ private:
     QList<QPointer<QQuickWindow>> m_overlays;
     ScrollCapture m_scroll;
     RecordingToolbar m_toolbar;
+    RecordingToolbar m_shotCard;
+    QString m_shotPath;
     QTimer m_toolbarTimer; // Hides m_toolbar after a recording.
     QMetaObject::Connection m_waitForFocus;
 

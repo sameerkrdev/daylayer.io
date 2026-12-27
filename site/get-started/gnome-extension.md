@@ -11,7 +11,7 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 |---|---|
 | Switch, move and tile windows | Not possible |
 | The look of the top bar, blur, the dock's corners, shell themes ([Customise](customise.md)) | Not possible |
-| Places for your windows while you drag them, layouts, and workspaces with every window in place | Not possible |
+| Places for your windows while you drag them, layouts, and sets of apps with every window in place | Not possible |
 | [Desktops](../palette/desktops.md) by mouse, and [touchpad gestures](../palette/gestures.md) of your choice | Not possible |
 | [Shortcuts of two steps](shortcuts.md#two-steps), such as Super+W and then T | Not possible |
 | Clipboard history has everything you copy | Only what is copied while a Daylayer window is open |

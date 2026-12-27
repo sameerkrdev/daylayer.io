@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The guide: the palette's keys, then everything each feature can do, with examples to try. A
-// feature that is off says so and opens its page, where it is turned on.
+// feature that is off says so and can be turned on here.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -102,8 +102,13 @@ Column {
 
                     anchors.right: parent.right
                     text: feature.on ? qsTr("Settings") : qsTr("Turn on")
-                    label: qsTr("Open %1").arg(feature.modelData.name)
-                    onClicked: page.opened(feature.modelData.id)
+                    label: (feature.on ? qsTr("Open %1") : qsTr("Turn on %1")).arg(feature.modelData.name)
+                    onClicked: {
+                        if (feature.on)
+                            page.opened(feature.modelData.id);
+                        else
+                            Preferences[feature.modelData.setting] = true;
+                    }
                 }
             }
             FeatureUses {

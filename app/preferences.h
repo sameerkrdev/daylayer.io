@@ -37,6 +37,9 @@ inline bool recordingEnabled() {
 inline bool screenshotCopy() {
     return value("screenshotCopy", true).toBool();
 }
+inline bool screenshotCard() {
+    return value("screenshotCard", true).toBool();
+}
 inline bool screenshotSave() {
     return value("screenshotSave", true).toBool();
 }
@@ -162,9 +165,46 @@ inline QString browserSites() {
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
 }
-// Needs the clipboard extension as well.
 inline bool paletteClipboard() {
-    return extensionOn(QStringLiteral("clipboard")) && value("paletteClipboard", false).toBool();
+    return extensionOn(QStringLiteral("clipboard"));
+}
+// Until 2026-12-27 the history had a switch of its own besides the feature's. Where only the
+// feature was on, nothing was remembered, and an update must not start that by itself.
+inline void joinClipboardSwitches() {
+    QSettings settings;
+    const QString joined = QStringLiteral("clipboardJoined");
+    if (settings.value(joined).toBool()) {
+        return;
+    }
+    if (!value("paletteClipboard", false).toBool()) {
+        settings.remove(QStringLiteral("preferences/clipboardEnabled"));
+    }
+    settings.remove(QStringLiteral("preferences/paletteClipboard"));
+    settings.setValue(joined, true);
+}
+// Until 2026-12-27 emoji and focus time were part of the feature "everyday": they stay on for those
+// who had it.
+inline void splitEveryday() {
+    QSettings settings;
+    for (const char* key : {"emojiEnabled", "focusEnabled"}) {
+        const QString path = QStringLiteral("preferences/") + QLatin1StringView(key);
+        if (!settings.contains(path)) {
+            settings.setValue(path, extensionOn(QStringLiteral("everyday")));
+        }
+    }
+    if (!settings.contains(QStringLiteral("everydaySplit"))) {
+        settings.setValue(QStringLiteral("everydaySplit"), true);
+        QStringList icons =
+            value("barIcons", QString()).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        icons.replaceInStrings(QStringLiteral("everyday"), QStringLiteral("focus"));
+        if (!icons.isEmpty()) {
+            settings.setValue(QStringLiteral("preferences/barIcons"), icons.join(QLatin1Char(' ')));
+        }
+        // Its Docker monitor belongs to Docker now.
+        if (extensionOn(QStringLiteral("developer"))) {
+            settings.setValue(QStringLiteral("preferences/dockerEnabled"), true);
+        }
+    }
 }
 // Whether the clipboard history is saved, to be there after a restart.
 inline bool clipboardKeep() {
@@ -506,29 +546,37 @@ struct BuiltInShortcut {
     QString id;
     QString description;
     QString keys;
+    QString command; // The palette's command that does the same, if there is one.
 };
 inline QList<BuiltInShortcut> builtInShortcuts() {
     return {{.id = QStringLiteral("toggle-palette"),
              .description = QStringLiteral("Show or hide the Daylayer palette"),
-             .keys = QStringLiteral("Ctrl+Alt+Space")},
+             .keys = QStringLiteral("Ctrl+Alt+Space"),
+             .command = {}},
             {.id = QStringLiteral("capture-screenshot"),
              .description = QStringLiteral("Take a screenshot"),
-             .keys = QStringLiteral("Ctrl+Alt+S")},
+             .keys = QStringLiteral("Ctrl+Alt+S"),
+             .command = QStringLiteral("capture.screenshot")},
             {.id = QStringLiteral("capture-record"),
              .description = QStringLiteral("Start or stop screen recording"),
-             .keys = QStringLiteral("Ctrl+Alt+R")},
+             .keys = QStringLiteral("Ctrl+Alt+R"),
+             .command = QStringLiteral("capture.record")},
             {.id = QStringLiteral("emoji"),
              .description = QStringLiteral("Pick an emoji or symbol"),
-             .keys = QStringLiteral("Ctrl+Alt+E")},
+             .keys = QStringLiteral("Ctrl+Alt+E"),
+             .command = QStringLiteral("page.emoji")},
             {.id = QStringLiteral("clipboard"),
              .description = QStringLiteral("Show the clipboard history"),
-             .keys = QStringLiteral("Ctrl+Alt+V")},
+             .keys = QStringLiteral("Ctrl+Alt+V"),
+             .command = QStringLiteral("page.clipboard")},
             {.id = QStringLiteral("read-text"),
              .description = QStringLiteral("Copy text from the screen"),
-             .keys = QStringLiteral("Ctrl+Alt+O")},
+             .keys = QStringLiteral("Ctrl+Alt+O"),
+             .command = QStringLiteral("capture.read-text")},
             {.id = QStringLiteral("dictate"),
              .description = QStringLiteral("Start or finish dictating"),
-             .keys = QStringLiteral("Ctrl+Alt+M")}};
+             .keys = QStringLiteral("Ctrl+Alt+M"),
+             .command = QStringLiteral("palette.dictate")}};
 }
 // How long the second step of a shortcut is waited for, in milliseconds (INP-122).
 inline int shortcutWait() {

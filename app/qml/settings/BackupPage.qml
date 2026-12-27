@@ -22,8 +22,11 @@ Column {
     property var restoring: []
     property string safetyCopy // Made before the last restore; empty when there was none.
 
+    property bool beside: false // The message is about saving, and shown at its button.
+
     function say(text, problem) {
         message = text;
+        beside = false;
         failed = problem === true;
         writtenTo = "";
         safetyCopy = "";
@@ -120,7 +123,7 @@ Column {
     }
 
     Rectangle {
-        visible: page.message !== ""
+        visible: page.message !== "" && !page.beside
         width: parent.width
         height: Math.max(said.implicitHeight, 34) + 2 * Tokens.padMedium
         radius: Tokens.radiusControl
@@ -356,15 +359,18 @@ Column {
                     onClicked: {
                         if (page.encrypting && first.text.length < 8) {
                             page.say(qsTr("The passphrase needs 8 characters or more."), true);
+                            page.beside = true;
                             return;
                         }
                         if (page.encrypting && first.text !== second.text) {
                             page.say(qsTr("The two passphrases are not the same."), true);
+                            page.beside = true;
                             return;
                         }
                         const result = page.backup.save(page.ticked, page.encrypting ? first.text : "");
                         page.say(result.error ?? qsTr("Saved to %1").arg(result.path), result.error !== undefined);
                         page.writtenTo = result.path ?? "";
+                        page.beside = true;
                         if (result.error === undefined) {
                             first.text = "";
                             second.text = "";
@@ -376,6 +382,22 @@ Column {
                     text: qsTr("Restore from a file…")
                     onClicked: page.backup.choose()
                 }
+                TextButton {
+                    visible: page.beside && page.writtenTo !== ""
+                    text: qsTr("Show in folder")
+                    onClicked: page.backup.showInFolder(page.writtenTo)
+                }
+            }
+            Text {
+                visible: page.beside && page.message !== ""
+                width: parent.width
+                text: page.message
+                textFormat: Text.PlainText
+                color: page.failed ? Tokens.error : Tokens.text
+                wrapMode: Text.Wrap
+                font.pointSize: Tokens.textBody
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
         }
     }

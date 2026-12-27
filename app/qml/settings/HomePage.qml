@@ -2,7 +2,7 @@
 // Home: a welcome with the palette's keys, the tour and the guide, then every feature (each one an
 // extension, ADR 0012) with a search, which ones to show and in what order, and a card for each. A
 // card opens the feature's page. Only the system ones start on; C++ reads the switches through
-// preferences::extensionOn(). Community extensions come with the store of ADR 0010.
+// preferences::extensionOn().
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -110,6 +110,31 @@ Column {
             }
         }
     }
+    Notice {
+        visible: page.backend.shortcutProblem !== ""
+        text: qsTr("Daylayer's shortcuts are not set up, so its keys do nothing yet.")
+
+        TextButton {
+            primary: true
+            text: qsTr("Set them up")
+            onClicked: page.backend.retryShortcuts()
+        }
+    }
+    Card {
+        visible: !page.backend.runAtLogin
+        width: parent.width
+
+        SettingRow {
+            icon: "power"
+            title: qsTr("Daylayer does not start when you log in")
+            description: qsTr("Its shortcuts work only while it runs.")
+
+            TextButton {
+                text: qsTr("Start at login")
+                onClicked: page.backend.runAtLogin = true
+            }
+        }
+    }
     SectionHeader {
         text: qsTr("Features")
     }
@@ -194,6 +219,12 @@ Column {
                     height: 56
                     radius: Tokens.radiusControl
                     color: rowMouse.containsMouse ? Tokens.elevated : "transparent"
+                    border.color: activeFocus ? Tokens.focus : "transparent"
+                    border.width: activeFocus ? Tokens.focusWidth : 0
+                    activeFocusOnTab: true
+                    Keys.onSpacePressed: page.opened(modelData.id)
+                    Keys.onReturnPressed: page.opened(modelData.id)
+                    Keys.onEnterPressed: page.opened(modelData.id)
                     Accessible.role: Accessible.Button
                     Accessible.name: modelData.name
                     Accessible.description: modelData.description
@@ -266,18 +297,6 @@ Column {
                     }
                 }
             }
-        }
-    }
-    SectionHeader {
-        text: qsTr("Community extensions")
-    }
-    Card {
-        width: parent.width
-
-        SettingRow {
-            icon: "star"
-            title: qsTr("The store is not open yet")
-            description: qsTr("Extensions made by other people will be listed here once the store opens: reviewed, open source, and installed only when you ask. Until then, your own scripts show up in the palette.")
         }
     }
 }

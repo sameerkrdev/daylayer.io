@@ -12,7 +12,7 @@ Column {
     Component.onCompleted: backend.desktopParts.look()
 
     Notice {
-        visible: page.backend.desktopParts.missing !== ""
+        visible: page.backend.companionRuns && page.backend.desktopParts.missing !== ""
         text: page.backend.desktopParts.missing
     }
     Card {
@@ -53,6 +53,83 @@ Column {
                     checked: Preferences.mouseLines
                     label: qsTr("Lines through the pointer")
                     onToggled: value => Preferences.mouseLines = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "sliders"
+                title: qsTr("Size")
+                description: qsTr("Of the light, the ring and the lines.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "75",
+                            label: qsTr("Small")
+                        },
+                        {
+                            value: "100",
+                            label: qsTr("Medium")
+                        },
+                        {
+                            value: "150",
+                            label: qsTr("Large")
+                        }
+                    ]
+                    current: String(Preferences.mouseSize)
+                    onChosen: value => Preferences.mouseSize = Number(value)
+                }
+            }
+            SettingRow {
+                icon: "accent"
+                title: qsTr("Colour")
+                description: qsTr("Of the ring and the lines.")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "",
+                            label: qsTr("Accent")
+                        },
+                        {
+                            value: "#ffd60a",
+                            label: qsTr("Yellow")
+                        },
+                        {
+                            value: "#ff453a",
+                            label: qsTr("Red")
+                        },
+                        {
+                            value: "#30d158",
+                            label: qsTr("Green")
+                        }
+                    ]
+                    current: Preferences.mouseColor
+                    onChosen: value => Preferences.mouseColor = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.mouseShake
+                icon: "mouse"
+                title: qsTr("How hard to shake")
+
+                Segmented {
+                    options: [
+                        {
+                            value: "easy",
+                            label: qsTr("A little")
+                        },
+                        {
+                            value: "normal",
+                            label: qsTr("Normal")
+                        },
+                        {
+                            value: "hard",
+                            label: qsTr("A lot")
+                        }
+                    ]
+                    current: Preferences.mouseShakeEase
+                    onChosen: value => Preferences.mouseShakeEase = value
                 }
             }
         }

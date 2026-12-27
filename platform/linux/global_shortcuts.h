@@ -20,6 +20,7 @@ public:
         QString id;
         QString description;
         QString preferredTrigger;
+        bool operator==(const Shortcut&) const = default;
     };
 
     explicit GlobalShortcuts(QList<Shortcut> shortcuts, QObject* parent = nullptr);

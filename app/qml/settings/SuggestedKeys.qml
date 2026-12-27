@@ -10,7 +10,6 @@ Card {
 
     required property SettingsBackend backend
     property var suggestions: []
-    signal changed
 
     function refresh() {
         suggestions = backend.suggestedKeys();
@@ -18,12 +17,18 @@ Card {
     function add(list) {
         for (const suggestion of list)
             backend.palette.setKeys(suggestion.id, suggestion.keys);
-        refresh();
-        changed();
     }
 
     visible: suggestions.length > 0
     Component.onCompleted: refresh()
+
+    Connections {
+        function onShortcutsChanged() {
+            Qt.callLater(card.refresh);
+        }
+
+        target: card.backend.palette
+    }
 
     Column {
         width: parent.width

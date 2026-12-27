@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "media/video_editor.h"
 
+#include "core/ai/private_file.h"
 #include "core/media/media_info.h"
 #include "output_files.h"
 #include "platform/linux/portal.h"
@@ -39,6 +40,12 @@ VideoEditor::VideoEditor(MediaJobs& jobs, QObject* parent) : QObject(parent), m_
     m_keep.setSingleShot(true);
     m_keep.setInterval(kKeepMs);
     connect(&m_keep, &QTimer::timeout, this, &VideoEditor::keep);
+}
+
+VideoEditor::~VideoEditor() {
+    if (m_keep.isActive()) {
+        (void)write(keptPath());
+    }
 }
 
 void VideoEditor::setSaved(bool saved) {
@@ -85,6 +92,7 @@ void VideoEditor::open() {
     if (std::exchange(m_opened, true)) {
         return;
     }
+    (void)core::readKeptFile(keptPath()); // Puts a damaged one aside.
     if (core::VideoProject project; read(keptPath(), project)) {
         m_project = project;
         emit projectChanged();

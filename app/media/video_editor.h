@@ -21,6 +21,7 @@ namespace daylayer::app {
 // Daylayer's folder as it is changed, so that it is there again the next time.
 class VideoEditor : public QObject {
     Q_OBJECT
+    Q_DISABLE_COPY_MOVE(VideoEditor)
     QML_NAMED_ELEMENT(VideoEditorBackend)
     QML_UNCREATABLE("Created in C++")
     // As projectJson() writes it, and for each clip and picture also "length", for each clip
@@ -41,6 +42,7 @@ class VideoEditor : public QObject {
 
 public:
     explicit VideoEditor(MediaJobs& jobs, QObject* parent = nullptr);
+    ~VideoEditor() override;
 
     [[nodiscard]] QVariantMap project() const;
     [[nodiscard]] double length() const { return m_project.length(); }

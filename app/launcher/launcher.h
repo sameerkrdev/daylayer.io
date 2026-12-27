@@ -115,6 +115,7 @@ public:
     void showReading(const QString& title, const Reading& reading);
 
 signals:
+    void sitesChanged(); // One was added in the palette.
     // Opens the settings of a feature.
     void settingsWanted(const QString& feature);
     // A picture of `area` of the desktop for the AI, or of one that the user draws when it is
@@ -136,6 +137,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     // now.
     void setPreference(const QString& name, const QVariant& value);
     void addSources();
+    [[nodiscard]] QList<PaletteItem> offRows(const QString& query);
     void loadGroups();
     void loadLinks();
     void loadScripts();
@@ -151,6 +153,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void loadExtensions();
     void connectExtensions();
     // What the tools below do when a setting changes.
+    void watchSwitches(DesktopExtras& settings);
     void connectTools();
     [[nodiscard]] QList<PaletteItem> answers(const QString& query);
     [[nodiscard]] PaletteItem answerItem(const core::Answer& answer, const QString& question);
@@ -281,11 +284,12 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] PalettePage fileToolsPage(const QStringList& paths);
     [[nodiscard]] QList<PaletteItem> collectionRows();
     [[nodiscard]] static QList<PaletteItem> leftoverRows(const QString& itemId);
+    void moveIntoNotes();
     [[nodiscard]] QList<PaletteItem> todoRows();
     [[nodiscard]] QList<PaletteItem> jotRows(const QString& query);
     [[nodiscard]] static QString notesPath();
     // Adds a line to the notes; gives what went wrong.
-    [[nodiscard]] static QString writeNote(const QString& text);
+    [[nodiscard]] QString writeNote(const QString& text);
     [[nodiscard]] static QStringList capturedPictures();
     // Text in pictures and dictation, in launcher_local.cpp.
     void setUpLocalTools();
@@ -386,6 +390,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     Tiling m_tiling; // After the tools, whose layouts it uses.
     DesktopParts m_desktopParts;
     ScriptLines m_scriptLines;
+    QList<PaletteItem> m_filesFound;  // Of the search that runs now, not shown yet.
     QList<PaletteItem> m_recentFiles; // For the empty palette.
     QDateTime m_recentRead;           // When the desktop's list of them had changed.
     FocusTime m_focus;
@@ -415,6 +420,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     bool m_listens = false;        // From the first sound of a dictation to its last one.
     QPointer<QObject> m_rewriting; // The question to the AI.
     QString m_dictationStyle;      // For the app that had the keyboard.
+    QVariantList m_features;       // ExtensionCatalog.qml's, read when first searched.
     RecordingToolbar m_pill;       // Dictation's.
     QTimer m_pillEnd;
     Extensions m_installed;

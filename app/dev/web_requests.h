@@ -45,7 +45,8 @@ public:
     Q_INVOKABLE void send(const QVariantMap& request, const QString& secret);
     Q_INVOKABLE void stop();
     // Gives the request with its id. An empty secret takes the kept one away.
-    Q_INVOKABLE QVariantMap save(const QVariantMap& request, const QString& secret);
+    // `known`: an empty secret is the user's wish, not one that could not be read.
+    Q_INVOKABLE QVariantMap save(const QVariantMap& request, const QString& secret, bool known);
     Q_INVOKABLE void remove(const QString& id);
     // secretRead() follows.
     Q_INVOKABLE void readSecret(const QString& id);

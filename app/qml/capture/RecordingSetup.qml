@@ -73,7 +73,7 @@ Column {
     Text {
         visible: Preferences.recordSource === "workspace"
         x: Tokens.padSmall
-        text: qsTr("While you are on another workspace, the video keeps the last picture of this one. Sound and webcam go on.")
+        text: qsTr("While you are on another desktop, the video keeps the last picture of this one. Sound and webcam go on.")
         color: Tokens.muted
         font.pointSize: Tokens.textHint
     }

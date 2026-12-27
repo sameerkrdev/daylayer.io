@@ -34,6 +34,12 @@ QString installCommand(const QString& program, const QString& osRelease) {
          {.debian = u"pipewire-bin"_s, .fedora = u"pipewire-utils"_s, .arch = u"pipewire"_s}},
         {u"pdftotext"_s,
          {.debian = u"poppler-utils"_s, .fedora = u"poppler-utils"_s, .arch = u"poppler"_s}},
+        {u"pdftoppm"_s,
+         {.debian = u"poppler-utils"_s, .fedora = u"poppler-utils"_s, .arch = u"poppler"_s}},
+        {u"gs"_s,
+         {.debian = u"ghostscript"_s, .fedora = u"ghostscript"_s, .arch = u"ghostscript"_s}},
+        {u"ffmpeg"_s, {.debian = u"ffmpeg"_s, .fedora = u"ffmpeg-free"_s, .arch = u"ffmpeg"_s}},
+        {u"yt-dlp"_s, {.debian = u"yt-dlp"_s, .fedora = u"yt-dlp"_s, .arch = u"yt-dlp"_s}},
         {u"unzip"_s, {.debian = u"unzip"_s, .fedora = u"unzip"_s, .arch = u"unzip"_s}}};
     if (program == u"argos-translate") { // Of PyPI, in no distribution.
         return u"pipx install argostranslate"_s;

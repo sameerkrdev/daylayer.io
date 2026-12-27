@@ -2,6 +2,7 @@
 #include "palette_model.h"
 
 #include "core/files/file_search.h"
+#include "core/palette/fuzzy.h"
 #include "core/palette/suggest_keys.h"
 #include "launcher/preview.h"
 #include "preferences.h"
@@ -13,6 +14,7 @@
 #include <QGuiApplication>
 #include <QKeySequence>
 #include <QRegularExpression>
+#include <QSet>
 
 #include <algorithm>
 #include <optional>
@@ -97,7 +99,7 @@ QVariant PaletteModel::data(const QModelIndex& index, int role) const {
     case kKindRole:
         return row.item.kind;
     case kKeysRole:
-        return m_store.keysOf(row.item.id);
+        return app::keysOf(m_store, row.item.id);
     case kIconRole:
         return row.item.icon;
     case kSectionRole:
@@ -248,9 +250,11 @@ void PaletteModel::rebuild() {
 
 std::vector<PaletteModel::Row> PaletteModel::homeRows() const {
     std::vector<Row> rows;
+    QSet<QString> shown;
     const auto add = [&](const QString& id, const QString& section) {
         const PaletteItem* item = m_store.isHidden(id) ? nullptr : find(id);
         if (item != nullptr) {
+            shown.insert(id);
             rows.push_back({.item = *item, .section = section});
         }
         return item != nullptr;
@@ -270,7 +274,7 @@ std::vector<PaletteModel::Row> PaletteModel::homeRows() const {
     for (const Group& group : m_groups) {
         if (group.home == Home::Listed) {
             for (const PaletteItem& item : group.items) {
-                if (!m_store.isHidden(item.id)) {
+                if (!m_store.isHidden(item.id) && !shown.contains(item.id)) {
                     rows.push_back({.item = item, .section = group.heading});
                 }
             }
@@ -307,19 +311,44 @@ std::vector<PaletteModel::Row> PaletteModel::resultRows() const {
     }
     appendSources(rows, Place::BeforeResults);
 
+    // "volume 50" sets any level; the commands for some levels come only when a number is typed.
+    static const QRegularExpression digit(u"\\d"_s);
+    const bool hasNumber = m_query.contains(digit);
     std::vector<std::pair<int, const PaletteItem*>> ranked;
     const QDateTime now = QDateTime::currentDateTime();
     for (const Group& group : m_groups) {
         for (const PaletteItem& item : group.items) {
-            if (const int score = scoreOf(item, now); score > 0 && !m_store.isHidden(item.id)) {
+            if (const int score = scoreOf(item, now);
+                score > 0 && !m_store.isHidden(item.id) &&
+                (hasNumber || !item.id.startsWith(u"system.volume-"))) {
                 ranked.emplace_back(score, &item);
             }
         }
     }
     std::ranges::stable_sort(ranked, std::ranges::greater(),
                              &std::pair<int, const PaletteItem*>::first);
-    for (const auto& entry : ranked | std::views::take(kMaxResults)) {
-        rows.push_back({.item = *entry.second, .section = tr("Results")});
+    if (ranked.size() > kMaxResults) {
+        ranked.resize(kMaxResults);
+    }
+    std::vector<Row> between;
+    appendSources(between, Place::BeforeWeak);
+    if (!between.empty()) {
+        // Clear matches first; the others keep their order behind what comes between.
+        const QString query = m_query.simplified();
+        const auto weak = std::ranges::stable_partition(ranked, [&](const auto& entry) {
+            const PaletteItem& item = *entry.second;
+            return core::startsWords(query, item.title) || !m_store.alias(item.id).isEmpty() ||
+                   m_store.learnedScore(query, item.id) > 0;
+        });
+        for (auto it = ranked.begin(); it != weak.begin(); ++it) {
+            rows.push_back({.item = *it->second, .section = tr("Results")});
+        }
+        rows.insert(rows.end(), between.begin(), between.end());
+        ranked.erase(ranked.begin(), weak.begin());
+    }
+    for (const auto& entry : ranked) {
+        rows.push_back({.item = *entry.second,
+                        .section = between.empty() ? tr("Results") : tr("More results")});
     }
     appendSources(rows, Place::AfterResults);
     return rows;
@@ -378,22 +407,23 @@ PaletteAction PaletteModel::aliasAction(const QString& id, const QString& title)
                                  .run =
                                      [this, id, query] {
                                          m_store.setAlias(id, query);
+                                         emit shortcutsChanged();
                                          popPage();
                                          return QString();
                                      },
                                  .after = PaletteAction::After::Stay};
         PaletteItem row;
-        row.title = query.isEmpty() ? tr("No alias") : tr("Use “%1”").arg(query);
+        row.title = query.isEmpty() ? tr("No short name") : tr("Use “%1”").arg(query);
         row.icon = u"icon:text"_s;
         row.actions = {save};
         return QList<PaletteItem>{row};
     };
-    const PalettePage page{.title = tr("Alias for %1").arg(title),
+    const PalettePage page{.title = tr("Short name for %1").arg(title),
                            .placeholder = tr("Type a short name, then press Enter"),
                            .items = items,
                            .filtered = false};
-    return {.title =
-                m_store.alias(id).isEmpty() ? tr("Set an alias...") : tr("Change the alias..."),
+    return {.title = m_store.alias(id).isEmpty() ? tr("Set a short name...")
+                                                 : tr("Change the short name..."),
             .icon = u"text"_s,
             .run =
                 [this, page] {
@@ -404,9 +434,9 @@ PaletteAction PaletteModel::aliasAction(const QString& id, const QString& title)
 }
 
 PaletteAction PaletteModel::keysAction(const QString& id, const QString& title) {
-    return {.title = m_store.keysOf(id).isEmpty()
+    return {.title = app::keysOf(m_store, id).isEmpty()
                          ? tr("Set a keyboard shortcut...")
-                         : tr("Change the shortcut (%1)...").arg(m_store.keysOf(id)),
+                         : tr("Change the shortcut (%1)...").arg(app::keysOf(m_store, id)),
             .icon = u"keyboard"_s,
             .run = {},
             .submenu = [this, id, title] { return keysActions(id, title); }};
@@ -419,11 +449,11 @@ QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString&
         PaletteItem row;
         row.icon = u"icon:keyboard"_s;
         const bool clear = query.isEmpty();
-        if (clear && m_store.keysOf(id).isEmpty()) {
+        if (clear && app::keysOf(m_store, id).isEmpty()) {
             row.title = tr("Press the keys together, such as Ctrl+Alt+E");
             return QList<PaletteItem>{row};
         }
-        row.title = clear ? tr("Remove %1").arg(m_store.keysOf(id)) : tr("Use %1").arg(keys);
+        row.title = clear ? tr("Remove %1").arg(app::keysOf(m_store, id)) : tr("Use %1").arg(keys);
         if (const auto other = shortcutOwner(m_store, keys, id)) {
             if (other->clash != core::KeyClash::Same) {
                 row.title = tr("%1 cannot be used").arg(keys);
@@ -483,7 +513,7 @@ QList<PaletteAction> PaletteModel::keysActions(const QString& id, const QString&
             take(tr("Use %1").arg(keys), u"plus"_s, keys,
                  tr("%1 runs it now; the desktop may ask you to allow it everywhere.").arg(keys)));
     }
-    if (const QString now = m_store.keysOf(id); !now.isEmpty()) {
+    if (const QString now = app::keysOf(m_store, id); !now.isEmpty()) {
         actions.append(take(tr("Remove %1").arg(now), u"close"_s, {}, tr("Removed.")));
     }
     return actions;
@@ -535,7 +565,15 @@ QVariantMap PaletteModel::runKeys(int key, int modifiers) {
             return {{u"found"_s, true}, {u"message"_s, *message}};
         }
     }
-    for (const core::PaletteStore::Shortcut& shortcut : m_store.shortcuts()) {
+    QList<core::PaletteStore::Shortcut> all = m_store.shortcuts();
+    for (const preferences::BuiltInShortcut& builtIn : preferences::builtInShortcuts()) {
+        if (!builtIn.command.isEmpty()) {
+            all.append({.id = builtIn.command,
+                        .title = builtIn.description,
+                        .keys = preferences::shortcutKeys(builtIn)});
+        }
+    }
+    for (const core::PaletteStore::Shortcut& shortcut : std::as_const(all)) {
         if (shortcut.keys != keys || m_store.isHidden(shortcut.id)) {
             continue;
         }
@@ -561,7 +599,7 @@ QVariantMap PaletteModel::runKeys(int key, int modifiers) {
 
 void PaletteModel::setKeys(const QString& id, const QString& keys) {
     const PaletteItem* found = find(id);
-    m_store.setShortcut({.id = id, .title = found == nullptr ? id : found->title, .keys = keys});
+    setKeysOf(m_store, id, found == nullptr ? id : found->title, keys);
     emit shortcutsChanged();
 }
 
@@ -590,7 +628,7 @@ QVariantList PaletteModel::commands(const QString& query, int most, bool everyth
             }
             constexpr int kChanged = 500;
             const bool changed =
-                !m_store.keysOf(item.id).isEmpty() || !m_store.alias(item.id).isEmpty();
+                !app::keysOf(m_store, item.id).isEmpty() || !m_store.alias(item.id).isEmpty();
             const int score = wanted.isEmpty() ? 1 : textScore(wanted, item, m_match);
             // Apps have a key only if the user looks for one.
             if (score > 0 &&
@@ -607,7 +645,7 @@ QVariantList PaletteModel::commands(const QString& query, int most, bool everyth
                                 {u"title"_s, item->title},
                                 {u"kind"_s, item->kind},
                                 {u"alias"_s, m_store.alias(item->id)},
-                                {u"keys"_s, m_store.keysOf(item->id)},
+                                {u"keys"_s, app::keysOf(m_store, item->id)},
                                 {u"enabled"_s, !m_store.isHidden(item->id)}});
     }
     return list;

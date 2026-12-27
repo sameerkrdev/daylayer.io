@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The welcome tour over the settings window: a few steps about the palette, features, keys and
-// privacy. It shows on the first start (Preferences.tourSeen) and again from Home. Esc or Skip
+// The welcome tour over the settings window: what it is, the features to
+// turn on, and the palette. It shows on the first start (Preferences.tourSeen) and again from Home. Esc or Skip
 // ends it.
 pragma ComponentBehavior: Bound
 
@@ -17,34 +17,21 @@ Rectangle {
         {
             icon: "star",
             title: qsTr("Welcome to Daylayer"),
-            text: qsTr("Small tools for your whole day, in one place: a command palette, screenshots, recordings, clipboard history, emoji and more. Everything runs on this computer.")
+            text: qsTr("Screenshots, clipboard history, emoji, notes and a quick search, in one app. No account and no telemetry. Nothing goes online until you choose something that says so, such as a web search.")
+        },
+        {
+            icon: "layers",
+            title: qsTr("What would you like to use?"),
+            text: qsTr("You can change this at any time on Home, where the other features are too.")
         },
         {
             icon: "search",
             title: qsTr("Press %1 anywhere").arg(paletteKeys),
-            text: qsTr("The palette opens over whatever you are doing. Type an app, a file, a sum such as 12% of 80, a unit such as 10 km in miles, or a command such as dark mode, then press Enter.")
-        },
-        {
-            icon: "keyboard",
-            title: qsTr("Every row can do more"),
-            text: qsTr("Ctrl+K shows everything the chosen row can do: open with, copy, pin, rename, give it its own keys. Ctrl+Space shows a preview. Esc goes back.")
-        },
-        {
-            icon: "layers",
-            title: qsTr("Turn on what you need"),
-            text: qsTr("Every feature is an extension. The everyday ones are on; turn on others, such as screenshots or clipboard history, under Features in this window. Each one has its own page with its settings and how to use it.")
-        },
-        {
-            icon: "clipboard",
-            title: qsTr("Keys for the things you use most"),
-            text: qsTr("Screenshots, recordings, emoji and the clipboard have their own keys, and any command in the palette can get some. Change them under Shortcuts.")
-        },
-        {
-            icon: "check",
-            title: qsTr("Private by design"),
-            text: qsTr("No account, no telemetry. Nothing goes online until you choose a row that says so, such as a web search or the weather.")
+            text: qsTr("The palette opens over whatever you are doing. Type an app, a file, a sum such as 12% of 80 or a command such as dark mode, then press Enter. Ctrl+K shows what else the chosen row can do.")
         }
     ]
+    readonly property bool choosing: step === 1
+    readonly property var choices: ["screenshot", "recording", "clipboard", "emoji", "notes"].map(id => ExtensionCatalog.find(id))
     readonly property bool last: step === steps.length - 1
     signal done
 
@@ -62,7 +49,7 @@ Rectangle {
         step--
     onVisibleChanged: if (visible) {
         step = 0;
-        forceActiveFocus();
+        next.forceActiveFocus();
     }
 
     // Clicks stay on the tour.
@@ -100,6 +87,7 @@ Rectangle {
             spacing: Tokens.padLarge
 
             Rectangle {
+                visible: !tour.choosing // Room for the switches.
                 width: 64
                 height: 64
                 radius: Tokens.radiusCard
@@ -133,12 +121,47 @@ Rectangle {
             }
             Text {
                 width: parent.width
-                height: Math.max(implicitHeight, 4 * fontMetrics.lineSpacing) // Steps keep one height.
+                height: tour.choosing ? implicitHeight : Math.max(implicitHeight, 4 * fontMetrics.lineSpacing) // Steps keep one height.
                 text: tour.steps[tour.step].text
                 color: Tokens.text
                 wrapMode: Text.WordWrap
                 font.pointSize: Tokens.textBody
                 lineHeight: 1.15
+            }
+            Column {
+                visible: tour.choosing
+                width: parent.width
+                spacing: Tokens.padMedium
+
+                Repeater {
+                    model: tour.choices
+
+                    SettingRow {
+                        id: choice
+
+                        required property var modelData
+
+                        icon: modelData.icon
+                        title: modelData.name
+
+                        Toggle {
+                            checked: Preferences[choice.modelData.setting]
+                            label: qsTr("Turn on %1").arg(choice.modelData.name)
+                            onToggled: value => Preferences[choice.modelData.setting] = value
+                        }
+                    }
+                }
+                Divider {}
+                SettingRow {
+                    icon: "power"
+                    title: qsTr("Start Daylayer when I log in")
+
+                    Toggle {
+                        checked: tour.backend.runAtLogin
+                        label: qsTr("Start Daylayer when I log in")
+                        onToggled: value => tour.backend.runAtLogin = value
+                    }
+                }
             }
             FontMetrics {
                 id: fontMetrics

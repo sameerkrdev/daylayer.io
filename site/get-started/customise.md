@@ -11,7 +11,7 @@ This is new and not tested by hand yet. It is for GNOME.
 
 {% endhint %}
 
-Turn on **Customise** in Daylayer's settings. Then press **Open** there, or type `customise` in the palette.
+Turn on **Customise the desktop** in Daylayer's settings. Then press **Open** there, or type `customise` in the palette.
 
 The top of the window shows a drawing of your desktop. Changes take effect at once.
 
@@ -58,4 +58,4 @@ A look changes everything with one press. There are six: Morning, Midnight, Orch
 - Blur costs power. It rests on battery unless you change that.
 - Extensions such as Blur my Shell or Just Perfection change the same things. Settings, Customise lists those that are on, with a button to turn each off.
 - The lock screen shows your wallpaper, blurred. GNOME has no setting for another picture there.
-- Workspaces and tiling are on the page [Windows](../palette/windows.md).
+- Sets of apps and tiling are on the page [Windows](../palette/windows.md).

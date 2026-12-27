@@ -61,13 +61,11 @@ Column {
                 visible: page.expands
                 icon: "close"
                 title: qsTr("Not in these apps")
-                description: qsTr("One app per line, by its name or its id, such as Text Editor or org.gnome.TextEditor.")
+                description: qsTr("Keywords stay as you typed them there.")
             }
-            TextArea {
+            AppField {
                 visible: page.expands
                 width: parent.width
-                implicitHeight: 80
-                monospace: true
                 label: qsTr("Not in these apps")
                 text: Preferences.snippetIgnoredApps
                 onEdited: text => Preferences.snippetIgnoredApps = text

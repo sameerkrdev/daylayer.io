@@ -173,7 +173,7 @@ Rectangle {
                         })
                 }
                 Text {
-                    text: qsTr("Pictures a second")
+                    text: qsTr("Frames per second")
                     color: Tokens.muted
                     font.pointSize: Tokens.textHint
                 }

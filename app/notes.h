@@ -90,6 +90,13 @@ public:
     void showPath(const QString& path, const QString& activationToken);
     // Puts `text` at the end of a note, or in a new one when `file` is empty. A message.
     QString append(const QString& file, const QString& text);
+    // Puts a line at the end of the page with this title at the top of the folder, which is made
+    // when it is missing. A message.
+    QString addLine(const QString& title, const QString& line);
+    // The page's text, with what is typed; nothing when it is missing.
+    [[nodiscard]] std::optional<QString> textOf(const QString& title);
+    // Ticks a task on such a page. A message.
+    QString finishTask(const QString& title, const QString& task);
     // Saves what is typed in a note; false when that failed.
     bool flush();
     // Today's note; made when there is none yet. Empty when that failed.
@@ -108,6 +115,9 @@ public:
     [[nodiscard]] QList<core::NoteStore::Deleted> deleted();
     QString restore(const core::NoteStore::Deleted& note);
     [[nodiscard]] QString path(const QString& file) const { return m_store.path(file); }
+    // Where `todo ...` and `note ...` go while Notes is on.
+    static constexpr QLatin1StringView kTodoPage{"To-do"};
+    static constexpr QLatin1StringView kQuickPage{"Quick notes"};
 
     [[nodiscard]] int revision() const { return m_revision; }
     [[nodiscard]] NoteView* view() { return &m_view; }
@@ -222,8 +232,12 @@ public:
     Q_INVOKABLE void openFile(const QUrl& url);
     Q_INVOKABLE void showInFolder();
 
+    // Goes to the folder in the settings, if it is another one now.
+    void useFolder();
+
 signals:
     void changed();
+    void fileMoved(const QString& from, const QString& to);
     void messageChanged();
     void questionChanged();
     // Show `text` in the editor, with the cursor there, or where it is when that is -1.
@@ -232,6 +246,9 @@ signals:
     void reminderWanted(const QString& text, const QDateTime& when);
 
 private:
+    // Writes `text` over `old` in a page, and shows it if it is open. A message.
+    QString replaceText(const QString& file, const QString& old, const QString& text);
+
     static constexpr QLatin1StringView kPinsKey{"notes/pinned"};
 
     struct Choice {
@@ -243,7 +260,6 @@ private:
 
     bool createWindow();
     void raise(const QString& activationToken);
-    void useFolder();
     void load(int cursor = -1);
     void readCurrent(int cursor);
     void showText(const QString& text, int cursor);

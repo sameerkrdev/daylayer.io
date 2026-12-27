@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings window, laid out like macOS System Settings: Home, General, Shortcuts and the guide on
-// the left, then one page per feature (ExtensionCatalog), each with everything about it. The
+// Settings window, laid out like macOS System Settings: Home, General, Themes, Shortcuts and Backup
+// on the left, one page per feature (ExtensionCatalog), each with everything about it. The
 // welcome tour covers it on the first start.
 // Preferences are read and written through the Preferences singleton; `backend` does what QML
 // cannot (desktop shortcuts, folder chooser, run at login, opening the palette).
@@ -16,7 +16,6 @@ Window {
     property string page: "home" // One of `pages`, or a feature's id.
     property string message: ""
     property bool touring: false
-    property string navQuery: "" // The sidebar's search.
     // The pages before this one, {page, y}, the last one last.
     property var visited: []
     property string shownPage: page // The page that `visited` gets next.
@@ -48,7 +47,7 @@ Window {
             page: "shortcuts",
             icon: "keyboard",
             label: qsTr("Shortcuts"),
-            words: qsTr("keys hotkeys short names alias suggested")
+            words: qsTr("keys hotkeys short names alias caps lock hyper suggested")
         },
         {
             page: "backup",
@@ -58,24 +57,29 @@ Window {
         },
         {
             page: "guide",
+            help: true,
             icon: "info",
             label: qsTr("Guide"),
             words: qsTr("help examples")
         },
         {
             page: "gallery",
+            hidden: true // Inside Themes.
+            ,
             icon: "accent",
             label: qsTr("Theme gallery"),
             words: qsTr("colours colors light dark ready themes")
         },
         {
             page: "diagnostics",
+            help: true,
             icon: "info",
             label: qsTr("Diagnostics"),
             words: qsTr("version portal session bug report programs installed")
         },
         {
             page: "about",
+            help: true,
             icon: "star",
             label: qsTr("About"),
             words: qsTr("version licence changelog new report a problem bug")
@@ -100,6 +104,7 @@ Window {
                 }
             ].slice(-50);
         shownPage = page;
+        message = "";
         clearMarks();
         glide.stop();
         flick.contentY = 0;
@@ -146,7 +151,7 @@ Window {
         const all = pages.concat(ExtensionCatalog.all).map(entry => ({
                     page: entry.page ?? entry.id,
                     title: entry.label ?? entry.name,
-                    description: entry.words ?? entry.description,
+                    description: entry.words ?? [entry.description, ...entry.uses.map(use => use.slice(0, 2).join(" "))].join(" "),
                     place: qsTr("Page")
                 }));
         return all.concat(backend.settingsIndex().map(entry => Object.assign({
@@ -197,12 +202,9 @@ Window {
         glideLater.restart();
     }
 
-    // Whether a feature matches the sidebar's search: every word in its name, what it does or
-    // its examples.
-    function matches(entry, query) {
-        const words = entry.page !== undefined ? [entry.label, entry.words] : [entry.name, entry.description].concat(entry.uses.map(u => u.slice(0, 2).join(" ")));
-        const text = words.join(" ").toLowerCase();
-        return query.toLowerCase().split(/\s+/).every(word => text.includes(word));
+    function enter(id: string): void {
+        page = id;
+        intoPage.restart();
     }
 
     Shortcut {
@@ -235,6 +237,12 @@ Window {
 
         interval: 60
         onTriggered: root.showGoal()
+    }
+    Timer {
+        id: intoPage
+
+        interval: 60
+        onTriggered: pageColumn.nextItemInFocusChain(true)?.forceActiveFocus(Qt.TabFocusReason)
     }
     Timer {
         id: glideLater
@@ -279,6 +287,7 @@ Window {
         }
         function onFailed(text: string) {
             root.message = text;
+            flick.contentY = 0; // It is at the top.
         }
 
         target: root.backend
@@ -291,7 +300,8 @@ Window {
         // A panel of its own, floating over the window as on macOS 26.
         x: Tokens.padSmall
         y: Tokens.padSmall
-        width: 228
+        // Grows with the window; at its smallest the longest name still fits.
+        width: Math.max(256, Math.min(340, root.width / 6))
         height: parent.height - 2 * Tokens.padSmall
         radius: Tokens.radiusTransient
         color: Tokens.side
@@ -323,28 +333,13 @@ Window {
                     font.weight: Font.Bold
                 }
             }
-            // Finds a page, as the search in PowerToys and Raycast settings does. Enter opens the
-            // first match. SettingsSearch finds a setting.
-            TextArea {
-                id: navSearch
-
-                width: parent.width
-                singleLine: true
-                label: qsTr("Find a page")
-                onEdited: text => root.navQuery = text.trim()
-                onAccepted: {
-                    const first = root.pages.concat(ExtensionCatalog.all).find(e => root.matches(e, root.navQuery));
-                    if (first)
-                        root.page = first.page ?? first.id;
-                }
-            }
         }
 
         Flickable {
             x: Tokens.padSmall
             y: navTop.y + navTop.height + Tokens.padSmall
             width: parent.width - 2 * Tokens.padSmall
-            height: tourItem.y - y - Tokens.space
+            height: parent.height - y - Tokens.space
             contentHeight: navColumn.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
@@ -356,16 +351,9 @@ Window {
                 spacing: 2
 
                 Repeater {
-                    model: root.pages.filter(e => root.navQuery === "" || root.matches(e, root.navQuery))
+                    model: root.pages.filter(entry => !entry.help && !entry.hidden)
 
-                    NavItem {
-                        required property var modelData
-
-                        icon: modelData.icon
-                        label: modelData.label
-                        current: root.page === modelData.page
-                        onSelected: root.page = modelData.page
-                    }
+                    PageItem {}
                 }
                 Repeater {
                     model: ExtensionCatalog.groups
@@ -374,23 +362,15 @@ Window {
                         id: group
 
                         required property var modelData
-                        readonly property var entries: modelData.ids.map(id => ExtensionCatalog.find(id)).filter(e => root.navQuery === "" || root.matches(e, root.navQuery))
 
-                        visible: entries.length > 0
                         width: parent.width
                         spacing: 2
 
-                        Text {
-                            leftPadding: Tokens.padSmall
-                            topPadding: Tokens.padMedium
-                            bottomPadding: Tokens.space
+                        NavHeading {
                             text: group.modelData.name
-                            color: Tokens.muted
-                            font.pointSize: Tokens.textHint
-                            font.weight: Font.DemiBold
                         }
                         Repeater {
-                            model: group.entries
+                            model: group.modelData.ids.map(id => ExtensionCatalog.find(id))
 
                             NavItem {
                                 required property var modelData
@@ -401,33 +381,44 @@ Window {
                                 dimmed: !Preferences[modelData.setting]
                                 current: root.page === modelData.id
                                 onSelected: root.page = modelData.id
+                                onEntered: root.enter(modelData.id)
                             }
                         }
                     }
                 }
-                Text {
-                    visible: root.navQuery !== "" && !root.pages.concat(ExtensionCatalog.all).some(e => root.matches(e, root.navQuery))
-                    leftPadding: Tokens.padSmall
-                    topPadding: Tokens.padMedium
-                    text: qsTr("Nothing matches")
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
+                NavHeading {
+                    text: qsTr("Help")
+                }
+                Repeater {
+                    model: root.pages.filter(entry => entry.help === true)
+
+                    PageItem {}
+                }
+                NavItem {
+                    icon: "star"
+                    label: qsTr("Welcome tour")
+                    onSelected: root.touring = true
                 }
             }
         }
+    }
 
-        // Pinned at the foot, as "Welcome to PowerToys" is.
-        NavItem {
-            id: tourItem
+    component NavHeading: Text {
+        leftPadding: Tokens.padSmall
+        topPadding: Tokens.padMedium
+        bottomPadding: Tokens.space
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
+        font.weight: Font.DemiBold
+    }
+    component PageItem: NavItem {
+        required property var modelData
 
-            x: Tokens.padSmall
-            y: parent.height - height - Tokens.padSmall
-            width: parent.width - 2 * Tokens.padSmall
-            icon: "star"
-            tint: Tokens.accentFill
-            label: qsTr("Welcome tour")
-            onSelected: root.touring = true
-        }
+        icon: modelData.icon
+        label: modelData.label
+        current: root.page === modelData.page
+        onSelected: root.page = modelData.page
+        onEntered: root.enter(modelData.page)
     }
 
     SettingsHeader {
@@ -460,7 +451,7 @@ Window {
 
             x: Math.max(Tokens.padLarge, (flick.width - width) / 2)
             y: Tokens.padLarge
-            width: Math.min(flick.width - 2 * Tokens.padLarge, 720)
+            width: Math.min(flick.width - 2 * Tokens.padLarge, 960)
             spacing: Tokens.padMedium
 
             Text {
@@ -591,7 +582,8 @@ Window {
                     mouse: mouseSettings,
                     monitor: monitorSettings,
                     desktopWidgets: desktopWidgetsSettings,
-                    everyday: everydaySettings,
+                    emoji: emojiSettings,
+                    focus: focusSettings,
                     calendar: calendarSettings,
                     widgets: widgetsSettings,
                     notes: notesSettings,
@@ -725,18 +717,14 @@ Window {
         }
     }
     Component {
-        id: everydaySettings
+        id: emojiSettings
 
-        Column {
-            spacing: Tokens.padMedium
+        SnippetSettings {}
+    }
+    Component {
+        id: focusSettings
 
-            SnippetSettings {
-                width: parent.width
-            }
-            FocusSettings {
-                width: parent.width
-            }
-        }
+        FocusSettings {}
     }
     Component {
         id: calendarSettings

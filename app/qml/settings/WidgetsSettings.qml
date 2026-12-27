@@ -20,7 +20,7 @@ Column {
             schedule: ["calendar", qsTr("Today"), qsTr("How many events are left today and until when; Enter shows your schedule."), "calendar"],
             notes: ["pen", qsTr("Notes"), qsTr("The note you changed last; Enter opens it."), "notes"],
             media: ["sound", qsTr("Now playing"), qsTr("The song or video; Enter plays or pauses it."), "systemCommands"],
-            focus: ["timer", qsTr("Focus time"), qsTr("The minutes left, or a way to start."), "everyday"],
+            focus: ["timer", qsTr("Focus time"), qsTr("The minutes left, or a way to start."), "focus"],
             reminders: ["bell", qsTr("Reminders"), qsTr("The next timer or reminder."), "everyday"],
             weather: ["weather", qsTr("Weather"), qsTr("Now and today, for the place below. Sends its name to open-meteo.com when the palette opens, at most every half hour."), "web"],
             clock: ["timer", qsTr("Clock"), qsTr("The time in another city."), "calculator"]

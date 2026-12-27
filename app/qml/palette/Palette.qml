@@ -21,6 +21,7 @@ Window {
     property int subOf: -1 // The action whose own actions are listed (CMD-151), or -1.
     // Compact, as Raycast's: only the search bar until something is typed or Down is pressed.
     property bool expanded: false
+    readonly property bool answering: !paletteModel.onPage && input.text !== ""
     readonly property bool compact: Preferences.paletteCompact && !expanded && input.text === "" && !paletteModel.onPage && !preview.covers && !answer.shown && statusText === "" && confirming < 0 && !panel.visible
     property bool previewing: false
     readonly property int current: paletteModel.grid ? grid.currentIndex : list.currentIndex
@@ -904,9 +905,11 @@ Window {
                     required property var fields
 
                     readonly property bool chosen: ListView.isCurrentItem && !root.onWidget
+                    // The calculator's first answer is large, with the question below.
+                    readonly property bool large: index === 0 && icon === "icon:calculator" && enterText !== "" && root.answering
 
                     width: ListView.view.width
-                    height: Tokens.paletteRowHeight
+                    height: large ? 2 * Tokens.paletteRowHeight : Tokens.paletteRowHeight
                     radius: Tokens.radiusControl
                     color: chosen ? Tokens.selected : "transparent"
                     Accessible.role: Accessible.ListItem
@@ -929,19 +932,18 @@ Window {
 
                         anchors.left: rowIcon.right
                         anchors.leftMargin: Tokens.padMedium
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: row.large ? parent.height / 2 - height + 8 : (parent.height - height) / 2
                         width: Math.min(implicitWidth, right.x - x - Tokens.padMedium)
                         text: row.title
                         textFormat: Text.PlainText
                         color: Tokens.text
                         elide: Text.ElideRight
-                        font.pointSize: Tokens.textBody
+                        font.pointSize: row.large ? Tokens.textBody * 1.9 : Tokens.textBody
                         font.weight: Font.Medium
                     }
                     Text {
-                        anchors.left: titleText.right
-                        anchors.leftMargin: Tokens.padMedium
-                        anchors.verticalCenter: parent.verticalCenter
+                        x: row.large ? titleText.x : titleText.x + titleText.width + Tokens.padMedium
+                        y: row.large ? titleText.y + titleText.height : (parent.height - height) / 2
                         width: Math.max(0, right.x - x - Tokens.padMedium)
                         text: row.subtitle
                         textFormat: Text.PlainText

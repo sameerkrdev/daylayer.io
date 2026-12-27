@@ -100,6 +100,7 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padLarge
         anchors.verticalCenter: parent.verticalCenter
+        width: Math.max(implicitWidth, Math.min(320, header.width / 5)) // Grows with the window.
         icon: "search"
         text: qsTr("Search")
         label: qsTr("Search all settings (Ctrl+F)")

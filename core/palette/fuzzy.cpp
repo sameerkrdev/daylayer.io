@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/palette/fuzzy.h"
 
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <algorithm>
@@ -91,6 +92,23 @@ int matchScore(const QString& query, const QString& text, Match match) {
         total += score;
     }
     return std::max(1, total / static_cast<int>(terms.size()));
+}
+
+bool startsWords(const QString& query, const QString& name) {
+    static const QRegularExpression between(QStringLiteral("[^\\w]+"),
+                                            QRegularExpression::UseUnicodePropertiesOption);
+    QStringList words = query.split(between, Qt::SkipEmptyParts);
+    words.removeIf([](const QString& word) {
+        return word.compare(u"and", Qt::CaseInsensitive) == 0 ||
+               word.compare(u"from", Qt::CaseInsensitive) == 0;
+    });
+    const QStringList names = name.split(between, Qt::SkipEmptyParts);
+    return words.join(QString()).size() >= 3 &&
+           std::ranges::all_of(words, [&names](const QString& word) {
+               return std::ranges::any_of(names, [&word](const QString& one) {
+                   return one.startsWith(word, Qt::CaseInsensitive);
+               });
+           });
 }
 
 } // namespace daylayer::core

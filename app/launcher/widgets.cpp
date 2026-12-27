@@ -53,7 +53,7 @@ QList<PaletteItem> Launcher::widgets() {
             card = notesCard();
         } else if (id == u"media" && preferences::extensionOn(u"systemCommands"_s)) {
             card = mediaCard();
-        } else if (id == u"focus" && preferences::extensionOn(u"everyday"_s)) {
+        } else if (id == u"focus" && preferences::extensionOn(u"focus"_s)) {
             card = focusCard();
         } else if (id == u"reminders" && preferences::extensionOn(u"everyday"_s)) {
             card = reminderCard();
@@ -63,11 +63,11 @@ QList<PaletteItem> Launcher::widgets() {
             card = clockCard();
         } else if (id.startsWith(u"ext:") && preferences::extensionOn(u"extensions"_s)) {
             card = m_installed.card(id);
-            if (card.title.isEmpty()) {
-                continue; // It is gone.
-            }
         } else {
             continue;
+        }
+        if (card.title.isEmpty()) {
+            continue; // Nothing to show, or its extension is gone.
         }
         card.id = id;
         card.actions << PaletteAction{
@@ -96,11 +96,7 @@ PaletteItem Launcher::nextEventCard() {
     const QList<core::CalendarEvent> upcoming = m_calendar.upcoming();
     // From tomorrow on it is no news.
     if (upcoming.isEmpty() || upcoming.constFirst().start.date() > QDate::currentDate()) {
-        PaletteItem card =
-            item({}, m_calendar.isAvailable() ? tr("No more events") : tr("No calendars"),
-                 u"icon:calendar"_s, {all});
-        card.subtitle = tr("Today");
-        return card;
+        return {};
     }
     const core::CalendarEvent& event = upcoming.constFirst();
     PaletteItem card = eventItem(event);
@@ -116,18 +112,14 @@ PaletteItem Launcher::scheduleCard() {
     today.removeIf([](const core::CalendarEvent& event) {
         return event.allDay || event.start.date() > QDate::currentDate();
     });
+    if (today.isEmpty()) {
+        return {};
+    }
     PaletteItem card =
         item({}, tr("%n more event(s) today", nullptr, static_cast<int>(today.size())),
              u"icon:calendar"_s, {all});
-    card.subtitle = tr("Today");
-    if (!m_calendar.isAvailable()) {
-        card.title = tr("No calendars");
-    } else if (today.isEmpty()) {
-        card.title = tr("Nothing more today");
-    } else {
-        const auto last = std::ranges::max(today, {}, &core::CalendarEvent::end).end;
-        card.subtitle = tr("Until %1").arg(QLocale().toString(last.time(), QLocale::ShortFormat));
-    }
+    const auto last = std::ranges::max(today, {}, &core::CalendarEvent::end).end;
+    card.subtitle = tr("Until %1").arg(QLocale().toString(last.time(), QLocale::ShortFormat));
     return card;
 }
 
@@ -135,9 +127,7 @@ PaletteItem Launcher::notesCard() {
     const PaletteAction all = openPageAction(tr("Search notes"), u"page.search-notes"_s);
     const QList<Notes::Found> notes = m_notes.search({});
     if (notes.isEmpty()) {
-        PaletteItem card = item({}, tr("No notes yet"), u"icon:note"_s, {all});
-        card.subtitle = tr("Notes");
-        return card;
+        return {};
     }
     const core::Note note = std::ranges::max(notes, {}, [](const Notes::Found& found) {
                                 return found.note.modified;
@@ -158,10 +148,7 @@ PaletteItem Launcher::notesCard() {
 
 PaletteItem Launcher::mediaCard() {
     if (m_player.first.isEmpty()) {
-        PaletteItem card = item({}, tr("Nothing is playing"), u"icon:sound"_s,
-                                {openPageAction(tr("Players"), u"page.media"_s)});
-        card.subtitle = tr("Now playing");
-        return card;
+        return {};
     }
     PaletteItem card = sources::player(m_player.first, m_player.second);
     // The card shows what Enter does.
@@ -206,12 +193,11 @@ PaletteItem Launcher::focusCard() {
 PaletteItem Launcher::reminderCard() {
     const PaletteAction page = openPageAction(tr("Timers and reminders"), u"page.reminders"_s);
     const PaletteItem first = m_reminders.list().constFirst();
-    PaletteItem card = item({}, tr("No reminders"), u"icon:bell"_s, {page});
-    card.subtitle = tr("Timers and reminders");
-    if (!first.kind.isEmpty()) { // It says how soon; the hint for an empty list does not.
-        card.title = first.title;
-        card.subtitle = first.kind;
+    if (first.kind.isEmpty()) { // The hint for an empty list; the others say how soon.
+        return {};
     }
+    PaletteItem card = item({}, first.title, u"icon:bell"_s, {page});
+    card.subtitle = first.kind;
     return card;
 }
 

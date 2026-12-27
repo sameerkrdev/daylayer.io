@@ -48,7 +48,7 @@ Column {
     }
 
     Notice {
-        visible: page.tiling.missing !== ""
+        visible: page.backend.companionRuns && page.tiling.missing !== ""
         text: page.tiling.missing
     }
     Notice {
@@ -68,7 +68,7 @@ Column {
     }
     // The first time.
     Card {
-        visible: !page.started && page.tiling.missing === ""
+        visible: !page.started
         width: parent.width
 
         Column {
@@ -100,7 +100,7 @@ Column {
 
                 TextButton {
                     primary: true
-                    text: qsTr("Use shortcuts")
+                    text: qsTr("Mouse and shortcuts")
                     onClicked: {
                         page.snap(true);
                         page.said = page.tiling.setDefaultKeys(true);
@@ -168,28 +168,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "plus"
-                title: qsTr("Offer other windows for the free space")
-                description: qsTr("After you placed one by dragging, the free places show your other windows. Click one, or Esc.")
-
-                Toggle {
-                    checked: Preferences.windowsFill
-                    label: qsTr("Offer other windows for the free space")
-                    onToggled: value => Preferences.windowsFill = value
-                }
-            }
-            SettingRow {
-                icon: "swap"
-                title: qsTr("Resize neighbours together")
-                description: qsTr("Drag the line between two windows that Daylayer placed, and both change.")
-
-                Toggle {
-                    checked: Preferences.windowsNeighbours
-                    label: qsTr("Resize neighbours together")
-                    onToggled: value => Preferences.windowsNeighbours = value
-                }
-            }
-            SettingRow {
                 icon: "grid"
                 title: qsTr("Gap between windows")
                 description: qsTr("Pixels around tiled windows and between them. 0 for none.")
@@ -218,37 +196,12 @@ Column {
                 }
             }
             SettingRow {
-                icon: "undo"
-                title: qsTr("Back to the first keys")
-                description: page.asksKeys ? qsTr("The keys you gave to window commands yourself are forgotten. Those of your own commands and workspaces stay.") : qsTr("Daylayer's shortcuts if they are on, otherwise none.")
-
-                Row {
-                    spacing: Tokens.padSmall
-
-                    TextButton {
-                        visible: page.asksKeys
-                        text: qsTr("Cancel")
-                        onClicked: page.asksKeys = false
-                    }
-                    TextButton {
-                        text: page.asksKeys ? qsTr("Forget my keys") : qsTr("Back to the first ones")
-                        onClicked: {
-                            if (page.asksKeys)
-                                page.said = page.tiling.resetKeys();
-                            page.asksKeys = !page.asksKeys;
-                        }
-                    }
-                }
-            }
-            SettingRow {
                 icon: "close"
                 title: qsTr("Apps to leave alone")
-                description: qsTr("One app per line, by its name or its id. Dragging and automatic tiling skip them.")
+                description: qsTr("Dragging and automatic tiling skip them.")
             }
-            TextArea {
+            AppField {
                 width: parent.width
-                implicitHeight: 72
-                monospace: true
                 label: qsTr("Apps to leave alone")
                 text: Preferences.windowsLeftAlone
                 onEdited: text => Preferences.windowsLeftAlone = text
@@ -391,7 +344,7 @@ Column {
     }
 
     SectionHeader {
-        text: qsTr("Workspaces")
+        text: qsTr("Sets of apps")
     }
     Card {
         width: parent.width
@@ -432,7 +385,7 @@ Column {
     }
 
     TextButton {
-        text: page.more ? qsTr("Less") : qsTr("More")
+        text: page.more ? qsTr("Fewer settings") : qsTr("More settings")
         onClicked: page.more = !page.more
     }
     Card {
@@ -443,6 +396,54 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
+            SettingRow {
+                icon: "plus"
+                title: qsTr("Offer other windows for the free space")
+                description: qsTr("After you placed one by dragging, the free places show your other windows. Click one, or Esc.")
+
+                Toggle {
+                    checked: Preferences.windowsFill
+                    label: qsTr("Offer other windows for the free space")
+                    onToggled: value => Preferences.windowsFill = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "swap"
+                title: qsTr("Resize neighbours together")
+                description: qsTr("Drag the line between two windows that Daylayer placed, and both change.")
+
+                Toggle {
+                    checked: Preferences.windowsNeighbours
+                    label: qsTr("Resize neighbours together")
+                    onToggled: value => Preferences.windowsNeighbours = value
+                }
+            }
+            Divider {}
+            SettingRow {
+                icon: "undo"
+                title: qsTr("Back to the first keys")
+                description: page.asksKeys ? qsTr("The keys you gave to window commands yourself are forgotten. Those of your own commands and workspaces stay.") : qsTr("Daylayer's shortcuts if they are on, otherwise none.")
+
+                Row {
+                    spacing: Tokens.padSmall
+
+                    TextButton {
+                        visible: page.asksKeys
+                        text: qsTr("Cancel")
+                        onClicked: page.asksKeys = false
+                    }
+                    TextButton {
+                        text: page.asksKeys ? qsTr("Forget my keys") : qsTr("Back to the first ones")
+                        onClicked: {
+                            if (page.asksKeys)
+                                page.said = page.tiling.resetKeys();
+                            page.asksKeys = !page.asksKeys;
+                        }
+                    }
+                }
+            }
+            Divider {}
             SettingRow {
                 icon: "toFront"
                 title: qsTr("Layouts at the top while dragging")

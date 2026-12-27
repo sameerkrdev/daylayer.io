@@ -31,7 +31,7 @@ Rectangle {
                 height: 30
             },
             pictures: {
-                name: qsTr("Over it"),
+                name: qsTr("Overlay"),
                 icon: "toFront",
                 color: "#FF9F0A",
                 height: 46
@@ -337,29 +337,34 @@ Rectangle {
         }
         IconButton {
             icon: "duplicate"
+            text: root.width > 1000 ? qsTr("Duplicate") : ""
             label: qsTr("Duplicate (Ctrl+D)")
             enabled: root.kind !== ""
             onActivated: root.editor.duplicate(root.kind, root.index)
         }
         IconButton {
             icon: "trash"
+            text: root.width > 1000 ? qsTr("Remove") : ""
             label: qsTr("Remove (Delete)")
             enabled: root.kind !== ""
             onActivated: root.removed()
         }
         IconButton {
             icon: "image"
+            text: root.width > 1000 ? qsTr("Freeze") : ""
             label: qsTr("Hold the picture at the playhead for two seconds (F)")
             enabled: root.editor.length > 0
             onActivated: root.editor.freeze()
         }
         IconButton {
             icon: "flag"
+            text: root.width > 1000 ? qsTr("Marker") : ""
             label: qsTr("Set or remove a marker at the playhead (M)")
             onActivated: root.mark()
         }
         IconButton {
             icon: "link"
+            text: root.width > 1000 ? qsTr("Snap") : ""
             label: qsTr("Catch at the ends of others and at the playhead")
             checked: root.snaps
             onActivated: root.snaps = !root.snaps

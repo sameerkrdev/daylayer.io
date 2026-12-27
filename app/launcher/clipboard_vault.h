@@ -36,6 +36,7 @@ public:
     Q_INVOKABLE void tryAgain();
     // Puts the history that cannot be read aside, and starts a new one with a new key.
     Q_INVOKABLE void startAnew();
+    Q_INVOKABLE void forgetAll();
 
 signals:
     void changed();

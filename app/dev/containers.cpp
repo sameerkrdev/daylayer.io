@@ -43,6 +43,7 @@ QStringList dockerKeys(const QString& kind) {
 
 Containers::Containers(bool cluster, QObject* parent)
     : QObject(parent), m_cluster(cluster), m_kind(cluster ? u"pods"_s : u"containers"_s) {
+    m_rows.setNames({u"Names"_s, u"NAMESPACE"_s, u"NAME"_s});
     m_soon.setSingleShot(true);
     m_soon.setInterval(150ms);
     connect(&m_soon, &QTimer::timeout, this, &Containers::takeLines);

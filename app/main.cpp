@@ -45,6 +45,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -120,7 +121,6 @@ PaletteItem command(const QString& id, const QString& title, const QString& icon
               run();
               return QString();
           }}});
-    result.kind = QStringLiteral("Daylayer");
     result.keywords = keywords;
     return result;
 }
@@ -204,22 +204,24 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           {QStringLiteral("youtube link mp3 save yt-dlp")},
                           open(QStringLiteral("tools"), QStringLiteral("download")));
     }
+    const auto add = [&](const QString& page, const QString& title, const QString& icon,
+                         const QString& words) {
+        result << command(QStringLiteral("dev.") + page, title, icon, {words},
+                          [&palette, &tools, page] {
+                              palette.hide();
+                              tools.open(page, {});
+                          });
+    };
+    if (preferences::extensionOn(QStringLiteral("docker"))) {
+        add(QStringLiteral("containers"), QStringLiteral("Docker monitor"), QStringLiteral("box"),
+            QStringLiteral("developer containers images volumes logs"));
+    }
     if (preferences::extensionOn(QStringLiteral("developer"))) {
-        const auto add = [&](const QString& page, const QString& title, const QString& icon,
-                             const QString& words) {
-            result << command(QStringLiteral("dev.") + page, title, icon, {words},
-                              [&palette, &tools, page] {
-                                  palette.hide();
-                                  tools.open(page, {});
-                              });
-        };
         add(QStringLiteral("data"), QStringLiteral("Databases"), QStringLiteral("layers"),
             QStringLiteral("developer sql postgres mysql mariadb sqlite clickhouse redis mongodb "
                            "kafka query table"));
         add(QStringLiteral("requests"), QStringLiteral("Web requests"), QStringLiteral("link"),
             QStringLiteral("developer http api rest postman curl json"));
-        add(QStringLiteral("containers"), QStringLiteral("Docker monitor"), QStringLiteral("box"),
-            QStringLiteral("developer containers images volumes logs"));
         add(QStringLiteral("cluster"), QStringLiteral("Kubernetes monitor"), QStringLiteral("grid"),
             QStringLiteral("developer kubectl pods deployments logs k8s"));
         add(QStringLiteral("text"), QStringLiteral("Regular expressions and texts"),
@@ -232,9 +234,8 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           palette.hide();
                           settings.show({});
                       });
-    result << command(QStringLiteral("app.extensions"), QStringLiteral("Turn on extensions"),
-                      QStringLiteral("grid"),
-                      {QStringLiteral("enable features docker screenshot clipboard store")},
+    result << command(QStringLiteral("app.extensions"), QStringLiteral("Turn features on or off"),
+                      QStringLiteral("grid"), {QStringLiteral("enable extensions disable")},
                       [&palette, &settings] {
                           palette.hide();
                           settings.show({}, QStringLiteral("home"));
@@ -304,7 +305,7 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
         }
     } else if (id == u"emoji" || id == u"clipboard") {
         // The picker's tabs, of extensions: the extension must be on.
-        if (preferences::extensionOn(id == u"emoji" ? QStringLiteral("everyday") : id)) {
+        if (preferences::extensionOn(id)) {
             launcher.openPicker(id, token);
         }
     } else if (id == u"read-text") {
@@ -339,16 +340,31 @@ std::optional<int> becomeInstance(InstanceServer& server, bool background) {
 #ifdef Q_OS_LINUX
 // The built-in shortcuts and those that the user gave to commands.
 QList<daylayer::core::PaletteStore::Shortcut>
-shortcutList(const daylayer::core::PaletteStore& store) {
+shortcutList(const daylayer::core::PaletteStore& store, bool all = true) {
     namespace preferences = daylayer::app::preferences;
-    QList<daylayer::core::PaletteStore::Shortcut> all;
+    using daylayer::app::Launcher;
+    // Of a feature that is off, unless `all`: such keys belong to the other apps.
+    const auto wanted = [all](const QString& id) {
+        const QString feature = Launcher::featureOf(id);
+        return all || feature.isEmpty() || preferences::extensionOn(feature) ||
+               std::ranges::any_of(std::array{"desktops", "gestures"}, [&id](const char* other) {
+                   const QString name = QString::fromLatin1(other);
+                   return preferences::extensionOn(name) && Launcher::belongsTo(id, name);
+               });
+    };
+    QList<daylayer::core::PaletteStore::Shortcut> list;
     for (const preferences::BuiltInShortcut& builtIn : preferences::builtInShortcuts()) {
         const QString keys = preferences::shortcutKeys(builtIn);
-        if (!keys.isEmpty()) {
-            all.append({.id = builtIn.id, .title = builtIn.description, .keys = keys});
+        if (!keys.isEmpty() && wanted(builtIn.command)) {
+            list.append({.id = builtIn.id, .title = builtIn.description, .keys = keys});
         }
     }
-    return all + store.shortcuts();
+    for (const auto& shortcut : store.shortcuts()) {
+        if (wanted(shortcut.id)) {
+            list.append(shortcut);
+        }
+    }
+    return list;
 }
 
 QList<daylayer::platform::GlobalShortcuts::Shortcut>
@@ -409,9 +425,15 @@ void setUpShortcuts(const ShortcutParts& keys) {
             run();
         }
     };
-    const auto bindThroughPortal = [&shortcuts, &settings, &store] {
-        settings.setShortcuts({});
-        shortcuts.rebind(portalList(shortcutList(store)));
+    // The desktop may ask the user each time, so only for a new list.
+    auto bound = std::make_shared<std::optional<QList<GlobalShortcuts::Shortcut>>>();
+    const auto bindThroughPortal = [&shortcuts, &settings, &store, bound] {
+        const QList<GlobalShortcuts::Shortcut> list = portalList(shortcutList(store));
+        if (*bound != list) {
+            *bound = list;
+            settings.setShortcuts({});
+            shortcuts.rebind(list);
+        }
     };
     // While the extension is turned on but not running, the keys wait for it: GNOME starts it
     // after Daylayer at login, and stops it on the lock screen. Going through the portal
@@ -425,14 +447,15 @@ void setUpShortcuts(const ShortcutParts& keys) {
     const daylayer::app::FrontWatch& front = keys.launcher->frontWatch();
     const daylayer::app::PaletteModel& model = keys.palette->model();
     const auto bindShortcuts = [&shortcuts, &companion, &settings, &store, &front, &model,
-                                bindThroughPortal, startWait, ran] {
+                                bindThroughPortal, startWait, ran, bound] {
         if (Companion::isRunning()) {
             *ran = true;
             shortcuts.stop();
+            (*bound).reset();
             // None while an app fills the screen, if the user wants that (SYS-062).
             companion.grabKeys(front.keysRest() || model.recordingKeys()
                                    ? QList<daylayer::core::PaletteStore::Shortcut>()
-                                   : shortcutList(store));
+                                   : shortcutList(store, false));
         } else if (!Companion::isTurnedOn() || (!*ran && !startWait->isActive())) {
             bindThroughPortal();
         } else {
@@ -449,7 +472,8 @@ void setUpShortcuts(const ShortcutParts& keys) {
             QTextStream(stdout) << "Global shortcut " << it.key() << ": " << it->toString() << '\n';
         }
     });
-    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [](const QString& reason) {
+    QObject::connect(&shortcuts, &GlobalShortcuts::unavailable, [&settings](const QString& reason) {
+        settings.setShortcutProblem(reason);
         QTextStream(stdout) << "No global shortcut (" << reason
                             << "). Bind 'daylayer toggle' in the desktop "
                                "keyboard settings instead.\n";
@@ -475,9 +499,15 @@ void setUpShortcuts(const ShortcutParts& keys) {
             bindShortcuts();
         }
     });
-    QObject::connect(&settings, &SettingsWindow::builtInKeysChanged, bindShortcuts);
+    QObject::connect(&settings, &SettingsWindow::shortcutWaitChanged, bindShortcuts);
+    QObject::connect(&settings, &SettingsWindow::shortcutsWanted, [bindShortcuts, bound] {
+        (*bound).reset();
+        bindShortcuts();
+    });
     QObject::connect(keys.companionWatcher, &QDBusServiceWatcher::serviceOwnerChanged,
                      bindShortcuts);
+    QObject::connect(keys.companionWatcher, &QDBusServiceWatcher::serviceOwnerChanged, &settings,
+                     &SettingsWindow::companionChanged);
     bindShortcuts();
 }
 
@@ -587,6 +617,8 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setApplicationVersion(QStringLiteral(DAYLAYER_VERSION));
 
 #ifdef Q_OS_LINUX
+    daylayer::app::preferences::joinClipboardSwitches(); // Before QML reads them.
+    daylayer::app::preferences::splitEveryday();
     // Not for users: the resident process starts this one (see recording_toolbar.h).
     if (args.size() == 2 && std::string_view(args[1]) == "recording-toolbar") {
         QGuiApplication::setQuitOnLastWindowClosed(true);
@@ -687,11 +719,13 @@ int main(int argc, char* argv[]) {
                      &settings, [&settings](const QString& token) {
                          settings.show(token, QStringLiteral("desktopWidgets"));
                      });
+    QObject::connect(&launcher, &daylayer::app::Launcher::sitesChanged, &settings,
+                     &SettingsWindow::sitesChanged);
     settings.setBrowser(&launcher.browser());
     daylayer::app::ExtensionStore extensionStore(launcher.extensions());
     settings.setExtensions(&launcher.extensions(), &extensionStore);
     QObject::connect(&backup, &daylayer::app::Backup::restored, &launcher, [&palette, &launcher] {
-        launcher.readAgain();
+        launcher.readAgain(); // Its settings follow with DesktopExtras::settingsChanged().
         emit palette.model().shortcutsChanged();
     });
     QObject::connect(&palette.model(), &daylayer::app::PaletteModel::settingsWanted, &settings,
@@ -789,6 +823,12 @@ int main(int argc, char* argv[]) {
     if (auto* extras = palette.engine().singletonInstance<daylayer::app::DesktopExtras*>(
             "Daylayer", "DesktopExtras")) {
         QObject::connect(extras, &daylayer::app::DesktopExtras::settingsChanged, showTray);
+        // A feature that was turned on or off: its commands and keys, on open pages too.
+        QObject::connect(extras, &daylayer::app::DesktopExtras::settingsChanged, &palette,
+                         [&palette, listCommands] {
+                             listCommands();
+                             emit palette.model().shortcutsChanged();
+                         });
     }
     if (!parser.isSet(backgroundOption)) {
         settings.show({});

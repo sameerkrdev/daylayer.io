@@ -12,6 +12,7 @@ Item {
     required property TableRows rows
     property string empty: qsTr("Nothing here")
     property int row: -1
+    property var held: null // What the chosen row says, to find it again.
     property int column: 0
     property var widths: ({}) // By column, once the user changed them.
     property var natural: []
@@ -30,6 +31,7 @@ Item {
         if (rows.count === 0)
             return;
         row = Math.max(0, Math.min(rows.count - 1, toRow));
+        held = rows.entry(row);
         column = Math.max(0, Math.min(rows.columns.length - 1, toColumn));
         view.positionViewAtCell(Qt.point(column, row), TableView.Contain);
         picked();
@@ -55,8 +57,9 @@ Item {
             view.contentY = 0;
         }
         function onViewChanged(): void {
-            if (table.row >= table.rows.count)
-                table.row = -1;
+            // Sorted, or read again: the same thing may be in another row.
+            if (table.row >= 0)
+                table.row = table.rows.find(table.held);
             // The first rows are here only now.
             if (table.natural.length === 0 || !view.moving)
                 Qt.callLater(table.measure);
@@ -195,7 +198,7 @@ Item {
                 anchors.rightMargin: Tokens.padSmall
                 text: cell.missing ? "—" : cell.words
                 textFormat: Text.PlainText
-                color: cell.missing ? Tokens.muted : Tokens.text
+                color: cell.missing ? Tokens.muted : (cell.words === "running" ? "#30B158" : Tokens.text)
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 font.pointSize: Tokens.textHint

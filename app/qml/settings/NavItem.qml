@@ -14,6 +14,7 @@ Rectangle {
     property bool dimmed: false
     property bool current: false
     signal selected
+    signal entered // Chosen with Enter: the keyboard goes on to the page.
 
     width: parent ? parent.width : 0
     height: 32
@@ -27,7 +28,9 @@ Rectangle {
     Accessible.selected: current
     Accessible.onPressAction: selected()
     Keys.onSpacePressed: selected()
-    Keys.onReturnPressed: selected()
+    Keys.onReturnPressed: entered()
+    Keys.onEnterPressed: entered()
+    onEntered: selected()
 
     IconTile {
         x: 6
@@ -38,10 +41,11 @@ Rectangle {
     }
     Text {
         x: 6 + 22 + Tokens.padSmall
+        width: parent.width - x - Tokens.padSmall
+        elide: Text.ElideRight
         anchors.verticalCenter: parent.verticalCenter
         text: navItem.label
         color: Tokens.text
-        opacity: navItem.dimmed ? 0.5 : 1
         font.pointSize: Tokens.textBody
         font.weight: Font.Medium
     }

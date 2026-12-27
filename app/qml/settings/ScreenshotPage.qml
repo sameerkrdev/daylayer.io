@@ -57,6 +57,18 @@ Column {
             }
             SettingRow {
                 visible: Preferences.screenshotSave
+                icon: "image"
+                title: qsTr("Show it afterwards")
+                description: qsTr("A small card in the corner for a few seconds, to copy, edit or delete the screenshot.")
+
+                Toggle {
+                    checked: Preferences.screenshotCard
+                    label: qsTr("Show it afterwards")
+                    onToggled: value => Preferences.screenshotCard = value
+                }
+            }
+            SettingRow {
+                visible: Preferences.screenshotSave
                 icon: "trash"
                 title: qsTr("Move old screenshots to the trash")
                 description: Preferences.screenshotTidyDays > 0 ? qsTr("Only screenshots Daylayer saves from now on, and only while the file is as it was saved. Keep one for good with Ctrl+K, Keep it, in Screenshots and recordings.") : qsTr("Off. When it is on, Daylayer writes down which screenshots it saved, on this computer only, and tidies no other file.")

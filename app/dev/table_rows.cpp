@@ -136,6 +136,27 @@ QVariantMap TableRows::entry(int row) const {
     return result;
 }
 
+int TableRows::find(const QVariantMap& entry) const {
+    QList<int> named;
+    QList<int> every;
+    for (int i = 0; i < columnCount(); ++i) {
+        every << i;
+        // Containers and pods: their state and age change while they stay the same.
+        if (m_names.contains(m_table.columns.at(i))) {
+            named << i;
+        }
+    }
+    const QList<int>& compared = named.isEmpty() ? every : named;
+    for (int row = 0; row < count(); ++row) {
+        if (std::ranges::all_of(compared, [&](int column) {
+                return at(row, column) == entry.value(m_table.columns.at(column)).toString();
+            })) {
+            return row;
+        }
+    }
+    return -1;
+}
+
 QVariantList TableRows::fields(int row) const {
     QVariantList result;
     for (int i = 0; i < columnCount(); ++i) {

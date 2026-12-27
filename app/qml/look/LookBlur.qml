@@ -47,7 +47,7 @@ Column {
                         key: "daylayer.blur/overview",
                         icon: "layers",
                         title: qsTr("Overview"),
-                        description: qsTr("The wallpaper behind the workspaces and the app grid.")
+                        description: qsTr("The wallpaper behind the desktops and the app grid.")
                     },
                     {
                         key: "daylayer.blur/folders",

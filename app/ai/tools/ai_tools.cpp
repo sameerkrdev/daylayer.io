@@ -814,7 +814,13 @@ QString AiTools::saveServer(core::McpServer server, const QHash<QString, QString
         return {};
     }
     if (keeps) {
-        secrets::read(place, this, [save](const QString& stored, const QString&) { save(stored); });
+        secrets::read(place, this, [this, save](const QString& stored, const QString& problem) {
+            if (problem.isEmpty()) {
+                save(stored);
+            } else {
+                report(problem); // Storing now would empty the ones that are kept.
+            }
+        });
     } else {
         save({});
     }

@@ -3,6 +3,7 @@
 
 #include "core/palette/suggest_keys.h"
 #include "core/ui/settings_index.h"
+#include "launcher/companion.h"
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/web.h"
@@ -91,9 +92,15 @@ void SettingsWindow::show(const QString& activationToken, const QString& page) {
     m_window->requestActivate();
 }
 
-void SettingsWindow::setShortcuts(const QVariantMap& shortcuts, bool owned,
-                                  const QStringList& taken) {
-    if (shortcuts != m_shortcuts || owned != m_ownsShortcuts || taken != m_takenShortcuts) {
+void SettingsWindow::setShortcuts(const QVariantMap& shortcuts, bool owned, QStringList taken) {
+    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
+        if (taken.contains(shortcut.id) && !shortcut.command.isEmpty()) {
+            taken << shortcut.command; // Its row in the lists of commands.
+        }
+    }
+    if (shortcuts != m_shortcuts || owned != m_ownsShortcuts || taken != m_takenShortcuts ||
+        !m_shortcutProblem.isEmpty()) {
+        m_shortcutProblem.clear();
         m_shortcuts = shortcuts;
         m_ownsShortcuts = owned;
         m_takenShortcuts = taken;
@@ -101,18 +108,17 @@ void SettingsWindow::setShortcuts(const QVariantMap& shortcuts, bool owned,
     }
 }
 
-QString SettingsWindow::builtInKeys(const QString& id) {
-    for (const preferences::BuiltInShortcut& shortcut : preferences::builtInShortcuts()) {
-        if (shortcut.id == id) {
-            return preferences::shortcutKeys(shortcut);
-        }
-    }
-    return {};
+void SettingsWindow::setShortcutProblem(const QString& problem) {
+    m_shortcutProblem = problem;
+    emit shortcutsChanged();
+}
+
+QString SettingsWindow::builtInKeys(const QString& id) const {
+    return keysOf(m_store, id);
 }
 
 void SettingsWindow::setBuiltInKeys(const QString& id, const QString& keys) {
-    QSettings().setValue(QStringLiteral("shortcuts/") + id, keys);
-    emit builtInKeysChanged();
+    m_palette.setKeys(id, keys);
 }
 
 QString SettingsWindow::autostartPath() const {
@@ -195,8 +201,6 @@ QVariantList SettingsWindow::suggestedKeys() const {
 QVariantMap SettingsWindow::keyClash(const QString& id, const QString& keys) const {
     const auto answer = [](const QString& text, const ShortcutOwner& owner = {}) {
         return QVariantMap{{QStringLiteral("text"), text},
-                           {QStringLiteral("owner"), owner.id},
-                           {QStringLiteral("builtIn"), owner.builtIn},
                            // Only the same keys can change hands.
                            {QStringLiteral("take"), owner.clash == core::KeyClash::Same}};
     };
@@ -251,7 +255,7 @@ int SettingsWindow::shortcutWait() {
 void SettingsWindow::setShortcutWait(int milliseconds) {
     if (milliseconds != shortcutWait()) {
         QSettings().setValue(QStringLiteral("shortcutWait"), milliseconds);
-        emit builtInKeysChanged(); // The companion gets it with the keys.
+        emit shortcutWaitChanged(); // The companion gets it with the keys.
     }
 }
 
@@ -314,6 +318,14 @@ void SettingsWindow::setRunAtLogin(bool enabled) {
         emit failed(tr("Could not remove %1.").arg(path));
     }
     emit runAtLoginChanged();
+}
+
+bool SettingsWindow::companionRuns() {
+    return Companion::isRunning();
+}
+
+QString SettingsWindow::turnOnCompanion() {
+    return Companion::turnOn();
 }
 
 bool SettingsWindow::canEditShortcuts() {

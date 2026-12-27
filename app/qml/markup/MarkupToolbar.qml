@@ -17,6 +17,9 @@ Grid {
     property bool mirrored: false // Vertical, with the options on the left: for the right edge.
     // Shows an "Add an image" button that emits imageRequested().
     property bool canAddImage: false
+    // Only the usual tools until "More" is pressed. A tool chosen by its key shows too.
+    property bool brief: false
+    readonly property var usual: ["", "pen", "arrow", "box", "text", "blur"]
     signal imageRequested
 
     columns: vertical ? 3 : 1
@@ -52,6 +55,7 @@ Grid {
                 IconButton {
                     required property var modelData
 
+                    visible: !toolbar.brief || checked || toolbar.usual.includes(modelData.tool)
                     icon: modelData.icon
                     label: MarkupTools.labelWithKey(modelData)
                     checked: toolbar.canvas.tool === modelData.tool && toolbar.canvas.pickFor === ""
@@ -59,12 +63,13 @@ Grid {
                 }
             }
             IconButton {
-                visible: toolbar.canAddImage
+                visible: toolbar.canAddImage && !toolbar.brief
                 icon: "image"
                 label: qsTr("Add an image")
                 onActivated: toolbar.imageRequested()
             }
             IconButton {
+                visible: !toolbar.brief
                 icon: "trash"
                 label: qsTr("Clear all")
                 enabled: toolbar.canvas.shownMarks.length > 0
@@ -91,6 +96,13 @@ Grid {
                 label: qsTr("Redo (Ctrl+Shift+Z)")
                 enabled: toolbar.canvas.future.length > 0 || (toolbar.canvas.moreToRedo && toolbar.canvas.history.length === 0)
                 onActivated: toolbar.canvas.redo()
+            }
+            IconButton {
+                visible: toolbar.brief
+                icon: "chevron"
+                text: toolbar.vertical ? "" : qsTr("More")
+                label: qsTr("Show all tools")
+                onActivated: toolbar.brief = false
             }
         }
     }

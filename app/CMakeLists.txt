@@ -23,6 +23,7 @@ set_source_files_properties(qml/Preferences.qml qml/ThemeCatalog.qml
 set(shared_qml
     qml/Preferences.qml
     qml/ThemeCatalog.qml
+    qml/controls/AppField.qml
     qml/controls/Card.qml
     qml/controls/Divider.qml
     qml/controls/FieldList.qml
@@ -82,6 +83,7 @@ if(LINUX)
         qml/capture/CaptureOverlay.qml
         qml/capture/DictationPill.qml
         qml/capture/FocusBar.qml
+        qml/capture/ScreenshotCard.qml
         qml/capture/LayerList.qml
         qml/capture/LayerPicture.qml
         qml/capture/RecordingBar.qml

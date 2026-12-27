@@ -13,7 +13,7 @@ Rectangle {
     property bool primary: false
     signal clicked
 
-    width: buttonRow.implicitWidth + 2 * Tokens.padMedium
+    implicitWidth: buttonRow.implicitWidth + 2 * Tokens.padMedium
     height: 30
     radius: Tokens.radiusControl
     opacity: enabled ? (buttonMouse.pressed ? 0.8 : 1) : 0.45
@@ -25,6 +25,8 @@ Rectangle {
     Accessible.name: label
     Accessible.onPressAction: clicked()
     Keys.onSpacePressed: clicked()
+    Keys.onReturnPressed: clicked()
+    Keys.onEnterPressed: clicked()
 
     Row {
         id: buttonRow

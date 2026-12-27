@@ -353,7 +353,7 @@ QVariant Tiling::setting(const char* name) const {
 
 QString Tiling::missing() const {
     if (!Companion::isRunning()) {
-        return tr("Daylayer needs its GNOME companion to move windows. It can still open your "
+        return tr("Daylayer needs its GNOME extension to move windows. It can still open your "
                   "apps.");
     }
     return m_old ? Companion::oldExtension() : QString();
@@ -842,7 +842,7 @@ QList<PaletteItem> Tiling::commands() {
     }
     result.append(
         m_host.pageCommand(u"workspaces"_s, u"layers"_s, {u"window workspace open list"_s},
-                           {.title = tr("Workspaces"),
+                           {.title = tr("Sets of apps"),
                             .placeholder = tr("Open the apps you use together"),
                             .items = [this](const QString&) { return m_tools.workspaceRows(); }}));
     return result;

@@ -57,8 +57,6 @@ class DesktopWidgets : public QObject {
     QML_UNCREATABLE("Created in C++")
     // Why nothing is on the desktop, for the user; empty when all is well.
     Q_PROPERTY(QString missing READ missing NOTIFY changed)
-    // Whether setUp() can help with it.
-    Q_PROPERTY(bool canSetUp READ canSetUp NOTIFY changed)
     // Another extension with widgets on the desktop, by name; empty for none.
     Q_PROPERTY(QString other READ other NOTIFY changed)
     // One with numbers in the top bar, as the monitor has.
@@ -69,10 +67,11 @@ class DesktopWidgets : public QObject {
     Q_PROPERTY(QVariantList kinds READ kinds CONSTANT)
 
 public:
+    // The page a to-do widget shows; the one that "todo ..." writes to until another is chosen.
+    [[nodiscard]] static QString listOf(const QJsonObject& settings);
     explicit DesktopWidgets(WidgetSources sources);
 
     [[nodiscard]] QString missing() const;
-    [[nodiscard]] bool canSetUp() const;
     [[nodiscard]] QString other() const { return otherName(false); }
     [[nodiscard]] QString otherNumbers() const { return otherName(true); }
     [[nodiscard]] QVariantList widgets() const;
@@ -86,7 +85,6 @@ public:
     // Looks for other extensions; the settings page does it when it opens.
     Q_INVOKABLE void look();
     // Turns Daylayer's GNOME extension on. A message.
-    Q_INVOKABLE QString setUp();
     // Turns the other extension off, only when the user presses that button. A message.
     Q_INVOKABLE QString turnOffOther(bool numbers);
     // These give a message, empty when it went well.
@@ -158,6 +156,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void watchNotes();
     void setNoteFile(const QString& id, const QString& file);
     void useFolders();
+    void followFile(const QString& from, const QString& to);
 
     void copyClip(const QString& hash) const;
     // Names a clip without its text.
@@ -174,7 +173,6 @@ private: // NOLINT(readability-redundant-access-specifiers)
     core::WidgetStore m_store;
     bool m_loaded = false;
     bool m_pushed = false; // The companion has widgets from here.
-    core::NoteStore m_sticky;
     core::NoteStore m_lists;
     QFileSystemWatcher m_watcher;
     QTimer m_later; // Files change several times at once.

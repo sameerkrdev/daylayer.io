@@ -34,7 +34,8 @@ public:
     // Kafka takes "topics", "groups", "describe TOPIC" and "read TOPIC [how many]".
     void ask(const core::DataConnection& connection, const QString& password, const QString& query,
              const Done& done);
-    // shortcut: a SQL server that goes on is not told; it stops by itself after a minute.
+    // PostgreSQL and MySQL are told to end the query.
+    // shortcut: SQLite goes on in its thread; ending it needs its library.
     void stop();
     [[nodiscard]] bool isBusy() const { return !m_job.isNull(); }
 
@@ -52,7 +53,8 @@ private:
                    const Done& done);
 
     QNetworkAccessManager m_network;
-    QPointer<QObject> m_job; // Owns all that the question needs.
+    QPointer<QObject> m_job;        // Owns all that the question needs.
+    std::function<void()> m_cancel; // Ends it at the server; empty once it has answered.
 };
 
 } // namespace daylayer::app

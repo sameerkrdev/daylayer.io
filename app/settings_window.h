@@ -38,9 +38,11 @@ class SettingsWindow : public QObject {
     // Whether the companion holds the keys, so that they are changed here (ADR 0014).
     Q_PROPERTY(bool ownsShortcuts READ ownsShortcuts NOTIFY shortcutsChanged)
     // How long the second step of a shortcut is waited for, in milliseconds.
-    Q_PROPERTY(int shortcutWait READ shortcutWait WRITE setShortcutWait NOTIFY builtInKeysChanged)
+    Q_PROPERTY(int shortcutWait READ shortcutWait WRITE setShortcutWait NOTIFY shortcutWaitChanged)
     // Shortcut ids whose keys something else already has.
     Q_PROPERTY(QStringList takenShortcuts READ takenShortcuts NOTIFY shortcutsChanged)
+    // Why the desktop gives Daylayer no shortcuts; empty when it does.
+    Q_PROPERTY(QString shortcutProblem READ shortcutProblem NOTIFY shortcutsChanged)
     Q_PROPERTY(bool runAtLogin READ runAtLogin WRITE setRunAtLogin NOTIFY runAtLoginChanged)
     Q_PROPERTY(bool canEditShortcuts READ canEditShortcuts CONSTANT)
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -58,6 +60,8 @@ class SettingsWindow : public QObject {
     Q_PROPERTY(daylayer::app::Backup* backup READ backup CONSTANT)
     Q_PROPERTY(daylayer::app::Extensions* extensions READ extensions CONSTANT)
     Q_PROPERTY(daylayer::app::ExtensionStore* store READ store CONSTANT)
+    // Whether Daylayer's GNOME extension is there.
+    Q_PROPERTY(bool companionRuns READ companionRuns NOTIFY companionChanged)
     // The user's own sites to search: [{key, link}].
     Q_PROPERTY(QVariantList sites READ sites NOTIFY sitesChanged)
 
@@ -74,10 +78,13 @@ public:
     [[nodiscard]] QVariantMap shortcuts() const { return m_shortcuts; }
     [[nodiscard]] bool ownsShortcuts() const { return m_ownsShortcuts; }
     [[nodiscard]] QStringList takenShortcuts() const { return m_takenShortcuts; }
-    void setShortcuts(const QVariantMap& shortcuts, bool owned = false,
-                      const QStringList& taken = {});
+    void setShortcuts(const QVariantMap& shortcuts, bool owned = false, QStringList taken = {});
+    [[nodiscard]] QString shortcutProblem() const { return m_shortcutProblem; }
+    void setShortcutProblem(const QString& problem);
+    // Asks the desktop for the shortcuts again.
+    Q_INVOKABLE void retryShortcuts() { emit shortcutsWanted(); }
     // The keys of one of Daylayer's own shortcuts ("Ctrl+Alt+S"), and a change of them.
-    [[nodiscard]] Q_INVOKABLE static QString builtInKeys(const QString& id);
+    [[nodiscard]] Q_INVOKABLE QString builtInKeys(const QString& id) const;
     Q_INVOKABLE void setBuiltInKeys(const QString& id, const QString& keys);
 
     // The palette's commands of one feature, as PaletteModel::commands() gives them.
@@ -92,8 +99,8 @@ public:
                                                             const QString& show) const;
     // Free keys for commands that are used often and have none: [{id, title, keys}].
     [[nodiscard]] Q_INVOKABLE QVariantList suggestedKeys() const;
-    // Why `id` cannot simply have these keys (INP-123): {text, take, owner, builtIn}; empty when it
-    // can. `take`: it may take them from `owner`, one of Daylayer's own if `builtIn`.
+    // Why `id` cannot simply have these keys (INP-123): {text, take}; empty when it can.
+    // `take`: setKeys() may take them from the other one.
     [[nodiscard]] Q_INVOKABLE QVariantMap keyClash(const QString& id, const QString& keys) const;
     // Reads GNOME's own keys, for keyClash(); pages with keys do it when they open.
     Q_INVOKABLE void readGnomeKeys();
@@ -109,6 +116,10 @@ public:
     // An XDG autostart entry for this app in the user's config folder.
     [[nodiscard]] bool runAtLogin() const;
     void setRunAtLogin(bool enabled);
+
+    [[nodiscard]] static bool companionRuns();
+    // Turns Daylayer's GNOME extension on; what to do next, for the user.
+    Q_INVOKABLE static QString turnOnCompanion();
 
     // GNOME owns portal shortcuts; its Settings app can change them.
     [[nodiscard]] static bool canEditShortcuts();
@@ -157,8 +168,10 @@ public:
 
 signals:
     void shortcutsChanged();
-    void builtInKeysChanged();
+    void shortcutWaitChanged();
+    void shortcutsWanted();
     void runAtLoginChanged();
+    void companionChanged();
     void sitesChanged();
     void paletteWanted(const QString& text);
     void folderChosen(const QString& key, const QString& path);
@@ -187,6 +200,7 @@ private:
     QVariantMap m_shortcuts;
     bool m_ownsShortcuts = false;
     QStringList m_takenShortcuts;
+    QString m_shortcutProblem;
     QHash<QString, QString> m_gnomeKeys; // What GNOME does with an accelerator.
 };
 

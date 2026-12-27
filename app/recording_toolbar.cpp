@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "recording_toolbar.h"
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,6 +34,7 @@ namespace {
 constexpr int kExitTimeoutMs = 1000;
 constexpr int kFocusDelayMs = 500;
 constexpr int kFocusBarMargin = 12;
+constexpr int kCardMargin = 24;
 constexpr int kWorkspaceMs = 50; // Between looks at which workspace shows.
 constexpr std::size_t kReadSize = 4096;
 
@@ -214,7 +217,8 @@ void RecordingToolbar::start() {
             } else if (command == "hidden" || command == "shown") {
                 m_hidden = command == "hidden";
             } else if (command.startsWith("mute ") || command.startsWith("webcam ") ||
-                       command.startsWith("hide ") || command.startsWith("focus ")) {
+                       command.startsWith("hide ") || command.startsWith("focus ") ||
+                       command.startsWith("shot ")) {
                 emit recorderCommand(command);
             }
         }
@@ -272,6 +276,15 @@ void RecordingBackend::setHidden(bool hidden) {
 
 void RecordingBackend::tellRecorder(const QString& command) {
     sendCommand(command);
+}
+
+bool RecordingBackend::copyPicture(const QString& path) {
+    const QImage picture(path);
+    if (picture.isNull()) {
+        return false;
+    }
+    QGuiApplication::clipboard()->setImage(picture);
+    return true;
 }
 
 void RecordingBackend::setInputAreas(const QList<QRectF>& areas) {
@@ -353,9 +366,18 @@ void RecordingBackend::showWindow() {
     const QString source = m_state.options.value(QStringLiteral("source")).toString();
     const bool focus = source == u"focus";
     const bool dictates = source == u"dictate";
-    const char* const bar = source == u"scroll" ? "ScrollingBar" : "RecordingBar";
-    const char* const own = focus ? "FocusBar" : "DictationPill";
-    QQmlComponent component(&m_engine, "Daylayer", focus || dictates ? own : bar);
+    const bool shot = source == u"shot";
+    const char* bar = "RecordingBar";
+    if (source == u"scroll") {
+        bar = "ScrollingBar";
+    } else if (focus) {
+        bar = "FocusBar";
+    } else if (shot) {
+        bar = "ScreenshotCard";
+    } else if (dictates) {
+        bar = "DictationPill";
+    }
+    QQmlComponent component(&m_engine, "Daylayer", bar);
     m_window.reset(qobject_cast<QQuickWindow*>(component.createWithInitialProperties(
         {{QStringLiteral("backend"), QVariant::fromValue(this)}})));
     if (m_window == nullptr) {
@@ -369,6 +391,13 @@ void RecordingBackend::showWindow() {
         const QRect area = screen->availableGeometry();
         m_window->setPosition(area.center().x() - (m_window->width() / 2),
                               area.top() + kFocusBarMargin);
+        showWithoutFocus();
+        return;
+    }
+    if (shot) {
+        const QRect area = screen->availableGeometry();
+        m_window->setPosition(area.right() - m_window->width() - kCardMargin,
+                              area.bottom() - m_window->height() - kCardMargin);
         showWithoutFocus();
         return;
     }

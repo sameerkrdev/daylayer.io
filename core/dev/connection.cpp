@@ -215,8 +215,8 @@ QString mongoScript(const QString& query) {
            "    daylayerRows.push(daylayerAnswer.next());\n"
            "}\n"
            "print('DAYLAYER' + EJSON.stringify(daylayerRows === undefined ? null : "
-           "daylayerRows));"_s.arg(asked)
-               .arg(kRows);
+           "daylayerRows));"_s.arg(
+               asked, QString::number(kRows)); // At once: the query may have a %2 of its own.
 }
 
 QStringList kafkaProperties() {

@@ -163,6 +163,7 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
                     m_recorder->write(command + '\n');
                 }
             });
+    connect(&m_shotCard, &RecordingToolbar::recorderCommand, this, &CaptureController::onShotCard);
     connect(&m_scroll, &ScrollCapture::finished, this, &CaptureController::finishScrolling);
     connect(&m_screenshot, &platform::ScreenshotPortal::captured, this,
             [this](const QImage& image) {
@@ -214,6 +215,7 @@ void CaptureController::begin(Mode mode, const QString& activationToken) {
         emit pictureRead(reading);
         return;
     }
+    m_shotCard.hide(); // Not in the next picture.
     m_busy = true;
     m_mode = mode;
     m_activationToken = activationToken;
@@ -498,13 +500,36 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     const bool saved = result.save(path, "PNG");
     if (saved) {
         saved_pictures::remember(path);
-    }
-    if (!saved) {
+        if (preferences::screenshotCard()) {
+            m_shotPath = path;
+            ToolbarState state;
+            if (const QScreen* target = QGuiApplication::screens().value(screen)) {
+                state.screen = target->name();
+            }
+            state.options = {{QStringLiteral("source"), QStringLiteral("shot")},
+                             {QStringLiteral("path"), path},
+                             {QStringLiteral("url"), QUrl::fromLocalFile(path).toString()}};
+            m_shotCard.show(state);
+        }
+    } else {
         closeOverlays();
         m_palette.show({});
         m_palette.setStatus(tr("Copied, but could not save %1.").arg(path));
     }
     return saved;
+}
+
+void CaptureController::onShotCard(const QByteArray& command) {
+    m_shotCard.hide();
+    if (command == "shot edit") {
+        m_studio.openPath(m_shotPath);
+    } else if (command == "shot folder") {
+        if (const QString problem = launch::showInFolder(m_shotPath); !problem.isEmpty()) {
+            launch::notify(problem, m_shotPath);
+        }
+    } else if (command == "shot delete" && !QFile::moveToTrash(m_shotPath)) {
+        launch::notify(tr("The screenshot is not in the trash"), m_shotPath);
+    }
 }
 
 void CaptureController::startScrolling(int screen, const QRectF& selection, bool automatic) {

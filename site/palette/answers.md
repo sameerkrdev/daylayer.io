@@ -32,7 +32,7 @@ icon: calculator
 | `unix 1700000000`, `1700000000 to date` | A date from a Unix time |
 | `weather delhi` | The weather now, in the next hours and for five days, from open-meteo.com. **General** has °C and °F |
 | `define serendipity` | What a word means, from dictionaryapi.dev |
-| `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Set the usual languages in **Settings**, **Web** |
+| `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Set the usual languages in **Settings**, **Web search and translation** |
 
 Questions such as `what is 20% of 80` and a trailing `=` work too.
 
@@ -70,6 +70,6 @@ You can search in English and in your computer's languages: Arabic, Chinese, Dut
 
 With the [GNOME extension](../get-started/gnome-extension.md) on, the window opens at your text cursor, and **Enter** types the emoji into the box you were typing in, without the clipboard. Where that isn't possible, **Enter** copies; then paste with **Ctrl+V**.
 
-Turn on **Everyday tools** in **Settings** first: it is under **Features** on the left. Change the keys on its page.
+Turn on **Emoji and snippets** in **Settings** first: it is under **Features** on the left. Change the keys on its page.
 
 <figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji window: tabs for emoji, clipboard and snippets, a search field, the emoji groups and a grid of emoji"><figcaption></figcaption></figure>

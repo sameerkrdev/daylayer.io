@@ -21,6 +21,7 @@
 #include <QDBusPendingCall>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QQmlEngine>
@@ -38,6 +39,21 @@ using namespace Qt::StringLiterals;
 using namespace std::chrono_literals;
 
 namespace {
+
+const QString kNotePage = u"notePage"_s;
+
+// The file that a sticky note or a to-do list shows, in the notes folder. Until 2026-12-27 a note
+// had the name of its file inside "Sticky" only.
+QString fileOf(const core::DesktopWidget& widget) {
+    if (widget.kind != u"note") {
+        return widget.kind == u"todo" ? DesktopWidgets::listOf(widget.settings) : QString();
+    }
+    const QString old = widget.settings.value(u"noteFile").toString();
+    if (widget.settings.contains(kNotePage)) {
+        return widget.settings.value(kNotePage).toString();
+    }
+    return old.isEmpty() ? QString() : u"Sticky/"_s + old;
+}
 
 constexpr qint64 kMinute = 60'000;
 
@@ -96,6 +112,7 @@ DesktopWidgets::DesktopWidgets(WidgetSources sources)
     connect(m_from.focus, &FocusTime::applied, this, [this] { sendKind(u"focus"_s); });
     connect(m_from.focus, &FocusTime::finished, this, [this] { sendKind(u"focus"_s); });
     connect(m_from.notes, &Notes::changed, this, [this] { sendKind(u"notes"_s); });
+    connect(m_from.notes, &Notes::fileMoved, this, &DesktopWidgets::followFile);
     connect(m_from.extensions, &Extensions::cardsChanged, this,
             [this] { sendKind(u"extension"_s); });
     // After the history has taken it in.
@@ -142,8 +159,28 @@ bool DesktopWidgets::load() {
 void DesktopWidgets::useFolders() {
     const QString folder = notesFolder(m_preferences->property("notesFolder").toString());
     if (m_lists.folder() != folder) {
+        // The files that widgets show come along; those in the old folder stay.
+        const QString before = m_lists.folder();
+        for (const Widget& widget : m_store.widgets()) {
+            if (const QString file = fileOf(widget); !before.isEmpty() && !file.isEmpty()) {
+                const QString to = folder + u'/' + file;
+                QDir().mkpath(QFileInfo(to).path());
+                QFile::copy(before + u'/' + file, to); // Never over one that is there.
+            }
+        }
         m_lists.setFolder(folder);
-        m_sticky.setFolder(folder + u"/Sticky"_s);
+    }
+}
+
+// A page was renamed or moved in the notes window.
+void DesktopWidgets::followFile(const QString& from, const QString& to) {
+    const QList<Widget> widgets = m_store.widgets(); // A copy: a change may alter the list.
+    for (Widget widget : widgets) {
+        if (!from.isEmpty() && fileOf(widget) == from) {
+            widget.settings.insert(widget.kind == u"note" ? kNotePage : u"list"_s, to);
+            m_store.change(widget);
+            m_later.start();
+        }
     }
 }
 
@@ -156,16 +193,6 @@ QString DesktopWidgets::missing() const {
                   "log out and in once if it was just installed.");
     }
     return m_problem;
-}
-
-bool DesktopWidgets::canSetUp() const {
-    return isOn() && !Companion::isRunning();
-}
-
-QString DesktopWidgets::setUp() {
-    const QString said = Companion::turnOn();
-    emit changed();
-    return said;
 }
 
 QJsonObject DesktopWidgets::config() const {
@@ -310,8 +337,7 @@ QVariantList DesktopWidgets::widgets() const {
         }
         QString title = settings.value(u"title").toString();
         if (widget.kind == u"note") {
-            title = core::noteTitle(
-                m_sticky.read(widget.settings.value(u"noteFile").toString()).value_or(QString()));
+            title = core::noteTitle(m_lists.read(fileOf(widget)).value_or(QString()));
         }
         result.append(QVariantMap{{u"id"_s, widget.id},
                                   {u"kind"_s, widget.kind},
@@ -545,9 +571,9 @@ void DesktopWidgets::onWidgetEvent(Widget widget, const QString& what, const QJs
     } else if (what == u"set") {
         (void)change(widget.id, event.value(u"key").toString(), event.value(u"value").toString());
     } else if (what == u"remove") {
-        const QString file = widget.settings.value(u"noteFile").toString();
+        const QString file = fileOf(widget);
         m_store.remove(widget.id);
-        if (event.value(u"trash").toBool() && !file.isEmpty() && !m_sticky.moveToTrash(file)) {
+        if (event.value(u"trash").toBool() && !file.isEmpty() && !m_lists.moveToTrash(file)) {
             launch::notify(tr("The note is not in the trash"),
                            tr("It could not be moved there. It is still in your notes folder."));
         }
@@ -641,24 +667,24 @@ void DesktopWidgets::openShortcut(const QJsonObject& settings, const QString& it
 
 void DesktopWidgets::setNoteFile(const QString& id, const QString& file) {
     if (auto widget = m_store.find(id)) {
-        widget->settings.insert(u"noteFile"_s, file);
+        widget->settings.insert(kNotePage, file);
         if (!m_store.change(*widget)) {
             launch::notify(tr("Your widgets could not be saved"),
-                           tr("The note itself is safe: %1").arg(m_sticky.path(file)), true);
+                           tr("The note itself is safe: %1").arg(m_lists.path(file)), true);
         }
     }
 }
 
 QJsonObject DesktopWidgets::noteContent(const Widget& widget) {
-    const QString file = widget.settings.value(u"noteFile").toString();
+    const QString file = fileOf(widget);
     if (file.isEmpty()) {
         return {{u"text"_s, QString()}};
     }
-    if (const auto text = m_sticky.read(file)) {
+    if (const auto text = m_lists.read(file)) {
         return {{u"text"_s, *text}};
     }
     // Without a text: the companion goes on showing the one it has.
-    return {{u"warning"_s, QFileInfo::exists(m_sticky.path(file))
+    return {{u"warning"_s, QFileInfo::exists(m_lists.path(file))
                                ? tr("The file of this note cannot be read.")
                                : tr("The file of this note is gone. What you write makes it "
                                     "again.")}};
@@ -666,12 +692,12 @@ QJsonObject DesktopWidgets::noteContent(const Widget& widget) {
 
 void DesktopWidgets::saveNote(const Widget& widget, const QString& text, const QString& base) {
     useFolders();
-    const QString file = widget.settings.value(u"noteFile").toString();
+    const QString file = fileOf(widget);
     if (file.isEmpty() && text.trimmed().isEmpty()) {
         sendContent(widget.id, {{u"text"_s, text}}); // Nothing was written yet: no file.
         return;
     }
-    const core::NoteStore::Saved saved = m_sticky.save(file, text, base);
+    const core::NoteStore::Saved saved = m_lists.save(file, text, base, u"Sticky"_s);
     if (!saved.ok) {
         sendContent(widget.id, {{u"failed"_s, true},
                                 {u"warning"_s, tr("Not saved: the notes folder cannot be written. "
@@ -685,7 +711,7 @@ void DesktopWidgets::saveNote(const Widget& widget, const QString& text, const Q
     if (!saved.conflict.isEmpty()) {
         content.insert(u"warning"_s, tr("Another program changed this note too. Its text is in "
                                         "“%1”.")
-                                         .arg(saved.conflict));
+                                         .arg(QFileInfo(saved.conflict).fileName()));
     }
     sendContent(widget.id, content);
     watchNotes();
@@ -693,12 +719,12 @@ void DesktopWidgets::saveNote(const Widget& widget, const QString& text, const Q
 
 // Names the file after the note's first line, once writing it is done.
 void DesktopWidgets::settleNote(const Widget& widget) {
-    const QString file = widget.settings.value(u"noteFile").toString();
-    const auto text = file.isEmpty() ? std::nullopt : m_sticky.read(file);
+    const QString file = fileOf(widget);
+    const auto text = file.isEmpty() ? std::nullopt : m_lists.read(file);
     if (!text) {
         return;
     }
-    const QString name = m_sticky.settleName(file, core::noteTitle(*text));
+    const QString name = m_lists.settleName(file, core::noteTitle(*text));
     if (name != file) {
         setNoteFile(widget.id, name);
     }
@@ -709,13 +735,12 @@ void DesktopWidgets::settleNote(const Widget& widget) {
 // Other programs may change the files of notes and to-do lists.
 void DesktopWidgets::watchNotes() {
     QStringList wanted;
-    if (QFileInfo::exists(m_sticky.folder())) {
-        wanted << m_sticky.folder();
+    if (const QString sticky = m_lists.folder() + u"/Sticky"_s; QFileInfo::exists(sticky)) {
+        wanted << sticky;
     }
     for (const Widget& widget : m_store.widgets()) {
-        const QString file =
-            widget.settings.value(widget.kind == u"note" ? u"noteFile"_s : u"list"_s).toString();
-        const QString path = widget.kind == u"note" ? m_sticky.path(file) : m_lists.path(file);
+        const QString file = fileOf(widget);
+        const QString path = m_lists.path(file);
         if ((widget.kind == u"note" || widget.kind == u"todo") && !file.isEmpty() &&
             QFileInfo::exists(path)) {
             wanted << path;

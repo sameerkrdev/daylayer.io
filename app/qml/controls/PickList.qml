@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A button that shows one of many options and opens a list with a search field to choose another,
-// where a Segmented would be too long. `options` is a list of {value, label}. The list lies over
+// where a Segmented would be too long. `options` is a list of {value, label} and maybe an `icon`,
+// the address of a picture. The list lies over
 // the rest of the window, so nothing has to make room for it.
 pragma ComponentBehavior: Bound
 
@@ -73,6 +74,7 @@ TextButton {
             radius: Tokens.radiusCard
             color: Tokens.surface
             border.color: Tokens.border
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
             Keys.onEscapePressed: picker.open = false
             Keys.onUpPressed: list.decrementCurrentIndex()
             Keys.onDownPressed: list.incrementCurrentIndex()
@@ -140,9 +142,17 @@ TextButton {
                         name: "check"
                         color: Tokens.focus
                     }
-                    Text {
+                    PaletteIcon {
+                        visible: source !== ""
                         x: Tokens.padSmall
-                        width: parent.width - 2 * x - 20
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 18
+                        source: option.modelData.icon ?? ""
+                    }
+                    Text {
+                        x: option.modelData.icon ? 34 : Tokens.padSmall
+                        width: parent.width - x - Tokens.padSmall - 20
                         elide: Text.ElideRight
                         anchors.verticalCenter: parent.verticalCenter
                         text: option.modelData.label

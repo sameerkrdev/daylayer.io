@@ -20,8 +20,9 @@ Flickable {
     signal closed
 
     function fill(from: var): void {
-        kind = from.kind;
+        kind = from.kind ?? "postgres";
         encrypted = from.encrypted ?? false;
+        readOnly = from.readOnly ?? true;
         name.text = from.name ?? "";
         host.text = from.host ?? "localhost";
         port.text = from.port ? String(from.port) : "";
@@ -52,11 +53,10 @@ Flickable {
         closed();
     }
 
+    onValuesChanged: fill(values) // "New" or "Change" while it is open.
     contentHeight: column.implicitHeight + Tokens.padLarge
     clip: true
     boundsBehavior: Flickable.StopAtBounds
-    Component.onCompleted: if (values.kind)
-        fill(values)
     Keys.onEscapePressed: closed()
 
     Connections {

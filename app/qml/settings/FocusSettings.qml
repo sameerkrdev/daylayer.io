@@ -10,6 +10,11 @@ Column {
 
     readonly property bool allow: Preferences.focusMode === "allow"
 
+    readonly property var categories: [["@social", qsTr("Social")], ["@email", qsTr("Email")], ["@games", qsTr("Games")], ["@media", qsTr("Music and video")], ["@news", qsTr("News")], ["@browsers", qsTr("Browsers")]].map(([value, label]) => ({
+                value: value,
+                label: label
+            }))
+
     spacing: Tokens.padMedium
 
     SectionHeader {
@@ -45,21 +50,21 @@ Column {
             SettingRow {
                 icon: page.allow ? "check" : "close"
                 title: page.allow ? qsTr("Apps allowed") : qsTr("Apps blocked")
-                description: qsTr("One per line: an app's name, such as Slack, its .desktop file, or a category: @social, @email, @games, @media, @news, @browsers or one of your own.")
+                description: qsTr("Apps, or whole kinds of apps such as Social and Games.")
             }
-            TextArea {
+            AppField {
                 visible: !page.allow
                 width: parent.width
-                implicitHeight: 110
                 label: qsTr("Apps blocked during focus time")
+                groups: page.categories
                 text: Preferences.focusBlockedApps
                 onEdited: text => Preferences.focusBlockedApps = text
             }
-            TextArea {
+            AppField {
                 visible: page.allow
                 width: parent.width
-                implicitHeight: 110
                 label: qsTr("Apps allowed during focus time")
+                groups: page.categories
                 text: Preferences.focusAllowedApps
                 onEdited: text => Preferences.focusAllowedApps = text
             }

@@ -143,11 +143,19 @@ NoteStore::Saved NoteStore::save(const QString& file, const QString& text, const
     }
     Saved saved{.file = file, .conflict = {}, .ok = false};
     const QString stamp = QDateTime::currentDateTime().toString(kStamp);
-    TextFile before;
+    const std::optional<TextFile> disk =
+        file.isEmpty() ? std::nullopt : readTextFile(path(file), kLargest);
+    const TextFile before = disk.value_or(TextFile());
+    // With signs that the file's encoding lacks, a note becomes UTF-8, as new ones are.
+    const QString raw = withLineEnds(before.raw, text);
+    const QByteArray bytes = encodeText(raw, before.encoding).value_or(raw.toUtf8());
+    if (bytes.size() > kLargest) {
+        saved.tooLarge = true;
+        return saved;
+    }
     if (file.isEmpty()) {
         saved.file = freeName(inFolder(folder, u"Note "_s + stamp), ending);
     } else if (QFileInfo::exists(path(file))) {
-        const std::optional<TextFile> disk = readTextFile(path(file), kLargest);
         if (disk && disk->text == text) {
             saved.ok = true;
             return saved;
@@ -159,16 +167,12 @@ NoteStore::Saved NoteStore::save(const QString& file, const QString& text, const
                 return {};
             }
         }
-        before = disk.value_or(TextFile());
     }
     const QString target = path(saved.file);
     if (target.isEmpty() || !QDir().mkpath(QFileInfo(target).path())) {
         return {};
     }
-    const QString raw = withLineEnds(before.raw, text);
-    // With signs that the file's encoding lacks, a note becomes UTF-8, as new ones are.
-    const std::optional<QByteArray> bytes = encodeText(raw, before.encoding);
-    saved.ok = writeWhole(target, bytes ? *bytes : raw.toUtf8());
+    saved.ok = writeWhole(target, bytes);
     return saved;
 }
 

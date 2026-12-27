@@ -46,7 +46,6 @@ QList<PaletteItem> Launcher::noteCommands() {
                                          m_notes.run(id, {});
                                          return QString();
                                      }}});
-        command.kind = tr("Command");
         command.keywords = {keywords};
         result << command;
     }

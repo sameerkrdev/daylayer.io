@@ -50,8 +50,13 @@ public:
     Q_INVOKABLE [[nodiscard]] QString at(int row, int column) const;
     Q_INVOKABLE [[nodiscard]] QVariantMap entry(int row) const;
     Q_INVOKABLE [[nodiscard]] QVariantList fields(int row) const;
+    // Where the row with these values is now, by its columns that name it if it has such; or -1.
+    Q_INVOKABLE [[nodiscard]] int find(const QVariantMap& entry) const;
     // How many letters its widest text has.
     Q_INVOKABLE [[nodiscard]] int letters(int column) const;
+
+    // The columns that name a row whose other values change, for find().
+    void setNames(const QStringList& columns) { m_names = columns; }
 
 signals:
     void columnsChanged();
@@ -64,6 +69,7 @@ private:
     core::Table m_table;
     QList<qsizetype> m_order; // The rows that are shown.
     QString m_search;
+    QStringList m_names;
     int m_sorted = -1;
     bool m_upwards = true;
 };

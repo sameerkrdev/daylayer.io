@@ -28,6 +28,48 @@ Column {
     spacing: Tokens.padMedium
     Component.onCompleted: RecordingDevices.refresh()
 
+    // Until the first model is there.
+    Card {
+        id: steps
+
+        readonly property var chosen: SpeechModels.models.find(model => model.id === "base") ?? null
+        readonly property bool ready: SpeechModels.models.some(model => model.there)
+
+        visible: !ready || SpeechModels.program === ""
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                icon: SpeechModels.program !== "" ? "check" : "sliders"
+                title: qsTr("1. Install Whisper")
+                description: SpeechModels.program !== "" ? qsTr("Done.") : qsTr("The command is below. Whisper writes down what you say, on this computer.")
+            }
+            SettingRow {
+                icon: steps.ready ? "check" : "download"
+                title: qsTr("2. Download a speech model")
+                description: steps.ready ? qsTr("Done.") : qsTr("“base” is a good start. Others are below.")
+
+                TextButton {
+                    visible: !steps.ready && steps.chosen !== null
+                    primary: true
+                    enabled: SpeechModels.downloading === ""
+                    text: SpeechModels.downloading !== "" ? Math.floor(SpeechModels.progress * 100) + " %" : qsTr("Download %1").arg(steps.chosen?.size ?? "")
+                    onClicked: {
+                        Preferences.dictationModel = "base";
+                        SpeechModels.download("base");
+                    }
+                }
+            }
+            SettingRow {
+                icon: "microphone"
+                title: qsTr("3. Try it")
+                description: qsTr("Press the shortcut above, speak, and press it again.")
+            }
+        }
+    }
     MissingProgram {
         width: parent.width
         program: "pw-record"

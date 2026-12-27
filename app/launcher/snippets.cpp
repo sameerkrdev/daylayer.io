@@ -478,7 +478,6 @@ QList<PaletteItem> Launcher::snippetCommands() {
             item(id, title, u"icon:"_s + icon,
                  {{.title = tr("Run"), .icon = u"play"_s, .run = run, .after = after}});
         result.keywords = {keywords};
-        result.kind = tr("Command");
         return result;
     };
     return {

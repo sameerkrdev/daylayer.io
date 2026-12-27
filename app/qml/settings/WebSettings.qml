@@ -221,6 +221,34 @@ Column {
             }
         }
     }
+    Card {
+        width: parent.width
+
+        SettingRow {
+            icon: "weather"
+            title: qsTr("Temperature")
+            description: qsTr("For the weather.")
+
+            Segmented {
+                options: [
+                    {
+                        value: "auto",
+                        label: qsTr("As my language")
+                    },
+                    {
+                        value: "c",
+                        label: "°C"
+                    },
+                    {
+                        value: "f",
+                        label: "°F"
+                    }
+                ]
+                current: Preferences.temperatureUnit
+                onChosen: value => Preferences.temperatureUnit = value
+            }
+        }
+    }
     SectionHeader {
         text: qsTr("From the websites themselves")
     }

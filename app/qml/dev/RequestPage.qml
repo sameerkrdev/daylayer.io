@@ -16,6 +16,8 @@ Item {
     property string auth: "none"
     property bool follow: true
     property bool trusting: false
+    property bool secretKnown: true // Whether the keyring gave what it has.
+    property string removing // The saved request whose bin was pressed once.
     property string part: "headers" // Which part of the request is shown.
     property string side: "text" // Which part of the answer.
     readonly property var got: backend.answer
@@ -47,6 +49,7 @@ Item {
     }
     function show(from: var): void {
         id = from.id ?? "";
+        removing = "";
         name.text = from.name ?? "";
         method = from.method ?? "GET";
         url.text = from.url ?? "";
@@ -56,6 +59,7 @@ Item {
         follow = from.follow ?? true;
         trusting = from.trusting ?? false;
         secret.text = "";
+        secretKnown = id === "" || auth === "none";
         headers.clear();
         for (const header of from.headers ?? [])
             headers.append({
@@ -71,7 +75,7 @@ Item {
             backend.send(request(), secret.text);
     }
     function save(): void {
-        const kept = backend.save(request(), secret.text);
+        const kept = backend.save(request(), secret.text, secretKnown);
         id = kept.id;
         name.text = kept.name;
     }
@@ -83,7 +87,10 @@ Item {
         target: page.backend
 
         function onSecretRead(id: string, text: string): void {
-            if (id === page.id && secret.text === "")
+            if (id !== page.id)
+                return;
+            page.secretKnown = true;
+            if (secret.text === "")
                 secret.text = text;
         }
     }
@@ -105,6 +112,7 @@ Item {
         property string words
         property bool current: false
         property bool removable: false
+        property bool sure: false // The bin was pressed once.
         signal picked
         signal removed
 
@@ -157,7 +165,8 @@ Item {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             icon: "trash"
-            label: qsTr("Delete this request")
+            checked: entry.sure
+            label: entry.sure ? qsTr("Press again to delete") : qsTr("Delete this request")
             onActivated: entry.removed()
         }
     }
@@ -208,8 +217,14 @@ Item {
                 words: modelData.name
                 current: modelData.id === page.id
                 removable: true
+                sure: page.removing === modelData.id
                 onPicked: page.show(modelData)
                 onRemoved: {
+                    if (!sure) {
+                        page.removing = modelData.id;
+                        return;
+                    }
+                    page.removing = "";
                     if (page.id === modelData.id)
                         page.id = "";
                     page.backend.remove(modelData.id);

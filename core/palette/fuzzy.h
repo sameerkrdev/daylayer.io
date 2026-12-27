@@ -7,6 +7,10 @@
 
 namespace daylayer::core {
 
+// Whether every word of `query` starts a word of `name`: "timer" fits "Emoji, timers and snippets".
+// Not for less than three letters, or for "and" and "from".
+[[nodiscard]] bool startsWords(const QString& query, const QString& name);
+
 enum class Match : std::uint8_t {
     Strict, // Every term is in the text.
     Fuzzy,  // Also initials ("vsc") and letters in order ("frfx").

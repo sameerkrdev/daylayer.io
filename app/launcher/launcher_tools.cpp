@@ -2,6 +2,7 @@
 // The palette's bigger tools: working on files, asking an AI, focus time, things to do.
 #include "core/answers/answers.h"
 #include "core/files/file_search.h"
+#include "core/notes/note_text.h"
 #include "core/palette/leftovers.h"
 #include "launch.h"
 #include "launcher.h"
@@ -26,6 +27,7 @@
 #include <QMimeData>
 #include <QMimeDatabase>
 #include <QProcess>
+#include <QSettings>
 #include <QStandardPaths>
 
 #include <algorithm>
@@ -386,17 +388,53 @@ QList<PaletteItem> Launcher::collectionRows() {
     return result;
 }
 
+// With Notes on, tasks and quick notes are pages of the notes folder. What was kept elsewhere
+// before goes there, once; a task leaves its old place only when it is written. The old file stays.
+void Launcher::moveIntoNotes() {
+    const QList<core::PaletteStore::Entry> todos = m_store.todos();
+    for (const core::PaletteStore::Entry& todo : todos) {
+        if (!m_notes.addLine(Notes::kTodoPage, u"- [ ] "_s + todo.name).isEmpty()) {
+            return;
+        }
+        m_store.removeTodo(todo.name);
+    }
+    const QString moved = u"quickNotesMoved"_s;
+    if (QFile old(notesPath()); !QSettings().value(moved).toBool() && old.exists()) {
+        if (!old.open(QIODevice::ReadOnly) ||
+            !m_notes.addLine(Notes::kQuickPage, QString::fromUtf8(old.readAll()).trimmed())
+                 .isEmpty()) {
+            return;
+        }
+        QSettings().setValue(moved, true);
+    }
+}
+
 QList<PaletteItem> Launcher::todoRows() {
+    const bool inNotes = preferences::extensionOn(u"notes"_s);
+    QStringList tasks;
+    if (inNotes) {
+        moveIntoNotes();
+        tasks = core::openTasks(m_notes.textOf(Notes::kTodoPage).value_or(QString()));
+    } else {
+        for (const core::PaletteStore::Entry& todo : m_store.todos()) {
+            tasks.append(todo.name);
+        }
+    }
     QList<PaletteItem> result;
-    for (const core::PaletteStore::Entry& todo : m_store.todos()) {
-        result << item({}, todo.name, u"icon:check"_s,
+    for (const QString& task : std::as_const(tasks)) {
+        result << item({}, task, u"icon:check"_s,
                        {{.title = tr("Done"),
                          .icon = u"check"_s,
                          .run =
-                             [this, name = todo.name] {
-                                 m_store.removeTodo(name);
+                             [this, task, inNotes] {
+                                 QString problem;
+                                 if (inNotes) {
+                                     problem = m_notes.finishTask(Notes::kTodoPage, task);
+                                 } else {
+                                     m_store.removeTodo(task);
+                                 }
                                  m_model.refresh();
-                                 return QString();
+                                 return problem;
                              },
                          .after = After::Stay}});
     }
@@ -416,22 +454,31 @@ QList<PaletteItem> Launcher::jotRows(const QString& query) {
     }
     if (word == u"todo") {
         return {row(tr("Add to the to-do list: %1").arg(text), u"check"_s, [this, text] {
+            if (preferences::extensionOn(u"notes"_s)) {
+                moveIntoNotes();
+                return m_notes.addLine(Notes::kTodoPage, u"- [ ] "_s + text);
+            }
             m_store.addTodo({.name = text, .value = {}});
             return QString();
         })};
     }
     if (word == u"note") {
-        return {row(tr("Write down: %1").arg(text), u"pen"_s, [text] { return writeNote(text); })};
+        return {row(tr("Write down: %1").arg(text), u"pen"_s,
+                    [this, text] { return writeNote(text); })};
     }
     return {};
 }
 
 QString Launcher::writeNote(const QString& text) {
+    const QString line =
+        u"- %1  %2"_s.arg(QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH:mm"_s), text);
+    if (preferences::extensionOn(u"notes"_s)) {
+        moveIntoNotes();
+        return m_notes.addLine(Notes::kQuickPage, line);
+    }
     QFile file(notesPath());
-    const QByteArray line =
-        u"- %1  %2\n"_s.arg(QDateTime::currentDateTime().toString(u"yyyy-MM-dd HH:mm"_s), text)
-            .toUtf8();
-    return file.open(QIODevice::Append) && file.write(line) == line.size()
+    const QByteArray bytes = line.toUtf8() + '\n';
+    return file.open(QIODevice::Append) && file.write(bytes) == bytes.size()
                ? QString()
                : tr("Could not write %1.").arg(file.fileName());
 }
@@ -628,7 +675,6 @@ QList<PaletteItem> Launcher::translateCommands() {
             return QString();
         });
         result.id = id;
-        result.kind = tr("Command");
         result.keywords = {u"translate language german french spanish mymemory"_s};
         return result;
     };
@@ -887,7 +933,6 @@ QList<PaletteItem> Launcher::toolCommands() {
             },
             After::Stay);
         history.id = u"page.browser-history"_s;
-        history.kind = tr("Command");
         history.keywords = {u"visited pages web chrome firefox"_s};
         result << history;
     }
@@ -895,7 +940,6 @@ QList<PaletteItem> Launcher::toolCommands() {
         item(u"palette.newest-screenshot"_s, tr("Copy the newest screenshot"), u"icon:clipboard"_s,
              {{.title = tr("Copy"), .icon = u"clipboard"_s, .run = copyNewestScreenshot}});
     newest.keywords = {u"paste last latest screenshot picture"_s};
-    newest.kind = tr("Command");
     result << newest;
     if (preferences::extensionOn(u"look"_s)) {
         PaletteItem look = item(u"look.open"_s, tr("Customise the desktop"), u"icon:theme"_s,
@@ -907,7 +951,6 @@ QList<PaletteItem> Launcher::toolCommands() {
                                           return QString();
                                       },
                                   .after = After::Hide}});
-        look.kind = tr("Command");
         look.keywords = {u"theme look wallpaper background dock top bar blur font icons cursor "
                          "dark light night accent colour color tweaks appearance"_s};
         result << look;
@@ -918,14 +961,16 @@ QList<PaletteItem> Launcher::toolCommands() {
     result << m_focus.pages();
     result << simple(u"todo"_s, u"check"_s, u"tasks to do list todo"_s, tr("To-do list"),
                      tr("Search things to do"), [this] { return todoRows(); });
-    PaletteItem notes = item(u"palette.notes"_s, tr("Open my notes"), u"icon:pen"_s,
-                             {{.title = tr("Open"), .icon = u"play"_s, .run = [] {
-                                   return QFile::exists(notesPath())
-                                              ? launch::open(QUrl::fromLocalFile(notesPath()))
-                                              : tr("No notes yet. Type “note” and your text.");
-                               }}});
-    notes.kind = tr("Command");
-    result << notes;
+    const PaletteItem notes =
+        item(u"palette.notes"_s, tr("Open my notes"), u"icon:pen"_s,
+             {{.title = tr("Open"), .icon = u"play"_s, .run = [] {
+                   return QFile::exists(notesPath())
+                              ? launch::open(QUrl::fromLocalFile(notesPath()))
+                              : tr("No notes yet. Type “note” and your text.");
+               }}});
+    if (!preferences::extensionOn(u"notes"_s)) {
+        result << notes;
+    }
     result << simple(u"media"_s, u"sound"_s, u"music song now playing spotify player"_s,
                      tr("Now playing"), tr("Search players"), sources::players);
     result << simple(u"sound"_s, u"sound"_s, u"audio output input speaker headphones microphone"_s,
@@ -948,7 +993,6 @@ QList<PaletteItem> Launcher::toolCommands() {
             },
             After::Stay);
         volume.id = u"page.set-volume"_s;
-        volume.kind = tr("Command");
         volume.keywords = {u"sound audio level loud quiet percent"_s};
         result << volume;
     }
@@ -988,6 +1032,7 @@ PaletteItem Launcher::addSiteCommand() {
                         [this, key](const QString& address) {
                             const QString problem =
                                 web::addSite(m_store, key, address, web::QueryKind::Within, {});
+                            emit sitesChanged();
                             return problem.isEmpty()
                                        ? tr("Saved. Type !%1 and your words.").arg(key)
                                        : problem;
@@ -998,7 +1043,6 @@ PaletteItem Launcher::addSiteCommand() {
         },
         After::Stay);
     result.id = u"page.new-site"_s;
-    result.kind = tr("Command");
     result.keywords = {u"bang website shortcut yt custom search engine"_s};
     return result;
 }

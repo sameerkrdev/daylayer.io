@@ -428,7 +428,7 @@ FocusScope {
                             },
                             {
                                 value: "middle",
-                                label: qsTr("Middle")
+                                label: qsTr("Medium")
                             },
                             {
                                 value: "good",

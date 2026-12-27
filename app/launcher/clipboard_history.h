@@ -8,6 +8,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <optional>
+
 namespace daylayer::app {
 
 // One copy: a text, copied files, or a picture kept as a PNG file.
@@ -68,6 +70,8 @@ public:
     void setTitle(const QString& key, const QString& title);
     // Removes all clips but the pinned ones.
     void clear();
+    // Pinned clips and what is on the disk too, which needs no key.
+    void forgetAll();
     // Removes the clips copied at `since` or later, but the pinned ones.
     void removeSince(const QDateTime& since);
     [[nodiscard]] QList<Clip> clips() const;
@@ -110,6 +114,7 @@ private:
     [[nodiscard]] bool unsealPicture(const QString& picture) const;
     [[nodiscard]] bool loadPlain();
     [[nodiscard]] bool dropPlain() const;
+    [[nodiscard]] bool dropForgotten(const Clip& clip) const;
     // Adds a clip that was kept, unless it was copied again before the vault was open.
     void takeKept(const Clip& clip);
 
@@ -117,6 +122,8 @@ private:
     QString m_folder;    // For pictures; empty while the history is off.
     QByteArray m_key;
     QJsonArray m_unread; // Kept pictures that could not be read now; they are not thrown away.
+    // Unpinned clips since then were removed before the vault could be opened.
+    std::optional<QDateTime> m_forget;
     bool m_keep = false;
     bool m_open = false; // The vault was read, so it may be written.
     bool m_saved = true;

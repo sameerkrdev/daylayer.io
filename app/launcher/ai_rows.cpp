@@ -99,7 +99,6 @@ void Launcher::loadAi() {
                                            return QString();
                                        }}});
             entry.keywords = {keywords};
-            entry.kind = tr("Command");
             return entry;
         };
         items << window(u"ai.chat"_s, tr("AI chat"), u"conversation history gpt claude ollama"_s);
@@ -151,6 +150,15 @@ void Launcher::loadAi() {
             items << aiCommandRow(command);
         }
         items << askServerRows();
+    }
+    if (items.isEmpty() && preferences::extensionOn(u"ai"_s)) {
+        PaletteItem setup = item(u"ai.chat"_s, tr("Set up AI answers"), u"icon:callout"_s,
+                                 {{.title = tr("Open"), .icon = u"sliders"_s, .run = [this] {
+                                       (void)openChat(u"ai.chat"_s, {});
+                                       return QString();
+                                   }}});
+        setup.keywords = {u"chat gpt claude ollama ask"_s};
+        items << setup;
     }
     m_model.setGroup(tr("AI"), items, PaletteModel::Home::SearchOnly);
 }
@@ -213,11 +221,14 @@ bool Launcher::openOwnWindow(const QString& id, const QString& activationToken) 
 bool Launcher::openChat(const QString& id, const QString& activationToken) {
     const QString preset = u"ai.preset."_s;
     const QString project = u"ai.project."_s;
-    if ((id != u"ai.chat" && !id.startsWith(preset) && !id.startsWith(project)) ||
-        !m_ai.available()) {
+    if (id != u"ai.chat" && !id.startsWith(preset) && !id.startsWith(project)) {
         return false;
     }
     m_palette.hide();
+    if (!m_ai.available()) {
+        emit settingsWanted(u"ai"_s);
+        return true;
+    }
     if (id.startsWith(project)) {
         const QString chat = m_ai.newChat({});
         m_ai.setChatProject(chat, id.sliced(project.size()));
@@ -232,8 +243,17 @@ bool Launcher::openChat(const QString& id, const QString& activationToken) {
 QList<PaletteItem> Launcher::askRows(const QString& query) {
     const QString question = query.trimmed();
     const QString name = m_ai.nameOf(m_ai.quickModel());
-    if (name.isEmpty() || question.isEmpty()) {
+    if (question.isEmpty()) {
         return {};
+    }
+    if (name.isEmpty()) {
+        PaletteItem row = item({}, tr("Set up AI answers"), u"icon:emoji"_s,
+                               {{.title = tr("Open"), .icon = u"sliders"_s, .run = [this] {
+                                     emit settingsWanted(u"ai"_s);
+                                     return QString();
+                                 }}});
+        row.subtitle = tr("Free on this computer, or with an account of yours");
+        return {row};
     }
     PaletteItem row = item(
         {}, tr("Ask %1: “%2”").arg(name, question), u"icon:emoji"_s,

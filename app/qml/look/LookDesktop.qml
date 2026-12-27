@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Windows and desktop, and sounds (SYS-125 to SYS-127). Workspaces, hot corners and tiling are on
+// Windows and desktop, and sounds (SYS-125 to SYS-127). Desktops, hot corners and tiling are on
 // the Windows feature's page; what GNOME's own settings do well is only linked.
 pragma ComponentBehavior: Bound
 
@@ -164,7 +164,7 @@ Column {
             }
             SettingRow {
                 icon: "layers"
-                title: qsTr("Workspaces, hot corners and tiling")
+                title: qsTr("Desktops, hot corners and tiling")
                 description: qsTr("They are on the page of the Windows feature.")
 
                 TextButton {

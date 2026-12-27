@@ -38,6 +38,7 @@ public:
         QString file;     // Its name, new for a new note.
         QString conflict; // The file that keeps what another program had written; usually empty.
         bool ok = false;
+        bool tooLarge = false; // Nothing was written: it could not be read again.
     };
     // Writes a note. `base` is its text as it was last read or saved; when the file says something
     // else by now, that is copied to a file of its own first. An empty `file` is a new note in

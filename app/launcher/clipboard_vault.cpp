@@ -5,6 +5,7 @@
 #include "clipboard_history.h"
 #include "core/crypto/sealed.h"
 #include "launch.h"
+#include "preferences.h"
 
 #include <QJSEngine>
 #include <QPointer>
@@ -139,6 +140,14 @@ void ClipboardVault::makeKey() {
 void ClipboardVault::tryAgain() {
     say({});
     check();
+}
+
+void ClipboardVault::forgetAll() {
+    m_history->forgetAll();
+    say({});
+    if (preferences::paletteClipboard()) {
+        check();
+    }
 }
 
 void ClipboardVault::startAnew() {

@@ -18,6 +18,20 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
+                icon: "calculator"
+                title: qsTr("My currency")
+                description: qsTr("An amount without “in”, such as 20 usd, is turned into this one. A code such as EUR; empty for the one of the computer's language.")
+
+                TextArea {
+                    implicitWidth: 90
+                    singleLine: true
+                    label: Qt.locale().currencySymbol(Locale.CurrencyIsoCode)
+                    text: Preferences.ownCurrency
+                    onEdited: text => Preferences.ownCurrency = text
+                }
+            }
+            Divider {}
+            SettingRow {
                 icon: "text"
                 title: qsTr("Decimal separator")
                 description: qsTr("With a comma, 1,5 is one and a half and answers read 1.234,5. A comma before just three digits, as in 1,234, stays a thousands separator. In min, max and other lists, part the numbers with semicolons.")

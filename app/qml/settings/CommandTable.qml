@@ -15,19 +15,25 @@ Card {
 
     // Keys pressed for `id` that something else has: keyClash() with `id` and `keys`, or null.
     property var conflict: null
-    readonly property int aliasWidth: 120
-    readonly property int keysWidth: 190
+    // Less in a small window, so that the names can be read.
+    readonly property int aliasWidth: width < 560 ? 84 : 120
+    readonly property int keysWidth: width < 560 ? 140 : 190
 
     function use(id, keys) {
-        // One of Daylayer's own gives them up.
-        if (conflict?.builtIn && keys !== "")
-            backend.setBuiltInKeys(conflict.owner, "");
         conflict = null;
         backend.palette.setKeys(id, keys);
-        changed();
     }
 
     Component.onCompleted: backend.readGnomeKeys()
+
+    Connections {
+        // Here, on another page or in the palette. Later: the row that did it is replaced.
+        function onShortcutsChanged() {
+            Qt.callLater(table.changed);
+        }
+
+        target: table.backend.palette
+    }
 
     Column {
         width: parent.width
@@ -154,7 +160,6 @@ Card {
                         label: qsTr("Show %1 in the palette").arg(row.modelData.title)
                         onToggled: value => {
                             table.backend.palette.setCommandEnabled(row.modelData.id, value);
-                            table.changed();
                         }
                     }
                 }

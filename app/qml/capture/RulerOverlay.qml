@@ -50,22 +50,34 @@ Window {
         Accessible.ignored: true
     }
 
+    // Around a line, so that it shows on every colour.
+    component Edge: Rectangle {
+        z: -1
+        anchors.fill: parent
+        anchors.margins: -1
+        color: "#B0FFFFFF"
+    }
+
     // The free space: a line each way from side to side through the pointer.
     Rectangle {
         visible: root.measured !== null && !root.dragging
         x: root.measured?.x ?? 0
         y: root.pointer.y
         width: root.measured?.width ?? 0
-        height: 1
+        height: 2
         color: root.lineColor
+
+        Edge {}
     }
     Rectangle {
         visible: root.measured !== null && !root.dragging
         x: root.pointer.x
         y: root.measured?.y ?? 0
-        width: 1
+        width: 2
         height: root.measured?.height ?? 0
         color: root.lineColor
+
+        Edge {}
     }
     Repeater {
         model: root.measured !== null && !root.dragging ? 4 : 0
@@ -75,11 +87,13 @@ Window {
             required property int index
             readonly property bool flat: index < 2
 
-            x: flat ? (index === 0 ? root.measured.x : root.measured.x + root.measured.width - 1) : root.pointer.x - 5
-            y: flat ? root.pointer.y - 5 : (index === 2 ? root.measured.y : root.measured.y + root.measured.height - 1)
-            width: flat ? 1 : 11
-            height: flat ? 11 : 1
+            x: flat ? (index === 0 ? root.measured.x : root.measured.x + root.measured.width - 2) : root.pointer.x - 6
+            y: flat ? root.pointer.y - 6 : (index === 2 ? root.measured.y : root.measured.y + root.measured.height - 2)
+            width: flat ? 2 : 13
+            height: flat ? 13 : 2
             color: root.lineColor
+
+            Edge {}
         }
     }
     // The dragged area.
@@ -90,6 +104,7 @@ Window {
         width: Math.max(1, root.measured?.width ?? 0)
         height: Math.max(1, root.measured?.height ?? 0)
         color: "#30FFFFFF"
+        border.width: 2
         border.color: root.lineColor
     }
 

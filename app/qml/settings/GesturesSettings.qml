@@ -187,7 +187,7 @@ Column {
     }
 
     Notice {
-        visible: page.parts.missing !== ""
+        visible: page.backend.companionRuns && page.parts.missing !== ""
         text: page.parts.missing
     }
     Repeater {

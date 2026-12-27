@@ -65,6 +65,8 @@ private slots:
         QVERIFY(installCommand(u"zbarimg"_s, u"ID=nixos\n"_s).isEmpty());
         QVERIFY(installCommand(u"other"_s, ubuntu).isEmpty());
         QCOMPARE(installCommand(u"pdftotext"_s, ubuntu), u"sudo apt install poppler-utils"_s);
+        QCOMPARE(installCommand(u"ffmpeg"_s, ubuntu), u"sudo apt install ffmpeg"_s);
+        QCOMPARE(installCommand(u"gs"_s, u"ID=arch\n"_s), u"sudo pacman -S ghostscript"_s);
         QCOMPARE(installCommand(u"argos-translate"_s, {}), u"pipx install argostranslate"_s);
     }
     static void translatesHere() {

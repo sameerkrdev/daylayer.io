@@ -32,6 +32,9 @@ namespace daylayer::app {
 // "source". They then also have "automatic" and "lost", and videoSize is the picture's size.
 // And it is the bar of focus time (FocusBar.qml), with "focus" as the source.
 //
+// It is the card after a screenshot (ScreenshotCard.qml), with "shot" as the source, and "path" and
+// "url" of the picture in the options.
+//
 // And it is dictation's pill (DictationPill.qml), with "dictate" as the source, and "level" (0 to
 // 1) and "seconds" in the options. It also writes "cancel".
 
@@ -125,6 +128,8 @@ public:
     Q_INVOKABLE static void setHidden(bool hidden);
     // "mute microphone on" and the like.
     Q_INVOKABLE static void tellRecorder(const QString& command);
+    // From here: GNOME takes nothing for the clipboard from a program that was not clicked.
+    Q_INVOKABLE static bool copyPicture(const QString& path);
     // Where the toolbar's window takes pointer input, in its own coordinates; clicks elsewhere
     // reach the windows below. No areas means the whole window (drawing).
     Q_INVOKABLE void setInputAreas(const QList<QRectF>& areas);

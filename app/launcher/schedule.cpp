@@ -185,12 +185,23 @@ QList<PaletteItem> Launcher::soonRows() {
 }
 
 QList<PaletteItem> Launcher::scheduleRows() {
+    if (m_calendar.events().isEmpty() && !m_calendar.isAvailable()) {
+        PaletteItem connectOne =
+            item({}, tr("Connect a calendar"), u"icon:plus"_s,
+                 {{.title = tr("Open"), .icon = u"play"_s, .run = [] {
+                       return launch::start({u"gnome-control-center"_s, u"online-accounts"_s});
+                   }}});
+        connectOne.subtitle = tr("Google, Microsoft 365 and others, in GNOME's Online Accounts");
+        PaletteItem addFile = item({}, tr("Add a calendar file"), u"icon:folder"_s,
+                                   {{.title = tr("Open"), .icon = u"sliders"_s, .run = [this] {
+                                         emit settingsWanted(u"calendar"_s);
+                                         return QString();
+                                     }}});
+        addFile.subtitle = tr("An .ics file, in Daylayer's settings");
+        return {connectOne, addFile};
+    }
     if (m_calendar.events().isEmpty()) {
-        return {item({},
-                     m_calendar.isAvailable()
-                         ? tr("Nothing in the next %1 days.").arg(Calendar::kDaysAhead)
-                         : tr("No calendars were found. Add an account in GNOME Settings, or a "
-                              "file in Daylayer's settings."),
+        return {item({}, tr("Nothing in the next %1 days.").arg(Calendar::kDaysAhead),
                      u"icon:info"_s, {})};
     }
     QList<PaletteItem> result;
@@ -307,7 +318,6 @@ QList<PaletteItem> Launcher::calendarCommands() {
                               }}});
     free.subtitle = tr("The next five weekdays, 9:00 to 18:00");
     free.keywords = {u"calendar availability when available"_s};
-    free.kind = tr("Command");
     result << free;
     return result;
 }

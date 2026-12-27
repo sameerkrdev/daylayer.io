@@ -110,6 +110,7 @@ private slots:
         QVERIFY(one.encrypted);
         QCOMPARE(connectionFromUrl(u"redis://localhost"_s, password).port, 6379);
         QVERIFY(connectionFromUrl(u"https://example.org"_s, password).kind.isEmpty());
+        QVERIFY(mongoScript(u"db.x.find({path: \"a%2Fb%1\"})"_s).contains(u"a%2Fb%1"));
         const QString mongo = mongoUrl(
             dataConnection({{u"kind"_s, u"mongodb"_s}, {u"user"_s, u"a@b"_s}, {u"port"_s, 99999}}),
             u"p/w"_s);

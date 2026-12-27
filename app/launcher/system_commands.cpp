@@ -34,7 +34,6 @@ struct Command {
 PaletteItem systemItem(const QString& id, const QString& title, const QString& icon,
                        const QString& keywords, const PaletteAction& action) {
     PaletteItem result = item(id, title, u"icon:"_s + icon, {action});
-    result.kind = tr("System");
     result.keywords = keywords.split(u' ');
     return result;
 }

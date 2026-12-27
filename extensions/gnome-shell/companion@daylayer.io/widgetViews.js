@@ -9,6 +9,8 @@ import Pango from 'gi://Pango';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
 import {NoteSync, attributes, continued, linesOf, listed, marked, ticked} from './stickyText.js';
 import {clockText, daysUntil, hands, monthDays, shownTime} from './times.js';
 
@@ -1005,6 +1007,15 @@ class NoteView {
                 return GLib.SOURCE_REMOVE;
             });
         });
+        // The empty desktop takes no keyboard focus, so a click on it ends nothing by itself.
+        global.stage.connectObject('captured-event', (_stage, event) => {
+            if (event.type() === Clutter.EventType.BUTTON_PRESS &&
+                Main.layoutManager._backgroundGroup.contains(global.stage.get_event_actor(event))) {
+                this.stop();
+                this._host.leave();
+            }
+            return Clutter.EVENT_PROPAGATE;
+        }, entry);
         this._addBar();
         area.grab_key_focus();
         area.set_selection(-1, -1);
@@ -1013,6 +1024,7 @@ class NoteView {
     stop() {
         if (!this._entry)
             return;
+        global.stage.disconnectObject(this._entry);
         this._entry = null;
         this._bar.destroy();
         this._bar = null;
@@ -1028,8 +1040,8 @@ class NoteView {
         const add = (label, name, run, style = '') => {
             const it = new St.Button({
                 label, accessible_name: name, track_hover: true, can_focus: false,
-                style: `width: 24px; height: 22px; border-radius: 6px; color: ${colors.text};` +
-                    `font-size: 13px; ${style}`,
+                style: `width: 30px; height: 28px; border-radius: 6px; color: ${colors.text};` +
+                    `font-size: 15px; ${style}`,
             });
             it.connect('clicked', () => {
                 run();

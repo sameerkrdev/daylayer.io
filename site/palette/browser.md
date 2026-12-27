@@ -22,7 +22,7 @@ Added on 2026-12-22. It is not tested in a browser yet.
 
 ## Set it up
 
-1. Open **Settings**, **Browser** and turn it on.
+1. Open **Settings**, **Browser tabs** and turn it on.
 2. Press **Connect** next to your browser. This writes one small file that lets the browser start Daylayer. **Disconnect** removes it.
 3. Load the extension. It is in no browser store yet, so you load it from the folder that the page shows:
 
@@ -61,7 +61,7 @@ You can give **Open tabs** [a shortcut](../get-started/shortcuts.md). Your brows
 
 ## Let websites rest
 
-1. In **Settings**, **Browser**, under **Websites in focus time**, choose **These** or **All but these**.
+1. In **Settings**, **Browser tabs**, under **Websites in focus time**, choose **These** or **All but these**.
 2. Type one website per line:
 
     ```text
@@ -73,7 +73,7 @@ You can give **Open tabs** [a shortcut](../get-started/shortcuts.md). Your brows
 
 A calm page takes the place of those websites. A tab that had one open before you started stays as it is, with anything you were writing: when you go to it, the calm page opens in a tab next to it. In breaks and pauses, and when focus time is over, they are free again. They are also free when Daylayer is not running.
 
-If you need a site for a moment, wait ten seconds on that page and press **Open it for 3 minutes**. The number of minutes is **Snooze a blocked app for** in the settings of Everyday tools. With 0 there is no such button.
+If you need a site for a moment, wait ten seconds on that page and press **Open it for 3 minutes**. The number of minutes is **Snooze a blocked app for** in the settings of **Focus time**. With 0 there is no such button.
 
 A line stands for a whole website and its parts: `youtube.com` also means `m.youtube.com`. Private windows, and browsers without the extension, are not covered. To block a whole browser, use `@browsers` in the [blocked apps](time.md#blocked-apps).
 

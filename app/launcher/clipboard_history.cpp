@@ -241,19 +241,25 @@ void ClipboardHistory::removeSince(const QDateTime& since) {
             forget(clip);
         }
     }
-    if (m_clips.removeIf(gone) > 0) {
-        save();
+    m_clips.removeIf(gone);
+    QJsonArray unread;
+    for (const QJsonValueConstRef value : std::as_const(m_unread)) {
+        const Clip clip = clipFrom(value.toObject(), m_folder);
+        if (gone(clip)) {
+            forget(clip);
+        } else {
+            unread.append(value);
+        }
     }
+    m_unread = unread;
+    if (needsKey()) { // The kept ones go once they can be read.
+        m_forget = m_forget ? std::min(*m_forget, since) : since;
+    }
+    save();
 }
 
 void ClipboardHistory::clear() {
-    for (const Clip& clip : std::as_const(m_clips)) {
-        if (!clip.pinned) {
-            forget(clip);
-        }
-    }
-    m_clips.removeIf([](const Clip& clip) { return !clip.pinned; });
-    save();
+    removeSince({}); // No time is before all others.
 }
 
 QString colourOf(const QString& text) {
@@ -381,17 +387,21 @@ QList<Clip> ClipboardHistory::clips() const {
     return result;
 }
 
+void ClipboardHistory::forgetAll() {
+    m_clips.clear();
+    m_unread = {};
+    m_forget.reset();
+    QDir(vaultFolder()).removeRecursively();
+    QDir(pictureFolder()).removeRecursively();
+    m_folder.clear();
+    m_keep = false;
+    m_open = false;
+    update();
+}
+
 void ClipboardHistory::update() {
     if (!preferences::paletteClipboard()) {
-        // The user wants all of it forgotten, which needs no key.
-        m_clips.clear();
-        m_unread = {};
-        QDir(vaultFolder()).removeRecursively();
-        QDir(pictureFolder()).removeRecursively();
-        m_folder.clear();
-        m_keep = false;
-        m_open = false;
-        return;
+        return; // The feature is off: nothing new, and nothing is lost.
     }
     if (m_folder.isEmpty()) {
         if (!makePrivate(pictureFolder())) {
@@ -511,6 +521,17 @@ bool ClipboardHistory::dropPlain() const {
     return gone && QFile::remove(plainFile()); // Last, as it says that there are some.
 }
 
+// Whether the user forgot this clip while the vault was closed. Its picture goes now.
+bool ClipboardHistory::dropForgotten(const Clip& clip) const {
+    if (!m_forget || clip.pinned || clip.copied < *m_forget) {
+        return false;
+    }
+    if (!clip.image.isEmpty()) {
+        QFile::remove(vaultFolder() + u'/' + sealedName(clip.image));
+    }
+    return true;
+}
+
 ClipboardHistory::Opened ClipboardHistory::openVault(const QByteArray& key) {
     if (!needsKey() || m_folder.isEmpty()) {
         return Opened::Yes;
@@ -539,12 +560,16 @@ ClipboardHistory::Opened ClipboardHistory::openVault(const QByteArray& key) {
              !QFileInfo::exists(vaultFolder() + u'/' + sealedName(clip.image)))) {
             continue;
         }
+        if (dropForgotten(clip)) {
+            continue;
+        }
         if (!clip.image.isEmpty() && !QFileInfo::exists(clip.image) && !unsealPicture(clip.image)) {
             m_unread.append(value); // Perhaps there is no room now.
         } else {
             takeKept(clip);
         }
     }
+    m_forget.reset();
     const bool hadPlain = QFileInfo::exists(plainFile());
     bool moved = !hadPlain || loadPlain();
     std::ranges::stable_sort(m_clips, std::ranges::greater(), &Clip::copied);

@@ -47,6 +47,8 @@ Rectangle {
                 Accessible.checked: checked
                 Accessible.onPressAction: segmented.chosen(modelData.value)
                 Keys.onSpacePressed: segmented.chosen(modelData.value)
+                Keys.onReturnPressed: segmented.chosen(modelData.value)
+                Keys.onEnterPressed: segmented.chosen(modelData.value)
 
                 Text {
                     id: segmentText

@@ -5,7 +5,7 @@ icon: note-sticky
 
 # Widgets on the desktop
 
-Widgets sit on your wallpaper, below all windows. They need the [GNOME extension](../get-started/gnome-extension.md). Turn them on in **Settings → Desktop widgets**.
+Widgets sit on your wallpaper, below all windows. They need the [GNOME extension](../get-started/gnome-extension.md). Turn them on in **Settings → Widgets and sticky notes**.
 
 ## Add your first sticky note
 
@@ -59,7 +59,7 @@ You can also move a widget without editing: drag it by the line at its top.
 | Line of the day | Daylayer's or your own |
 | Extension card | A card of an extension |
 
-Cities, places, folders and other texts are in **Settings → Desktop widgets**.
+Cities, places, folders and other texts are in **Settings → Widgets and sticky notes**.
 
 ## See them when windows are in the way
 

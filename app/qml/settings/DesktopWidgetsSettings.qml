@@ -16,7 +16,6 @@ Column {
     readonly property string idList: widgets.map(widget => widget.id).join(" ")
     readonly property var ids: idList === "" ? [] : idList.split(" ")
     property string open // The id of the widget whose settings are shown.
-    property string said
 
     // Brings a card into view.
     signal shown(Item item)
@@ -42,35 +41,18 @@ Column {
     }
 
     Card {
-        visible: page.desk.missing !== ""
+        visible: page.backend.companionRuns && page.desk.missing !== ""
         width: parent.width
 
         SettingRow {
             icon: "info"
             title: qsTr("Nothing is on the desktop yet")
             description: page.desk.missing
-
-            TextButton {
-                visible: page.desk.canSetUp
-                primary: true
-                text: qsTr("Set it up")
-                label: qsTr("Turn on Daylayer's GNOME extension")
-                onClicked: page.said = page.desk.setUp()
-            }
         }
     }
     OtherExtension {
         width: parent.width
         widgets: page.desk
-    }
-    Card {
-        visible: page.said !== ""
-        width: parent.width
-
-        SettingRow {
-            icon: "info"
-            title: page.said
-        }
     }
     Card {
         width: parent.width

@@ -46,6 +46,8 @@ public:
 
     // Sorts by it, or turns the order round when it already does.
     Q_INVOKABLE void sortWith(const QString& what);
+    // The apps that use the most of the processor now: [{name, processor}].
+    Q_INVOKABLE [[nodiscard]] QVariantList busiest(int count) const;
     // More about a row: [{name, value}], for the user only.
     Q_INVOKABLE [[nodiscard]] QVariantList details(const QString& key) const;
     // What to say before ending it: what is lost.

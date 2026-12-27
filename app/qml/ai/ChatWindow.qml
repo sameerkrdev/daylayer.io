@@ -82,9 +82,11 @@ Window {
         composer.forceActiveFocus();
     }
 
-    // Stops the answer, or gives up editing.
+    // Closes the open menu, stops the answer, or gives up editing.
     function stopOrGiveUp() {
-        if (chat.busy) {
+        if (popup !== "") {
+            popup = "";
+        } else if (chat.busy) {
             backend.stop(chatId);
         } else if (editing >= 0) {
             editing = -1;
@@ -144,6 +146,8 @@ Window {
         popup = "";
         renaming = false;
         deleting = false;
+        if (editing >= 0)
+            composer.text = ""; // It belongs to the other chat.
         editing = -1;
         finding = false;
         hit = -1;
@@ -224,7 +228,7 @@ Window {
     }
     Shortcut {
         sequence: "Escape"
-        enabled: root.popup === "" && !root.renaming && !root.finding
+        enabled: !root.renaming && !root.finding
         onActivated: root.stopOrGiveUp()
     }
     Connections {
@@ -828,6 +832,9 @@ Window {
                 Row {
                     id: choices
 
+                    // Only icons where the words would lie over Send.
+                    readonly property bool narrow: bar.width < 620 * Tokens.scale
+
                     spacing: 2
 
                     IconButton {
@@ -843,7 +850,10 @@ Window {
 
                         icon: "layers"
                         enabled: !root.chat.locked
-                        text: root.chat.modelLabel || qsTr("Choose a model")
+                        text: {
+                            const name = root.chat.modelLabel || qsTr("Choose a model");
+                            return name.length > 28 ? name.slice(0, 27) + "…" : name;
+                        }
                         label: root.chat.locked ? qsTr("The preset answers with this model only") : qsTr("The model that answers")
                         checked: root.popup === "model"
                         onActivated: root.popup = root.popup === "model" ? "" : "model"
@@ -851,7 +861,7 @@ Window {
                     IconButton {
                         visible: root.backend.presets.length > 0
                         icon: "sliders"
-                        text: root.chat.presetName || qsTr("No preset")
+                        text: choices.narrow ? "" : root.chat.presetName || qsTr("No preset")
                         label: qsTr("The instructions it follows")
                         checked: root.popup === "preset"
                         onActivated: root.popup = root.popup === "preset" ? "" : "preset"
@@ -867,7 +877,7 @@ Window {
 
                         visible: root.backend.tools.projects.length > 0
                         icon: "folder"
-                        text: root.projectName(root.chat.project) || qsTr("No project")
+                        text: choices.narrow ? "" : root.projectName(root.chat.project) || qsTr("No project")
                         label: qsTr("The project it belongs to")
                         checked: root.popup === "project"
                         onActivated: root.popup = root.popup === "project" ? "" : "project"
@@ -876,7 +886,7 @@ Window {
                         visible: root.backend.tools.on
                         enabled: !root.chat.toolsProblem
                         icon: "grid"
-                        text: root.usesTools ? qsTr("Tools") : qsTr("No tools")
+                        text: choices.narrow ? "" : root.usesTools ? qsTr("Tools") : qsTr("No tools")
                         label: root.chat.toolsProblem || qsTr("The tools this chat may use")
                         checked: root.popup === "tools"
                         onActivated: root.popup = root.popup === "tools" ? "" : "tools"

@@ -7,6 +7,8 @@ icon: camera
 
 Press **Ctrl+Alt+S**. The screen freezes. Drag over an area, draw if you like, then press **Capture**. If you have not drawn anything, a double-click on the area captures it too. The picture is on your clipboard and in `Pictures/Screenshots`.
 
+A small card then shows the picture in the corner for a few seconds. **Copy**, **Edit**, show it in its folder, or move it to the trash. Turn the card off with **Show it afterwards** in **Settings**, **Screenshot**.
+
 ## Tools
 
 Press one key to choose a tool:

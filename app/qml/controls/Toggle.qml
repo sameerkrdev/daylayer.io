@@ -34,6 +34,8 @@ Rectangle {
     Accessible.onToggleAction: flip()
     Accessible.onPressAction: flip()
     Keys.onSpacePressed: flip()
+    Keys.onReturnPressed: flip()
+    Keys.onEnterPressed: flip()
 
     Behavior on color {
         ColorAnimation {

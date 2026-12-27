@@ -415,12 +415,14 @@ Item {
         IconButton {
             anchors.verticalCenter: parent.verticalCenter
             icon: "calendar"
+            text: root.width >= 250 ? qsTr("Today") : ""
             label: qsTr("Today's page (Ctrl+D)")
             onActivated: root.backend.openToday()
         }
         IconButton {
             anchors.verticalCenter: parent.verticalCenter
             icon: "trash"
+            text: root.width >= 330 ? qsTr("Deleted") : ""
             checked: root.showsDeleted
             label: qsTr("Recently deleted")
             onActivated: {

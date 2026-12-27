@@ -222,7 +222,10 @@ Window {
         willScroll = false
     onWidthChanged: if (!picksArea)
         applySource()
-    Component.onCompleted: RecordingDevices.refresh()
+    Component.onCompleted: {
+        Preferences.reload(); // The last recording may have moved the webcam's picture.
+        RecordingDevices.refresh();
+    }
 
     Connections {
         function onImageChosen(screen: int, url: url) {
@@ -711,7 +714,10 @@ Window {
         y: below + height <= root.height - Tokens.padSmall ? below : (above >= Tokens.padSmall ? above : root.selection.y + root.selection.height - height - Tokens.padMedium)
 
         MarkupToolbar {
+            id: bar
+
             canvas: markup
+            brief: true
             canAddImage: true
             onImageRequested: {
                 root.pickingBackground = false;
@@ -726,6 +732,7 @@ Window {
                 onActivated: root.confirm()
             }
             IconButton {
+                visible: !bar.brief
                 icon: "scroll"
                 text: qsTr("Scroll")
                 label: qsTr("Scroll down by itself and capture everything that passes the area")
@@ -733,12 +740,14 @@ Window {
                 onActivated: root.startScrolling(true)
             }
             IconButton {
+                visible: !bar.brief
                 icon: "mouse"
                 label: qsTr("The same, but you scroll")
                 enabled: root.canScroll
                 onActivated: root.startScrolling(false)
             }
             IconButton {
+                visible: !bar.brief
                 icon: "frame"
                 text: qsTr("Frame")
                 label: qsTr("Put the capture on a background, with padding, corners and shadow")
@@ -746,6 +755,7 @@ Window {
                 onActivated: Preferences.screenshotFrame = !Preferences.screenshotFrame
             }
             IconButton {
+                visible: !bar.brief
                 icon: "sliders"
                 text: qsTr("Edit")
                 label: qsTr("Open in the image editor to adjust the frame with a preview and export")

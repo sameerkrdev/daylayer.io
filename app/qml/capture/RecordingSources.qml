@@ -23,7 +23,7 @@ Segmented {
         if (RecordingDevices.hasWorkspaces || Preferences.recordSource === "workspace")
             all.splice(2, 0, {
                 value: "workspace",
-                label: qsTr("Workspace")
+                label: qsTr("This desktop")
             });
         if (Application.screens.length > 1 || Preferences.recordSource === "desktop")
             all.push({
@@ -32,7 +32,7 @@ Segmented {
             });
         all.push({
             value: "none",
-            label: qsTr("No screen")
+            label: qsTr("Only sound and webcam")
         });
         return all;
     }

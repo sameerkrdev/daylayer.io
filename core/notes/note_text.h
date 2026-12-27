@@ -143,6 +143,10 @@ struct NoteHeading {
 // Markdown; the whole note without such lines (NOT-080).
 [[nodiscard]] QString noteSlide(const QString& text, qsizetype position);
 // Without the signs of headings, bold, links and so on. Lists stay lists.
+// The tasks of a page that are not done, as "- [ ] Buy milk" has them.
+[[nodiscard]] QStringList openTasks(const QString& text);
+// The page with the first open task of this name ticked; unchanged when there is none.
+[[nodiscard]] QString withTaskDone(const QString& text, const QString& task);
 [[nodiscard]] QString plainNote(const QString& text);
 // The pictures of a note that are files on this computer, each once. `folder` is where relative
 // paths start, and `root` the notes folder, where they are looked for next. Pictures from the web

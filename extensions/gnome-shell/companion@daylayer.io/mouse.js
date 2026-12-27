@@ -15,6 +15,7 @@ const RING = 26;
 const GAP = 14; // Between the pointer and its lines.
 const LIGHT_MS = 1800; // After the last movement.
 const FADE_MS = 200;
+const EFFORT = {easy: 0.6, normal: 1, hard: 1.8};
 const CLICK_MS = 30; // Apps get the clicks and the shell does not, so the buttons are looked at.
 const BUTTONS = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
     Clutter.ModifierType.BUTTON3_MASK;
@@ -26,9 +27,10 @@ export class Mouse {
         this._scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
     }
 
-    // {shake, ring, lines, color: "#rrggbb"}; `{}` for none of it.
+    // {shake, ring, lines, color: "#rrggbb", size, ease}; `{}` for none of it.
     set(config) {
         this._config = config;
+        this._scale = St.ThemeContext.get_for_stage(global.stage).scale_factor * (config.size || 1);
         this._remove('_ring');
         this._remove('_lines');
         if (config.ring)
@@ -112,7 +114,7 @@ export class Mouse {
             this._placeLight(x, y);
             this._lightLater();
         } else if (this._config.shake && !(global.get_pointer()[2] & BUTTONS) &&
-            this._shake.add(GLib.get_monotonic_time() / 1000, x, y)) {
+            this._shake.add(GLib.get_monotonic_time() / 1000, x, y, EFFORT[this._config.ease])) {
             this._find();
         }
     }

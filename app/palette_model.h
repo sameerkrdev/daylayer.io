@@ -48,6 +48,7 @@ public:
         Home,   // At the top while nothing is typed.
         Recent, // After the recent commands while nothing is typed.
         BeforeResults,
+        BeforeWeak, // Before the results that only have the letters somewhere.
         AfterResults,
     };
     using Source = std::function<QList<PaletteItem>(const QString& query)>;

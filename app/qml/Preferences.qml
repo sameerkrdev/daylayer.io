@@ -58,6 +58,8 @@ Settings {
     property bool webEnabled: false
     property bool aiEnabled: false
     property bool everydayEnabled: false
+    property bool emojiEnabled: false
+    property bool focusEnabled: false
     property bool browserEnabled: false
     property bool calendarEnabled: false
     property bool widgetsEnabled: false
@@ -79,6 +81,9 @@ Settings {
     property bool mouseShake: true
     property bool mouseRing: false
     property bool mouseLines: false
+    property int mouseSize: 100 // Percent, of the light, the ring and the lines.
+    property string mouseColor: "" // "#rrggbb", or empty for the accent colour.
+    property string mouseShakeEase: "normal" // "easy", "normal" or "hard".
 
     // Onboarding.
     property bool tourSeen: false // The welcome tour was finished or skipped.
@@ -114,7 +119,6 @@ Settings {
     property bool filesHidden: true // Hidden files and folders are found too.
     property string filesSort: "name" // A folder being browsed: name, modified or created.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
-    property bool paletteClipboard: false // Remember what is copied, until Daylayer ends.
     property bool clipboardKeep: false // Save the history, to be there after a restart.
     property int clipboardMost: 100 // Clips kept, pinned ones aside.
     property int clipboardDays: 30 // Days a clip is kept, or 0 for as long as there is room.
@@ -293,6 +297,7 @@ Settings {
     property bool screenshotEnabled: false // An extension.
     property bool screenshotCopy: true
     property bool screenshotSave: true
+    property bool screenshotCard: true // The picture in a corner afterwards.
     property string screenshotFolder: "" // Empty: Pictures/Screenshots.
     property string capturesAlsoIn: "" // More folders for the captures page, one per line.
     property string screenshotTool: "pen"
@@ -434,5 +439,10 @@ Settings {
         drawingFadingTools = String(value("drawingFadingTools", ""));
         toolKeys = String(value("toolKeys", ""));
         autoQuitApps = String(value("autoQuitApps", "")); // The palette changes it too.
+        webcamX = Number(value("webcamX", 1));
+        webcamY = Number(value("webcamY", 1));
+        webcamWidth = Number(value("webcamWidth", 0.25));
+        webcamHeight = Number(value("webcamHeight", 0.140625));
+        webcamRatioLocked = String(value("webcamRatioLocked", true)) === "true";
     }
 }

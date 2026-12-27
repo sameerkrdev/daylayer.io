@@ -56,7 +56,9 @@ bool isThemePreference(const QString& name) {
     return name == u"themes" || name == u"themeLight" || name == u"themeDark";
 }
 bool staysHere(const QString& name) {
-    return name == u"tourSeen" || name == u"paletteTip";
+    // What this computer remembers of the clipboard is its own choice; one of these deletes it.
+    return name == u"tourSeen" || name == u"paletteTip" || name == u"clipboardEnabled" ||
+           name == u"paletteClipboard" || name == u"clipboardKeep";
 }
 
 bool goodKeys(const QString& keys) {
@@ -342,7 +344,14 @@ QJsonObject Backup::completed(const QString& part, const QJsonObject& given) con
 void Backup::apply(const QString& part, const QJsonObject& sections) {
     QSettings settings;
     if (part == u"settings") {
-        setPreferences(sections.value(u"preferences"_s).toObject());
+        QJsonObject values = sections.value(u"preferences"_s).toObject();
+        // A backup from before emoji and focus time were features of their own.
+        for (const QString& feature : {u"emojiEnabled"_s, u"focusEnabled"_s}) {
+            if (values.contains(u"everydayEnabled") && !values.contains(feature)) {
+                values.insert(feature, values.value(u"everydayEnabled"));
+            }
+        }
+        setPreferences(values);
     } else if (part == u"keys") {
         const QJsonObject keys = sections.value(u"builtIn"_s).toObject();
         for (auto it = keys.begin(); it != keys.end(); ++it) {

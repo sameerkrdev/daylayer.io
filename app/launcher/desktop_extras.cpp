@@ -332,7 +332,6 @@ PaletteItem hyperCommand(bool on) {
                                              ? QString()
                                              : text("GNOME did not change its keyboard options.");
                               }}});
-    result.kind = text("System");
     result.keywords = {u"modifier capslock remap keyboard"_s};
     return result;
 }
@@ -473,6 +472,22 @@ std::optional<Darkness> bySun(const QDateTime& now) {
 }
 
 } // namespace
+
+QVariantList DesktopExtras::apps() {
+    QList<PaletteItem> apps = sources::installedApps().apps;
+    std::ranges::sort(apps, [](const PaletteItem& a, const PaletteItem& b) {
+        return a.title.localeAwareCompare(b.title) < 0;
+    });
+    QVariantList result;
+    for (const PaletteItem& app : std::as_const(apps)) {
+        // Two entries of one name would be one line of the list.
+        if (result.isEmpty() || result.constLast().toMap().value(u"value"_s) != app.title) {
+            result << QVariantMap{
+                {u"value"_s, app.title}, {u"label"_s, app.title}, {u"icon"_s, app.icon}};
+        }
+    }
+    return result;
+}
 
 QString DesktopExtras::sunText(const QString& place) {
     const std::optional<core::Place> found = placeOf(place);

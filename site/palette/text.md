@@ -27,7 +27,7 @@ In the Snippets tab:
 |---|---|
 | Typing its keyword, such as `;sig` | Puts that snippet first |
 | `#work` | Only snippets with the tag `work` |
-| **Ctrl+Enter** | Copies instead of typing. **Enter on a snippet** in **Settings**, **Everyday tools** swaps the two |
+| **Ctrl+Enter** | Copies instead of typing. **Enter on a snippet** in **Settings**, **Emoji and snippets** swaps the two |
 | **Ctrl+1** to **Ctrl+8** | Uses one of the first eight |
 | **Ctrl+P**, or the star | Pins it to the top |
 | The pen, the double square | Opens its form, or makes a copy |
@@ -74,7 +74,7 @@ Hello {argument name="who" default="there"}, I will send it by {date offset="+3d
 
 ### Put a snippet in as you type
 
-Type `;sig` in an app and it becomes your signature. This is off at first. Turn it on in **Settings**, **Everyday tools**, **Put a snippet in when you type its keyword**, and turn on the [GNOME extension](../get-started/gnome-extension.md).
+Type `;sig` in an app and it becomes your signature. This is off at first. Turn it on in **Settings**, **Emoji and snippets**, **Put a snippet in when you type its keyword**, and turn on the [GNOME extension](../get-started/gnome-extension.md).
 
 * **At once** puts it in with the last letter of the keyword. **After a space** waits for a space or a punctuation mark, and keeps it.
 * A keyword that starts with a sign, such as `;sig`, works best: you do not type it by accident.
@@ -93,7 +93,7 @@ Tested in an automatic GNOME session with simple text boxes, not yet in daily us
 
 ## Clipboard history
 
-It is off at first. Open **Settings**, **Clipboard history** (under **Features** on the left), turn it on with the switch at the top, then turn on **Clipboard history** under **Settings** on the same page. Press **Ctrl+Alt+V** over any app, or search for **Clipboard history**. A small window opens with what you copied, newest first. Type to search, use the arrows to choose, and press **Enter**. **Tab** goes to your snippets and the emoji.
+It is off at first. Open **Settings**, **Clipboard history** (under **Features** on the left), and turn it on with the switch at the top. Press **Ctrl+Alt+V** over any app, or search for **Clipboard history**. A small window opens with what you copied, newest first. Type to search, use the arrows to choose, and press **Enter**. **Tab** goes to your snippets and the emoji.
 
 With the [GNOME extension](../get-started/gnome-extension.md) on, the window opens at your text cursor, and **Enter** types a text clip, as plain text, into the box you were typing in. Pictures, and apps where typing isn't possible, are copied; then paste with **Ctrl+V**.
 
@@ -108,6 +108,6 @@ With the [GNOME extension](../get-started/gnome-extension.md) on, the window ope
 * **Move a used clip to the top** in the settings lists a clip first once you use it.
 * **Leave out copies from these apps** takes app names or ids, one per line, such as `KeePassXC`. It needs the GNOME extension, which says where a copy came from.
 * At first it keeps 100 clips for 30 days and forgets them when Daylayer ends. Turn on **Keep it after a restart** to save it. It is saved encrypted, and the key is in your desktop's keyring. If the keyring is locked or has no key, new copies stay in memory and **Settings**, **Clipboard history** says why. If the key is lost, nobody can read the old history; **Start a new history** puts it aside.
-* Turning the history off forgets everything in it.
+* Turning it off keeps the clips. **Forget everything** in its settings removes them, pinned ones too.
 * Passwords that a password manager copies are left out.
 * To have everything you copy, turn on the [GNOME extension](../get-started/gnome-extension.md).

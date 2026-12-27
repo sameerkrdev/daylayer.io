@@ -47,7 +47,7 @@ Column {
                 }
             }
             SettingRow {
-                visible: page.look.missing !== ""
+                visible: page.backend.companionRuns && page.look.missing !== ""
                 icon: "info"
                 title: qsTr("GNOME extension")
                 description: page.look.missing

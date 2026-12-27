@@ -85,7 +85,6 @@ QList<PaletteItem> Launcher::browserCommands() {
               .run = [this, run] { return m_browser.isLinked() ? run() : BrowserLink::help(); },
               .after = After::Stay}});
         result.keywords = {keywords};
-        result.kind = tr("Command");
         return result;
     };
     QList<PaletteItem> result;

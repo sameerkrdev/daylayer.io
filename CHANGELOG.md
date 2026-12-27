@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- Settings: **Home** starts Daylayer at login with one click, and says when no shortcut works yet. New features carry a **New** label.
+- Fields for apps now have a list with icons to choose from, in focus time, Windows, snippets, the clipboard and **Quit unused apps**. **Edit as text** is still there.
+- Monitor: the overview lists the five busiest apps.
+- Mouse tools: size, colour, and how hard to shake.
+- The palette offers **Set up AI answers** while no model is chosen, and **Connect a calendar** while there is none.
+- Dictation: three steps to begin with. The commands to install FFmpeg, yt-dlp, Poppler and Ghostscript are shown.
+- Screenshots: a card with the picture shows in the corner after a screenshot is saved, for a few seconds. Copy, edit, show it in its folder or move it to the trash. **Show it afterwards** in the Screenshot settings turns it off.
+- The palette finds features that are off by their name, and turns them on with Enter.
 - **Developer tools window** (in the Developer tools feature): databases (PostgreSQL, MySQL and MariaDB, SQLite, ClickHouse, Redis, MongoDB, Kafka) with tables, queries, search, sorting and CSV; web requests with saved requests, sign-in, values to fill in, and curl in and out; monitors for Docker and Kubernetes with live logs; and a page for regular expressions, comparing and changing texts. Connections only read at first. Passwords are in the desktop's keyring. PostgreSQL and MySQL need a driver package.
 - Download a video: it first looks the address up and lists the qualities the website has, with their sizes; then you choose one, only the sound, or the preview picture.
 - Pictures: convert between PNG, JPEG, WebP, AVIF, JPEG XL, TIFF, BMP, ICO and GIF, read HEIC, and keep below a size you choose.
@@ -180,6 +188,20 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **Emoji and snippets**, **Focus time**, and **Timers, reminders and to-dos** are three features now, each with its own switch. All three stay on for who had them on.
+- With **Notes** on, `todo` and `note` write to its pages **To-do** and **Quick notes**. Old tasks move there; `Daylayer notes.md` is copied once and stays.
+- Settings: one search instead of two, fewer groups, and **General**, **Windows**, **AI** and long feature pages show the main settings first. The currency moved to the calculator's page, the weather units to web search.
+- The palette puts files that start with what you typed above loose matches, lists nothing twice, hides cards that have nothing to show, and shows the calculator's answer large.
+- The screenshot bar shows the usual tools, and the rest under **More**.
+- Clearer words: "short name" for alias, "set of apps" for a saved workspace, "desktop" for GNOME's workspaces.
+- Settings: the list of pages and the **Search** button get wider with the window, and long page names are no longer cut off.
+- Keys of features that are off are free for other apps, with the GNOME extension.
+- Feature pages have the settings at the top, and one notice with a button when Daylayer's GNOME extension is needed and not running.
+- The welcome tour is three steps and turns on what you choose: screenshots, recording, clipboard history, emoji and timers, notes, and starting at login.
+- Clipboard history has one switch, that of the feature. Turning it off keeps the clips; **Forget everything** in its settings removes them. Where only the feature was on and nothing was remembered, it is off after the update.
+- Clearer names: **Everyday tools** is now **Emoji, timers and snippets**, **Web** is **Web search and translation**, **Browser** is **Browser tabs**, **Cards** is **Palette cards**, **Customise** is **Customise the desktop**, **Monitor** is **System monitor**, and **Desktop widgets** is **Widgets and sticky notes**.
+- Media tools suggests Ctrl+Alt+J and Ctrl+Alt+K, as its earlier keys belong to dictation and emoji.
+- Restoring a backup no longer turns the clipboard history of this computer on or off.
 - New logo and app icon: a sun rising over layers, day + layer.
 - Compact palette: the bar opens above the middle, so that it and its results are centred together. It no longer grows downwards from the middle.
 - Settings: the guides show keys as key caps, the list of commands shows names and keys without empty boxes, and languages are chosen from a list with a search field.
@@ -196,6 +218,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Shortcuts: each command has the same keys on every page. The Shortcuts page did not show the keys that Daylayer comes with, such as those for a screenshot, and offered new ones for them.
+- Settings follow changes made elsewhere: keys, short names, search sites and what the AI remembers. Turning a feature on or off, on any page or by restoring a backup, reaches its top bar icon, commands and keys at once.
+- Clipboard history: it goes on after the lock screen and starts when it is turned on. Clearing works while the saved history is locked.
+- Notes: sticky notes stay with their file when it gets another name or folder, or when the notes folder changes. A note over 4 MB is refused with a message, and no longer leaves a copy at each save.
+- A damaged file with snippets, links, connections, web requests or the video project is put aside instead of written over.
+- Databases: **Stop** ends the query in PostgreSQL and MySQL too. **Change** and **New** no longer mix up two connections, and a MongoDB query with `%2` in it is sent as typed.
+- Web requests: a saved token is not lost while the keyring is locked, and deleting a request asks for a second press.
+- Focus time and keeping awake end when their feature is turned off.
+- Clipboard, snippets, containers and database rows: the choice stays where it was when the list changes.
+- AI chat: Escape closes an open menu first, and the buttons no longer cover **Send** in a small window.
 - Screenshots: Daylayer's palette can be in the picture. Open it and press the screenshot keys. Before, it was always hidden first. The same goes for the keys that record, copy text or measure.
 - Sticky notes on the desktop: a click writes in them again when the desktop icons started after them, the text starts at the top while you write, and **New sticky note** in the top bar no longer leaves a busy cursor. A note is resized by any edge or corner; its one corner did nothing with Ubuntu's desktop icons on.
 - Notes: one window that looks the same at any size, with the list of pages, tabs and all buttons. The small window with its own layout is gone; its button and F11 now maximise the whole window, or restore it. There is a button to minimise it too.

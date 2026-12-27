@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "core/crypto/sealed.h"
 #include "launcher/clipboard_history.h"
+#include "preferences.h"
 
 #include <QBuffer>
 #include <QCoreApplication>
@@ -19,6 +20,7 @@ using daylayer::app::colourOf;
 using daylayer::app::isEmail;
 using daylayer::app::isLink;
 using daylayer::app::sizeText;
+namespace preferences = daylayer::app::preferences;
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -76,7 +78,37 @@ private slots:
         QSettings().clear();
         QDir(m_root.filePath(u"XDG_DATA_HOME/daylayer"_s)).removeRecursively();
         set("clipboardEnabled", true);
+    }
+
+    // An update must not start to remember what is copied.
+    void joinsTheOldSwitches() {
+        QSettings settings;
+        preferences::joinClipboardSwitches();
+        QVERIFY(!preferences::paletteClipboard()); // Only the feature was on.
+        set("clipboardEnabled", true);
+        preferences::joinClipboardSwitches();
+        QVERIFY(preferences::paletteClipboard()); // Turned on since.
+        settings.clear();
+        set("clipboardEnabled", true);
         set("paletteClipboard", true);
+        preferences::joinClipboardSwitches();
+        QVERIFY(preferences::paletteClipboard());
+    }
+
+    // Emoji and focus time were part of "everyday".
+    void keepsEmojiAndFocusOn() {
+        QSettings settings;
+        settings.clear();
+        set("everydayEnabled", true);
+        preferences::splitEveryday();
+        QVERIFY(preferences::extensionOn(QStringLiteral("emoji")));
+        QVERIFY(preferences::extensionOn(QStringLiteral("focus")));
+        set("focusEnabled", false);
+        preferences::splitEveryday();
+        QVERIFY(!preferences::extensionOn(QStringLiteral("focus"))); // Turned off since.
+        settings.clear();
+        preferences::splitEveryday();
+        QVERIFY(!preferences::extensionOn(QStringLiteral("emoji")));
     }
 
     void keepsNewestFirstWithoutDuplicates() {
@@ -218,14 +250,43 @@ private slots:
         QCOMPARE(vault.entryList({u"*.sealed"_s}, QDir::Files).size(), 2);
     }
 
-    void turningItOffForgetsEverything() {
+    void forgetsEverything() {
         ClipboardHistory history;
         history.addImage(png(Qt::green));
         const QString path = history.clips().first().image;
-        set("paletteClipboard", false);
-        history.update();
+        history.setPinned(path, true);
+        history.forgetAll();
         QVERIFY(history.clips().isEmpty());
         QVERIFY(!QFile::exists(path));
+    }
+
+    void turningTheFeatureOffKeepsEverything() {
+        set("clipboardKeep", true);
+        ClipboardHistory history;
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+        history.addText(u"mine"_s);
+        set("clipboardEnabled", false);
+        history.update();
+        QVERIFY(ClipboardHistory::hasVault());
+        set("clipboardEnabled", true);
+        history.update();
+        QCOMPARE(texts(history), QStringList({u"mine"_s}));
+    }
+
+    void clearsWhatIsStillLocked() {
+        set("clipboardKeep", true);
+        {
+            ClipboardHistory history;
+            QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+            history.addText(u"private"_s);
+            history.addText(u"pinned"_s);
+            history.setPinned(u"pinned"_s, true);
+        }
+        ClipboardHistory history;
+        history.clear();
+        history.addText(u"later"_s);
+        QCOMPARE(history.openVault(m_key), ClipboardHistory::Opened::Yes);
+        QCOMPARE(texts(history), QStringList({u"pinned"_s, u"later"_s}));
     }
 
     void keepsFilesNamesAndSourcesAfterARestart() {

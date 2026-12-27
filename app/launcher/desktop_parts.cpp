@@ -65,15 +65,16 @@ DesktopParts::DesktopParts(QQmlEngine& engine, Companion& companion)
     connect(&m_push, &QTimer::timeout, this, &DesktopParts::push);
     if (m_preferences != nullptr) {
         for (const char* signal :
-             {SIGNAL(desktopsEnabledChanged()), SIGNAL(desktopsVerticalChanged()),
+             {SIGNAL(desktopsEnabledChanged()),   SIGNAL(desktopsVerticalChanged()),
               SIGNAL(desktopsScrollBarChanged()), SIGNAL(desktopsScrollEdgeChanged()),
-              SIGNAL(desktopsSignChanged()), SIGNAL(desktopsStripChanged()),
+              SIGNAL(desktopsSignChanged()),      SIGNAL(desktopsStripChanged()),
               SIGNAL(desktopsStripSizeChanged()), SIGNAL(desktopsStripNamesChanged()),
-              SIGNAL(desktopsDashChanged()), SIGNAL(desktopsCornersChanged()),
-              SIGNAL(gesturesEnabledChanged()), SIGNAL(gestureActionsChanged()),
-              SIGNAL(gestureSpeedChanged()), SIGNAL(mouseEnabledChanged()),
-              SIGNAL(mouseShakeChanged()), SIGNAL(mouseRingChanged()),
-              SIGNAL(mouseLinesChanged())}) {
+              SIGNAL(desktopsDashChanged()),      SIGNAL(desktopsCornersChanged()),
+              SIGNAL(gesturesEnabledChanged()),   SIGNAL(gestureActionsChanged()),
+              SIGNAL(gestureSpeedChanged()),      SIGNAL(mouseEnabledChanged()),
+              SIGNAL(mouseShakeChanged()),        SIGNAL(mouseRingChanged()),
+              SIGNAL(mouseLinesChanged()),        SIGNAL(mouseSizeChanged()),
+              SIGNAL(mouseColorChanged()),        SIGNAL(mouseShakeEaseChanged())}) {
             connect(m_preferences, signal, &m_push, SLOT(start()));
         }
     }
@@ -91,8 +92,8 @@ QVariant DesktopParts::setting(const char* name) const {
 
 QString DesktopParts::missing() const {
     if (!Companion::isRunning()) {
-        return tr("This needs Daylayer's GNOME companion, which works inside GNOME. Turn it on in "
-                  "GNOME's Extensions app.");
+        return tr("This needs Daylayer's GNOME extension. Turn it on in the settings of this "
+                  "feature.");
     }
     return m_old ? Companion::oldExtension() : QString();
 }
@@ -132,10 +133,15 @@ QJsonObject DesktopParts::mouse() const {
     if (!setting("mouseEnabled").toBool()) {
         return {};
     }
+    constexpr double kWhole = 100;
+    const QString color = setting("mouseColor").toString();
     return {{u"shake"_s, setting("mouseShake").toBool()},
             {u"ring"_s, setting("mouseRing").toBool()},
             {u"lines"_s, setting("mouseLines").toBool()},
-            {u"color"_s, companionColors(m_engine).value(u"accent")}};
+            {u"size"_s, setting("mouseSize").toInt() / kWhole},
+            {u"ease"_s, setting("mouseShakeEase").toString()},
+            {u"color"_s,
+             color.isEmpty() ? companionColors(m_engine).value(u"accent") : QJsonValue(color)}};
 }
 
 void DesktopParts::push() {
