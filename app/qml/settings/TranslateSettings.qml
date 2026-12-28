@@ -44,6 +44,9 @@ Column {
         }
     }
 
+    SectionHeader {
+        text: qsTr("Languages")
+    }
     Card {
         width: parent.width
 
@@ -51,36 +54,6 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
-            SettingRow {
-                title: qsTr("Primary action")
-                description: qsTr("What Ctrl+Enter does with a translation. Pasting needs Daylayer's GNOME extension; without it the translation is copied.")
-
-                PickList {
-                    title: qsTr("Primary action")
-                    options: [
-                        {
-                            value: "paste",
-                            label: qsTr("Paste to the active app")
-                        },
-                        {
-                            value: "copy",
-                            label: qsTr("Copy")
-                        }
-                    ]
-                    current: Preferences.translatePrimary
-                    onChosen: value => Preferences.translatePrimary = value
-                }
-            }
-            SettingRow {
-                title: qsTr("Use the selected text as source")
-                description: qsTr("The window Translate opens with it. Nothing is sent before you translate.")
-
-                Toggle {
-                    checked: Preferences.translateSelection
-                    label: qsTr("Use the selected text as source")
-                    onToggled: value => Preferences.translateSelection = value
-                }
-            }
             SettingRow {
                 title: qsTr("Default source language")
 
@@ -102,6 +75,9 @@ Column {
                 }
             }
         }
+    }
+    SectionHeader {
+        text: qsTr("Translating")
     }
     Card {
         width: parent.width
@@ -147,18 +123,56 @@ Column {
                     onToggled: value => Preferences.translateLive = value
                 }
             }
+            SettingRow {
+                title: qsTr("Use the selected text as source")
+                description: qsTr("The window Translate opens with it. Nothing is sent before you translate.")
+
+                Toggle {
+                    checked: Preferences.translateSelection
+                    label: qsTr("Use the selected text as source")
+                    onToggled: value => Preferences.translateSelection = value
+                }
+            }
+            SettingRow {
+                title: qsTr("Primary action")
+                description: qsTr("What Ctrl+Enter does with a translation. Pasting needs Daylayer's GNOME extension; without it the translation is copied.")
+
+                PickList {
+                    title: qsTr("Primary action")
+                    options: [
+                        {
+                            value: "paste",
+                            label: qsTr("Paste to the active app")
+                        },
+                        {
+                            value: "copy",
+                            label: qsTr("Copy")
+                        }
+                    ]
+                    current: Preferences.translatePrimary
+                    onChosen: value => Preferences.translatePrimary = value
+                }
+            }
         }
+    }
+    SectionHeader {
+        text: qsTr("Your own commands")
     }
     Card {
         width: parent.width
 
-        SettingRow {
-            title: qsTr("Custom commands")
-            description: qsTr("A command for two languages you often use. It is in the list below, where it can have an alias and a hotkey.")
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
 
-            TextButton {
-                text: qsTr("Create command")
-                onClicked: page.making = true
+            SettingRow {
+                title: qsTr("Custom commands")
+                description: qsTr("A command for two languages you often use. It is in the list below, where it can have an alias and a hotkey.")
+
+                TextButton {
+                    text: qsTr("Create command")
+                    onClicked: page.making = true
+                }
             }
         }
     }

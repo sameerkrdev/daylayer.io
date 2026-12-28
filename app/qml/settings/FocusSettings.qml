@@ -14,7 +14,7 @@ Column {
     spacing: Tokens.padMedium
 
     SectionHeader {
-        text: qsTr("Focus time")
+        text: qsTr("Blocked apps and websites")
     }
     Card {
         width: parent.width
@@ -56,16 +56,18 @@ Column {
                     onToggled: value => Preferences.focusRestoreApps = value
                 }
             }
-            SettingRow {
-                title: qsTr("Floating timer bar")
-                description: qsTr("A small bar with your goal, the time left, pause and finish. Drag it where you like. When off, a notification tells about a blocked app.")
+        }
+    }
+    SectionHeader {
+        text: qsTr("Timer")
+    }
+    Card {
+        width: parent.width
 
-                Toggle {
-                    checked: Preferences.focusBar
-                    label: qsTr("Floating timer bar")
-                    onToggled: value => Preferences.focusBar = value
-                }
-            }
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Break between rounds")
                 description: qsTr("For 4x25, when you do not type a break such as 4x25/10.")
@@ -79,6 +81,16 @@ Column {
                     suffix: " min"
                     label: qsTr("Break between rounds")
                     onMoved: value => Preferences.focusBreakMinutes = value
+                }
+            }
+            SettingRow {
+                title: qsTr("Floating timer bar")
+                description: qsTr("A small bar with your goal, the time left, pause and finish. Drag it where you like. When off, a notification tells about a blocked app.")
+
+                Toggle {
+                    checked: Preferences.focusBar
+                    label: qsTr("Floating timer bar")
+                    onToggled: value => Preferences.focusBar = value
                 }
             }
         }

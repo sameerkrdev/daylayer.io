@@ -107,6 +107,12 @@ Column {
             onClicked: page.launcher.newLink()
         }
     }
+    Text {
+        visible: page.on && page.links.length === 0
+        text: qsTr("None yet.")
+        color: Tokens.muted
+        font.pointSize: Tokens.textBody
+    }
     CommandTable {
         visible: page.links.length > 0
         width: parent.width

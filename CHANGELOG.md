@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
-- **Settings look and work like Raycast's**, in Daylayer's own theme: a search in the sidebar, back and forward, one page for each feature with its switch, its settings, how to use it and then its commands, each with an alias, a hotkey and a box to turn it off. **General**, **Launcher**, **Keyboard** and **Advanced** take the place of Home and the long General page.
+- **Settings look and work like Raycast's**, in Daylayer's own theme: a search in the sidebar, back and forward, one page for each feature with its switch, its settings in named groups, its commands and how to use it. Each command has an alias, a hotkey and a box to turn it off. **General**, **Launcher**, **Keyboard** and **Advanced** take the place of Home and the long General page.
 - The palette: answers show as a card of two halves; **Configure...** in the actions sets an alias or a hotkey in place; pages such as **Search files** have a list at the right (Ctrl+P) that narrows them; **Use “…” with** sends your words elsewhere, in an order you choose.
 - The AI: **Tab** asks what you typed at once, the answer has actions (Ctrl+K), a box for the next question, and `@` and `/`. The chat list has projects, pinned chats and dates, and the settings of a chat are in a panel at the right (Ctrl+.). AI settings are split into pages. MCP servers can have several headers. New settings: what Enter does while an answer comes, notifications, and the screen staying on.
 - Dictation: a smaller pill, **Enter** finishes and **Esc** cancels while it listens (GNOME extension), own words as chips, styles with a list of apps, and past dictations by day with a preview.

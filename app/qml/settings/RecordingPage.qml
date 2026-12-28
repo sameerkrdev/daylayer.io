@@ -62,17 +62,6 @@ Column {
     }
 
     SectionHeader {
-        text: qsTr("Video")
-    }
-    Card {
-        width: parent.width
-
-        VideoOptions {
-            width: parent.width
-        }
-    }
-
-    SectionHeader {
         text: qsTr("Webcam and microphone")
     }
     Card {
@@ -89,6 +78,49 @@ Column {
             SoundOptions {
                 width: parent.width
             }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("In the video")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Mouse pointer")
+
+                Toggle {
+                    checked: Preferences.recordingCursor
+                    label: qsTr("Mouse pointer")
+                    onToggled: value => Preferences.recordingCursor = value
+                }
+            }
+            SettingRow {
+                title: qsTr("Recording toolbar")
+                description: qsTr("When off, the toolbar hides if there is no room for it outside the recorded area, as with the full screen. The recording shortcut then pauses and shows it; press it again to stop.")
+
+                Toggle {
+                    checked: Preferences.recordingToolbar
+                    label: qsTr("Recording toolbar in the video")
+                    onToggled: value => Preferences.recordingToolbar = value
+                }
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Video")
+    }
+    Card {
+        width: parent.width
+
+        VideoOptions {
+            width: parent.width
         }
     }
 
@@ -130,38 +162,6 @@ Column {
                     ]
                     current: Preferences.recordingEncoder
                     onChosen: value => Preferences.recordingEncoder = value
-                }
-            }
-        }
-    }
-
-    SectionHeader {
-        text: qsTr("In the video")
-    }
-    Card {
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
-            SettingRow {
-                title: qsTr("Mouse pointer")
-
-                Toggle {
-                    checked: Preferences.recordingCursor
-                    label: qsTr("Mouse pointer")
-                    onToggled: value => Preferences.recordingCursor = value
-                }
-            }
-            SettingRow {
-                title: qsTr("Recording toolbar")
-                description: qsTr("When off, the toolbar hides if there is no room for it outside the recorded area, as with the full screen. The shortcut above then pauses and shows it; press it again to stop.")
-
-                Toggle {
-                    checked: Preferences.recordingToolbar
-                    label: qsTr("Recording toolbar in the video")
-                    onToggled: value => Preferences.recordingToolbar = value
                 }
             }
         }

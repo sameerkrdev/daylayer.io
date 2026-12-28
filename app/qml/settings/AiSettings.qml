@@ -126,6 +126,9 @@ Column {
         target: page.backend
     }
 
+    SectionHeader {
+        text: qsTr("Models")
+    }
     Card {
         width: parent.width
 
@@ -166,6 +169,9 @@ Column {
         }
     }
 
+    SectionHeader {
+        text: qsTr("More to set up")
+    }
     Card {
         width: parent.width
 
@@ -217,6 +223,9 @@ Column {
         width: parent.width
     }
 
+    SectionHeader {
+        text: qsTr("What the AI knows about you")
+    }
     Card {
         width: parent.width
 
@@ -259,6 +268,9 @@ Column {
         }
     }
 
+    SectionHeader {
+        text: qsTr("Stored chats")
+    }
     Card {
         width: parent.width
 

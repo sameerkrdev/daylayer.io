@@ -92,66 +92,6 @@ Column {
                     onChosen: value => Preferences.screenshotTidyDays = Number(value)
                 }
             }
-            SettingRow {
-                title: qsTr("Also list pictures and videos from")
-                description: qsTr("For Screenshots and recordings in the palette. More folders, such as one your phone sends to.")
-            }
-            LineList {
-                width: parent.width
-                backend: page.backend
-                label: qsTr("Also list pictures and videos from")
-                text: Preferences.capturesAlsoIn
-                onEdited: text => Preferences.capturesAlsoIn = text
-            }
-        }
-    }
-
-    SectionHeader {
-        text: qsTr("Screenshots and recordings in the palette")
-    }
-    Card {
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
-            SettingRow {
-                title: qsTr("Columns")
-                description: qsTr("Of every page with pictures. Ctrl++ and Ctrl+- change it there too.")
-            }
-            Row {
-                spacing: Tokens.padMedium
-
-                Repeater {
-                    model: [3, 4, 5, 6]
-
-                    ColumnsPicture {
-                        required property int modelData
-
-                        columns: modelData
-                        checked: Preferences.paletteGridColumns === modelData
-                        onChosen: Preferences.paletteGridColumns = modelData
-                    }
-                }
-            }
-            SettingRow {
-                title: qsTr("Text recognition")
-                description: Preferences.readerEnabled ? qsTr("Find screenshots by the words in them. Reads your screenshots and copied pictures on this computer, and keeps the text in a file only you can read. Turning it off deletes the file.") : qsTr("Turn on the feature Read text and codes first.")
-
-                Toggle {
-                    enabled: Preferences.readerEnabled
-                    checked: Preferences.readerIndex && enabled
-                    label: qsTr("Text recognition")
-                    onToggled: value => {
-                        Preferences.readerIndex = value;
-                        if (value)
-                            LocalTools.readPictures();
-                        else
-                            LocalTools.forgetPictures();
-                    }
-                }
-            }
         }
     }
 
@@ -289,6 +229,65 @@ Column {
                             label: qsTr("Key for %1").arg(toolKey.name)
                             onCaptured: key => MarkupTools.setKey(toolKey.modelData.tool, key)
                         }
+                    }
+                }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Screenshots and recordings in the palette")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Also list pictures and videos from")
+                description: qsTr("For Screenshots and recordings in the palette. More folders, such as one your phone sends to.")
+            }
+            LineList {
+                width: parent.width
+                backend: page.backend
+                label: qsTr("Also list pictures and videos from")
+                text: Preferences.capturesAlsoIn
+                onEdited: text => Preferences.capturesAlsoIn = text
+            }
+            SettingRow {
+                title: qsTr("Columns")
+                description: qsTr("Of every page with pictures. Ctrl++ and Ctrl+- change it there too.")
+            }
+            Row {
+                spacing: Tokens.padMedium
+
+                Repeater {
+                    model: [3, 4, 5, 6]
+
+                    ColumnsPicture {
+                        required property int modelData
+
+                        columns: modelData
+                        checked: Preferences.paletteGridColumns === modelData
+                        onChosen: Preferences.paletteGridColumns = modelData
+                    }
+                }
+            }
+            SettingRow {
+                title: qsTr("Text recognition")
+                description: Preferences.readerEnabled ? qsTr("Find screenshots by the words in them. Reads your screenshots and copied pictures on this computer, and keeps the text in a file only you can read. Turning it off deletes the file.") : qsTr("Turn on the feature Read text and codes first.")
+
+                Toggle {
+                    enabled: Preferences.readerEnabled
+                    checked: Preferences.readerIndex && enabled
+                    label: qsTr("Text recognition")
+                    onToggled: value => {
+                        Preferences.readerIndex = value;
+                        if (value)
+                            LocalTools.readPictures();
+                        else
+                            LocalTools.forgetPictures();
                     }
                 }
             }

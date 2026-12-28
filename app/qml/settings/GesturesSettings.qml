@@ -207,6 +207,9 @@ Column {
         }
     }
 
+    SectionHeader {
+        text: qsTr("What your fingers do")
+    }
     Card {
         width: parent.width
 
@@ -290,6 +293,9 @@ Column {
                 }
             }
         }
+    }
+    SectionHeader {
+        text: qsTr("Speed and reset")
     }
     Card {
         width: parent.width

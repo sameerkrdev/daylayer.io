@@ -15,6 +15,9 @@ Column {
         visible: page.backend.companionRuns && page.backend.desktopParts.missing !== ""
         text: page.backend.desktopParts.missing
     }
+    SectionHeader {
+        text: qsTr("Finding the pointer")
+    }
     Card {
         width: parent.width
 
@@ -32,6 +35,42 @@ Column {
                     onToggled: value => Preferences.mouseShake = value
                 }
             }
+            SettingRow {
+                visible: Preferences.mouseShake
+                title: qsTr("How hard to shake")
+
+                PickList {
+                    title: qsTr("How hard to shake")
+                    options: [
+                        {
+                            value: "easy",
+                            label: qsTr("A little")
+                        },
+                        {
+                            value: "normal",
+                            label: qsTr("Normal")
+                        },
+                        {
+                            value: "hard",
+                            label: qsTr("A lot")
+                        }
+                    ]
+                    current: Preferences.mouseShakeEase
+                    onChosen: value => Preferences.mouseShakeEase = value
+                }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Around the pointer")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Ring around the pointer")
                 description: qsTr("It goes along and shows each click, for presentations and recordings.")
@@ -52,6 +91,18 @@ Column {
                     onToggled: value => Preferences.mouseLines = value
                 }
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Look")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Size")
                 description: qsTr("Of the light, the ring and the lines.")
@@ -102,30 +153,6 @@ Column {
                     ]
                     current: Preferences.mouseColor
                     onChosen: value => Preferences.mouseColor = value
-                }
-            }
-            SettingRow {
-                visible: Preferences.mouseShake
-                title: qsTr("How hard to shake")
-
-                PickList {
-                    title: qsTr("How hard to shake")
-                    options: [
-                        {
-                            value: "easy",
-                            label: qsTr("A little")
-                        },
-                        {
-                            value: "normal",
-                            label: qsTr("Normal")
-                        },
-                        {
-                            value: "hard",
-                            label: qsTr("A lot")
-                        }
-                    ]
-                    current: Preferences.mouseShakeEase
-                    onChosen: value => Preferences.mouseShakeEase = value
                 }
             }
         }

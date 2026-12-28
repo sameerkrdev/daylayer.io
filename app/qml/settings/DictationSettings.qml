@@ -110,7 +110,7 @@ Column {
             }
             SettingRow {
                 title: qsTr("3. Try it")
-                description: qsTr("Press the shortcut above, speak, and press it again.")
+                description: qsTr("Press the dictation shortcut, speak, and press it again.")
             }
         }
     }
@@ -129,7 +129,7 @@ Column {
     }
 
     SectionHeader {
-        text: qsTr("Speech model")
+        text: qsTr("Try it")
     }
     Card {
         width: parent.width
@@ -138,82 +138,30 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
-            Text {
-                width: parent.width
-                text: SpeechModels.program === "whisper" ? qsTr("Whisper needs a model file. It is downloaded once from OpenAI (openaipublic.azureedge.net), when you press Download, and checked. Your voice stays on this computer.") : qsTr("Whisper needs a model file. It is downloaded once from the makers of whisper.cpp (huggingface.co), when you press Download, and checked. Your voice stays on this computer.")
-                color: Tokens.muted
-                wrapMode: Text.WordWrap
-                font.pointSize: Tokens.textHint
-            }
-            Repeater {
-                // Those that are here, until the others are asked for.
-                model: SpeechModels.models.filter(model => page.allModels || !steps.ready || model.there || model.id === SpeechModels.downloading)
+            SettingRow {
+                title: qsTr("Practise here")
+                description: qsTr("Say something, then press the button again. It goes into the field below only.")
 
-                SettingRow {
-                    id: model
-
-                    required property var modelData
-                    readonly property bool current: Preferences.dictationModel === modelData.id
-                    readonly property bool coming: SpeechModels.downloading === modelData.id
-
-                    title: modelData.id + "  ·  " + modelData.size
-                    description: page.modelNotes[modelData.id] ?? ""
-
-                    Row {
-                        spacing: Tokens.padSmall
-
-                        Text {
-                            visible: model.coming
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: Math.floor(SpeechModels.progress * 100) + " %"
-                            color: Tokens.text
-                            font.pointSize: Tokens.textHint
-                        }
-                        TextButton {
-                            visible: model.coming
-                            text: qsTr("Cancel")
-                            label: qsTr("Cancel the download")
-                            onClicked: SpeechModels.cancel()
-                        }
-                        TextButton {
-                            visible: !model.modelData.there && !model.coming
-                            enabled: SpeechModels.downloading === ""
-                            text: qsTr("Download %1").arg(model.modelData.size)
-                            onClicked: {
-                                Preferences.dictationModel = model.modelData.id;
-                                SpeechModels.download(model.modelData.id);
-                            }
-                        }
-                        TextButton {
-                            visible: model.modelData.there
-                            enabled: !model.current
-                            text: model.current ? qsTr("In use") : qsTr("Use")
-                            onClicked: Preferences.dictationModel = model.modelData.id
-                        }
-                        IconButton {
-                            visible: model.modelData.there && model.modelData.own
-                            icon: "trash"
-                            label: qsTr("Delete the model %1").arg(model.modelData.id)
-                            onActivated: SpeechModels.remove(model.modelData.id)
-                        }
-                    }
+                TextButton {
+                    text: qsTr("Start or finish")
+                    onClicked: LocalTools.practise()
                 }
             }
-            TextButton {
-                visible: steps.ready && SpeechModels.models.some(model => !model.there)
-                text: page.allModels ? qsTr("Show fewer models") : qsTr("Show all models")
-                onClicked: page.allModels = !page.allModels
-            }
-            Text {
-                visible: SpeechModels.problem !== ""
+            TextArea {
+                id: practice
+
                 width: parent.width
-                text: SpeechModels.problem
-                color: Tokens.error
-                wrapMode: Text.WordWrap
-                textFormat: Text.PlainText
-                font.pointSize: Tokens.textHint
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
+                implicitHeight: 80
+                wraps: true
+                label: qsTr("What you said")
+
+                Connections {
+                    function onPractised(text: string) {
+                        practice.text = text;
+                    }
+
+                    target: LocalTools
+                }
             }
         }
     }
@@ -429,7 +377,7 @@ Column {
     }
 
     SectionHeader {
-        text: qsTr("Try it")
+        text: qsTr("The text")
     }
     Card {
         width: parent.width
@@ -439,33 +387,114 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                title: qsTr("Practise here")
-                description: qsTr("Say something, then press the button again. It goes into the field below only.")
+                title: qsTr("When it is written down")
+                description: qsTr("Type puts it into the app you were in, with Daylayer's GNOME extension. Without that, and with Show, it comes up in the palette, where Enter copies it.")
 
-                TextButton {
-                    text: qsTr("Start or finish")
-                    onClicked: LocalTools.practise()
+                PickList {
+                    title: qsTr("When it is written down")
+                    options: [
+                        {
+                            value: "type",
+                            label: qsTr("Type")
+                        },
+                        {
+                            value: "copy",
+                            label: qsTr("Show")
+                        }
+                    ]
+                    current: Preferences.dictationOutput
+                    onChosen: value => Preferences.dictationOutput = value
                 }
             }
-            TextArea {
-                id: practice
+            SettingRow {
+                title: qsTr("Tidy it up")
+                description: qsTr("Leaves out “um” and “uh”, and puts spaces, capitals and your own words right. With the language Any, “um” stays, because it is a word in German.")
 
-                width: parent.width
-                implicitHeight: 80
-                wraps: true
-                label: qsTr("What you said")
+                Toggle {
+                    checked: Preferences.dictationTidy
+                    label: qsTr("Tidy it up")
+                    onToggled: value => Preferences.dictationTidy = value
+                }
+            }
+            SettingRow {
+                title: qsTr("Keep a history")
+                description: qsTr("The last 200 texts, in a file only you can read, under Past dictations in the palette. The sound is always deleted once it is written down. Turning it off deletes the history.")
 
-                Connections {
-                    function onPractised(text: string) {
-                        practice.text = text;
+                Toggle {
+                    checked: Preferences.dictationHistory
+                    label: qsTr("Keep a history")
+                    onToggled: value => {
+                        Preferences.dictationHistory = value;
+                        if (!value)
+                            LocalTools.forgetDictations();
                     }
+                }
+            }
+            SettingRow {
+                visible: Preferences.dictationHistory
+                title: LocalTools.dictations === 1 ? qsTr("1 text") : qsTr("%1 texts").arg(LocalTools.dictations)
+                description: LocalTools.dictationStatistics
 
-                    target: LocalTools
+                TextButton {
+                    icon: "trash"
+                    text: qsTr("Delete them")
+                    enabled: LocalTools.dictations > 0
+                    onClicked: LocalTools.forgetDictations()
                 }
             }
         }
     }
 
+    Sheet {
+        parent: page.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: page.editing > -2
+        title: page.editing < 0 ? qsTr("New style") : qsTr("Edit style")
+        icon: "microphone"
+        onClosed: page.editing = -2
+        onSubmitted: page.saveStyle()
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padSmall
+
+            Row {
+                width: parent.width
+                spacing: Tokens.padSmall
+
+                TextArea {
+                    id: appBox
+
+                    width: parent.width - appPick.width - parent.spacing
+                    singleLine: true
+                    tabMoves: true
+                    label: qsTr("An app, or a website such as mail.google.com")
+                }
+                PickList {
+                    id: appPick
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    title: qsTr("Choose an app")
+                    text: qsTr("Choose an app")
+                    options: page.apps
+                    onChosen: value => appBox.text = value
+                }
+            }
+            TextArea {
+                id: styleBox
+
+                width: parent.width
+                implicitHeight: 110
+                wraps: true
+                tabMoves: true
+                label: qsTr("How to write there, such as: short and friendly")
+            }
+            FormButtons {
+                problem: page.problem
+                onSaved: page.saveStyle()
+                onCancelled: page.editing = -2
+            }
+        }
+    }
     SectionHeader {
         text: qsTr("Rewriting with AI")
     }
@@ -600,7 +629,7 @@ Column {
     }
 
     SectionHeader {
-        text: qsTr("The text")
+        text: qsTr("Speech model")
     }
     Card {
         width: parent.width
@@ -609,112 +638,82 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
-            SettingRow {
-                title: qsTr("When it is written down")
-                description: qsTr("Type puts it into the app you were in, with Daylayer's GNOME extension. Without that, and with Show, it comes up in the palette, where Enter copies it.")
+            Text {
+                width: parent.width
+                text: SpeechModels.program === "whisper" ? qsTr("Whisper needs a model file. It is downloaded once from OpenAI (openaipublic.azureedge.net), when you press Download, and checked. Your voice stays on this computer.") : qsTr("Whisper needs a model file. It is downloaded once from the makers of whisper.cpp (huggingface.co), when you press Download, and checked. Your voice stays on this computer.")
+                color: Tokens.muted
+                wrapMode: Text.WordWrap
+                font.pointSize: Tokens.textHint
+            }
+            Repeater {
+                // Those that are here, until the others are asked for.
+                model: SpeechModels.models.filter(model => page.allModels || !steps.ready || model.there || model.id === SpeechModels.downloading)
 
-                PickList {
-                    title: qsTr("When it is written down")
-                    options: [
-                        {
-                            value: "type",
-                            label: qsTr("Type")
-                        },
-                        {
-                            value: "copy",
-                            label: qsTr("Show")
+                SettingRow {
+                    id: model
+
+                    required property var modelData
+                    readonly property bool current: Preferences.dictationModel === modelData.id
+                    readonly property bool coming: SpeechModels.downloading === modelData.id
+
+                    title: modelData.id + "  ·  " + modelData.size
+                    description: page.modelNotes[modelData.id] ?? ""
+
+                    Row {
+                        spacing: Tokens.padSmall
+
+                        Text {
+                            visible: model.coming
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: Math.floor(SpeechModels.progress * 100) + " %"
+                            color: Tokens.text
+                            font.pointSize: Tokens.textHint
                         }
-                    ]
-                    current: Preferences.dictationOutput
-                    onChosen: value => Preferences.dictationOutput = value
-                }
-            }
-            SettingRow {
-                title: qsTr("Tidy it up")
-                description: qsTr("Leaves out “um” and “uh”, and puts spaces, capitals and your own words right. With the language Any, “um” stays, because it is a word in German.")
-
-                Toggle {
-                    checked: Preferences.dictationTidy
-                    label: qsTr("Tidy it up")
-                    onToggled: value => Preferences.dictationTidy = value
-                }
-            }
-            SettingRow {
-                title: qsTr("Keep a history")
-                description: qsTr("The last 200 texts, in a file only you can read, under Past dictations in the palette. The sound is always deleted once it is written down. Turning it off deletes the history.")
-
-                Toggle {
-                    checked: Preferences.dictationHistory
-                    label: qsTr("Keep a history")
-                    onToggled: value => {
-                        Preferences.dictationHistory = value;
-                        if (!value)
-                            LocalTools.forgetDictations();
+                        TextButton {
+                            visible: model.coming
+                            text: qsTr("Cancel")
+                            label: qsTr("Cancel the download")
+                            onClicked: SpeechModels.cancel()
+                        }
+                        TextButton {
+                            visible: !model.modelData.there && !model.coming
+                            enabled: SpeechModels.downloading === ""
+                            text: qsTr("Download %1").arg(model.modelData.size)
+                            onClicked: {
+                                Preferences.dictationModel = model.modelData.id;
+                                SpeechModels.download(model.modelData.id);
+                            }
+                        }
+                        TextButton {
+                            visible: model.modelData.there
+                            enabled: !model.current
+                            text: model.current ? qsTr("In use") : qsTr("Use")
+                            onClicked: Preferences.dictationModel = model.modelData.id
+                        }
+                        IconButton {
+                            visible: model.modelData.there && model.modelData.own
+                            icon: "trash"
+                            label: qsTr("Delete the model %1").arg(model.modelData.id)
+                            onActivated: SpeechModels.remove(model.modelData.id)
+                        }
                     }
                 }
             }
-            SettingRow {
-                visible: Preferences.dictationHistory
-                title: LocalTools.dictations === 1 ? qsTr("1 text") : qsTr("%1 texts").arg(LocalTools.dictations)
-                description: LocalTools.dictationStatistics
-
-                TextButton {
-                    icon: "trash"
-                    text: qsTr("Delete them")
-                    enabled: LocalTools.dictations > 0
-                    onClicked: LocalTools.forgetDictations()
-                }
+            TextButton {
+                visible: steps.ready && SpeechModels.models.some(model => !model.there)
+                text: page.allModels ? qsTr("Show fewer models") : qsTr("Show all models")
+                onClicked: page.allModels = !page.allModels
             }
-        }
-    }
-
-    Sheet {
-        parent: page.Window.contentItem ?? null // Out of the page, which scrolls.
-        visible: page.editing > -2
-        title: page.editing < 0 ? qsTr("New style") : qsTr("Edit style")
-        icon: "microphone"
-        onClosed: page.editing = -2
-        onSubmitted: page.saveStyle()
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            Row {
+            Text {
+                visible: SpeechModels.problem !== ""
                 width: parent.width
-                spacing: Tokens.padSmall
-
-                TextArea {
-                    id: appBox
-
-                    width: parent.width - appPick.width - parent.spacing
-                    singleLine: true
-                    tabMoves: true
-                    label: qsTr("An app, or a website such as mail.google.com")
-                }
-                PickList {
-                    id: appPick
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    title: qsTr("Choose an app")
-                    text: qsTr("Choose an app")
-                    options: page.apps
-                    onChosen: value => appBox.text = value
-                }
-            }
-            TextArea {
-                id: styleBox
-
-                width: parent.width
-                implicitHeight: 110
-                wraps: true
-                tabMoves: true
-                label: qsTr("How to write there, such as: short and friendly")
-            }
-            FormButtons {
-                problem: page.problem
-                onSaved: page.saveStyle()
-                onCancelled: page.editing = -2
+                text: SpeechModels.problem
+                color: Tokens.error
+                wrapMode: Text.WordWrap
+                textFormat: Text.PlainText
+                font.pointSize: Tokens.textHint
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
             }
         }
     }

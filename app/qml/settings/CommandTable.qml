@@ -13,6 +13,9 @@ Card {
     required property SettingsBackend backend
     property var commands: []
     property var options: ({})
+    property int most: 0 // Shows only so many at first; 0 is all.
+    property bool all: false
+    readonly property bool folded: !all && most > 0 && commands.length > most + 2
     property bool titled: false // Names above the columns.
     property string open // The command whose options show.
     signal changed
@@ -73,7 +76,7 @@ Card {
             font.pointSize: Tokens.textBody
         }
         Repeater {
-            model: table.commands
+            model: table.folded ? table.commands.slice(0, table.most) : table.commands
 
             Column {
                 id: row
@@ -243,6 +246,11 @@ Card {
                     }
                 }
             }
+        }
+        TextButton {
+            visible: table.folded
+            text: qsTr("Show all %1").arg(table.commands.length)
+            onClicked: table.all = true
         }
     }
 }

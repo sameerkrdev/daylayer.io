@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One feature's page: its tile, name, purpose and switch, its settings (`settingsPage`, if it has
-// any), how to use it (FeatureInfo), and its commands. `entry` is an ExtensionCatalog entry.
+// any), its commands, and how to use it (FeatureInfo). `entry` is an ExtensionCatalog entry.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -34,6 +34,7 @@ Column {
     onOnChanged: commandsLater.restart() // The palette lists its commands a moment later.
     onEntryChanged: {
         commandFilter.text = "";
+        commandTable.all = false;
         skipped = [];
         said = "";
         refresh();
@@ -123,6 +124,10 @@ Column {
         width: parent.width
         sourceComponent: detail.settingsPage
     }
+    SectionHeader {
+        visible: barRow.visible || keysRow.visible
+        text: qsTr("Open it quickly")
+    }
     Card {
         visible: barRow.visible || keysRow.visible
         width: parent.width
@@ -159,12 +164,6 @@ Column {
                 shortcut: detail.entry.shortcut ?? ""
             }
         }
-    }
-
-    FeatureInfo {
-        width: parent.width
-        entry: detail.entry
-        backend: detail.backend
     }
 
     Item {
@@ -212,6 +211,9 @@ Column {
         }
     }
     CommandTable {
+        id: commandTable
+
+        most: 8
         // A settings page may have settings of single commands.
         options: settingsLoader.page?.optionsFor?.(detail.commands) ?? ({})
         visible: detail.commands.length > 0
@@ -223,6 +225,12 @@ Column {
         }
         onChanged: detail.refresh()
     }
+    FeatureInfo {
+        width: parent.width
+        entry: detail.entry
+        backend: detail.backend
+    }
+
     Connections {
         function onCommandsEdited() {
             commandsLater.restart();

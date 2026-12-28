@@ -12,26 +12,9 @@ Column {
 
     spacing: Tokens.padMedium
 
-    Card {
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
-            SettingRow {
-                title: qsTr("Notes folder")
-                description: qsTr("Every text file in it is a page: Markdown, plain text, code and JSON, in folders too. Another folder shows its own notes; the ones you have stay where they are.")
-            }
-            FolderRow {
-                backend: page.backend
-                key: "notesFolder"
-                path: Preferences.notesFolder
-                fallback: qsTr("Documents/Daylayer Notes (default)")
-            }
-        }
+    SectionHeader {
+        text: qsTr("Window")
     }
-
     Card {
         width: parent.width
 
@@ -73,6 +56,18 @@ Column {
                     onMoved: value => Preferences.notesZoom = value
                 }
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Writing")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Show the Markdown signs")
                 description: qsTr("Such as ** and #. Off shows them only in the line with the cursor.")
@@ -116,6 +111,28 @@ Column {
                     label: qsTr("Width of a tab")
                     onMoved: value => Preferences.notesTabWidth = value
                 }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Where notes are kept")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Notes folder")
+                description: qsTr("Every text file in it is a page: Markdown, plain text, code and JSON, in folders too. Another folder shows its own notes; the ones you have stay where they are.")
+            }
+            FolderRow {
+                backend: page.backend
+                key: "notesFolder"
+                path: Preferences.notesFolder
+                fallback: qsTr("Documents/Daylayer Notes (default)")
             }
         }
     }

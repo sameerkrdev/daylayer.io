@@ -38,6 +38,9 @@ Column {
 
     spacing: Tokens.padMedium
 
+    SectionHeader {
+        text: qsTr("Dark mode and games")
+    }
     Card {
         width: parent.width
 
@@ -62,6 +65,9 @@ Column {
                 }
             }
         }
+    }
+    SectionHeader {
+        text: qsTr("My year with Daylayer")
     }
     Card {
         width: parent.width

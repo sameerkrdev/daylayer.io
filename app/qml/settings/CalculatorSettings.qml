@@ -13,6 +13,9 @@ Column {
 
     spacing: Tokens.padMedium
 
+    SectionHeader {
+        text: qsTr("Numbers")
+    }
     Card {
         width: parent.width
 
@@ -58,6 +61,18 @@ Column {
                     onMoved: value => Preferences.calculatorRemPixels = value
                 }
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("History")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Calculator history")
                 description: clear.sure ? qsTr("Pinned answers go too. Press again if you are sure.") : qsTr("Answers you copied or pasted, for three months, in a file only you can read. Pinned ones stay longer. Never passwords.")

@@ -96,6 +96,9 @@ Column {
         text: page.said
     }
 
+    SectionHeader {
+        text: qsTr("Size and gaps")
+    }
     Card {
         width: parent.width
 
@@ -171,6 +174,18 @@ Column {
                     onChosen: value => Preferences.windowsCycling = value
                 }
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Shortcuts and mouse")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Presets")
                 description: page.preset < 0 ? qsTr("Use the hotkeys of another window manager.") : qsTr("Hotkeys that these commands have now are replaced.")
@@ -215,6 +230,9 @@ Column {
                 }
             }
         }
+    }
+    SectionHeader {
+        text: qsTr("Your own commands and sets of apps")
     }
     Card {
         width: parent.width
@@ -324,10 +342,6 @@ Column {
         }
     }
 
-    SectionHeader {
-        visible: ownCard.visible
-        text: qsTr("Your commands and sets of apps")
-    }
     Card {
         id: ownCard
 

@@ -50,7 +50,7 @@ QtObject {
             online: "",
             pictures: [],
             uses: [["vsc", qsTr("Visual Studio Code: names do not have to be exact"), "vsc"], [qsTr("An app, then Ctrl+K"), qsTr("Open with arguments, quit, force quit, restart, hide, copy its name or path, add to favourites, set an alias or keys, add to a group, uninstall")], [qsTr("An app, then Find leftover files"), qsTr("Its settings and cache folders, to move to the trash")], [qsTr("An app, then Quit by itself when unused"), qsTr("Asks it to close after some minutes without use")]],
-            tips: [qsTr("What you use most comes first."), qsTr("AppImages and other apps outside the usual folders: add their folder below."), qsTr("A group starts several apps, files or links at once. Press Ctrl+K on the first one and choose Add to a group.")],
+            tips: [qsTr("What you use most comes first."), qsTr("AppImages and other apps outside the usual folders: add their folder in its settings."), qsTr("A group starts several apps, files or links at once. Press Ctrl+K on the first one and choose Add to a group.")],
             limits: []
         },
         {
@@ -94,7 +94,7 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [[qsTr("lock, sleep, restart, dark mode, mute…"), qsTr("Does it; the ones you cannot take back ask first"), "dark mode"], [qsTr("volume 50, camera, airplane, hidden files"), qsTr("Set the volume, turn off the camera or the radios, show hidden files"), "volume"], [qsTr("Eject drives"), qsTr("Eject one removable drive or all"), "Eject drives"], [qsTr("Wi-Fi networks"), qsTr("Join or leave a network"), "Wi-Fi networks"], [qsTr("Bluetooth devices"), qsTr("Connect or disconnect"), "Bluetooth devices"], [qsTr("Sound devices"), qsTr("Choose the speaker and microphone"), "Sound devices"], [qsTr("Volume of apps"), qsTr("Louder, quieter or mute for one app"), "Volume of apps"], [qsTr("Games"), qsTr("Steam and other installed games"), "Games"], [qsTr("My year with Daylayer"), qsTr("What you used most, if you turn counting on below"), "My year"], [qsTr("Now playing"), qsTr("Play, pause and skip"), "Now playing"], [qsTr("About this computer"), qsTr("Memory, disk, battery and address"), "About this computer"]],
+            uses: [[qsTr("lock, sleep, restart, dark mode, mute…"), qsTr("Does it; the ones you cannot take back ask first"), "dark mode"], [qsTr("volume 50, camera, airplane, hidden files"), qsTr("Set the volume, turn off the camera or the radios, show hidden files"), "volume"], [qsTr("Eject drives"), qsTr("Eject one removable drive or all"), "Eject drives"], [qsTr("Wi-Fi networks"), qsTr("Join or leave a network"), "Wi-Fi networks"], [qsTr("Bluetooth devices"), qsTr("Connect or disconnect"), "Bluetooth devices"], [qsTr("Sound devices"), qsTr("Choose the speaker and microphone"), "Sound devices"], [qsTr("Volume of apps"), qsTr("Louder, quieter or mute for one app"), "Volume of apps"], [qsTr("Games"), qsTr("Steam and other installed games"), "Games"], [qsTr("My year with Daylayer"), qsTr("What you used most, if you turn counting on in its settings"), "My year"], [qsTr("Now playing"), qsTr("Play, pause and skip"), "Now playing"], [qsTr("About this computer"), qsTr("Memory, disk, battery and address"), "About this computer"]],
             tips: [],
             limits: []
         },
@@ -158,7 +158,7 @@ QtObject {
             needs: qsTr("Tesseract for text, zbarimg for codes. Both are free and run on this computer"),
             online: "",
             pictures: [],
-            uses: [[qsTr("The text keys (Ctrl+Alt+O at first)"), qsTr("The screen freezes. Drag over the text; it is on your clipboard when the screen comes back")], [qsTr("Copy text from the screen"), qsTr("The same, from the palette"), "Copy text from the screen"], [qsTr("A picture, then Ctrl+K"), qsTr("Copy the text in it: in Screenshots and recordings, in the clipboard history, and under File tools for a picture file")], [qsTr("Copy text, in the image editor"), qsTr("Copies the text in the open picture")], ["text:invoice", qsTr("Finds screenshots and copied pictures by their text, once you turn that on below")]],
+            uses: [[qsTr("The text keys (Ctrl+Alt+O at first)"), qsTr("The screen freezes. Drag over the text; it is on your clipboard when the screen comes back")], [qsTr("Copy text from the screen"), qsTr("The same, from the palette"), "Copy text from the screen"], [qsTr("A picture, then Ctrl+K"), qsTr("Copy the text in it: in Screenshots and recordings, in the clipboard history, and under File tools for a picture file")], [qsTr("Copy text, in the image editor"), qsTr("Copies the text in the open picture")], ["text:invoice", qsTr("Finds screenshots and copied pictures by their text, once you turn that on in its settings")]],
             tips: [qsTr("No picture is saved when you copy text from the screen."), qsTr("A link in a code is shown first. Daylayer opens it only when you choose that.")],
             limits: []
         },
@@ -226,7 +226,7 @@ QtObject {
             setting: "dictationEnabled",
             shortcut: "dictate",
             needs: qsTr("Whisper (whisper-cli or whisper) and a speech model. The GNOME extension, to type into other apps"),
-            online: qsTr("Only to download a speech model, when you press Download below. What you say never leaves this computer."),
+            online: qsTr("Only to download a speech model, when you press Download in its settings. What you say never leaves this computer."),
             pictures: [],
             uses: [[qsTr("The dictation keys (Ctrl+Alt+M at first)"), qsTr("Press once and speak, press again to finish. The text goes into the app you were in")], [qsTr("Dictate, or finish dictating"), qsTr("The same, from the palette"), "Dictate"], [qsTr("Dictate a note"), qsTr("Adds a line to your page “Quick notes”"), "Dictate a note"], [qsTr("Past dictations"), qsTr("The last text, or your history if you keep one"), "Past dictations"]],
             tips: [qsTr("The cross on the pill cancels and forgets what was said."), qsTr("It stops by itself after 20 minutes."), qsTr("Holding a key to talk, or pressing one twice, is not possible: Daylayer does not listen to your keyboard.")],
@@ -306,7 +306,7 @@ QtObject {
             needs: qsTr("The GNOME extension"),
             online: "",
             pictures: [],
-            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other desktops and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("New window command"), qsTr("Your own size and place, such as 50% x 100% right"), "New window command"], [qsTr("Save what's open as a set of apps"), qsTr("Opens those apps and puts them back in place later"), "set of apps"], [qsTr("Super+Z, once you turn on Daylayer's shortcuts below"), qsTr("Choose a layout and a place, then what goes beside it"), "Choose a layout"], [qsTr("Drag a window to a side of the screen, or hold Ctrl while dragging"), qsTr("Places appear there, once you turn on Arrange windows by mouse below")], [qsTr("Right-click a title bar, or the icon in the top bar"), qsTr("Places and layouts to click, with the same switch")], [qsTr("Next window of the same app"), qsTr("Goes through its windows"), "Next window"], [qsTr("Window keys of another app"), qsTr("The keys of Daylayer, Rectangle, Magnet, Spectacle or Windows, set only when you say so"), "Window keys"], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
+            uses: [[qsTr("A window's title, or Switch windows"), qsTr("Goes to that window")], ["window", qsTr("Halves, quarters, thirds, fourths, sixths, centre, maximise height or width, edges, exact size, restore, other desktops and screens"), "window"], [qsTr("Left half, twice"), qsTr("Two thirds, then one third")], [qsTr("New window command"), qsTr("Your own size and place, such as 50% x 100% right"), "New window command"], [qsTr("Save what's open as a set of apps"), qsTr("Opens those apps and puts them back in place later"), "set of apps"], [qsTr("Super+Z, once you turn on Daylayer's shortcuts under Arrange by mouse"), qsTr("Choose a layout and a place, then what goes beside it"), "Choose a layout"], [qsTr("Drag a window to a side of the screen, or hold Ctrl while dragging"), qsTr("Places appear there, once you turn on Arrange windows by mouse")], [qsTr("Right-click a title bar, or the icon in the top bar"), qsTr("Places and layouts to click, with the same switch")], [qsTr("Next window of the same app"), qsTr("Goes through its windows"), "Next window"], [qsTr("Window keys of another app"), qsTr("The keys of Daylayer, Rectangle, Magnet, Spectacle or Windows, set only when you say so"), "Window keys"], [qsTr("Show the desktop"), qsTr("Also: hide other windows, quit all apps, dismiss notifications"), "Show the desktop"]],
             tips: [qsTr("A window command works on the window that you used last. Give the ones you use most a shortcut.")],
             limits: []
         },
@@ -413,7 +413,7 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [[qsTr("Resource monitor"), qsTr("A window with the processor, memory, graphics, disks, network, battery and all programs"), "Resource monitor"], [qsTr("Processes, then a program"), qsTr("What it is, its folder, and ending it after a question")], [qsTr("Numbers in the top bar"), qsTr("Processor, memory, temperature or network, once you turn them on below. A click opens the monitor")]],
+            uses: [[qsTr("Resource monitor"), qsTr("A window with the processor, memory, graphics, disks, network, battery and all programs"), "Resource monitor"], [qsTr("Processes, then a program"), qsTr("What it is, its folder, and ending it after a question")], [qsTr("Numbers in the top bar"), qsTr("Processor, memory, temperature or network, once you turn them on in its settings. A click opens the monitor")]],
             tips: [qsTr("It reads nothing while its window is closed and no number of it is on the desktop or in the top bar.")],
             limits: [qsTr("Graphics cards of Intel and some others tell their use only to administrators; Daylayer does not ask for that.")]
         },
@@ -430,7 +430,7 @@ QtObject {
             needs: qsTr("The GNOME extension"),
             online: qsTr("Only a weather widget with a place: its name goes to open-meteo.com every half hour while the widget is in sight."),
             pictures: [],
-            uses: [[qsTr("Edit widgets, or a right-click on a widget"), qsTr("Add widgets, move them, change their size, remove them"), "Edit widgets"], [qsTr("New sticky note on the desktop"), qsTr("A note to write on at once. Its text is a file in your notes folder"), "New sticky note"], [qsTr("Show widgets above the windows"), qsTr("For a moment, until you press Escape. Give it a shortcut below"), "Show widgets"]],
+            uses: [[qsTr("Edit widgets, or a right-click on a widget"), qsTr("Add widgets, move them, change their size, remove them"), "Edit widgets"], [qsTr("New sticky note on the desktop"), qsTr("A note to write on at once. Its text is a file in your notes folder"), "New sticky note"], [qsTr("Show widgets above the windows"), qsTr("For a moment, until you press Escape. Give it a hotkey under Commands"), "Show widgets"]],
             tips: [qsTr("Lock the widgets when they are where you want them.")],
             limits: []
         },
@@ -443,9 +443,9 @@ QtObject {
             system: false,
             setting: "webEnabled",
             needs: "",
-            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words. Icons and pictures of websites are off until you turn them on below."),
+            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words. Icons and pictures of websites are off until you turn them on in its settings."),
             pictures: ["palette-sites.png"],
-            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on below"), "Browser history"]],
+            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on in its settings"), "Browser history"]],
             tips: [],
             limits: []
         },
@@ -458,7 +458,7 @@ QtObject {
             system: false,
             setting: "translateEnabled",
             needs: qsTr("Argos Translate, only to translate on this computer"),
-            online: qsTr("Only when you translate: MyMemory (mymemory.translated.net) gets the text and the two languages. While you type only if you turn that on below, and never when this computer translates."),
+            online: qsTr("Only when you translate: MyMemory (mymemory.translated.net) gets the text and the two languages. While you type only if you turn that on in its settings, and never when this computer translates."),
             pictures: [],
             uses: [["hello in german", qsTr("The translation, right in the list"), "hello in german"], [qsTr("Translate"), qsTr("A window with the text and its translation. Ctrl+S swaps the languages, Ctrl+P and Ctrl+Shift+P choose them"), "Translate"]],
             tips: [],
@@ -473,7 +473,7 @@ QtObject {
             description: qsTr("Open tabs in the palette, websites that rest in focus time, and pages for your AI."),
             system: false,
             setting: "browserEnabled",
-            needs: qsTr("Daylayer's extension in Chrome, Chromium, Edge, Brave, Vivaldi or Firefox. You load it yourself, see below"),
+            needs: qsTr("Daylayer's extension in Chrome, Chromium, Edge, Brave, Vivaldi or Firefox. You load it yourself, in two steps on its page"),
             online: qsTr("Never by itself. The extension talks only to Daylayer on this computer. A page you ask the AI about goes to the AI you chose."),
             pictures: [],
             uses: [[qsTr("Open tabs"), qsTr("Search the tabs of all connected browsers. Enter goes to one, Ctrl+K copies its address, closes it or makes a quick link"), "Open tabs"], [qsTr("New quick link from the browser's tab"), qsTr("With the title and address of the page in front filled in"), "New quick link from the browser"], [qsTr("Ask AI about the page in the browser"), qsTr("Its text, or what is selected in it, waits as a card for your question"), "Ask AI about the page"], [qsTr("Summarise the page in the browser"), qsTr("Sends the page at once to the AI named in the row"), "Summarise the page"], [qsTr("Focus time"), qsTr("Websites of your choice rest until the round is over"), "Focus time"], [qsTr("Daylayer's button in the browser"), qsTr("Opens the palette with the page as a card")]],
@@ -492,7 +492,7 @@ QtObject {
             online: qsTr("Only when you ask, and only to the model you chose. Each row and chat says where your text goes. With a model on your computer it goes nowhere."),
             pictures: [],
             uses: [[qsTr("ask and your question"), qsTr("The answer as it is written. Type on for a follow-up, Ctrl+J goes on in the chat window"), "ask "], [qsTr("AI chat"), qsTr("A window with your chats, which you can search, name and pin"), "AI chat"], [qsTr("An AI command, such as Fix spelling and grammar"), qsTr("Shows the selected or copied text it will send and where, then the answer"), "Fix spelling"], [qsTr("Quick Fix the selected text"), qsTr("Sends the selected text at once and shows what changed. Enter types it back. Give it a key"), "Quick Fix"], [qsTr("Ask AI about an area of the screen"), qsTr("Also the window in front, the whole screen, a file or the selected text"), "Ask AI about"], [qsTr("Selected text, then Ctrl+T"), qsTr("All AI commands that work on a text")]],
-            tips: [qsTr("The AI gets only what you write and attach, until you turn on tools below. Cards show what will be sent. Then @ and a name in a chat chooses one, such as @notes."), qsTr("Make your own AI commands below, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
+            tips: [qsTr("The AI gets only what you write and attach, until you turn on tools in its settings. Cards show what will be sent. Then @ and a name in a chat chooses one, such as @notes."), qsTr("Make your own AI commands in its settings, with {selection}, {clipboard} and {argument}. Each can have its own keys.")],
             limits: [qsTr("Claude Code answers without tools.")]
         },
         {
@@ -556,7 +556,7 @@ QtObject {
             needs: qsTr("The GNOME extension, to type into other apps"),
             online: "",
             pictures: [],
-            uses: [[qsTr("New snippet"), qsTr("A name, a text and maybe a keyword. Type { in the text for what is filled in later, such as the copied text or today's date"), "New snippet"], [qsTr("Snippets"), qsTr("All of them with a preview; Enter types one in"), "Snippets"], [qsTr("A snippet's keyword, in any app"), qsTr("Puts the snippet in, once you turn it on below; needs the GNOME extension")], ["Ctrl+P", qsTr("Shows one tag only")], ["Ctrl+K", qsTr("Everything else: edit, duplicate, pin, copy, delete")]],
+            uses: [[qsTr("New snippet"), qsTr("A name, a text and maybe a keyword. Type { in the text for what is filled in later, such as the copied text or today's date"), "New snippet"], [qsTr("Snippets"), qsTr("All of them with a preview; Enter types one in"), "Snippets"], [qsTr("A snippet's keyword, in any app"), qsTr("Puts the snippet in, once you turn it on in its settings; needs the GNOME extension")], ["Ctrl+P", qsTr("Shows one tag only")], ["Ctrl+K", qsTr("Everything else: edit, duplicate, pin, copy, delete")]],
             tips: [],
             limits: []
         },
@@ -572,7 +572,7 @@ QtObject {
             online: "",
             pictures: [],
             uses: [[qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"], [qsTr("Quick links"), qsTr("All of them with a preview; Enter opens one"), "Quick links"], [qsTr("A link with a blank, such as {repo}"), qsTr("Takes the text you have selected, or asks for it")], ["Ctrl+P", qsTr("Shows one tag only")], ["Ctrl+K", qsTr("Everything else: edit, duplicate, copy the link, open with another app, delete")]],
-            tips: [qsTr("Each link can have an alias and a hotkey, in its list below.")],
+            tips: [qsTr("Each link can have an alias and a hotkey, under Your quick links.")],
             limits: []
         },
         {
@@ -618,7 +618,7 @@ QtObject {
             needs: qsTr("The GNOME extension, to keep the window over others, if you turn that on"),
             online: "",
             pictures: [],
-            uses: [[qsTr("Show or hide notes"), qsTr("Opens the window with the last note. Give it keys below to have it at hand"), "Show or hide notes"], [qsTr("New note"), qsTr("An empty note. It is saved as you type"), "New note"], [qsTr("Today's note"), qsTr("One note for each day"), "Today's note"], [qsTr("Search notes"), qsTr("Words in the title or the text"), "Search notes"], [qsTr("Selected text, then Add to a note"), qsTr("Puts the selected or copied text at the end of a note"), "Add to a note"], ["Ctrl+P", qsTr("All pages: search, open, rename, delete. Pages can hold other pages")], ["Ctrl+Shift+N", qsTr("A new page of a type: to-do, Markdown, plain text, code, JSON or a template")], ["Ctrl+O, Ctrl+S", qsTr("Opens and saves any text file. Dropping a file on the window opens it too")], ["Ctrl+F, Ctrl+H", qsTr("Finds, and replaces")], ["F11", qsTr("The full window, or the small one over the others")], ["Ctrl+1 … Ctrl+9", qsTr("Opens a pinned note. Ctrl+Shift+P pins one")], ["/", qsTr("Headings, lists, tasks, boxes, tables, code, pictures, dates and reminders")], ["Ctrl+B, Ctrl+I, Ctrl+L", qsTr("Bold, italic, a link. Ctrl+K lists the others with their keys")], ["Ctrl+Enter", qsTr("Ticks a task, or makes the line one")], ["Alt+Up, Alt+Down", qsTr("Moves the line")]],
+            uses: [[qsTr("Show or hide notes"), qsTr("Opens the window with the last note. Give it keys under Commands to have it at hand"), "Show or hide notes"], [qsTr("New note"), qsTr("An empty note. It is saved as you type"), "New note"], [qsTr("Today's note"), qsTr("One note for each day"), "Today's note"], [qsTr("Search notes"), qsTr("Words in the title or the text"), "Search notes"], [qsTr("Selected text, then Add to a note"), qsTr("Puts the selected or copied text at the end of a note"), "Add to a note"], ["Ctrl+P", qsTr("All pages: search, open, rename, delete. Pages can hold other pages")], ["Ctrl+Shift+N", qsTr("A new page of a type: to-do, Markdown, plain text, code, JSON or a template")], ["Ctrl+O, Ctrl+S", qsTr("Opens and saves any text file. Dropping a file on the window opens it too")], ["Ctrl+F, Ctrl+H", qsTr("Finds, and replaces")], ["F11", qsTr("The full window, or the small one over the others")], ["Ctrl+1 … Ctrl+9", qsTr("Opens a pinned note. Ctrl+Shift+P pins one")], ["/", qsTr("Headings, lists, tasks, boxes, tables, code, pictures, dates and reminders")], ["Ctrl+B, Ctrl+I, Ctrl+L", qsTr("Bold, italic, a link. Ctrl+K lists the others with their keys")], ["Ctrl+Enter", qsTr("Ticks a task, or makes the line one")], ["Alt+Up, Alt+Down", qsTr("Moves the line")]],
             tips: [qsTr("Notes are ordinary .md files, so other editors and your own backup or sync can use them."), qsTr("Type [[ to link to a page. When you rename one, Daylayer offers to change the links to it."), qsTr("Files from other folders save themselves too. If another program changed one meanwhile, Daylayer asks which text to keep."), qsTr("If another program changes a note while you type in it, both versions are kept."), qsTr("Without the GNOME extension, press Alt+Space in the window and choose Always on Top.")],
             limits: [qsTr("Printing is not possible yet.")]
         },
@@ -634,7 +634,7 @@ QtObject {
             needs: qsTr("The program bubblewrap (bwrap), for the sandbox that extensions run in"),
             online: qsTr("The store's list is downloaded when you open this page, and a package when you install it. An extension uses the network only if its page says so."),
             pictures: [],
-            uses: [[qsTr("Extension store"), qsTr("This page"), "Extension store"], [qsTr("The name of an extension's command"), qsTr("Opens it in the palette. Its program runs only while you use it")], ["daylayer extension new my-extension", qsTr("In a terminal: a folder to start your own from. Then Load a folder below")]],
+            uses: [[qsTr("Extension store"), qsTr("This page"), "Extension store"], [qsTr("The name of an extension's command"), qsTr("Opens it in the palette. Its program runs only while you use it")], ["daylayer extension new my-extension", qsTr("In a terminal: a folder to start your own from. Then Load a folder on its page")]],
             tips: [qsTr("An extension sees only the folders that its page names, and nothing of your other apps."), qsTr("Your own cards can come from extensions: choose them on the Palette cards page.")],
             limits: [qsTr("The store is not open yet. Extensions work from a folder on your computer.")]
         }

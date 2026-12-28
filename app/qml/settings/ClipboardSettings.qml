@@ -102,6 +102,9 @@ Column {
         }
     }
 
+    SectionHeader {
+        text: qsTr("What is kept")
+    }
     Card {
         width: parent.width
 
@@ -158,45 +161,6 @@ Column {
                 }
             }
             SettingRow {
-                title: qsTr("Text recognition")
-                description: Preferences.readerEnabled ? qsTr("Find copied pictures by the words in them. Reads them, and your screenshots, on this computer, and keeps the text in a file only you can read. Turning it off deletes the file.") : qsTr("Turn on the feature Read text and codes first.")
-
-                Toggle {
-                    enabled: Preferences.readerEnabled
-                    checked: Preferences.readerIndex && enabled
-                    label: qsTr("Text recognition")
-                    onToggled: value => {
-                        Preferences.readerIndex = value;
-                        if (value)
-                            LocalTools.readPictures();
-                        else
-                            LocalTools.forgetPictures();
-                    }
-                }
-            }
-            SettingRow {
-                title: qsTr("Disabled apps")
-                description: qsTr("What you copy in these apps is not kept, such as in your password manager. Needs Daylayer's GNOME extension, which says where a copy came from.")
-            }
-            AppField {
-                width: parent.width
-                label: qsTr("Disabled apps")
-                text: Preferences.clipboardIgnoredApps
-                onEdited: text => Preferences.clipboardIgnoredApps = text
-            }
-        }
-    }
-    SectionHeader {
-        text: qsTr("Advanced")
-    }
-    Card {
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
-            SettingRow {
                 title: qsTr("Clips kept")
                 description: qsTr("The oldest go when there are more. Pinned clips stay.")
 
@@ -239,6 +203,57 @@ Column {
                         onClicked: ClipboardVault.startAnew()
                     }
                 }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Search")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Text recognition")
+                description: Preferences.readerEnabled ? qsTr("Find copied pictures by the words in them. Reads them, and your screenshots, on this computer, and keeps the text in a file only you can read. Turning it off deletes the file.") : qsTr("Turn on the feature Read text and codes first.")
+
+                Toggle {
+                    enabled: Preferences.readerEnabled
+                    checked: Preferences.readerIndex && enabled
+                    label: qsTr("Text recognition")
+                    onToggled: value => {
+                        Preferences.readerIndex = value;
+                        if (value)
+                            LocalTools.readPictures();
+                        else
+                            LocalTools.forgetPictures();
+                    }
+                }
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Privacy")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Disabled apps")
+                description: qsTr("What you copy in these apps is not kept, such as in your password manager. Needs Daylayer's GNOME extension, which says where a copy came from.")
+            }
+            AppField {
+                width: parent.width
+                label: qsTr("Disabled apps")
+                text: Preferences.clipboardIgnoredApps
+                onEdited: text => Preferences.clipboardIgnoredApps = text
             }
             SettingRow {
                 title: qsTr("Forget everything")

@@ -14,6 +14,9 @@ Column {
 
     spacing: Tokens.padMedium
 
+    SectionHeader {
+        text: qsTr("Where to search")
+    }
     Card {
         width: parent.width
 
@@ -42,15 +45,28 @@ Column {
                 }
             }
             SettingRow {
-                title: qsTr("Hidden files")
-                description: qsTr("Also find files and folders whose name starts with a dot, such as .config. They come after the others.")
-
-                Toggle {
-                    checked: Preferences.filesHidden
-                    label: qsTr("Hidden files")
-                    onToggled: value => Preferences.filesHidden = value
-                }
+                title: qsTr("Also search")
+                description: qsTr("More folders, such as one on the network. Folders inside your home folder are searched already.")
             }
+            LineList {
+                width: parent.width
+                backend: page.backend
+                label: qsTr("Also search")
+                text: Preferences.filesAlsoSearch
+                onEdited: text => Preferences.filesAlsoSearch = text
+            }
+        }
+    }
+    SectionHeader {
+        text: qsTr("What to find")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Search inside files")
                 description: page.hasIndex ? qsTr("Search files also lists documents that have your words in them, below those found by name. From GNOME's own index, which reads the folders you chose in GNOME Settings, Search.") : qsTr("Not available: GNOME's index (localsearch) is not installed.")
@@ -63,15 +79,14 @@ Column {
                 }
             }
             SettingRow {
-                title: qsTr("Also search")
-                description: qsTr("More folders, such as one on the network. Folders inside your home folder are searched already.")
-            }
-            LineList {
-                width: parent.width
-                backend: page.backend
-                label: qsTr("Also search")
-                text: Preferences.filesAlsoSearch
-                onEdited: text => Preferences.filesAlsoSearch = text
+                title: qsTr("Hidden files")
+                description: qsTr("Also find files and folders whose name starts with a dot, such as .config. They come after the others.")
+
+                Toggle {
+                    checked: Preferences.filesHidden
+                    label: qsTr("Hidden files")
+                    onToggled: value => Preferences.filesHidden = value
+                }
             }
             SettingRow {
                 title: qsTr("Leave out system and build files")
@@ -95,6 +110,18 @@ Column {
                 text: Preferences.filesAlsoLeftOut
                 onEdited: text => Preferences.filesAlsoLeftOut = text
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Reset")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Start again")
                 description: resetButton.sure ? qsTr("Your folders and the names you left out above go. Press again if you are sure.") : qsTr("Sets everything on this page as it was at first. The ignore files stay.")

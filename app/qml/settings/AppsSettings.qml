@@ -34,6 +34,9 @@ Column {
 
     spacing: Tokens.padMedium
 
+    SectionHeader {
+        text: qsTr("Hotkeys")
+    }
     Card {
         width: parent.width
 
@@ -188,6 +191,7 @@ Column {
         width: parent.width
         backend: page.backend
         titled: true
+        most: 8
         commands: page.all.filter(app => app.title.toLowerCase().includes(filter.text.trim().toLowerCase()))
         onChanged: page.all = page.backend.installedApps()
     }

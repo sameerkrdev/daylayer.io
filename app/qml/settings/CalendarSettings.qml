@@ -57,6 +57,9 @@ Column {
         onTriggered: page.backend.calendar.refresh()
     }
 
+    SectionHeader {
+        text: qsTr("Your calendars")
+    }
     Card {
         width: parent.width
 
@@ -125,6 +128,9 @@ Column {
             }
         }
     }
+    SectionHeader {
+        text: qsTr("Next meeting")
+    }
     Card {
         width: parent.width
 
@@ -132,6 +138,22 @@ Column {
             width: parent.width
             spacing: Tokens.padMedium
 
+            SettingRow {
+                title: qsTr("Remind me")
+                description: qsTr("A notification with a Join button before each meeting. GNOME may already remind you of its own.")
+
+                PickList {
+                    title: qsTr("Remind me")
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("Never")
+                        }
+                    ].concat(page.minutes([1, 2, 5, 10, 15, 30], Preferences.calendarRemind, qsTr("%1 before")))
+                    current: String(Preferences.calendarRemind)
+                    onChosen: value => Preferences.calendarRemind = Number(value)
+                }
+            }
             SettingRow {
                 title: qsTr("Show a meeting on top of the palette")
                 description: qsTr("While nothing is typed, with a Join button.")
@@ -158,22 +180,6 @@ Column {
                     options: page.minutes([2, 5, 10, 15, 30], Preferences.calendarAfter, qsTr("%1 after"))
                     current: String(Preferences.calendarAfter)
                     onChosen: value => Preferences.calendarAfter = Number(value)
-                }
-            }
-            SettingRow {
-                title: qsTr("Remind me")
-                description: qsTr("A notification with a Join button before each meeting. GNOME may already remind you of its own.")
-
-                PickList {
-                    title: qsTr("Remind me")
-                    options: [
-                        {
-                            value: "0",
-                            label: qsTr("Never")
-                        }
-                    ].concat(page.minutes([1, 2, 5, 10, 15, 30], Preferences.calendarRemind, qsTr("%1 before")))
-                    current: String(Preferences.calendarRemind)
-                    onChosen: value => Preferences.calendarRemind = Number(value)
                 }
             }
             SettingRow {
@@ -211,6 +217,18 @@ Column {
                     onToggled: value => Preferences.calendarInBarTitle = value
                 }
             }
+        }
+    }
+    SectionHeader {
+        text: qsTr("Which events count")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
             SettingRow {
                 title: qsTr("Only meetings with a call")
                 description: qsTr("On top of the palette, on the card and in reminders. My schedule lists them all.")
