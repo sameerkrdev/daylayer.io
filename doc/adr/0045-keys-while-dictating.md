@@ -1,6 +1,6 @@
 # 0045 — Enter and Escape while a dictation listens
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer, 2026-12-28)
 - **Date:** 2026-12-28
 - **Deciders:** the maintainer
 
@@ -30,4 +30,4 @@ A past dictation that the user picks in "Past dictations" is typed as an answer 
 - While it listens, Enter and Escape do nothing in the app in front. Who needs them there chooses Ctrl with them, or none.
 - Without the companion, or with one from before this change, the keys do nothing. Without it the pill always shows its buttons. An older companion is not noticed: the buttons then show under the pointer only, until the next login.
 - Holding a key to talk stays left out: it needs to see when a key is let go.
-- Not run on a desktop yet.
+- Run in a private GNOME on 2026-12-29, with a synthetic voice and GNOME Text Editor: Enter finished without a new line, Escape cancelled, and both worked in the app again afterwards. Not run with a real microphone, nor with Ctrl.

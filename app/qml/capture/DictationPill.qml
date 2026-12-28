@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Dictation's pill, at the foot of the screen: how loud it is, and under the pointer, in the last
 // minute or where no keys end it, also for how long it has listened and the buttons to finish and
-// to cancel; then that it is written down, or what went wrong. A window like RecordingBar's, in the
+// to cancel; then that it is written down, or what went wrong. Over that the last words so far. A window like RecordingBar's, in the
 // same process. It never takes the keyboard from the app that gets the text.
 pragma ComponentBehavior: Bound
 
@@ -16,6 +16,7 @@ Window {
     readonly property int seconds: backend.options.seconds ?? 0
     readonly property int limit: 20 * 60 // As kLongest in app/dictation/dictation.cpp.
     readonly property bool open: hover.hovered || limit - seconds <= 60 || !backend.options.keys
+    readonly property string words: problem ? "" : backend.options.text ?? ""
     readonly property rect area: Qt.rect(pill.x, pill.y, pill.width, pill.height)
     // The latest levels, the newest at the right.
     property var levels: Array(24).fill(0)
@@ -42,18 +43,50 @@ Window {
     Pill {
         id: pill
 
-        height: 34
-        width: row.implicitWidth + 2 * (root.open ? Tokens.padSmall : Tokens.padMedium)
+        height: 34 + (live.visible ? live.height + Tokens.padMedium : 0)
+        width: live.visible ? Math.min(460, root.width - 2 * Tokens.padLarge) : row.implicitWidth + 2 * (root.open ? Tokens.padSmall : Tokens.padMedium)
+        radius: 17
         x: (root.width - width) / 2
         y: root.height - height - 3 * Tokens.padLarge
 
         HoverHandler {
             id: hover
         }
+        // The last two lines; earlier ones move out at the top.
+        Item {
+            id: live
+
+            visible: root.words !== ""
+            x: Tokens.padMedium
+            y: Tokens.padMedium
+            width: parent.width - 2 * x
+            height: Math.min(spoken.implicitHeight, 2 * metrics.height)
+            clip: true
+
+            FontMetrics {
+                id: metrics
+
+                font: spoken.font
+            }
+            Text {
+                id: spoken
+
+                anchors.bottom: parent.bottom
+                width: parent.width
+                text: root.words
+                color: Tokens.text
+                font.pointSize: Tokens.textBody
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                Accessible.role: Accessible.StaticText
+                Accessible.name: text
+            }
+        }
         Row {
             id: row
 
-            anchors.centerIn: parent
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: pill.height - 17 - height / 2
             spacing: Tokens.padSmall
 
             Icon {

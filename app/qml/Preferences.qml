@@ -226,6 +226,7 @@ Settings {
     property bool dictationLowerMedia: false // Goes before pausing.
     property string dictationKeys: "enter" // What finishes and cancels while it listens: enter (and Esc), control (Ctrl with them) or none.
     property bool dictationSounds: false
+    property bool dictationLive: true // The words in the pill while the user still speaks.
 
     // Windows (settings/WindowsSettings.qml).
     property int windowsGap: 0 // Pixels around and between tiled windows.

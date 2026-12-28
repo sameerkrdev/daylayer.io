@@ -296,6 +296,7 @@ void Launcher::showPill() {
     state.options = {{u"source"_s, u"dictate"_s},
                      {u"level"_s, m_dictation.level()},
                      {u"seconds"_s, m_dictation.seconds()},
+                     {u"text"_s, m_dictation.liveText()},
                      // Whether Enter and Esc work; otherwise the pill always shows its buttons.
                      {u"keys"_s, m_keysTaken ? preferences::dictationKeys() : QString()}};
     m_pill.show(state);

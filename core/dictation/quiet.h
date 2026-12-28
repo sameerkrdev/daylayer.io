@@ -42,6 +42,8 @@ struct Restored {
 [[nodiscard]] QString quietedText(const QList<Quieted>& list);
 [[nodiscard]] QList<Quieted> quietedIn(const QString& text);
 
+// 16-bit samples of one channel as a WAV file.
+[[nodiscard]] QByteArray waveFile(QByteArrayView samples, quint32 rate);
 // Two short soft tones as a WAV file, going up at the start and down at the end.
 [[nodiscard]] QByteArray dictationSound(bool start);
 

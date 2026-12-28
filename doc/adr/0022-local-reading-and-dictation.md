@@ -29,7 +29,7 @@ The programs, `tesseract`, `zbarimg`, `whisper-cli` or `whisper`, and `pw-record
 
 - Looked up when needed, started with an argument list, never bundled, linked or installed by Daylayer. When one is missing, Daylayer says so and shows the command that installs it, to copy.
 - Pictures go to them through a pipe. No file is made.
-- The recording is a file in `/run/user/<id>/daylayer-dictation`, a folder only the user can open. It is deleted when it is written down, cancelled or fails, and at the next start if Daylayer crashed. `pw-record` ends when Daylayer does.
+- The recording is a file in `/run/user/<id>/daylayer-dictation`, a folder only the user can open. It is deleted when it is written down, cancelled or fails, and at the next start if Daylayer crashed. Since 2026-12-29 a copy of its last 14 seconds is there too while the user speaks, for the words in the pill; it goes with it. Those words are only shown, never typed. `pw-record` ends when Daylayer does.
 - A speech model is downloaded only when the user presses the button that shows its size, from where its makers publish it (huggingface.co for whisper.cpp, openaipublic.azureedge.net for OpenAI's `whisper`). The address, size and SHA-256 are fixed in `core/dictation/dictation.cpp`; a file that differs is deleted. OpenAI's `whisper` runs only with a model that is already there, so it never downloads one by itself.
 
 Rule 2 gets one more exception, for typing dictated text:

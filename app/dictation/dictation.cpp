@@ -36,6 +36,10 @@ constexpr qint64 kHeader = 44;    // Of a WAV file.
 constexpr qint64 kChunk = 16000 * 2 / 10; // Bytes of a tenth of a second.
 constexpr double kSilence = 0.08;         // About -55 dB: the microphone is muted, or not there.
 constexpr qint64 kMsPerSecond = 1000;
+constexpr quint32 kRate = 16000;                // Samples a second.
+constexpr qint64 kLiveStep = qint64{2} * kRate; // New bytes before another look: a second.
+constexpr qint64 kLiveLongest = 14 * kLiveStep; // Bytes; Whisper gets 15 seconds at the most.
+constexpr auto kLiveTime = 20s;                 // A look that takes longer helps nobody.
 
 QString folder() {
     const QString runtime = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
@@ -44,6 +48,22 @@ QString folder() {
 
 QString soundFile() {
     return folder() + u"/speech.wav"_s;
+}
+
+void stop(QPointer<QProcess>& running, QObject* owner) {
+    if (QProcess* process = running; process != nullptr) {
+        running.clear();
+        process->disconnect(owner);
+        process->kill();
+        process->deleteLater();
+    }
+}
+
+QString tidied(const QString& text) {
+    return preferences::dictationTidy()
+               ? core::tidySpeech(text, preferences::dictationLanguage(),
+                                  core::vocabulary(preferences::dictationVocabulary()))
+               : core::plainSpeech(text);
 }
 
 } // namespace
@@ -55,9 +75,11 @@ Dictation::Dictation(QObject* parent) : QObject(parent) {
 }
 
 Dictation::~Dictation() {
-    if (m_process != nullptr) {
-        m_process->disconnect(this);
-        delete m_process;
+    for (const QProcess* process : {m_process.data(), m_live.data()}) {
+        if (process != nullptr) {
+            QObject::disconnect(process, nullptr, this, nullptr);
+            delete process;
+        }
     }
     if (m_state != State::Idle) {
         QDir(folder()).removeRecursively();
@@ -95,6 +117,9 @@ void Dictation::start(const Use& use) {
     m_state = State::Recording;
     m_level = 0;
     m_loudest = 0;
+    m_liveText.clear();
+    m_liveEnd = kHeader;
+    m_liveLevel = 0;
     ++m_run;
     m_time.start();
     const QStringList wanted = preferences::dictationMicrophones();
@@ -162,6 +187,7 @@ void Dictation::measure() {
         file.seek(std::max(kHeader, end - kChunk));
         m_level = core::soundLevel(file.read(kChunk));
         m_loudest = std::max(m_loudest, m_level);
+        m_liveLevel = std::max(m_liveLevel, m_level);
     }
 }
 
@@ -171,7 +197,59 @@ void Dictation::listen() {
         finish();
         return;
     }
+    preview();
     emit changed();
+}
+
+void Dictation::preview() {
+    // In silence Whisper makes words up.
+    if (m_live != nullptr || m_liveLevel < kSilence || !preferences::dictationLive()) {
+        return;
+    }
+    QFile sound(soundFile());
+    if (!sound.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    const qint64 end = sound.size() - (sound.size() % 2);
+    if (end - m_liveEnd < kLiveStep) {
+        return;
+    }
+    m_liveEnd = end;
+    m_liveLevel = 0;
+    // OpenAI's `whisper` needs many seconds only to start.
+    const QString model =
+        SpeechModels::found() == core::SpeechProgram::WhisperCpp
+            ? SpeechModels::pathOf(core::SpeechProgram::WhisperCpp, preferences::dictationModel())
+            : QString();
+    const QString part = folder() + u"/live.wav"_s;
+    QFile file(part);
+    if (model.isEmpty() || !file.open(QIODevice::WriteOnly)) {
+        return;
+    }
+    const qint64 from = std::max(kHeader, end - kLiveLongest);
+    sound.seek(from);
+    file.write(core::waveFile(sound.read(end - from), kRate));
+    file.close();
+    const core::Transcription what{.model = model,
+                                   .sound = part,
+                                   .folder = folder(),
+                                   .language = preferences::dictationLanguage(),
+                                   .words = preferences::dictationVocabulary(),
+                                   .live = true};
+    m_live = runProgram({.command = QStringList{u"whisper-cli"_s} +
+                                    core::speechArguments(core::SpeechProgram::WhisperCpp, what),
+                         .input = {},
+                         .limit = kLiveTime},
+                        this, [this](const ProgramResult& result) {
+                            m_live.clear();
+                            // Without an answer the words from before stay; the whole is written
+                            // down in the end.
+                            if (const QString text = tidied(QString::fromUtf8(result.output));
+                                result.ok && !text.isEmpty()) {
+                                m_liveText = text;
+                                emit changed();
+                            }
+                        });
 }
 
 void Dictation::finish() {
@@ -179,6 +257,7 @@ void Dictation::finish() {
         return;
     }
     m_listening.stop();
+    stop(m_live, this); // The whole goes to Whisper now.
     m_spoken = seconds();
     m_state = State::Transcribing;
     measure(); // The end of it; all there is of a very short one.
@@ -229,12 +308,8 @@ void Dictation::transcribe() {
 }
 
 void Dictation::written(const QString& text) {
-    const QString tidied =
-        preferences::dictationTidy()
-            ? core::tidySpeech(text, preferences::dictationLanguage(),
-                               core::vocabulary(preferences::dictationVocabulary()))
-            : core::plainSpeech(text);
-    if (tidied.isEmpty()) {
+    const QString words = tidied(text);
+    if (words.isEmpty()) {
         fail(tr("No words were heard."));
         return;
     }
@@ -247,9 +322,9 @@ void Dictation::written(const QString& text) {
         taker(result);
     };
     if (m_rewriter) {
-        m_rewriter(tidied, use);
+        m_rewriter(words, use);
     } else {
-        use(tidied);
+        use(words);
     }
 }
 
@@ -261,12 +336,9 @@ void Dictation::cancel() {
 
 void Dictation::end() {
     m_listening.stop();
-    if (QProcess* process = m_process; process != nullptr) {
-        m_process.clear();
-        process->disconnect(this);
-        process->kill();
-        process->deleteLater();
-    }
+    stop(m_process, this);
+    stop(m_live, this);
+    m_liveText.clear();
     QDir(folder()).removeRecursively();
     m_state = State::Idle;
     m_level = 0;

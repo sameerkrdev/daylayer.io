@@ -116,6 +116,46 @@ private slots:
         QVERIFY(!QFile::exists(soundFolder())); // The sound is gone.
     }
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void showsTheWordsMeanwhile() {
+        const StubPrograms fresh;
+        fresh.add(u"pw-record"_s, kLoud);
+        // Quick looks say something else than the whole.
+        fresh.add(u"whisper-cli"_s, "case \"$*\" in *live.wav*--audio-ctx*) echo ' um, so far';; "
+                                    "*) echo 'the whole';; esac\n");
+        Dictation dictation;
+        QString text;
+        dictation.start([&text](const QString& result) { text = result; });
+        QTRY_COMPARE(dictation.liveText(), u"So far"_s);
+        QCOMPARE(dictation.state(), State::Recording);
+        QVERIFY(text.isEmpty());
+        dictation.finish();
+        QTRY_COMPARE(text, u"The whole"_s);
+        QVERIFY(dictation.liveText().isEmpty());
+
+        set(u"dictationLive"_s, false);
+        dictation.start([](const QString&) {});
+        QTRY_VERIFY(dictation.level() > 0);
+        QTest::qWait(400);
+        QVERIFY(!QFile::exists(soundFolder() + u"/live.wav"_s));
+        dictation.cancel();
+        QSettings().remove(u"preferences/dictationLive"_s);
+    }
+    // A slow look must not hold up the end, nor bring words back after it.
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void finishesDuringALook() {
+        const StubPrograms fresh;
+        fresh.add(u"pw-record"_s, kLoud);
+        fresh.add(u"whisper-cli"_s,
+                  "case \"$*\" in *live.wav*) exec sleep 5;; *) echo 'the whole';; esac\n");
+        Dictation dictation;
+        QString text;
+        dictation.start([&text](const QString& result) { text = result; });
+        QTRY_VERIFY(QFile::exists(soundFolder() + u"/live.wav"_s));
+        dictation.finish();
+        QTRY_COMPARE_WITH_TIMEOUT(text, u"The whole"_s, 3000);
+        QVERIFY(!QFile::exists(soundFolder()));
+    }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void rewrites() {
         const StubPrograms fresh;
         fresh.add(u"pw-record"_s, kLoud);

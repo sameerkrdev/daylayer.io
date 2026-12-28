@@ -76,6 +76,11 @@ QStringList speechArguments(SpeechProgram program, const Transcription& what) {
     if (program == SpeechProgram::WhisperCpp) {
         result << u"--model"_s << what.model << u"--file"_s << what.sound << u"--language"_s
                << what.language << u"--no-timestamps"_s << u"--no-prints"_s;
+        if (what.live) {
+            // Half of the 30 seconds it would look at (50 steps a second), and only one guess.
+            result << u"--audio-ctx"_s << u"768"_s << u"--beam-size"_s << u"1"_s << u"--best-of"_s
+                   << u"1"_s << u"--no-fallback"_s;
+        }
         if (!prompt.isEmpty()) {
             result << u"--prompt"_s << prompt;
         }

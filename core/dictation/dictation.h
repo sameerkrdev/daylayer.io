@@ -33,6 +33,8 @@ struct Transcription {
     QString folder;   // Where `whisper` may write its answer.
     QString language; // "en", or "auto".
     QString words;    // The user's vocabulary, one word or name per line.
+    // A quick look at up to 15 seconds, while the user still speaks; whisper-cli only.
+    bool live = false;
 };
 // Arguments for the program. whisper-cli answers on its standard output; whisper writes a .txt file
 // with the sound file's name into `folder`.

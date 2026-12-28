@@ -108,24 +108,32 @@ QList<Quieted> quietedIn(const QString& text) {
     return list;
 }
 
+QByteArray waveFile(QByteArrayView samples, quint32 rate) {
+    const auto bytes = static_cast<quint32>(samples.size());
+    QByteArray file;
+    QDataStream out(&file, QIODevice::WriteOnly);
+    out.setByteOrder(QDataStream::LittleEndian);
+    out.writeRawData("RIFF", 4);
+    out << (36 + bytes);
+    out.writeRawData("WAVEfmt ", 8);
+    // 16 bytes that follow, PCM, one channel, bytes a second, bytes and bits of a sample.
+    out << quint32{16} << quint16{1} << quint16{1} << rate << (2 * rate) << quint16{2}
+        << quint16{16};
+    out.writeRawData("data", 4);
+    out << bytes;
+    file.append(samples);
+    return file;
+}
+
 QByteArray dictationSound(bool start) {
     constexpr quint32 kRate = 48'000;
     constexpr int kTone = 3'840; // Samples: 80 ms.
     constexpr double kLow = 587.33;
     constexpr double kHigh = 880.0;
     constexpr double kLoudness = 4'000; // Of 32767: soft.
-    constexpr quint32 kBytes = 2 * 2 * kTone;
-    QByteArray sound;
-    QDataStream out(&sound, QIODevice::WriteOnly);
+    QByteArray samples;
+    QDataStream out(&samples, QIODevice::WriteOnly);
     out.setByteOrder(QDataStream::LittleEndian);
-    out.writeRawData("RIFF", 4);
-    out << (36 + kBytes);
-    out.writeRawData("WAVEfmt ", 8);
-    // 16 bytes that follow, PCM, one channel, bytes a second, bytes and bits of a sample.
-    out << quint32{16} << quint16{1} << quint16{1} << kRate << (2 * kRate) << quint16{2}
-        << quint16{16};
-    out.writeRawData("data", 4);
-    out << kBytes;
     for (const double tone : {start ? kLow : kHigh, start ? kHigh : kLow}) {
         for (int i = 0; i < kTone; ++i) {
             // It swells and fades, so that it does not click.
@@ -134,7 +142,7 @@ QByteArray dictationSound(bool start) {
             out << static_cast<qint16>(std::lround(kLoudness * swell * wave));
         }
     }
-    return sound;
+    return waveFile(samples, kRate);
 }
 
 } // namespace daylayer::core

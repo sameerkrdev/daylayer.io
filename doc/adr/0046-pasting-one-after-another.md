@@ -1,6 +1,6 @@
 # 0046 — Pasting one after another
 
-- **Status:** Proposed
+- **Status:** Accepted (by the maintainer, 2026-12-28)
 - **Date:** 2026-12-28
 - **Deciders:** the maintainer
 - **Amends:** [ADR 0041](0041-pressing-paste.md)

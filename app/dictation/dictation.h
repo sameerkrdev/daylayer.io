@@ -46,6 +46,8 @@ public:
 
     [[nodiscard]] State state() const { return m_state; }
     [[nodiscard]] double level() const { return m_level; } // 0 to 1.
+    // The last words so far, while it listens (AI-224); they may still change.
+    [[nodiscard]] QString liveText() const { return m_liveText; }
     [[nodiscard]] int seconds() const;
     [[nodiscard]] int spokenSeconds() const { return m_spoken; } // Of the last recording.
 
@@ -59,6 +61,7 @@ private:
     void record(const QString& microphone);
     void listen();
     void measure(); // How loud the last tenth of a second was.
+    void preview(); // Writes down the last seconds, for liveText().
     void transcribe();
     void written(const QString& text);
     // Back to idle, without the file.
@@ -69,6 +72,10 @@ private:
     Use m_use;
     Rewriter m_rewriter;
     QPointer<QProcess> m_process; // pw-record, then Whisper.
+    QPointer<QProcess> m_live;    // Whisper, for liveText().
+    QString m_liveText;
+    qint64 m_liveEnd = 0;   // The size of the file that liveText() was made from.
+    double m_liveLevel = 0; // The loudest since then.
     QTimer m_listening;
     QElapsedTimer m_time;
     double m_level = 0;

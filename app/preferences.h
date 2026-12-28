@@ -586,6 +586,10 @@ inline bool dictationLowerMedia() {
 inline QString dictationKeys() {
     return value("dictationKeys", QStringLiteral("enter")).toString();
 }
+// Shows the words while the user still speaks (AI-224).
+inline bool dictationLive() {
+    return value("dictationLive", true).toBool();
+}
 inline bool dictationSounds() {
     return value("dictationSounds", false).toBool();
 }
