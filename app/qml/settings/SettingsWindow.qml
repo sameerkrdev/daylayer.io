@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Settings window, laid out as Raycast's: the search and the pages at the left, Daylayer's own
-// first and then one per feature (ExtensionCatalog) by name. The welcome tour covers it on the
-// first start.
+// first and then one per feature, grouped as in ExtensionCatalog. The welcome tour covers it on
+// the first start.
 // Preferences are read and written through the Preferences singleton; `backend` does what QML
 // cannot (desktop shortcuts, folder chooser, run at login, opening the palette).
 pragma ComponentBehavior: Bound
@@ -162,13 +162,11 @@ Window {
             words: qsTr("schedule prompt cron daily")
         }
     ]
-    readonly property var features: [...ExtensionCatalog.all].sort((a, b) => a.name.localeCompare(b.name))
     // Those from the store and the user's own folders; their pages are "extension:" and the id.
     readonly property var installed: Preferences.extensionsEnabled ? backend.extensions?.installed ?? [] : []
     readonly property var extension: installed.find(one => "extension:" + one.id === page) ?? null
     readonly property string label: feature?.name ?? extension?.name ?? pages.find(one => one.page === page)?.label ?? ""
     property bool managing: false // The dialog of the palette's cards, over their page.
-    property bool about: false // What a feature does and needs, over its page.
 
     title: qsTr("Daylayer Settings")
     width: 1040
@@ -189,7 +187,6 @@ Window {
             visited = [...visited, here(shownPage)].slice(-50);
             ahead = [];
         }
-        about = false;
         shownPage = page;
         message = "";
         clearMarks();
@@ -236,7 +233,7 @@ Window {
 
     // Every page and every setting on them, for the search.
     function searchEntries(): var {
-        const own = pages.concat(features).map(entry => ({
+        const own = pages.concat(ExtensionCatalog.all).map(entry => ({
                     own: true,
                     page: entry.page ?? entry.id,
                     title: entry.label ?? entry.name,
@@ -475,30 +472,41 @@ Window {
 
                     PageItem {}
                 }
-                Item {
-                    width: 1
-                    height: Tokens.padMedium
-                }
                 Repeater {
-                    model: root.features
+                    model: ExtensionCatalog.groups
 
-                    NavItem {
+                    Column {
+                        id: group
+
                         required property var modelData
 
-                        icon: modelData.icon
-                        tint: modelData.tint
-                        label: modelData.name
-                        pill: modelData.beta === true ? qsTr("New") : ""
-                        dimmed: !Preferences[modelData.setting]
-                        current: root.page === modelData.id || root.pages.find(one => one.page === root.page)?.inside === modelData.id
-                        onSelected: root.page = modelData.id
-                        onEntered: root.enter(modelData.id)
+                        width: parent.width
+                        spacing: 2
+
+                        NavHeading {
+                            text: group.modelData.name
+                        }
+                        Repeater {
+                            model: group.modelData.ids.map(id => ExtensionCatalog.find(id))
+
+                            NavItem {
+                                required property var modelData
+
+                                icon: modelData.icon
+                                tint: modelData.tint
+                                label: modelData.name
+                                pill: modelData.beta === true ? qsTr("New") : ""
+                                dimmed: !Preferences[modelData.setting]
+                                current: root.page === modelData.id || root.pages.find(one => one.page === root.page)?.inside === modelData.id
+                                onSelected: root.page = modelData.id
+                                onEntered: root.enter(modelData.id)
+                            }
+                        }
                     }
                 }
-                Item {
+                NavHeading {
                     visible: root.installed.length > 0
-                    width: 1
-                    height: Tokens.padMedium
+                    text: qsTr("Installed extensions")
                 }
                 Repeater {
                     model: root.installed
@@ -521,6 +529,16 @@ Window {
         }
     }
 
+    component NavHeading: Text {
+        leftPadding: Tokens.padSmall
+        topPadding: Tokens.padMedium
+        bottomPadding: Tokens.space
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
+        font.weight: Font.DemiBold
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+    }
     component PageItem: NavItem {
         required property var modelData
 
@@ -549,23 +567,6 @@ Window {
 
             visible: root.page === "shortcuts"
             anchors.verticalCenter: parent.verticalCenter
-        }
-        IconButton {
-            visible: root.feature !== null
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "info"
-            label: qsTr("How to use it and what to know")
-            onActivated: root.about = true
-        }
-        Toggle {
-            visible: root.feature !== null
-            anchors.verticalCenter: parent.verticalCenter
-            checked: root.feature ? Preferences[root.feature.setting] : false
-            label: qsTr("Turn on %1").arg(root.feature?.name ?? "")
-            onToggled: value => {
-                Preferences[root.feature.setting] = value;
-                DesktopExtras.changed(); // Its icon in the top bar.
-            }
         }
     }
 
@@ -648,15 +649,6 @@ Window {
         radius: 2
         color: Tokens.muted
         opacity: 0.6
-    }
-
-    Loader {
-        active: root.about && root.feature !== null
-        sourceComponent: FeatureInfo {
-            entry: root.feature
-            backend: root.backend
-            onClosed: root.about = false
-        }
     }
 
     // A right click on an extension in the sidebar.

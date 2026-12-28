@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The top of the settings window's pages: back and forward, the page's name once its own heading has
-// scrolled away, and at the right what belongs to the page (`content`), such as a feature's switch.
+// scrolled away, and at the right what belongs to the page (`content`), such as a filter.
 pragma ComponentBehavior: Bound
 
 import QtQuick

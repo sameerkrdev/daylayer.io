@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One feature's page, laid out as Raycast's: its tile, name and purpose, its settings
-// (`settingsPage`, if it has any), and its commands. The switch and what to know about it
-// (FeatureInfo) are in the window's top bar. `entry` is an ExtensionCatalog entry.
+// One feature's page: its tile, name, purpose and switch, its settings (`settingsPage`, if it has
+// any), how to use it (FeatureInfo), and its commands. `entry` is an ExtensionCatalog entry.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -20,6 +19,10 @@ Column {
 
     function refresh() {
         commands = on ? backend.commandsOf(entry.id) : [];
+    }
+    function turn(value: bool): void {
+        Preferences[entry.setting] = value;
+        DesktopExtras.changed(); // Its icon in the top bar.
     }
     // Those of the entry's ready keys whose commands have none.
     function readyKeys(): var {
@@ -41,12 +44,24 @@ Column {
         spacing: Tokens.padSmall
         bottomPadding: Tokens.padLarge
 
-        IconTile {
-            anchors.horizontalCenter: parent.horizontalCenter
-            size: 60
-            icon: detail.entry.icon
-            tint: detail.entry.tint
+        Item {
+            width: parent.width
+            height: 60
+
+            IconTile {
+                anchors.horizontalCenter: parent.horizontalCenter
+                size: 60
+                icon: detail.entry.icon
+                tint: detail.entry.tint
+            }
+            Toggle {
+                anchors.right: parent.right
+                checked: detail.on
+                label: qsTr("Turn on %1").arg(detail.entry.name)
+                onToggled: value => detail.turn(value)
+            }
         }
+
         Text {
             width: parent.width
             topPadding: Tokens.space
@@ -67,6 +82,13 @@ Column {
             color: Tokens.muted
             wrapMode: Text.WordWrap
             font.pointSize: Tokens.textBody
+        }
+        TextButton {
+            visible: !detail.on
+            anchors.horizontalCenter: parent.horizontalCenter
+            primary: true
+            text: qsTr("Turn on %1").arg(detail.entry.name)
+            onClicked: detail.turn(true)
         }
     }
 
@@ -137,6 +159,12 @@ Column {
                 shortcut: detail.entry.shortcut ?? ""
             }
         }
+    }
+
+    FeatureInfo {
+        width: parent.width
+        entry: detail.entry
+        backend: detail.backend
     }
 
     Item {
