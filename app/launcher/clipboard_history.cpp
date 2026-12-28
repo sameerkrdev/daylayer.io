@@ -81,6 +81,10 @@ QJsonObject toJson(const Clip& clip) {
     if (clip.files) {
         entry.insert(u"files"_s, true);
     }
+    if (clip.times > 1) {
+        entry.insert(u"times"_s, clip.times);
+    }
+    add(u"first"_s, clip.first.toString(Qt::ISODate));
     add(u"title"_s, clip.title);
     add(u"source"_s, clip.source);
     add(u"html"_s, clip.html);
@@ -104,7 +108,9 @@ Clip clipFrom(const QJsonObject& entry, const QString& folder) {
             .title = entry.value(u"title"_s).toString(),
             .source = entry.value(u"source"_s).toString(),
             .html = entry.value(u"html"_s).toString(),
-            .rtf = entry.value(u"rtf"_s).toString()};
+            .rtf = entry.value(u"rtf"_s).toString(),
+            .times = std::max(1, entry.value(u"times"_s).toInt(1)),
+            .first = QDateTime::fromString(entry.value(u"first"_s).toString(), Qt::ISODate)};
 }
 
 bool makePrivate(const QString& folder) {
@@ -177,9 +183,15 @@ void ClipboardHistory::add(Clip clip) {
             clip.html = same->html;
             clip.rtf = same->rtf;
         }
+        // The palette meets what is copied each time it opens: the same in a row counts once.
+        clip.times = same->times + (same == m_clips.begin() ? 0 : clip.times);
+        clip.first = same->first.isValid() ? same->first : same->copied;
         m_clips.erase(same);
     }
     clip.copied = QDateTime::currentDateTime();
+    if (!clip.first.isValid()) {
+        clip.first = clip.copied;
+    }
     m_clips.prepend(clip);
     prune();
     save();
@@ -222,7 +234,9 @@ void ClipboardHistory::setPinned(const QString& key, bool pinned) {
 void ClipboardHistory::moveToTop(const QString& key) {
     const auto found = std::ranges::find(m_clips, key, &Clip::key);
     if (found != m_clips.end()) {
-        add(Clip(*found));
+        Clip moved = *found;
+        moved.times = 0; // It is no new copy.
+        add(moved);
     }
 }
 
@@ -344,6 +358,28 @@ QString agoText(const QDateTime& when, const QDateTime& now) {
         return tr("%n days ago", days);
     }
     return QLocale().toString(when.date(), QLocale::ShortFormat);
+}
+
+QString dayGroup(const QDateTime& when, const QDateTime& now) {
+    constexpr int kWeek = 7;
+    constexpr int kMonth = 30;
+    const qint64 days = when.date().daysTo(now.date());
+    const char* name = "Older";
+    if (days <= 0) {
+        name = "Today";
+    } else if (days == 1) {
+        name = "Yesterday";
+    } else if (days <= kWeek) {
+        name = "Last 7 days";
+    } else if (days <= kMonth) {
+        name = "Last 30 days";
+    }
+    return QCoreApplication::translate("ClipboardHistory", name);
+}
+
+bool sequenceRestarts(const QDateTime& lastPaste, const QDateTime& newestCopy, const QDateTime& now,
+                      int seconds) {
+    return !lastPaste.isValid() || lastPaste.secsTo(now) > seconds || newestCopy > lastPaste;
 }
 
 QString sizeText(const Clip& clip) {

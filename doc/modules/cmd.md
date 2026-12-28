@@ -101,7 +101,7 @@ One searchable keyboard-first entry point for all modules.
 | CMD-111 | P2 | Quick links: pin to the top of the Quick links page |
 | CMD-112 | P2 | Quick links: preview with the address, blanks, options and tags |
 | CMD-113 | P1 | Quick links: "Fill in its fields..." asks for each blank, with its options as a list |
-| CMD-114 | P1 | Translation window: two texts side by side, language pickers, swap, counts, copy and paste; goes online on Ctrl+Enter only |
+| CMD-114 | P1 | Translation window: the text and its translation below it, language pickers, swap, counts, copy and paste; goes online on Ctrl+Enter only |
 | CMD-115 | P2 | Pairs of languages saved as commands ("Translate English to French") |
 | CMD-116 | P2 | The language of a text guessed on this computer |
 | CMD-117 | P1 | Decimal comma in the calculator, by language or setting, `1,234` staying a thousand |
@@ -149,6 +149,13 @@ One searchable keyboard-first entry point for all modules.
 | CMD-185 | P1 | Settings page "Browser": connect and disconnect, steps to load the extension, what each part may see |
 | CMD-186 | P2 | Packages of the extension for Chromium browsers and Firefox (`scripts/package-browser-extension.mjs`); published nowhere |
 | CMD-187 | P1 | An icon in the panel for single features, each with a small menu: clipboard, notes, monitor, calendar, screenshots, Customise, focus time, AI, widgets. The first four are on where the feature is on; each has a switch on its feature's page |
+| CMD-188 | P1 | Alias and hotkey set in the palette's list of actions, under **Configure...** |
+| CMD-189 | P1 | A card of two halves for an answer: what was asked and what comes out, for sums, money and translations |
+| CMD-190 | P1 | A list at the right of the search that narrows a page (Ctrl+P), such as the types of files |
+| CMD-191 | P1 | Signs at the start of the search ask one feature alone: `>`, `:`, `@`, `??`, `!`, `/`, `~/`, `?` |
+| CMD-192 | P2 | Ready-made aliases, which give way to the user's own |
+| CMD-193 | P2 | Emoji listed for ":" and two letters in the text of a snippet and in the AI chat |
+| CMD-194 | P1 | Translator as a feature of its own: stacked window with Ctrl+S, Ctrl+P, Ctrl+K, primary action, commands made and removed in Settings |
 
 ## User experience and implementation
 

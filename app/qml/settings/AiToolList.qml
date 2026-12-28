@@ -29,12 +29,6 @@ Column {
             required property var modelData
 
             width: list.width
-            icon: ({
-                    reads: "search",
-                    changes: "pen",
-                    sends: "link",
-                    runs: "code"
-                })[modelData.kind]
             title: modelData.title
             description: (modelData.always ? qsTr("Changes something, always allowed") : list.kinds[modelData.kind]) + ".  " + modelData.description
 

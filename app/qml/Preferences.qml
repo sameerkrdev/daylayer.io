@@ -19,7 +19,7 @@ Settings {
     property real interfaceSize: 1 // 1, 1.15 or 1.3.
 
     // Behaviour of the windows.
-    property bool settingsEscapeCloses: false
+    property bool settingsEscapeCloses: true // The notes and the AI chat too.
     property bool confirmDeleting: true
     property string suggestionsDismissed: "" // Suggested keys not wanted, command ids, one per line.
 
@@ -38,7 +38,7 @@ Settings {
     property bool desktopWidgetsLocked: false
 
     // Backups on a schedule (settings/BackupPage.qml).
-    property string backupEvery: "off" // off, daily or weekly
+    property string backupEvery: "off" // off, daily, weekly or monthly
     property string backupFolder: ""
     property int backupKeep: 5
 
@@ -56,9 +56,12 @@ Settings {
     property bool windowsEnabled: false
     property bool lookEnabled: false
     property bool webEnabled: false
+    property bool translateEnabled: false
     property bool aiEnabled: false
     property bool everydayEnabled: false
     property bool emojiEnabled: false
+    property bool snippetsEnabled: false
+    property bool linksEnabled: false
     property bool focusEnabled: false
     property bool browserEnabled: false
     property bool calendarEnabled: false
@@ -116,7 +119,8 @@ Settings {
     property bool filesWholeComputer: false // Not only the home folder and mounted drives.
     property string filesAlsoSearch: "" // More folders to search, one per line.
     property bool filesDrives: true // Mounted drives too.
-    property bool filesHidden: true // Hidden files and folders are found too.
+    property bool filesHidden: false // Hidden files and folders are found too.
+    property bool filesInside: false // Search files looks into documents too, in GNOME's index.
     property string filesSort: "name" // A folder being browsed: name, modified or created.
     property bool paletteBookmarks: false // So are the bookmarks of Chromium-based browsers.
     property bool clipboardKeep: false // Save the history, to be there after a restart.
@@ -125,15 +129,22 @@ Settings {
     // Apps whose copies the history leaves out, one per line, by name or desktop id.
     property string clipboardIgnoredApps: ""
     property string clipboardPrimary: "paste" // What Enter does with a clip: paste or copy.
-    property bool clipboardToTop: false // A clip that is used goes to the top.
-    // Snippets: expand them as their keyword is typed in any app (ADR 0023): off, now, or space
-    // (once a space or punctuation follows); also inside words; and the apps left alone, one per
-    // line, by name or desktop id.
+    property bool clipboardToTop: true // A clip that is used goes to the top.
+    property bool clipboardPlain: false // Clips are pasted without their formatting.
+    // Pasting clips one after another (ADR 0046): it starts anew after so many seconds, and each
+    // text brings a new line.
+    property int sequenceSeconds: 60
+    property bool sequenceNewLine: true
+    // Snippets: expand them as their keyword is typed in any app (ADR 0023): off, now, space
+    // (once a space or punctuation follows) or discard (which is then left out); also inside
+    // words; and the apps left alone, one per line, by name or desktop id.
     property string snippetExpand: "off"
     property bool snippetInWords: false
     property string snippetIgnoredApps: ""
     property string snippetPrimary: "paste" // What Enter does with a snippet: paste or copy.
-    property int emojiColumns: 8 // 6 to 12; fewer are larger.
+    property int emojiColumns: 8 // 6 to 10; fewer are larger.
+    property string emojiPrimary: "paste" // What Enter does with an emoji: paste or copy.
+    property bool linkSelection: true // A quick link takes the selected or copied text.
     property int emojiTone: 0 // The skin tone put on emoji, 1 to 5; 0 for none (yellow).
     property bool paletteHistory: false // The browsers' history can be searched.
     property string paletteSearchWith: "browser" // browser, duckduckgo, google, bing or brave
@@ -143,12 +154,17 @@ Settings {
     property string aiCommandModel: "" // For AI commands without a model of their own.
     property string aiSendKey: "enter" // enter, or control for Ctrl+Enter.
     property real aiZoom: 1 // The size of the text in chats.
+    // What Enter does with a message while an answer is coming: queue, or steer to stop that one.
+    // Ctrl+Enter does the other.
+    property string aiFollowUp: "queue"
+    property bool aiNotify: true // Says when a chat has its answer and nobody looks at it.
+    property bool aiStayAwake: true // The screen stays on while a chat waits for its answer.
     property bool aiOnTop: false // The chat window stays over the others.
     property bool aiHistory: true // AI chats are saved on this computer.
     property int aiNewChatAfter: 5 // Minutes; 0 always starts a new chat, -1 never does.
     property int aiArchiveAfter: 0 // Days until an unused chat goes to the archive; 0 for never.
     property bool aiWrapCode: true // Long lines of code in answers wrap.
-    property string aiEnter: "copy" // What Enter does with an answer in the palette: copy, type or chat.
+    property string aiEnter: "type" // What Enter does with an answer in the palette: type (copy where Daylayer cannot type), copy or chat.
     property string aiTab: "quick" // Where Tab in the palette asks: quick, or chat for the window.
     property bool aiTabHint: true // "Ask AI" with its key beside the search.
     property string paletteBrowser: "" // A .desktop file; empty for the desktop's default.
@@ -164,15 +180,19 @@ Settings {
     property bool translateLive: false // Sends the text while it is typed.
     property bool webIcons: false // Fetches the icons of websites.
     property bool webPreviews: false // And the title and picture of links.
-    property string translateFrom: "en" // ISO 639-1 codes, for "hello in german".
+    property string translateFrom: "auto" // ISO 639-1 codes, or "auto" to guess.
     property string translateTo: "de"
+    property string translatePrimary: "paste" // Or "copy".
+    property bool translateSelection: true // The window opens with the selected text.
 
     // Calendar (settings/CalendarSettings.qml).
     property string calendarsOff: "" // GNOME calendars left out, one id per line.
     property string calendarFiles: "" // .ics files read as well, one per line.
     property int calendarBefore: 10 // Minutes before a meeting is on top; 0 for never.
+    property int calendarAfter: 10 // How long it stays there once it has started.
     property int calendarRemind: 0 // Minutes before it a notification comes; 0 for none.
     property bool calendarInBar: false // The next meeting in GNOME's top bar.
+    property int calendarBarBefore: 480 // Minutes before its start; 0 for when it starts.
     property bool calendarInBarTitle: true
     property bool calendarWholeDays: true
     property bool calendarOnlyCalls: false // On top, on the card and in notifications.
@@ -180,6 +200,8 @@ Settings {
     // The palette's cards (settings/WidgetsSettings.qml): next, media, focus, reminders, weather
     // and clock, in their order.
     property string widgets: "next media focus"
+    property bool widgetsShown: true // Off hides the row for a while, and keeps its cards.
+    property string widgetSizes: "" // "media:2 next:1", how wide a card is beside the others.
     property string widgetWeatherPlace: ""
     property string widgetClockPlace: ""
 
@@ -200,14 +222,23 @@ Settings {
     property string dictationRewriteModel: "" // Empty for the default of AI answers.
     property string dictationInstructions: ""
     property string dictationStyles: "" // "Slack: short and friendly", one app a line.
-    property bool dictationPauseMedia: false
-    property bool dictationLowerMedia: false // Unless it pauses.
+    property bool dictationPauseMedia: true
+    property bool dictationLowerMedia: false // Goes before pausing.
+    property string dictationKeys: "enter" // What finishes and cancels while it listens: enter (and Esc), control (Ctrl with them) or none.
     property bool dictationSounds: false
 
     // Windows (settings/WindowsSettings.qml).
     property int windowsGap: 0 // Pixels around and between tiled windows.
     property bool windowsCycleHalves: true // A half run again becomes 2/3, then 1/3.
-    property bool windowsGapEdges: true // The gap is also at the screen's edges.
+    property bool windowsGapEdges: true // Before windowsScreenGap: the gap is at the edges too.
+    // The gap at the screen's edges; -1 as windowsGapEdges says.
+    property int windowsScreenGap: -1
+    // What a half does when it is run again: "none", "sizes" or "screens"; empty as
+    // windowsCycleHalves says.
+    property string windowsCycling: ""
+    property bool quitAsks: true // "Quit all apps" and "Quit all other apps" ask first.
+    property string quitLeaves: "" // Apps that both leave open, one per line.
+    property bool trashAsks: true
     // Dragging windows (launcher/tiling.h); off until the user turns it on.
     property bool windowsSnapEdges: false
     property bool windowsSnapCtrl: false // Ctrl shows the places of the screen's layout.
@@ -258,6 +289,7 @@ Settings {
     property bool notesWrap: true // Long lines in text and code files.
     property int notesTabWidth: 4
     property bool notesSinkDone: false // Ticked tasks go below the open ones.
+    property bool notesEscapeLeaves: false // Escape leaves the text, and only then closes.
     property int notesZoom: 100 // The text's size, in %.
 
     // Focus time (settings/FocusSettings.qml). Lists of apps have one per line: a name, a .desktop
@@ -277,6 +309,7 @@ Settings {
     property bool browserDictation: false // A dictation style by website.
     property string browserSiteMode: "off" // In focus time: off, block (the list) or allow (only it).
     property string browserSites: "" // One per line.
+    property string browserPrivateSites: "" // Websites that no AI may read, one per line.
 
     // Apps asked to close when unused (settings/AppsSettings.qml): a name per line, and "= 10"
     // for minutes of its own.

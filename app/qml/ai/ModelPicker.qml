@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A list of the models that can answer, with a search field. Each says where the text goes.
+// A list of the models that can answer, by provider, with a search field. Each provider says where
+// the text goes.
 // `extra` rows, [{ref, label, where}], come first, such as "Automatic".
 pragma ComponentBehavior: Bound
 
@@ -72,12 +73,40 @@ Rectangle {
     ListView {
         id: list
 
+        section.property: "group"
+        section.delegate: Item {
+            id: group
+
+            required property string section
+
+            width: ListView.view.width
+            height: section === "" ? 0 : 30
+            Accessible.role: Accessible.Heading
+            Accessible.name: section
+
+            Text {
+                x: Tokens.padSmall
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Tokens.space
+                width: parent.width - 2 * x
+                text: group.section
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                font.weight: Font.Medium
+            }
+        }
+
         x: Tokens.space
         y: 41 + Tokens.space
         width: parent.width - 2 * x
         height: parent.height - y - Tokens.space
         clip: true
-        model: picker.found
+        // The provider and where it goes are the heading; a row of `extra` has none.
+        model: picker.found.map(entry => Object.assign({
+                group: entry.provider ? entry.provider + "  ·  " + entry.where : ""
+            }, entry))
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
         Accessible.role: Accessible.List
@@ -90,7 +119,7 @@ Rectangle {
             required property int index
 
             width: ListView.view.width
-            height: 42
+            height: modelData.provider ? 34 : 42
             radius: Tokens.radiusControl
             color: ListView.isCurrentItem ? Tokens.selected : "transparent"
             Accessible.role: Accessible.ListItem
@@ -98,20 +127,30 @@ Rectangle {
             Accessible.description: modelData.where
             Accessible.selected: modelData.ref === picker.current
 
-            Column {
+            Icon {
+                id: mark
+
                 x: Tokens.padSmall
                 anchors.verticalCenter: parent.verticalCenter
-                width: parent.width - 2 * x - 22
+                name: row.modelData.icon ?? "layers"
+                color: Tokens.muted
+            }
+            Column {
+                anchors.left: mark.right
+                anchors.leftMargin: Tokens.padSmall
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - x - Tokens.padSmall - 22
 
                 Text {
                     width: parent.width
-                    text: row.modelData.label
+                    text: row.modelData.model ?? row.modelData.label
                     textFormat: Text.PlainText
                     elide: Text.ElideMiddle
                     color: Tokens.text
                     font.pointSize: Tokens.textBody
                 }
                 Text {
+                    visible: !row.modelData.provider
                     width: parent.width
                     text: row.modelData.where
                     textFormat: Text.PlainText

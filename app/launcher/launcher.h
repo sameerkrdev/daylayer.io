@@ -4,6 +4,7 @@
 #include "ai/ai.h"
 #include "browser_history.h"
 #include "browser_link.h"
+#include "calculator_history.h"
 #include "calendar.h"
 #include "clipboard_history.h"
 #include "clipboard_vault.h"
@@ -73,6 +74,8 @@ public:
     [[nodiscard]] Calendar& calendar() { return m_calendar; }
     [[nodiscard]] FrontWatch& frontWatch() { return m_frontWatch; }
     [[nodiscard]] ClipboardHistory& history() { return m_history; }
+    [[nodiscard]] CalculatorHistory& calculations() { return m_calculations; }
+    Q_INVOKABLE void clearCalculations();
     // Reads everything again, after a backup was put back.
     void readAgain();
     [[nodiscard]] Notes& notes() { return m_notes; }
@@ -85,10 +88,11 @@ public:
     // Whether the settings show a command with `feature`. Desktops and gestures share some with
     // the windows, to do by keys what they do by mouse and fingers (INP-125).
     [[nodiscard]] static bool belongsTo(const QString& id, const QString& feature);
-    // Opens the picker on "emoji" or "clipboard" for the app that had the keyboard: at its text
-    // cursor, and typing into it, where the companion can (ADR 0015).
+    // Opens the palette on "emoji", "clipboard" or "snippets", for the app that had the keyboard;
+    // closes it when it shows that page.
     void openPicker(const QString& page, const QString& activationToken);
-    // Opens what has a window of its own: the picker's pages and the AI chat. False for other ids.
+    // Opens what is not a page of the palette, such as the AI chat, and the pages that openPicker()
+    // shows. False for other ids.
     [[nodiscard]] bool openOwnWindow(const QString& id, const QString& activationToken);
     // Opens the AI chat window for "ai.chat" or "ai.preset.<id>"; false for other ids, or while
     // AI answers are off.
@@ -114,6 +118,22 @@ public:
     // A page with what was read in a picture; the palette is open.
     void showReading(const QString& title, const Reading& reading);
 
+    // What can take any typed text, in its order, for the settings: [{key, title, icon, offered}].
+    [[nodiscard]] Q_INVOKABLE QVariantList fallbackUses();
+    Q_INVOKABLE void offerUse(const QString& key, bool offer);
+    // Puts one where another one is.
+    Q_INVOKABLE void moveUse(const QString& key, const QString& to);
+
+    // For the Translator's settings: [{value, label}], and its commands for fixed pairs.
+    [[nodiscard]] Q_INVOKABLE static QVariantList languages();
+    Q_INVOKABLE void addTranslation(const QString& from, const QString& to);
+    Q_INVOKABLE void removeTranslation(const QString& commandId);
+
+    // For the settings of quick links: the action of one, "edit", "duplicate", "copy" or
+    // "delete", and a new one.
+    Q_INVOKABLE void changeLinkAs(const QString& commandId, const QString& action);
+    Q_INVOKABLE void newLink() { editLink({}); }
+
 signals:
     void sitesChanged(); // One was added in the palette.
     // Opens the settings of a feature.
@@ -137,7 +157,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     // now.
     void setPreference(const QString& name, const QVariant& value);
     void addSources();
-    [[nodiscard]] QList<PaletteItem> offRows(const QString& query);
+    [[nodiscard]] QList<PaletteItem> offRows(const QString& query, const QString& only = {});
     void loadGroups();
     void loadLinks();
     void loadScripts();
@@ -162,7 +182,11 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QString leaveOut(const QString& path);
     [[nodiscard]] static QString fileTypeName(core::FileType type);
     // "Search files", with a type that Ctrl+P changes.
+    [[nodiscard]] QList<PaletteItem> fileRows(const QString& query);
     [[nodiscard]] PalettePage fileSearchPage();
+    [[nodiscard]] QList<PaletteItem> moneyRows(const QString& text);
+    void connectCompanion();
+    void connectPicker();
     // What a folder being browsed holds, with actions to sort it and show hidden files.
     [[nodiscard]] QList<PaletteItem> browseRows(const QString& typed);
     // A command after ">", and the ones run before.
@@ -177,10 +201,11 @@ private: // NOLINT(readability-redundant-access-specifiers)
         QString key; // Of PaletteStore::fallbackOrder().
         QString title;
         QString icon;
-        bool script = false; // Only offered when the user chose it.
+        bool chosen = false; // Only offered when the user chose it.
         std::function<QList<PaletteItem>(const QString& query)> rows;
     };
     [[nodiscard]] QList<Use> usesInOrder();
+    [[nodiscard]] bool isOffered(const Use& use) const;
     [[nodiscard]] PalettePage usesPage();
     // One of its rows, the one at `i` of all `keys`.
     [[nodiscard]] PaletteItem useRow(const Use& use, const QStringList& keys, qsizetype i);
@@ -189,9 +214,10 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] static PaletteAction openWithAction(const QUrl& url);
     // Adds "Open with..." to the files among them.
     [[nodiscard]] QList<PaletteItem> withApps(QList<PaletteItem> items);
-    void keepCalculation(const QString& line);
-    // Past answers, pinned ones first; pins are saved, the rest is in memory only.
-    [[nodiscard]] QList<PaletteItem> calculationRows();
+    // What `query` works out to, then the past answers, pinned ones first.
+    [[nodiscard]] QList<PaletteItem> calculationRows(const QString& query);
+    // The keys an answer and its row in the history share.
+    [[nodiscard]] QList<PaletteAction> calculationActions(const Calculation& entry);
     [[nodiscard]] static QString textPageTitle();
     // What to do with the selected text, or the copied one if nothing is selected.
     [[nodiscard]] QList<PaletteItem> textRows(bool selected);
@@ -207,7 +233,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void ask(const QString& title, const QString& prompt,
              const std::function<QString(const QString&)>& next,
              const QList<std::pair<QString, QString>>& suggestions = {}, bool secret = false);
-    // Snippets and quick links, in snippets.cpp. Without `old`, a new one with `value`.
+    // The commands and forms of snippets and quick links, in snippets.cpp. Without `old`, a new one
+    // with `value`.
     [[nodiscard]] QList<PaletteItem> snippetCommands();
     void editSnippet(const QString& old, const QString& value = {});
     void editLink(const QString& old, const core::PaletteStore::Entry& start = {});
@@ -226,6 +253,39 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] PaletteItem linkItem(const core::PaletteStore::Entry& link);
     void importInto(bool snippets);
     [[nodiscard]] QList<PaletteItem> libraryRows();
+    [[nodiscard]] PalettePage linkPage();
+    [[nodiscard]] QList<PaletteItem> linkRows(const QString& query);
+    [[nodiscard]] static QString freeName(const QList<core::PaletteStore::Entry>& entries,
+                                          const QString& name);
+    // A palette row's icon for a snippet's or link's: "icon:" and a name, or a character.
+    [[nodiscard]] static QString rowIcon(const QString& icon);
+    // Snippets as a page, in snippets_page.cpp.
+    [[nodiscard]] static QList<std::pair<QString, QString>>
+    tagFilters(const QList<core::PaletteStore::Entry>& entries);
+    [[nodiscard]] PalettePage snippetPage();
+    [[nodiscard]] QList<PaletteItem> snippetRows(const QString& query);
+    [[nodiscard]] PaletteItem snippetRow(const core::PaletteStore::Entry& snippet);
+    [[nodiscard]] QList<PaletteAction> snippetActions(const core::PaletteStore::Entry& snippet);
+    // The clipboard history, in clipboard_page.cpp.
+    [[nodiscard]] QList<PaletteItem> clipboardCommands();
+    [[nodiscard]] PalettePage clipboardPage();
+    [[nodiscard]] QList<PaletteItem> clipRows(const QString& query);
+    [[nodiscard]] QList<PaletteAction> clipUses(const Clip& clip);
+    std::function<QString()> changeClips(const std::function<void()>& what);
+    [[nodiscard]] QList<PaletteAction> clipUseActions(const Clip& clip);
+    [[nodiscard]] QList<PaletteAction> clipHistoryActions(const QString& key);
+    [[nodiscard]] QList<PaletteAction> clipActions(const Picker::FoundClip& found);
+    [[nodiscard]] PaletteAction pauseAction();
+    void editThenPaste(const QString& text);
+    // Emoji, in emoji_page.cpp.
+    [[nodiscard]] int emojiTone() const;
+    [[nodiscard]] PalettePage emojiPage();
+    [[nodiscard]] QList<PaletteItem> emojiTiles(const QString& query);
+    [[nodiscard]] QList<PaletteAction> emojiActions(const Picker::Emoji& emoji);
+    [[nodiscard]] QString useEmoji(const Picker::Emoji& emoji, const QString& text, bool copy);
+    [[nodiscard]] QList<PaletteItem> emojiRows(const QString& typed);
+    // Opens one of those pages in the palette that shows, or offers to turn its feature on.
+    void openListPage(const QString& id);
     // Notes, in notes_page.cpp.
     [[nodiscard]] QList<PaletteItem> noteCommands();
     [[nodiscard]] QList<PaletteItem> noteRows(const QString& query);
@@ -249,6 +309,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> askServerRows();
     [[nodiscard]] PaletteItem aiCommandRow(const core::AiCommand& command);
     [[nodiscard]] QList<PaletteItem> askRows(const QString& query);
+    [[nodiscard]] QList<PaletteItem> mentionRows(const QString& typed);
     // The AI commands that work on a text.
     [[nodiscard]] QList<PaletteItem> askAboutRows(const QString& text);
     // Asks for the command's arguments one by one, then shows what it would send and where.
@@ -274,6 +335,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
                                            const QString& text,
                                            const QHash<QString, QString>& arguments);
     void typeAnswer(const QString& text);
+    void cancelDictation();
     void pickFolder(const QString& title, const std::function<QString(const QString&)>& next);
     [[nodiscard]] QString transfer(const QStringList& paths, const QString& folder, bool move);
     void work(const QStringList& command, const QString& directory, const QString& done);
@@ -331,9 +393,18 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> soonRows();
     [[nodiscard]] QList<PaletteItem> scheduleRows();
     [[nodiscard]] QList<PaletteItem> newEventRows(const QString& query);
+    // The form for an event, with `event` filled in.
+    [[nodiscard]] PalettePage eventForm(const core::NewEvent& event);
+    QString submitEvent(const QVariantMap& values);
+    void addEvent(const core::CalendarSource& calendar, const core::NewEvent& event);
     [[nodiscard]] QString freeTimesText() const;
     // The cards above the empty palette, in widgets.cpp.
     [[nodiscard]] QList<PaletteItem> widgets();
+    [[nodiscard]] std::optional<PaletteItem> cardOf(const QString& id);
+    // To size, move and remove a card with its keys.
+    [[nodiscard]] QList<PaletteAction> cardActions(const QString& id);
+    // The settings as they are now: QML writes them to the file a moment later.
+    [[nodiscard]] QString cardSetting(const char* name) const;
     [[nodiscard]] PaletteAction openPageAction(const QString& title, const QString& page);
     [[nodiscard]] PaletteItem nextEventCard();
     [[nodiscard]] PaletteItem scheduleCard();
@@ -383,9 +454,14 @@ private: // NOLINT(readability-redundant-access-specifiers)
     bool m_typingAnswer = false; // The companion types an AI's answer, which is also copied.
     ClipboardHistory m_history;
     ClipboardVault m_vault{&m_history};
-    Picker m_picker; // After the history and the companion, which it uses.
+    Picker m_picker;    // After the history and the companion, which it uses.
+    QString m_clipKind; // What the pages are narrowed to.
+    QString m_emojiGroup;
+    QString m_snippetTag;
+    QString m_linkTag;
     Notes m_notes;
     ToolHost m_tools;
+    QSet<QString> m_statesRead; // Ids of system commands.
     WindowTools m_windowTools;
     Tiling m_tiling; // After the tools, whose layouts it uses.
     DesktopParts m_desktopParts;
@@ -418,6 +494,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     MediaPause m_mediaPause;
     MediaQuiet m_mediaQuiet;
     bool m_listens = false;        // From the first sound of a dictation to its last one.
+    bool m_keysTaken = false;      // Enter and Escape are for the dictation (ADR 0045).
     QPointer<QObject> m_rewriting; // The question to the AI.
     QString m_dictationStyle;      // For the app that had the keyboard.
     QVariantList m_features;       // ExtensionCatalog.qml's, read when first searched.
@@ -428,8 +505,9 @@ private: // NOLINT(readability-redundant-access-specifiers)
     DesktopWidgets m_desktop; // After everything that its widgets show.
     int m_asked = 0;          // Questions to a local program so far, to know the last one's answer.
     QString m_dictationToken; // Of the last press, to open the palette with.
+    CalculatorHistory m_calculations;
+    bool m_browsing = false; // "Search files" shows a folder.
     // In memory only.
-    QStringList m_calculations;
     QStringList m_collection; // Paths.
 };
 

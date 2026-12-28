@@ -21,8 +21,10 @@
 #include <QJsonObject>
 #include <QScreen>
 #include <QSet>
+#include <QTimer>
 #include <QUrl>
 
+#include <algorithm>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -88,80 +90,103 @@ QString screenName(const QRect& place, qsizetype number) {
 struct Operation {
     const char* what;
     const char* title;
+    const char* icon; // Of Icon.qml; empty for a drawing of the place.
     const char16_t* keywords;
     After after = After::Hide;
-    bool global = false; // Needs no window: not "Window: ..." but a system command.
+    bool global = false; // Needs no window.
 };
+
+QString iconOf(const Operation& operation) {
+    if (*operation.icon != '\0') {
+        return QString::fromLatin1(operation.icon);
+    }
+    const QRectF part =
+        core::windowPart(QString::fromLatin1(operation.what)).value_or(QRectF(0, 0, 1, 1));
+    return u"place:%1,%2,%3,%4"_s.arg(part.x()).arg(part.y()).arg(part.width()).arg(part.height());
+}
 
 const QList<Operation>& operations() {
     // NOLINTBEGIN(modernize-use-designated-initializers): a table.
     static const QList<Operation> list{
-        {"left", "Left half", u"tile snap cycle"},
-        {"right", "Right half", u"tile snap cycle"},
-        {"top", "Top half", u"tile snap cycle"},
-        {"bottom", "Bottom half", u"tile snap cycle"},
-        {"top-left", "Top left quarter", u"tile corner"},
-        {"top-right", "Top right quarter", u"tile corner"},
-        {"bottom-left", "Bottom left quarter", u"tile corner"},
-        {"bottom-right", "Bottom right quarter", u"tile corner"},
-        {"left-third", "Left third", u"tile"},
-        {"center-third", "Middle third", u"tile center"},
-        {"right-third", "Right third", u"tile"},
-        {"left-two-thirds", "Left two thirds", u"tile"},
-        {"center-two-thirds", "Middle two thirds", u"tile center"},
-        {"right-two-thirds", "Right two thirds", u"tile"},
-        {"first-fourth", "First fourth", u"tile quarter column"},
-        {"second-fourth", "Second fourth", u"tile quarter column"},
-        {"third-fourth", "Third fourth", u"tile quarter column"},
-        {"last-fourth", "Last fourth", u"tile quarter column"},
-        {"left-three-fourths", "Left three fourths", u"tile quarters"},
-        {"right-three-fourths", "Right three fourths", u"tile quarters"},
-        {"top-left-sixth", "Top left sixth", u"tile grid"},
-        {"top-center-sixth", "Top middle sixth", u"tile grid center"},
-        {"top-right-sixth", "Top right sixth", u"tile grid"},
-        {"bottom-left-sixth", "Bottom left sixth", u"tile grid"},
-        {"bottom-center-sixth", "Bottom middle sixth", u"tile grid center"},
-        {"bottom-right-sixth", "Bottom right sixth", u"tile grid"},
-        {"center", "Centre", u"center middle"},
-        {"move-center", "Centre without resizing", u"center middle move"},
-        {"reasonable", "Reasonable size", u"resize medium smaller center"},
-        {"larger", "Larger", u"grow bigger resize"},
-        {"smaller", "Smaller", u"shrink resize"},
-        {"maximize-height", "Maximise height", u"maximize tall vertical"},
-        {"maximize-width", "Maximise width", u"maximize wide horizontal"},
-        {"move-left", "Move to the left edge", u"push side"},
-        {"move-right", "Move to the right edge", u"push side"},
-        {"move-up", "Move to the top edge", u"push up"},
-        {"move-down", "Move to the bottom edge", u"push down"},
-        {"restore", "Restore the size before tiling", u"undo previous back"},
-        {"maximize", "Maximise or restore", u"maximize big"},
-        {"fullscreen", "Full screen on or off", u"fullscreen"},
-        {"minimize", "Minimise", u"minimize hide"},
-        {"above", "Always on top, on or off", u"pin above float"},
-        {"everywhere", "On all workspaces, on or off", u"sticky desktops"},
-        {"next-workspace", "To the next workspace", u"move desktop right"},
-        {"previous-workspace", "To the previous workspace", u"move desktop left"},
-        {"next-screen", "To the next screen", u"move monitor display"},
-        {"previous-screen", "To the previous screen", u"move monitor display"},
-        {"minimize-screen", "Minimise all on this screen", u"minimize hide display monitor"},
-        {"close", "Close", u"quit"},
-        {"minimize-others", "Hide all other windows", u"minimize others except front"},
-        {"quit-others", "Quit all other apps", u"close except front", After::Confirm, true},
-        {"quit-all", "Quit all apps", u"close everything", After::Confirm, true},
-        {"show-desktop", "Show the desktop, or bring the windows back",
+        {"left", "Left half", "", u"tile snap cycle"},
+        {"right", "Right half", "", u"tile snap cycle"},
+        {"top", "Top half", "", u"tile snap cycle"},
+        {"bottom", "Bottom half", "", u"tile snap cycle"},
+        {"center-half", "Centre half", "", u"tile center middle column"},
+        {"top-left", "Top left quarter", "", u"tile corner"},
+        {"top-right", "Top right quarter", "", u"tile corner"},
+        {"bottom-left", "Bottom left quarter", "", u"tile corner"},
+        {"bottom-right", "Bottom right quarter", "", u"tile corner"},
+        {"left-third", "Left third", "", u"tile"},
+        {"center-third", "Middle third", "", u"tile center"},
+        {"right-third", "Right third", "", u"tile"},
+        {"left-two-thirds", "Left two thirds", "", u"tile"},
+        {"center-two-thirds", "Middle two thirds", "", u"tile center"},
+        {"right-two-thirds", "Right two thirds", "", u"tile"},
+        {"top-third", "Top third", "", u"tile vertical row"},
+        {"middle-third", "Middle third by height", "", u"tile vertical row center"},
+        {"bottom-third", "Bottom third", "", u"tile vertical row"},
+        {"top-two-thirds", "Top two thirds", "", u"tile vertical row"},
+        {"bottom-two-thirds", "Bottom two thirds", "", u"tile vertical row"},
+        {"first-fourth", "First fourth", "", u"tile quarter column"},
+        {"second-fourth", "Second fourth", "", u"tile quarter column"},
+        {"third-fourth", "Third fourth", "", u"tile quarter column"},
+        {"last-fourth", "Last fourth", "", u"tile quarter column"},
+        {"left-three-fourths", "Left three fourths", "", u"tile quarters"},
+        {"right-three-fourths", "Right three fourths", "", u"tile quarters"},
+        {"top-left-sixth", "Top left sixth", "", u"tile grid"},
+        {"top-center-sixth", "Top middle sixth", "", u"tile grid center"},
+        {"top-right-sixth", "Top right sixth", "", u"tile grid"},
+        {"bottom-left-sixth", "Bottom left sixth", "", u"tile grid"},
+        {"bottom-center-sixth", "Bottom middle sixth", "", u"tile grid center"},
+        {"bottom-right-sixth", "Bottom right sixth", "", u"tile grid"},
+        {"center", "Centre", "", u"center middle"},
+        {"move-center", "Centre without resizing", "place:0.25,0.25,0.5,0.5",
+         u"center middle move"},
+        {"almost-maximize", "Almost maximise", "", u"maximize nearly big margin"},
+        {"reasonable", "Reasonable size", "", u"resize medium smaller center"},
+        {"larger", "Make larger", "plus", u"grow bigger resize"},
+        {"smaller", "Make smaller", "minus", u"shrink resize"},
+        {"maximize-height", "Maximise height", "place:0.3,0,0.4,1", u"maximize tall vertical"},
+        {"maximize-width", "Maximise width", "place:0,0.3,1,0.4", u"maximize wide horizontal"},
+        {"move-left", "Move to the left edge", "place:0,0.25,0.4,0.5", u"push side"},
+        {"move-right", "Move to the right edge", "place:0.6,0.25,0.4,0.5", u"push side"},
+        {"move-up", "Move to the top edge", "place:0.3,0,0.4,0.5", u"push up"},
+        {"move-down", "Move to the bottom edge", "place:0.3,0.5,0.4,0.5", u"push down"},
+        {"restore", "Restore the size before tiling", "undo", u"undo previous back"},
+        {"maximize", "Maximise or restore", "place:0,0,1,1", u"maximize big"},
+        {"fullscreen", "Full screen on or off", "fullscreen", u"fullscreen"},
+        {"minimize", "Minimise", "backward", u"minimize hide"},
+        {"above", "Always on top, on or off", "toFront", u"pin above float"},
+        {"everywhere", "On all workspaces, on or off", "layers", u"sticky desktops"},
+        {"next-workspace", "Move to the next workspace", "chevron", u"move desktop right"},
+        {"previous-workspace", "Move to the previous workspace", "back", u"move desktop left"},
+        {"next-screen", "Move to the next screen", "monitor", u"move monitor display"},
+        {"previous-screen", "Move to the previous screen", "monitor", u"move monitor display"},
+        {"minimize-screen", "Minimise all on this screen", "backward",
+         u"minimize hide display monitor"},
+        {"close", "Close the window", "close", u"quit"},
+        {"minimize-others", "Hide all other windows", "backward", u"minimize others except front"},
+        {"quit-others", "Quit all other apps", "power", u"close except front", After::Confirm,
+         true},
+        {"quit-all", "Quit all apps", "power", u"close everything", After::Confirm, true},
+        {"show-desktop", "Show the desktop, or bring the windows back", "monitor",
          u"minimize all windows hide", After::Hide, true},
-        {"overview", "Open or close the overview", u"gnome activities windows", After::Hide, true},
-        {"apps", "Show all apps", u"gnome grid overview", After::Hide, true},
-        {"last-window", "Go to the window used before", u"switch back alt tab", After::Hide, true},
-        {"notifications", "Open or close the notification list", u"calendar bell", After::Hide,
+        {"overview", "Open or close the overview", "grid", u"gnome activities windows", After::Hide,
          true},
-        {"quick-settings", "Open or close quick settings", u"gnome wifi volume panel", After::Hide,
+        {"apps", "Show all apps", "grid", u"gnome grid overview", After::Hide, true},
+        {"last-window", "Go to the window used before", "swap", u"switch back alt tab", After::Hide,
          true},
-        {"dismiss-notifications", "Dismiss all notifications", u"clear notification banners",
+        {"notifications", "Open or close the notification list", "bell", u"calendar bell",
          After::Hide, true},
-        {"workspace-next", "Switch to the next workspace", u"desktop right go", After::Hide, true},
-        {"workspace-previous", "Switch to the previous workspace", u"desktop left go", After::Hide,
-         true},
+        {"quick-settings", "Open or close quick settings", "sliders", u"gnome wifi volume panel",
+         After::Hide, true},
+        {"dismiss-notifications", "Dismiss all notifications", "trash",
+         u"clear notification banners", After::Hide, true},
+        {"workspace-next", "Switch to the next workspace", "chevron", u"desktop right go",
+         After::Hide, true},
+        {"workspace-previous", "Switch to the previous workspace", "back", u"desktop left go",
+         After::Hide, true},
     };
     // NOLINTEND(modernize-use-designated-initializers)
     return list;
@@ -194,25 +219,53 @@ bool placedHere(const QString& what) {
 
 PaletteItem windowItem(Companion* companion, const QJsonObject& window) {
     const auto id = static_cast<uint>(window.value(u"id"_s).toInteger());
-    QList<PaletteAction> actions{{.title = tr("Switch to it"), .icon = u"play"_s, .run = [id] {
+    QList<PaletteAction> actions{{.title = tr("Switch to window"), .icon = u"play"_s, .run = [id] {
                                       return perform(id, u"activate"_s);
                                   }}};
-    actions.append({.title = tr("Close the window"), .icon = u"close"_s, .run = [id] {
-                        return perform(id, u"close"_s);
-                    }});
+    // The list stays open for the next one, and shows a moment later what is left.
+    const auto stay = [companion, &actions](const QString& title, const QString& icon,
+                                            const QString& keys,
+                                            const std::function<QString()>& run) {
+        actions.append({.title = title,
+                        .icon = icon,
+                        .run =
+                            [companion, run] {
+                                constexpr int kLaterMs = 300;
+                                QTimer::singleShot(kLaterMs, companion, &Companion::refresh);
+                                return run();
+                            },
+                        .after = After::Stay,
+                        .keys = keys});
+    };
+    stay(tr("Minimise"), u"backward"_s, u"Ctrl+M"_s, [id] { return perform(id, u"minimize"_s); });
+    stay(tr("Close the window"), u"close"_s, u"Ctrl+Shift+W"_s,
+         [id] { return perform(id, u"close"_s); });
+    actions.append({.title = tr("Full screen on or off"),
+                    .icon = u"fullscreen"_s,
+                    .run =
+                        [id] {
+                            (void)perform(id, u"activate"_s);
+                            return perform(id, u"fullscreen"_s);
+                        },
+                    .keys = u"Ctrl+F"_s});
+    if (const QString appId = window.value(u"appId"_s).toString(); !appId.isEmpty()) {
+        stay(tr("Hide the app"), u"layers"_s, u"Ctrl+H"_s,
+             [appId] { return Companion::app(appId, u"hide"_s); });
+    }
     // Those for one window that is not the one in front.
     actions.append({.title = tr("Move or size it..."),
                     .icon = u"grid"_s,
                     .run = {},
                     .submenu = [companion, id] {
                         const QStringList others{u"minimize-screen"_s, u"close"_s,
-                                                 u"minimize-others"_s, u"quit-others"_s};
+                                                 u"minimize-others"_s, u"minimize"_s,
+                                                 u"fullscreen"_s};
                         QList<PaletteAction> places;
                         for (const Operation& operation : operations()) {
                             const QString what = QString::fromLatin1(operation.what);
                             if (!operation.global && !others.contains(what)) {
                                 places.append({.title = tr(operation.title),
-                                               .icon = u"grid"_s,
+                                               .icon = iconOf(operation),
                                                .run = [companion, id, what] {
                                                    return companion->arrange(id, what);
                                                }});
@@ -387,6 +440,7 @@ void Companion::refresh() {
     if (!isRunning()) {
         if (!m_windows.isEmpty()) {
             m_windows.clear();
+            m_openApps.clear();
             emit windowsChanged();
         }
         return;
@@ -396,10 +450,12 @@ void Companion::refresh() {
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher] {
         const QDBusPendingReply<QString> reply = *watcher;
         m_windows.clear();
+        m_openApps.clear();
         const QJsonArray list =
             QJsonDocument::fromJson((reply.isError() ? QString() : reply.value()).toUtf8()).array();
         for (const QJsonValue window : list) {
             m_windows.append(windowItem(this, window.toObject()));
+            m_openApps.insert(window[u"appId"].toString());
         }
         watcher->deleteLater();
         emit windowsChanged();
@@ -411,23 +467,27 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
     for (const Operation& operation : operations()) {
         const QString what = QString::fromLatin1(operation.what);
         PaletteItem command =
-            item(u"window."_s + what,
-                 operation.global ? tr(operation.title) : tr("Window: %1").arg(tr(operation.title)),
-                 u"icon:grid"_s,
+            item(u"window."_s + what, tr(operation.title), u"icon:"_s + iconOf(operation),
                  {{.title = tr("Run"),
                    .icon = u"play"_s,
-                   .run = [this, what] { return arrange(0, what); },
-                   .after = operation.after}});
+                   .run =
+                       [this, what] {
+                           return what.startsWith(u"quit-") ? quitApps(what == u"quit-others")
+                                                            : arrange(0, what);
+                       },
+                   .after = operation.after == After::Confirm && !preferences::quitAsks()
+                                ? After::Hide
+                                : operation.after}});
         command.kind = operation.global ? QString() : tr("Window");
-        command.keywords = QString::fromUtf16(operation.keywords).split(u' ');
+        command.keywords = (QString::fromUtf16(operation.keywords) + u" window"_s).split(u' ');
         result.append(command);
     }
     // GNOME's desktops by number (INP-125).
     constexpr int kDesktops = 9;
     for (const auto& [what, title] :
          {std::pair{u"desktop"_s, tr("Go to desktop %1")},
-          std::pair{u"to-desktop"_s, tr("Window: To desktop %1")},
-          std::pair{u"follow-to-desktop"_s, tr("Window: To desktop %1, and go there")}}) {
+          std::pair{u"to-desktop"_s, tr("Move to desktop %1")},
+          std::pair{u"follow-to-desktop"_s, tr("Move to desktop %1, and go there")}}) {
         for (int i = 1; i <= kDesktops; ++i) {
             const QString id = what + u'-' + QString::number(i);
             PaletteItem command = item(u"window."_s + id, title.arg(i), u"icon:layers"_s,
@@ -442,12 +502,12 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
     }
     // Exact sizes and places (WRK-040).
     for (const auto& [what, title, prompt] :
-         {std::tuple{u"size"_s, tr("Window: Resize to a size..."),
+         {std::tuple{u"size"_s, tr("Resize window..."),
                      tr("Width and height in pixels, such as 1280x720")},
-          std::tuple{u"place"_s, tr("Window: Move to a place..."),
+          std::tuple{u"place"_s, tr("Move window..."),
                      tr("Left and top in pixels from the screen's corner, such as 100, 50")}}) {
         PaletteItem command =
-            item(u"window."_s + what, title, u"icon:grid"_s,
+            item(u"window."_s + what, title, what == u"size" ? u"icon:sliders"_s : u"icon:move"_s,
                  {{.title = tr("Run"),
                    .icon = u"keyboard"_s,
                    .run =
@@ -466,6 +526,45 @@ QList<PaletteItem> Companion::commands(const Ask& ask) {
         result.append(command);
     }
     return result;
+}
+
+// All apps with windows, or all but the one in front, without those the user keeps open.
+QString Companion::quitApps(bool others) {
+    if (!isRunning()) {
+        return act(0, {}); // Says what is missing.
+    }
+    survey([others](const QList<Window>& windows, const QList<Screen>& screens) {
+        if (screens.isEmpty()) {
+            launch::notify(tr("Nothing happened"), oldExtension());
+            return;
+        }
+        const QStringList leaves = preferences::quitLeaves().split(u'\n', Qt::SkipEmptyParts);
+        const auto stays = [&](const Window& window) {
+            return (others && window.appId == windows.constFirst().appId &&
+                    window.app == windows.constFirst().app) ||
+                   std::ranges::any_of(leaves, [&window](const QString& line) {
+                       const QString app = line.trimmed();
+                       return app.compare(window.app, Qt::CaseInsensitive) == 0 ||
+                              app.compare(window.appId, Qt::CaseInsensitive) == 0 ||
+                              (app + u".desktop"_s).compare(window.appId, Qt::CaseInsensitive) == 0;
+                   });
+        };
+        QSet<QString> asked;
+        for (const Window& window : windows) {
+            if (stays(window) || asked.contains(window.appId)) {
+                continue;
+            }
+            if (window.appId.isEmpty()) {
+                (void)act(window.id, u"close"_s);
+                continue;
+            }
+            asked.insert(window.appId);
+            QDBusMessage call = companionCall(u"App"_s);
+            call << window.appId << u"quit"_s;
+            QDBusConnection::sessionBus().asyncCall(call);
+        }
+    });
+    return {};
 }
 
 QString Companion::doOrSay(const QString& what) {
@@ -529,9 +628,28 @@ void Companion::place(const QString& what, const QString& json) {
                      ? core::resizedFrame(frame, area, {numbers->x(), numbers->y()})
                      : core::movedFrame(frame, area, *numbers);
     } else {
-        target =
-            core::windowFrame(what, frame, area, preferences::windowsGap(),
-                              preferences::windowsCycleHalves(), preferences::windowsGapEdges());
+        const QString cycling = preferences::windowsCycling();
+        const auto on = [&](const QRect& screen) {
+            return core::windowFrame(what, frame, screen, preferences::windowsGap(),
+                                     cycling == u"sizes", preferences::windowsScreenGap());
+        };
+        target = on(area);
+        // A half that is there already goes to the same half of the next screen.
+        if (cycling == u"screens" && core::isHalf(what) && target &&
+            core::isPlaced(frame, *target)) {
+            survey([this, windowId, frame, on](const QList<Window>& windows,
+                                               const QList<Screen>& screens) {
+                const auto found = std::ranges::find(windows, windowId, &Window::id);
+                if (found == windows.end() || screens.size() < 2) {
+                    return;
+                }
+                const QRect next = screens.at((found->screen + 1) % screens.size()).area;
+                if (const auto there = on(next)) {
+                    moveTo(windowId, frame, *there);
+                }
+            });
+            return;
+        }
     }
     if (target) {
         moveTo(windowId, frame, *target);
@@ -839,8 +957,14 @@ bool askNow(const QString& method) {
 
 } // namespace
 
-bool Companion::placeAtCursor() {
-    return askNow(u"PlaceAtCursor"_s);
+void Companion::listening(const QString& keys) {
+    QDBusMessage call = companionCall(u"Listening"_s);
+    call << keys;
+    QDBusConnection::sessionBus().asyncCall(call);
+}
+
+bool Companion::canTypeNow() {
+    return askNow(u"CanType"_s);
 }
 
 bool Companion::canPaste() { // An older extension does not know it.
@@ -917,6 +1041,7 @@ void Companion::watchKeywords(const Expansion& expansion, const std::function<vo
         QJsonDocument(QJsonObject{{u"keywords"_s, QJsonArray::fromStringList(expansion.keywords)},
                                   {u"apps"_s, QJsonArray::fromStringList(expansion.apps)},
                                   {u"afterSpace"_s, expansion.afterSpace},
+                                  {u"dropEnd"_s, expansion.dropEnd},
                                   {u"insideWords"_s, expansion.insideWords}})
             .toJson(QJsonDocument::Compact));
     auto* watcher =

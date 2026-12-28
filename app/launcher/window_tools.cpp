@@ -99,26 +99,6 @@ QRect areaOf(const QList<Companion::Screen>& screens, const QString& name, int o
     return screens.value(otherwise, screens.value(0)).area;
 }
 
-QString describe(const core::WorkspaceWindow& window) {
-    const auto percent = [](double part) { return qRound(part * 100); };
-    QStringList parts{window.maximized ? sources::tr("Maximised")
-                                       : sources::tr("%1 × %2 % at %3, %4 %")
-                                             .arg(percent(window.place.width()))
-                                             .arg(percent(window.place.height()))
-                                             .arg(percent(window.place.x()))
-                                             .arg(percent(window.place.y()))};
-    if (!window.screen.isEmpty()) {
-        parts << window.screen;
-    }
-    if (window.desktop > 0) {
-        parts << sources::tr("Desktop %1").arg(window.desktop);
-    }
-    if (!window.argument.isEmpty()) {
-        parts << window.argument;
-    }
-    return parts.join(u" · ");
-}
-
 // Default keys of other window managers, for the same commands of ours. macOS's Option is Alt
 // and its Command is Super.
 struct Preset {
@@ -255,6 +235,21 @@ const QList<Preset>& presets() {
     return list;
 }
 
+// The place as a small picture, on a screen of the usual shape.
+QString iconOf(const QString& place) {
+    const auto parsed = core::parsePlace(place);
+    if (!parsed) {
+        return u"icon:grid"_s;
+    }
+    const QRect area(0, 0, 1920, 1080);
+    const QRectF part =
+        core::partOf(core::placedFrame(*parsed, QRect(480, 270, 960, 540), area), area);
+    return u"icon:place:%1,%2,%3,%4"_s.arg(part.x())
+        .arg(part.y())
+        .arg(part.width())
+        .arg(part.height());
+}
+
 QString commandId(const char* what) {
     if (qstrcmp(what, "workspaces") == 0) {
         return u"page.workspaces"_s; // It opens in the palette.
@@ -336,11 +331,13 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
     for (PaletteItem& command : builtIn) {
         const QString place = core::placeOf(command.id.sliced(prefix.size()));
         if (!place.isEmpty()) {
-            command.actions << action(tr("Make my own from this..."), u"duplicate"_s,
-                                      [this, place] {
-                                          editCommand({}, {.name = {}, .place = place});
-                                          return QString();
-                                      });
+            command.actions << action(
+                tr("Make my own from this..."), u"duplicate"_s,
+                [this, place] {
+                    emit commandWanted({}, {.name = {}, .place = place});
+                    return QString();
+                },
+                After::Hide);
         }
     }
     QList<PaletteItem> result = builtIn;
@@ -355,28 +352,36 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
         command.keywords = keywords.split(u' ');
         result << command;
     };
-    add(u"window.next-of-app"_s, tr("Next window of the same app"), u"grid"_s,
+    add(u"window.next-of-app"_s, tr("Next window of the same app"), u"chevron"_s,
         u"cycle switch focus"_s,
         action(tr("Run"), u"play"_s, [this] { return cycle(1); }, After::Hide));
-    add(u"window.previous-of-app"_s, tr("Previous window of the same app"), u"grid"_s,
+    add(u"window.previous-of-app"_s, tr("Previous window of the same app"), u"back"_s,
         u"cycle switch focus"_s,
         action(tr("Run"), u"play"_s, [this] { return cycle(-1); }, After::Hide));
-    add(u"window.restart-app"_s, tr("Restart the app in front"), u"play"_s,
+    add(u"window.restart-app"_s, tr("Restart the app in front"), u"redo"_s,
         u"relaunch reopen quit frontmost"_s,
-        action(tr("Restart"), u"play"_s, [this] { return restartFront(); }, After::Confirm));
+        action(tr("Restart"), u"redo"_s, [this] { return restartFront(); }, After::Confirm));
     add(u"page.new-window-command"_s, tr("New window command..."), u"plus"_s,
-        u"custom own size position offset create"_s, action(tr("Start"), u"plus"_s, [this] {
-            editCommand({}, {});
-            return QString();
-        }));
-    add(u"page.save-layout"_s, tr("Save what's open as a set of apps..."), u"layers"_s,
+        u"custom own size position offset create"_s,
+        action(
+            tr("Start"), u"plus"_s,
+            [this] {
+                emit commandWanted({}, {});
+                return QString();
+            },
+            After::Hide));
+    add(u"page.save-layout"_s, tr("Save what's open as a set of apps..."), u"camera"_s,
         u"layout arrangement current windows"_s,
-        action(tr("Save"), u"check"_s, [this] { return saveArrangement(); }));
+        action(tr("Save"), u"check"_s, [this] { return saveArrangement(); }, After::Hide));
     add(u"page.new-layout"_s, tr("New set of apps..."), u"layers"_s,
-        u"layout arrangement create apps"_s, action(tr("Start"), u"plus"_s, [this] {
-            nameLayout(tr("New set of apps"), {});
-            return QString();
-        }));
+        u"layout arrangement create apps"_s,
+        action(
+            tr("Start"), u"plus"_s,
+            [this] {
+                emit workspaceWanted({}, {});
+                return QString();
+            },
+            After::Hide));
     // Also "daylayer run window.set size=50%x100% place=right screen=2" (WRK-091).
     const auto set = [this](const QStringList& values) {
         const auto place = core::placeFromValues(values.value(0), values.value(1), values.value(2));
@@ -385,7 +390,7 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
                           "+10 +10, screen 2.");
     };
     PaletteItem values =
-        item(u"window.set"_s, tr("Set size and place"), u"icon:grid"_s,
+        item(u"window.set"_s, tr("Set size and place"), u"icon:sliders"_s,
              {action(tr("Run"), u"play"_s, [set] { return set({}); }, After::Hide)});
     values.kind = tr("Window");
     values.keywords = {u"move resize percent pixels screen exact"_s};
@@ -407,7 +412,7 @@ QList<PaletteItem> WindowTools::commands(QList<PaletteItem> builtIn) {
 PaletteItem WindowTools::ownCommand(const core::WindowBook::Command& command) {
     const QString name = command.name;
     PaletteItem result =
-        item(u"window.own:"_s + name, name, u"icon:grid"_s,
+        item(u"window.own:"_s + name, name, iconOf(command.place),
              {action(
                   tr("Run"), u"play"_s,
                   [this, command] {
@@ -416,75 +421,71 @@ PaletteItem WindowTools::ownCommand(const core::WindowBook::Command& command) {
                                    : tr("It does not say where. Change it with Ctrl+K.");
                   },
                   After::Hide),
-              action(tr("Change..."), u"pen"_s,
-                     [this, command] {
-                         editCommand(command.name, command);
-                         return QString();
-                     }),
-              action(tr("Make a copy..."), u"duplicate"_s,
-                     [this, command] {
-                         editCommand(
-                             {}, {.name = tr("%1 copy").arg(command.name), .place = command.place});
-                         return QString();
-                     }),
               action(
-                  tr("Delete"), u"trash"_s,
-                  [this, name] {
-                      m_book.commands.removeIf([&name](const core::WindowBook::Command& one) {
-                          return one.name == name;
-                      });
-                      return save();
+                  tr("Change..."), u"pen"_s,
+                  [this, command] {
+                      emit commandWanted(command.name, command);
+                      return QString();
                   },
+                  After::Hide),
+              action(
+                  tr("Make a copy..."), u"duplicate"_s,
+                  [this, command] {
+                      emit commandWanted(
+                          {}, {.name = tr("%1 copy").arg(command.name), .place = command.place});
+                      return QString();
+                  },
+                  After::Hide),
+              action(
+                  tr("Delete"), u"trash"_s, [this, name] { return deleteCommand(name); },
                   After::Confirm)});
     result.subtitle = command.place;
     result.kind = tr("My window command");
     return result;
 }
 
-void WindowTools::editCommand(const QString& old, const core::WindowBook::Command& start) {
-    const QString title = old.isEmpty() ? tr("New window command") : tr("Change %1").arg(old);
-    const auto keep = [](const QString& value) {
-        return value.isEmpty() ? ToolHost::Suggestions()
-                               : ToolHost::Suggestions{{tr("Keep"), value}};
-    };
-    const auto askPlace = [this, title, old, start, keep](const QString& name) {
-        ToolHost::Suggestions examples = keep(start.place);
-        for (const QString& example : {u"50% x 100% right"_s, u"1280x720 center"_s, u"* x 100%"_s,
-                                       u"60%x80% top +0 +5%"_s, u"50%x50% top left screen 2"_s}) {
-            examples.append({tr("Example"), example});
-        }
-        m_host.ask(
-            title,
-            tr("Size, place, offset, screen: 50% x 100% right +10 -5% screen 2. * keeps a side."),
-            [this, old, name](const QString& typed) {
-                if (!core::parsePlace(typed)) {
-                    return tr("Not understood. Such as 50% x 100% right, or 800x600 center.");
-                }
-                const core::WindowBook::Command command{.name = name, .place = typed.simplified()};
-                const auto found =
-                    std::ranges::find(m_book.commands, old, &core::WindowBook::Command::name);
-                if (found == m_book.commands.end()) {
-                    m_book.commands.append(command);
-                } else {
-                    *found = command;
-                }
-                const QString problem = save();
-                return problem.isEmpty() ? tr("Saved. Search for “%1” to run it.").arg(name)
-                                         : problem;
-            },
-            examples);
-    };
-    m_host.ask(
-        title, tr("Type a name, then press Enter"),
-        [this, old, askPlace](const QString& typed) {
-            const QString name = typed.simplified();
-            if (const QString problem = nameProblem(name, old); !problem.isEmpty()) {
-                return problem;
-            }
-            askPlace(name);
-            return QString();
-        },
-        keep(start.name));
+QString WindowTools::deleteCommand(const QString& name) {
+    moveKeys(u"window.own:"_s + name, {}, {});
+    m_book.commands.removeIf(
+        [&name](const core::WindowBook::Command& one) { return one.name == name; });
+    return save();
+}
+
+// Another name is another id: its keys and alias go along. An empty `to` forgets them.
+void WindowTools::moveKeys(const QString& from, const QString& to, const QString& title) const {
+    if (from == to) {
+        return;
+    }
+    const QString keys = m_host.store->keysOf(from);
+    const QString alias = m_host.store->hasOwnAlias(from) ? m_host.store->alias(from) : QString();
+    m_host.store->setShortcut({.id = from, .title = {}, .keys = {}});
+    m_host.store->setAlias(from, {});
+    if (!to.isEmpty() && !keys.isEmpty()) {
+        m_host.store->setShortcut({.id = to, .title = title, .keys = keys});
+    }
+    if (!to.isEmpty() && !alias.isEmpty()) {
+        m_host.store->setAlias(to, alias);
+    }
+    emit m_host.model->shortcutsChanged();
+}
+
+QString WindowTools::saveCommand(const QString& old, const core::WindowBook::Command& typed) {
+    const core::WindowBook::Command command{.name = typed.name.simplified(),
+                                            .place = typed.place.simplified()};
+    if (const QString problem = nameProblem(command.name, old); !problem.isEmpty()) {
+        return problem;
+    }
+    if (!core::parsePlace(command.place)) {
+        return tr("Not understood. Such as 50% x 100% right, or 800x600 center.");
+    }
+    const auto found = std::ranges::find(m_book.commands, old, &core::WindowBook::Command::name);
+    if (old.isEmpty() || found == m_book.commands.end()) {
+        m_book.commands.append(command);
+    } else {
+        *found = command;
+        moveKeys(u"window.own:"_s + old, u"window.own:"_s + command.name, command.name);
+    }
+    return save();
 }
 
 QString WindowTools::runCommand(const QString& name, const core::OwnPlace& place) {
@@ -531,28 +532,28 @@ PaletteItem WindowTools::layoutItem(const core::Workspace& saved) {
         item(u"window.layout:"_s + name, name, u"icon:layers"_s,
              {action(
                   tr("Open"), u"play"_s, [this, name] { return openWorkspace(name); }, After::Hide),
-              action(tr("Change..."), u"pen"_s,
-                     [this, name] {
-                         editLayout(name);
-                         return QString();
-                     }),
+              action(
+                  tr("Change..."), u"pen"_s,
+                  [this, name] {
+                      const core::Workspace* found = layout(name);
+                      emit workspaceWanted(name, found == nullptr ? core::Workspace() : *found);
+                      return QString();
+                  },
+                  After::Hide),
               action(
                   tr("Save what's open into it"), u"check"_s,
                   [this, name] { return updateWorkspace(name); }, After::Confirm),
-              action(tr("Make a copy..."), u"duplicate"_s,
-                     [this, saved] {
-                         core::Workspace copy = saved;
-                         copy.name = tr("%1 copy").arg(saved.name);
-                         nameLayout(tr("Copy of %1").arg(saved.name), copy);
-                         return QString();
-                     }),
               action(
-                  tr("Delete"), u"trash"_s,
-                  [this, name] {
-                      m_book.workspaces.removeIf(
-                          [&name](const core::Workspace& one) { return one.name == name; });
-                      return save();
+                  tr("Make a copy..."), u"duplicate"_s,
+                  [this, saved] {
+                      core::Workspace copy = saved;
+                      copy.name = tr("%1 copy").arg(saved.name);
+                      emit workspaceWanted({}, copy);
+                      return QString();
                   },
+                  After::Hide),
+              action(
+                  tr("Delete"), u"trash"_s, [this, name] { return deleteWorkspace(name); },
                   After::Confirm)});
     result.subtitle = tr("%1 windows").arg(saved.windows.size());
     result.kind = tr("Set of apps");
@@ -560,35 +561,44 @@ PaletteItem WindowTools::layoutItem(const core::Workspace& saved) {
     return result;
 }
 
-void WindowTools::nameLayout(const QString& title, const core::Workspace& start) {
-    m_host.ask(
-        title, tr("Type a name, such as Work, then press Enter"),
-        [this, start](const QString& typed) {
-            const QString name = typed.simplified();
-            if (const QString problem = nameProblem(name, {}); !problem.isEmpty()) {
-                return problem;
-            }
-            core::Workspace named = start;
-            named.name = name;
-            m_book.workspaces.append(named);
-            // The first free one of Ctrl+Alt+1 to 9, for those who use Daylayer's keys.
-            for (int i = 1; hasDefaultKeys() && i <= kWorkspaceKeys; ++i) {
-                const QString keys = u"Ctrl+Alt+%1"_s.arg(i);
-                if (ownerOf(keys, {}).isEmpty()) {
-                    m_host.store->setShortcut(
-                        {.id = u"window.layout:"_s + name, .title = name, .keys = keys});
-                    emit m_host.model->shortcutsChanged();
-                    break;
-                }
-            }
-            if (const QString problem = save(); !problem.isEmpty()) {
-                return problem;
-            }
-            editLayout(name);
-            return tr("Saved. Search for “%1” to open it.").arg(name);
-        },
-        start.name.isEmpty() ? ToolHost::Suggestions()
-                             : ToolHost::Suggestions{{tr("Use"), start.name}});
+QString WindowTools::deleteWorkspace(const QString& name) {
+    moveKeys(u"window.layout:"_s + name, {}, {});
+    m_book.workspaces.removeIf([&name](const core::Workspace& one) { return one.name == name; });
+    return save();
+}
+
+QString WindowTools::addWorkspace(const core::Workspace& typed) {
+    core::Workspace added = typed;
+    added.name = typed.name.simplified();
+    if (const QString problem = nameProblem(added.name, {}); !problem.isEmpty()) {
+        return problem;
+    }
+    m_book.workspaces.append(added);
+    // The first free one of Ctrl+Alt+1 to 9, for those who use Daylayer's keys.
+    for (int i = 1; hasDefaultKeys() && i <= kWorkspaceKeys; ++i) {
+        const QString keys = u"Ctrl+Alt+%1"_s.arg(i);
+        if (ownerOf(keys, {}).isEmpty()) {
+            m_host.store->setShortcut(
+                {.id = u"window.layout:"_s + added.name, .title = added.name, .keys = keys});
+            emit m_host.model->shortcutsChanged();
+            break;
+        }
+    }
+    return save();
+}
+
+QString WindowTools::renameWorkspace(const QString& old, const QString& typed) {
+    const QString name = typed.simplified();
+    core::Workspace* found = layout(old);
+    if (found == nullptr) {
+        return tr("It is gone.");
+    }
+    if (const QString problem = nameProblem(name, old); !problem.isEmpty() || name == old) {
+        return problem;
+    }
+    found->name = name;
+    moveKeys(u"window.layout:"_s + old, u"window.layout:"_s + name, name);
+    return save();
 }
 
 QString WindowTools::saveArrangement() {
@@ -607,7 +617,7 @@ QString WindowTools::saveArrangement() {
             launch::notify(tr("Not saved"), tr("There are no app windows on this desktop."));
             return;
         }
-        nameLayout(tr("Save %1 windows as a set of apps").arg(current.windows.size()), current);
+        emit workspaceWanted({}, current);
     });
     return {};
 }
@@ -674,155 +684,6 @@ QString WindowTools::updateWorkspace(const QString& name) {
                                  : problem);
     });
     return {};
-}
-
-void WindowTools::editLayout(const QString& name) {
-    m_host.model->pushPage({.title = tr("Set of apps: %1").arg(name),
-                            .placeholder = tr("Ctrl+K on a window changes its place"),
-                            .items = [this, name](const QString&) { return layoutRows(name); }});
-}
-
-QString WindowTools::changeWindow(const QString& name, int index,
-                                  const std::function<void(core::WorkspaceWindow&)>& change) {
-    core::Workspace* found = layout(name);
-    if (found == nullptr || index >= found->windows.size()) {
-        return tr("It is gone.");
-    }
-    change(found->windows[index]);
-    const QString problem = save();
-    m_host.model->refresh();
-    return problem;
-}
-
-PaletteItem WindowTools::windowRow(const QString& name, int index) {
-    const core::WorkspaceWindow window = layout(name)->windows.at(index);
-    const auto entry = entryOf(window.app);
-    const QString title = entry ? entry->name : window.app;
-    const auto askPlace = [this, name, index, title] {
-        m_host.ask(title, tr("Its place, such as 50% x 100% left, or maximise"),
-                   [this, name, index](const QString& typed) {
-                       const bool whole = typed.trimmed().startsWith(u"maxim", Qt::CaseInsensitive);
-                       const auto place = core::parsePlace(whole ? u"100%x100% center"_s : typed);
-                       if (!place || !place->width || !place->height) {
-                           return tr("Type a size and a place, such as 50% x 100% left.");
-                       }
-                       // Pixels count on the screen that has the palette now.
-                       const QScreen* screen = QGuiApplication::primaryScreen();
-                       const QRect area({}, screen->availableGeometry().size());
-                       const QRectF part =
-                           core::partOf(core::placedFrame(*place, area, area), area);
-                       return changeWindow(name, index, [&](core::WorkspaceWindow& changed) {
-                           changed.place = part;
-                           changed.maximized = whole;
-                           changed.screen =
-                               place->screen.isEmpty() ? changed.screen : place->screen;
-                       });
-                   },
-                   {{tr("The left half"), u"50% x 100% left"_s},
-                    {tr("The right half"), u"50% x 100% right"_s},
-                    {tr("On another screen"), u"50% x 100% left screen 2"_s},
-                    {tr("The whole screen"), u"maximise"_s}});
-        return QString();
-    };
-    const auto askArgument = [this, name, index, title, current = window.argument] {
-        ToolHost::Suggestions suggestions;
-        if (!current.isEmpty()) {
-            suggestions = {{tr("Keep"), current}, {tr("Nothing"), {}}};
-        }
-        m_host.ask(
-            title, tr("What it opens: a link, a file or folder, or program arguments"),
-            [this, name, index](const QString& typed) {
-                return changeWindow(name, index, [&typed](core::WorkspaceWindow& changed) {
-                    changed.argument = typed.trimmed();
-                });
-            },
-            suggestions);
-        return QString();
-    };
-    PaletteItem row = item({}, title, entry ? u"app:"_s + entry->icon : u"icon:grid"_s,
-                           {action(tr("Change its place..."), u"grid"_s, askPlace),
-                            action(tr("What it opens..."), u"link"_s, askArgument),
-                            action(tr("Take it out"), u"trash"_s, [this, name, index] {
-                                core::Workspace* found = layout(name);
-                                if (found != nullptr && index < found->windows.size()) {
-                                    found->windows.removeAt(index);
-                                }
-                                const QString problem = save();
-                                m_host.model->refresh();
-                                return problem;
-                            })});
-    row.subtitle = describe(window);
-    row.kind = entry ? QString() : tr("Not installed");
-    return row;
-}
-
-QList<PaletteItem> WindowTools::layoutRows(const QString& name) {
-    const core::Workspace* found = layout(name);
-    if (found == nullptr) {
-        return {};
-    }
-    QList<PaletteItem> result;
-    for (int i = 0; i < static_cast<int>(found->windows.size()); ++i) {
-        result << windowRow(name, i);
-    }
-    result << item({}, tr("Add an app..."), u"icon:plus"_s,
-                   {action(tr("Choose"), u"plus"_s, [this, name] {
-                       m_host.model->pushPage(
-                           {.title = tr("Add an app"),
-                            .placeholder = tr("Search apps"),
-                            .items = [this, name](const QString&) { return appRows(name); }});
-                       return QString();
-                   })});
-    const QHash<QString, QString> ways{{QString(), tr("Other windows stay as they are")},
-                                       {u"minimize"_s, tr("Other windows are minimised")},
-                                       {u"close"_s, tr("Other windows are asked to close")}};
-    PaletteItem others =
-        item({}, ways.value(found->others), u"icon:layers"_s,
-             {action(tr("Change"), u"redo"_s, [this, name] {
-                 core::Workspace* changed = layout(name);
-                 if (changed == nullptr) {
-                     return tr("It is gone.");
-                 }
-                 static const QStringList kOrder{QString(), u"minimize"_s, u"close"_s};
-                 changed->others = kOrder.at((kOrder.indexOf(changed->others) + 1) % kOrder.size());
-                 const QString problem = save();
-                 m_host.model->refresh();
-                 return problem;
-             })});
-    others.subtitle = tr("On this desktop, when the set opens");
-    result << others;
-    result << item(
-        {}, tr("Open them all"), u"icon:play"_s,
-        {action(tr("Open"), u"play"_s, [this, name] { return openWorkspace(name); }, After::Hide)});
-    return result;
-}
-
-QList<PaletteItem> WindowTools::appRows(const QString& name) {
-    QList<PaletteItem> result;
-    for (const sources::InstalledEntry& app : sources::desktopEntries()) {
-        if (app.entry.noDisplay) {
-            continue;
-        }
-        result << item(
-            {}, app.entry.name, u"app:"_s + app.entry.icon,
-            {action(tr("Add"), u"plus"_s, [this, name, id = app.id] {
-                core::Workspace* found = layout(name);
-                if (found == nullptr || found->windows.size() >= kMostWindows) {
-                    return tr("There is no room for more.");
-                }
-                found->windows.append(
-                    {.app = id, .argument = {}, .screen = {}, .place = QRectF(0, 0, 0.5, 1)});
-                const QString problem = save();
-                m_host.model->popPage();
-                return problem.isEmpty()
-                           ? tr("Added on the left half. Enter on it changes its place.")
-                           : problem;
-            })});
-    }
-    std::ranges::sort(result, [](const PaletteItem& a, const PaletteItem& b) {
-        return a.title.compare(b.title, Qt::CaseInsensitive) < 0;
-    });
-    return result;
 }
 
 // Opening a workspace.
@@ -1209,7 +1070,18 @@ QString WindowTools::resetKeys() {
     return tr("Removed.");
 }
 
+QStringList WindowTools::presetNames() {
+    QStringList names;
+    for (const Preset& preset : presets()) {
+        names << QString::fromLatin1(preset.name);
+    }
+    return names;
+}
+
 QString WindowTools::setPreset(int preset) {
+    if (preset < 0 || preset >= presets().size()) {
+        return {};
+    }
     const QHash<QString, QString> titles = windowTitles();
     int set = 0;
     for (const auto& [what, text] : presets().at(preset).keys) {

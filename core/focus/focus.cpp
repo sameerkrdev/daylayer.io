@@ -221,4 +221,58 @@ QStringList focusApps(const QString& lines, const QString& own, const QList<Focu
     return result;
 }
 
+QList<FocusCategory> focusCategoriesIn(const QString& own) {
+    QList<FocusCategory> result;
+    for (const QString& line : own.split(u'\n')) {
+        const qsizetype colon = line.indexOf(u':');
+        FocusCategory category{.name = line.first(std::max<qsizetype>(colon, 0)).trimmed(),
+                               .apps = {}};
+        if (category.name.isEmpty()) {
+            continue;
+        }
+        for (const QString& app : line.sliced(colon + 1).split(u',')) {
+            if (!app.trimmed().isEmpty()) {
+                category.apps.append(app.trimmed());
+            }
+        }
+        result.append(category);
+    }
+    return result;
+}
+
+QString withFocusCategory(const QString& own, const QString& before,
+                          const FocusCategory& category) {
+    QList<FocusCategory> all = focusCategoriesIn(own);
+    const auto old = std::ranges::find(all, before, &FocusCategory::name);
+    if (old != all.end()) {
+        *old = category;
+    } else {
+        all.append(category);
+    }
+    QStringList lines;
+    for (const FocusCategory& one : std::as_const(all)) {
+        if (!one.name.isEmpty()) {
+            lines.append(one.name + u": "_s + one.apps.join(u", "));
+        }
+    }
+    return lines.join(u'\n');
+}
+
+CategoryName checkCategoryName(const QString& name, const QString& own) {
+    if (name.trimmed().isEmpty()) {
+        return CategoryName::Empty;
+    }
+    if (name.contains(u':') || name.contains(u'\n') || name.contains(u'@')) {
+        return CategoryName::Signs;
+    }
+    const auto same = [&name](const QString& other) {
+        return other.compare(name.trimmed(), Qt::CaseInsensitive) == 0;
+    };
+    const QList<FocusCategory> all = focusCategoriesIn(own);
+    return std::ranges::any_of(focusCategories(), same) ||
+                   std::ranges::any_of(all, same, &FocusCategory::name)
+               ? CategoryName::Taken
+               : CategoryName::Good;
+}
+
 } // namespace daylayer::core

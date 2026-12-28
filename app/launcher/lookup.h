@@ -23,6 +23,8 @@ class Lookup : public QObject {
 
 public:
     [[nodiscard]] QList<PaletteItem> answers(const QString& query);
+    // "hello in german" (CMD-114).
+    [[nodiscard]] QList<PaletteItem> translation(const QString& query);
     // The weather there now and today's span ("3°C, cloudy", "1°C to 7°C"), for the palette's
     // card. Asks when it has none from the last half hour; empty until the answer comes.
     [[nodiscard]] QStringList weatherNow(const QString& place);
@@ -38,7 +40,6 @@ private:
     void get(const QUrl& url, const std::function<void(const QByteArray&)>& done);
     void findWeather(const QString& key, const QString& place);
     void findMeaning(const QString& key, const QString& word);
-    [[nodiscard]] QList<PaletteItem> translation(const QString& query);
     void translate(const QString& key, const QString& text, const QString& from, const QString& to);
     void finish(const QString& key, const QList<Line>& lines);
 

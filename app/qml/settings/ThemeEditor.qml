@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Changes a theme: its name, look and colours, with a preview and a warning for text that is hard
-// to read. Nothing is saved until Save. `original` is the name of the user's theme that it
-// replaces; empty adds a new one.
+// The studio's right pane: the name, look and colours of `theme`, {name, dark, colors}, and a
+// warning for text that is hard to read. It changes nothing itself: changed() reports the new
+// theme, with what changed, so that a colour that is still being picked is one step to undo.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -10,201 +10,176 @@ import Daylayer
 Column {
     id: editor
 
-    property var theme // {name, dark, colors}
-    property string original
+    required property var theme
     readonly property var colors: Tokens.withDefaults(theme.colors, theme.dark)
+    readonly property bool gradient: theme.colors.surfaceEnd !== undefined && theme.colors.surfaceEnd !== colors.surface
     readonly property var problems: ThemeFiles.problems(colors)
     readonly property var names: ({
             canvas: qsTr("Window"),
             side: qsTr("Sidebar"),
-            surface: qsTr("Cards and the palette"),
+            surface: gradient ? qsTr("Start colour") : qsTr("Colour"),
+            surfaceEnd: qsTr("End colour"),
             elevated: qsTr("Under the mouse"),
-            selected: qsTr("The chosen row"),
+            selected: qsTr("Chosen row"),
             fill: qsTr("Tracks of switches"),
-            chip: qsTr("The chosen tab"),
+            chip: qsTr("Chosen tab"),
             text: qsTr("Text"),
             muted: qsTr("Quieter text"),
             border: qsTr("Borders"),
             error: qsTr("Errors"),
-            accent: qsTr("Accent, as text and outline"),
-            accentFill: qsTr("Accent, behind text"),
-            onAccent: qsTr("Text on the accent"),
-            surfaceEnd: qsTr("The palette's lower end, for a gradient")
+            accent: qsTr("Accent text"),
+            accentFill: qsTr("Accent buttons"),
+            onAccent: qsTr("Text on the accent")
         })
-    signal saved(string name)
-    signal cancelled
+    signal changed(var theme, string what)
+    signal settled // The next change of the same thing is another step.
 
-    function change(values) {
-        theme = Object.assign({}, theme, values);
+    function change(values: var, what: string): void {
+        changed(Object.assign({}, theme, values), what);
     }
-    function setColor(name, value) {
+    function setColor(name: string, value: string): void {
         const next = Object.assign({}, theme.colors);
         if (value === "")
             delete next[name];
         else
-            next[name] = value.toUpperCase();
+            next[name] = value;
         change({
             colors: next
-        });
+        }, name);
     }
 
-    spacing: Tokens.padMedium
+    spacing: Tokens.padSmall
 
-    Card {
-        width: parent.width
+    component Heading: Text {
+        topPadding: Tokens.padSmall
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
+        font.weight: Font.DemiBold
+    }
+    component Colour: Item {
+        id: colour
 
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
+        required property string modelData
 
-            SettingRow {
-                icon: "pen"
-                title: qsTr("Name")
+        width: parent?.width ?? 0
+        height: 32
 
-                TextArea {
-                    implicitWidth: 240
-                    singleLine: true
-                    label: qsTr("Name of the theme")
-                    text: editor.theme.name
-                    onEdited: text => editor.change({
-                            name: text
-                        })
-                }
-            }
-            SettingRow {
-                icon: "theme"
-                title: qsTr("For the look")
-                description: qsTr("A theme is used while the desktop, or your choice in General, is light or dark.")
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - own.width - swatch.width - Tokens.padSmall
+            text: editor.names[colour.modelData]
+            elide: Text.ElideRight
+            color: Tokens.text
+            font.pointSize: Tokens.textBody
+        }
+        IconButton {
+            id: own
 
-                Segmented {
-                    options: [
-                        {
-                            value: "light",
-                            label: qsTr("Light")
-                        },
-                        {
-                            value: "dark",
-                            label: qsTr("Dark")
-                        }
-                    ]
-                    current: editor.theme.dark ? "dark" : "light"
-                    onChosen: value => editor.change({
-                            dark: value === "dark"
-                        })
-                }
+            anchors.right: swatch.left
+            anchors.rightMargin: Tokens.space
+            anchors.verticalCenter: parent.verticalCenter
+            width: visible ? 24 : 0
+            height: 24
+            visible: colour.modelData.toLowerCase().includes("accent") && editor.theme.colors[colour.modelData] !== undefined
+            icon: "close"
+            label: qsTr("Follow my accent colour instead")
+            onActivated: {
+                editor.setColor(colour.modelData, "");
+                editor.settled();
             }
         }
-    }
-    ThemePreview {
-        width: parent.width
-        height: 230
-        colors: editor.colors
-    }
-    Card {
-        width: parent.width
+        ColorSwatch {
+            id: swatch
 
-        SettingRow {
-            icon: editor.problems.length > 0 ? "info" : "check"
-            title: editor.problems.length > 0 ? qsTr("Some text is hard to read") : qsTr("All text is easy to read")
-            description: editor.problems.length > 0 ? editor.problems.map(p => qsTr("%1 on %2: %3 to 1").arg(editor.names[p.front]).arg(editor.names[p.back].toLowerCase()).arg(p.ratio.toFixed(1))).join("\n") + "\n" + qsTr("Text needs 4.5 to 1 or more.") : qsTr("Every pair has a contrast of 4.5 to 1 or more.")
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            value: editor.colors[colour.modelData]
+            label: editor.names[colour.modelData]
+            onChosen: color => editor.setColor(colour.modelData, color)
+            onFinished: editor.settled()
         }
     }
-    Card {
+
+    TextArea {
         width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            Text {
-                width: parent.width
-                text: qsTr("Write each colour as #RRGGBB. An empty one is Daylayer's own; the accent then follows your accent colour.")
-                color: Tokens.muted
-                wrapMode: Text.WordWrap
-                font.pointSize: Tokens.textHint
+        singleLine: true
+        label: qsTr("Name of the theme")
+        text: editor.theme.name
+        onEdited: text => editor.change({
+                name: text
+            }, "name")
+    }
+    Segmented {
+        options: [
+            {
+                value: "light",
+                label: qsTr("Light")
+            },
+            {
+                value: "dark",
+                label: qsTr("Dark")
             }
-            Repeater {
-                model: ThemeFiles.colorNames
-
-                Item {
-                    id: colorRow
-
-                    required property string modelData
-
-                    width: parent.width
-                    height: 36
-
-                    Rectangle {
-                        id: swatch
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 26
-                        height: 26
-                        radius: 13
-                        color: editor.colors[colorRow.modelData]
-                        border.color: Tokens.muted
-                    }
-                    Text {
-                        anchors.left: swatch.right
-                        anchors.leftMargin: Tokens.padMedium
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: editor.names[colorRow.modelData]
-                        color: Tokens.text
-                        font.pointSize: Tokens.textBody
-                    }
-                    TextArea {
-                        id: field
-
-                        readonly property bool good: text.trim() === "" || /^#[0-9a-f]{6}$/i.test(text.trim())
-
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        implicitWidth: 120
-                        singleLine: true
-                        monospace: true
-                        label: qsTr("%1, as #RRGGBB").arg(editor.names[colorRow.modelData])
-                        // Read once: it must not change under the user's hands.
-                        Component.onCompleted: text = editor.theme.colors[colorRow.modelData] ?? ""
-                        border.color: good ? (activeFocus ? Tokens.focus : Tokens.border) : Tokens.error
-                        onEdited: text => {
-                            if (good)
-                                editor.setColor(colorRow.modelData, text.trim());
-                        }
-                    }
-                }
+        ]
+        current: editor.theme.dark ? "dark" : "light"
+        onChosen: value => editor.change({
+                dark: value === "dark"
+            }, "look")
+    }
+    Heading {
+        text: qsTr("Background")
+    }
+    Segmented {
+        options: [
+            {
+                value: "solid",
+                label: qsTr("Solid")
+            },
+            {
+                value: "gradient",
+                label: qsTr("Gradient")
             }
+        ]
+        current: editor.gradient ? "gradient" : "solid"
+        onChosen: value => {
+            if (value === current)
+                return;
+            // Starts with something to see: a little of the accent.
+            const end = Qt.tint(editor.colors.surface, Qt.alpha(editor.colors.accentFill, 0.18));
+            editor.setColor("surfaceEnd", value === "solid" ? "" : end.toString().toUpperCase());
+            editor.settled();
         }
+    }
+    Repeater {
+        model: editor.gradient ? ["surface", "surfaceEnd"] : ["surface"]
+
+        Colour {}
+    }
+    Heading {
+        text: qsTr("Main colours")
+    }
+    Repeater {
+        model: ["text", "muted", "selected", "accent", "accentFill", "onAccent"]
+
+        Colour {}
+    }
+    Heading {
+        text: qsTr("Other colours")
+    }
+    Repeater {
+        model: ["canvas", "side", "elevated", "fill", "chip", "border", "error"]
+
+        Colour {}
+    }
+    Heading {
+        text: editor.problems.length > 0 ? qsTr("Some text is hard to read") : qsTr("All text is easy to read")
+        color: editor.problems.length > 0 ? Tokens.error : Tokens.muted
     }
     Text {
-        id: message
-
-        visible: text !== ""
+        visible: editor.problems.length > 0
         width: parent.width
-        color: Tokens.error
+        text: editor.problems.map(p => qsTr("%1 on %2: %3 to 1").arg(editor.names[p.front]).arg(editor.names[p.back].toLowerCase()).arg(p.ratio.toFixed(1))).join("\n") + "\n" + qsTr("Text needs 4.5 to 1 or more.")
+        color: Tokens.muted
         wrapMode: Text.WordWrap
-        textFormat: Text.PlainText
-        font.pointSize: Tokens.textBody
-    }
-    Row {
-        spacing: Tokens.padSmall
-
-        TextButton {
-            text: qsTr("Save")
-            primary: true
-            onClicked: {
-                // The same check as for an imported file. A theme keeps its own full set, so that
-                // a change of the default or the accent does not change it.
-                const checked = ThemeFiles.read(ThemeFiles.write(Object.assign({}, editor.theme, {
-                    colors: Object.keys(editor.theme.colors).length > 0 ? editor.theme.colors : editor.colors
-                })));
-                message.text = checked.error ?? "";
-                if (checked.error === undefined)
-                    editor.saved(ThemeCatalog.save(checked, editor.original));
-            }
-        }
-        TextButton {
-            text: qsTr("Cancel")
-            onClicked: editor.cancelled()
-        }
+        font.pointSize: Tokens.textHint
     }
 }

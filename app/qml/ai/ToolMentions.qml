@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The names of tools, servers and skills that fit an "@" being typed in `input` (AI-117). Up and
-// Down choose, Tab and Enter take: whoever owns the input passes its keys to take() and move().
+// Down choose, Tab and Enter take: whoever owns the input passes its keys to handleKey().
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -26,6 +26,21 @@ Panel {
         const end = input.cursorPosition;
         input.remove(end - typed.length, end);
         input.insert(input.cursorPosition, name + " ");
+    }
+
+    // The keys of the box while it is open; Escape leaves the text alone.
+    function handleKey(event): bool {
+        if (!open)
+            return false;
+        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            move(event.key === Qt.Key_Up ? -1 : 1);
+        else if ([Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(event.key))
+            take(names[current]);
+        else if (event.key === Qt.Key_Escape)
+            dropped = true;
+        else
+            return false;
+        return true;
     }
 
     visible: open

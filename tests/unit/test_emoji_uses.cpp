@@ -65,6 +65,22 @@ private slots:
         QVERIFY(uses.words(u"❤️"_s).isEmpty());
     }
 
+    static void findsAWord() {
+        const QStringList lines{u"😸\tgrinning cat\tface smile"_s, u"🐱\tcat face\tpet"_s,
+                                u"👍\tthumbs up\tgood yes\ttone"_s, u"∑\tcat sum\tsymbol"_s};
+        const auto found = [&lines](const QString& word, int most = 8) {
+            QStringList result;
+            for (const QVariant& one : daylayer::app::emojiFor(lines, word, most)) {
+                result.append(one.toMap().value(u"text"_s).toString());
+            }
+            return result;
+        };
+        QCOMPARE(found(u"cat"_s), QStringList({u"🐱"_s, u"😸"_s}));
+        QCOMPARE(found(u"cat"_s, 1), QStringList{u"🐱"_s});
+        QCOMPARE(found(u"Thumbs_up"_s), QStringList{u"👍"_s});
+        QVERIFY(found(u"rinning"_s).isEmpty());
+    }
+
     static void putsTheSkinTone() {
         QCOMPARE(withTone(u"👋"_s, 1), u"👋🏻"_s);
         QCOMPARE(withTone(u"✌️"_s, 5), u"✌🏿"_s); // In place of U+FE0F.

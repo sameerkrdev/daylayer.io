@@ -4,6 +4,8 @@ What Raycast does, compared with Daylayer, feature by feature (researched 2026-1
 
 Status: HAVE (built), PARTIAL, PLANNED (has an ID), MISSING, N/A (needs Raycast's cloud or account, or the OS does not allow it). A missing item gets a feature ID in its module doc when it is built. HAVE means built, not tested by hand.
 
+Update, 2026-12-28: the picker window named in this file is gone. Clipboard history, emoji and snippets are pages of the palette, with Ctrl+P for the list of types or tags.
+
 ## Raycast manual vs Daylayer: non-AI gaps
 
 Compared on 2026-12-22. Raycast side: the Basics, Core Features and Power Features sections of `raycast-manual-full.md` (lines 1 to 5323). AI, iOS, Account/Teams/Enterprise and Raycast Agents are left out.
@@ -314,12 +316,12 @@ Status key: HAVE, PARTIAL (exists, parts missing), PLANNED (has a Daylayer ID, n
 | Tab into a folder, Shift+Tab up | Path browsing | HAVE (FIL-074) | `PaletteModel::pathStep`; needs the palette window to call it on Tab |
 | Re-index now | Command | HAVE (FIL-072) | "Read the file names again" |
 | Sort a folder by date modified / created / name | Dropdown | HAVE (FIL-073, FIL-080) | Name, date changed or date created, in Settings or with Ctrl+K while browsing |
-| Index home by default, hidden excluded | Defaults | HAVE | Hidden files included but ranked after others |
+| Index home by default, hidden excluded | Defaults | HAVE | Hidden files left out at first since 2026-12-28 |
 | Respect `.gitignore`, `.ignore`, own ignore file | Ignore files | HAVE (FIL-068) | `.ignore`, `.daylayerignore` and `~/.config/daylayer/ignore`; `.gitignore` is not read, so files of Git projects stay findable |
 | Exclude from index action (writes ignore file) | One action | HAVE (FIL-069) | "Leave out of the search" |
 | Search scopes (add folders, drives) | Setting | HAVE (FIL-070) | Home plus mounted drives and "Also search" folders, or the whole computer |
 | Ignore patterns | Globs | HAVE | "Also leave out" (name, path, `*.log`) |
-| Include hidden files toggle | Setting | HAVE (FIL-071) | "Hidden files" in Settings, on at first |
+| Include hidden files toggle | Setting | HAVE (FIL-071) | "Hidden files" in Settings, off at first |
 | Index network and removable drives | Toggle | HAVE (FIL-082) | "Mounted drives" switch. A network folder is searched when its path is under "Also search"; not on its own, as reading names over a network is slow |
 | Keep files from removed volumes | Toggle | MISSING | Not worth it: Daylayer reads names when you search and keeps no index, and a file on a drive that is gone cannot be opened |
 | Content search via OS index | Spotlight / Windows Search | HAVE | "Search inside files" through GNOME's index (Tracker/LocalSearch) |

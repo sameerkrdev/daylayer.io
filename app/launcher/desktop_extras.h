@@ -36,6 +36,8 @@ public:
     Q_INVOKABLE static QString clearYear();
     // Call it after changing a setting; the settings are saved a moment later.
     Q_INVOKABLE void changed() { m_later.start(); }
+    // Emoji for a word after ":", as [{text, name}]: see emojiFor().
+    Q_INVOKABLE [[nodiscard]] static QVariantList emoji(const QString& word, int most = 8);
     // When the sun rises and sets today at a place, or why that is not known.
     // The installed apps for an AppField: [{value, label, icon}], by name.
     Q_INVOKABLE [[nodiscard]] static QVariantList apps();

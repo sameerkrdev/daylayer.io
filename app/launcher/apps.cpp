@@ -40,9 +40,10 @@ PaletteItem appItem(const QString& id, const core::DesktopEntry& entry) {
                             return run(entry, action.exec);
                         }});
     }
-    actions.append({.title = tr("Show the app's file"), .icon = u"folder"_s, .run = [entry] {
-                        return launch::showInFolder(entry.path);
-                    }});
+    actions.append({.title = tr("Show the app's file"),
+                    .icon = u"folder"_s,
+                    .run = [entry] { return launch::showInFolder(entry.path); },
+                    .keys = u"Ctrl+Shift+O"_s});
     actions.append(copyAction(tr("Copy the name"), entry.name));
     actions.append(copyAction(tr("Copy the path"), entry.path));
     PaletteItem result = item(u"app:"_s + id, entry.name, u"app:"_s + entry.icon, actions);
@@ -71,7 +72,8 @@ PaletteItem appImageItem(const QFileInfo& image) {
               }},
          {.title = tr("Show the app's file"),
           .icon = u"folder"_s,
-          .run = [path] { return launch::showInFolder(path); }},
+          .run = [path] { return launch::showInFolder(path); },
+          .keys = u"Ctrl+Shift+O"_s},
          copyAction(tr("Copy the path"), path)});
     result.kind = tr("App");
     return result;

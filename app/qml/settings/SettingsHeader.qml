@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The top of the settings window's pages: back, where this page is, and the search for a
-// setting. `trail` is a list of {label, page}, this page last; those without a page only say
-// what the next one belongs to.
+// The top of the settings window's pages: back and forward, the page's name once its own heading has
+// scrolled away, and at the right what belongs to the page (`content`), such as a feature's switch.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -10,100 +9,91 @@ import Daylayer
 Item {
     id: header
 
+    default property alias content: trailing.data
     property bool canGoBack: false
-    property var trail: []
+    property bool canGoForward: false
+    property string title
+    property bool titled: false // Whether the name shows.
     signal back
-    signal opened(string page)
-    signal searchWanted
+    signal forward
 
-    implicitHeight: 48
+    implicitHeight: 52
 
-    IconButton {
-        id: backButton
+    Rectangle {
+        id: pill
 
         x: Tokens.padMedium
         anchors.verticalCenter: parent.verticalCenter
-        icon: "back"
-        label: qsTr("Back (Alt+Left)")
-        enabled: header.canGoBack
-        onActivated: header.back()
-    }
-    Row {
-        anchors.left: backButton.right
-        anchors.leftMargin: Tokens.padSmall
-        anchors.right: searchButton.left
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Tokens.space
-        clip: true
+        width: ways.width
+        height: ways.height
+        radius: height / 2
+        color: Tokens.surface
+        border.color: Tokens.border
 
-        Repeater {
-            model: header.trail
+        Row {
+            id: ways
 
-            Row {
-                id: step
-
-                required property var modelData
-                required property int index
-                readonly property bool last: index === header.trail.length - 1
-                readonly property bool leads: !last && modelData.page !== ""
-
-                spacing: Tokens.space
-
-                Icon {
-                    visible: step.index > 0
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 14
-                    height: 14
-                    name: "chevron"
-                    color: Tokens.muted
-                }
-                Rectangle {
-                    width: words.implicitWidth + 2 * Tokens.space
-                    height: words.implicitHeight + Tokens.space
-                    radius: Tokens.radiusControl
-                    color: stepMouse.containsMouse ? Tokens.elevated : "transparent"
-                    border.color: activeFocus ? Tokens.focus : "transparent"
-                    border.width: activeFocus ? Tokens.focusWidth : 0
-                    activeFocusOnTab: step.leads
-                    Accessible.role: step.leads ? Accessible.Link : Accessible.StaticText
-                    Accessible.name: step.modelData.label
-                    Accessible.onPressAction: header.opened(step.modelData.page)
-                    Keys.onSpacePressed: header.opened(step.modelData.page)
-                    Keys.onReturnPressed: header.opened(step.modelData.page)
-
-                    Text {
-                        id: words
-
-                        anchors.centerIn: parent
-                        text: step.modelData.label
-                        textFormat: Text.PlainText
-                        color: step.last ? Tokens.text : Tokens.muted
-                        font.pointSize: Tokens.textBody
-                        font.weight: step.last ? Font.DemiBold : Font.Normal
-                    }
-                    MouseArea {
-                        id: stepMouse
-
-                        anchors.fill: parent
-                        enabled: step.leads
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: header.opened(step.modelData.page)
-                    }
-                }
+            Way {
+                icon: "back"
+                label: qsTr("Back (Alt+Left)")
+                enabled: header.canGoBack
+                onActivated: header.back()
+            }
+            Rectangle {
+                width: 1
+                height: 14
+                anchors.verticalCenter: parent.verticalCenter
+                color: Tokens.border
+            }
+            Way {
+                icon: "chevron"
+                label: qsTr("Forward (Alt+Right)")
+                enabled: header.canGoForward
+                onActivated: header.forward()
             }
         }
     }
-    TextButton {
-        id: searchButton
+
+    component Way: IconButton {
+        width: 34
+        height: 28
+        radius: 14
+    }
+
+    Text {
+        anchors.left: pill.right
+        anchors.leftMargin: Tokens.padMedium
+        anchors.right: trailing.left
+        anchors.verticalCenter: parent.verticalCenter
+        text: header.title
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: Tokens.text
+        font.pointSize: Tokens.textBody
+        font.weight: Font.DemiBold
+        opacity: header.titled ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 120
+            }
+        }
+    }
+    Row {
+        id: trailing
 
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padLarge
-        anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(implicitWidth, Math.min(320, header.width / 5)) // Grows with the window.
-        icon: "search"
-        text: qsTr("Search")
-        label: qsTr("Search all settings (Ctrl+F)")
-        onClicked: header.searchWanted()
+        height: parent.height
+        spacing: Tokens.padSmall
+    }
+    // The page passes under it.
+    Rectangle {
+        visible: header.titled
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Tokens.border
+        opacity: 0.7
     }
 }

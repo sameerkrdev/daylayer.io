@@ -23,7 +23,7 @@ Press **Ctrl+Alt+M** and speak. Press it again, and the text appears in the app 
 
 ## While you speak
 
-A small pill at the foot of the screen shows how loud you are and for how long you have spoken. The tick finishes, the cross cancels and forgets what you said. It stops by itself after 20 minutes.
+A small pill at the foot of the screen shows how loud you are. With the [GNOME extension](../get-started/gnome-extension.md), **Enter** finishes, and **Esc** cancels and forgets what you said, in whatever app you are. Daylayer takes these two keys only while it listens; choose **Ctrl** with them, or none, in the settings. The buttons for both show when you point at the pill. It stops by itself after 20 minutes.
 
 Stay in the app until the text is there. If you switch to another one, the text comes up in the palette instead.
 
@@ -33,11 +33,11 @@ Stay in the app until the text is there. If you switch to another one, the text 
 |---|---|
 | **Microphones** | Yours in order, such as a headset first. The first one that is connected is used |
 | **Language** | Choosing yours is faster than **Any** |
-| **Your own words** | Names and terms, one per line, spelled your way |
+| **Your own words** | Names and terms, spelled your way |
 | **Tidy it up** | Leaves out "um" and "uh", and puts spaces and capitals right. With **Any** as the language "um" stays, because it is a word in German |
-| **Music and videos** | While it listens they go on, get quieter, or pause |
+| **Music and videos** | While it listens they pause, get quieter, or go on |
 | **Sounds** | A soft one when it begins to listen, and one when it stops. Off at first |
-| **Keep a history** | The last 200 texts, under **Past dictations**, and how many words a minute you speak. Off at first |
+| **Keep a history** | The last 200 texts, under **Past dictations**, by day and with a preview, where **Enter** types one again; and how many words a minute you speak. Off at first |
 
 **Try it** on the same page has a field to practise in.
 
@@ -47,7 +47,7 @@ In the palette, **Dictate a note** adds a line to your notes instead, **Dictate 
 
 Off at first. It needs [AI answers](ai.md). **Light** corrects grammar and slips. **Strong** also shortens and orders what you said. The settings say where the text goes: it can stay on your computer with Ollama.
 
-You can add your own instructions, and a style for an app, one per line: `Slack: short and friendly`. For that the GNOME extension has to be on. If the model fails or takes longer than 45 seconds, you get the text as you said it.
+You can add your own instructions, and a style for an app that you choose from a list, such as "short and friendly" for Slack. For that the GNOME extension has to be on. If the model fails or takes longer than 45 seconds, you get the text as you said it.
 
 ## Your privacy
 

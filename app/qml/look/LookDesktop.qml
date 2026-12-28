@@ -35,7 +35,6 @@ Column {
             LookRow {
                 backend: page.backend
                 key: page.wm + "button-layout"
-                icon: "swap"
                 title: qsTr("Buttons on the")
 
                 Segmented {
@@ -56,7 +55,6 @@ Column {
             LookRow {
                 backend: page.backend
                 key: page.wm + "button-layout"
-                icon: "minus"
                 title: qsTr("Minimise button")
 
                 Toggle {
@@ -68,7 +66,6 @@ Column {
             LookRow {
                 backend: page.backend
                 key: page.wm + "button-layout"
-                icon: "box"
                 title: qsTr("Maximise button")
 
                 Toggle {
@@ -80,7 +77,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.wm + "action-double-click-titlebar"
-                icon: "select"
                 title: qsTr("Double click on a title bar")
                 options: [
                     {
@@ -104,7 +100,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.wm + "focus-mode"
-                icon: "mouse"
                 title: qsTr("A window gets the keyboard")
                 options: [
                     {
@@ -140,7 +135,6 @@ Column {
                 backend: page.backend
                 key: "daylayer.windows/speed"
                 kind: "number"
-                icon: "timer"
                 title: qsTr("How fast things move")
                 description: qsTr("Needs Daylayer's GNOME extension.")
                 options: [
@@ -163,7 +157,6 @@ Column {
                 ]
             }
             SettingRow {
-                icon: "layers"
                 title: qsTr("Desktops, hot corners and tiling")
                 description: qsTr("They are on the page of the Windows feature.")
 
@@ -196,7 +189,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.backend.icons + "/icon-size"
-                icon: "grid"
                 title: qsTr("Size")
                 options: [
                     {
@@ -220,7 +212,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.backend.icons + "/start-corner"
-                icon: "move"
                 title: qsTr("New icons go to")
                 options: [
                     {
@@ -285,7 +276,6 @@ Column {
                 ]
             }
             SettingRow {
-                icon: "mouse"
                 title: qsTr("In GNOME's settings")
                 description: qsTr("GNOME has these already.")
 

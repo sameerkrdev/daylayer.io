@@ -55,7 +55,7 @@ const ARROWS = {
 const DEFAULTS = {
     edges: false, ctrl: false, bar: false, sides: false, fill: false, neighbours: false,
     border: false, events: false, menu: false, button: false, arrows: false, automatic: false,
-    near: STRIP_NEAR, holdKey: 'ctrl', gap: 0, gapAtEdges: true, leftAlone: [], layouts: [],
+    near: STRIP_NEAR, holdKey: 'ctrl', gap: 0, gapAtEdges: true, edgeGap: -1, leftAlone: [], layouts: [],
     screens: {}, perDesktop: false, desks: {}, borderWidth: 2, borderRadius: -1, borderColor: '',
     colors: {}, texts: {}, keys: [],
 };
@@ -481,7 +481,13 @@ export class Tiler {
     }
 
     _rectOf(zone, monitor) {
-        return zoneRect(zone, this._areaOf(monitor), this._config.gap, this._config.gapAtEdges);
+        return zoneRect(zone, this._areaOf(monitor), this._config.gap, this._edgeGap());
+    }
+
+    // A Daylayer from before 2026-12-28 only says whether the gap is at the edges too.
+    _edgeGap() {
+        const {gap, gapAtEdges, edgeGap} = this._config;
+        return edgeGap >= 0 ? edgeGap : gapAtEdges ? gap : 0;
     }
 
     _monitorAt(x, y) {

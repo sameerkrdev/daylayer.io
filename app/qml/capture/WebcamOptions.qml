@@ -13,7 +13,6 @@ Column {
     spacing: Tokens.padMedium
 
     SettingRow {
-        icon: "webcam"
         title: qsTr("Webcam")
         description: RecordingDevices.webcams.length === 0 ? qsTr("No webcam found.") : ""
     }
@@ -32,7 +31,6 @@ Column {
     }
     SettingRow {
         visible: options.placed
-        icon: "ellipse"
         title: qsTr("Webcam shape")
 
         Segmented {
@@ -60,7 +58,6 @@ Column {
     }
     SettingRow {
         visible: options.placed
-        icon: "fullscreen"
         title: qsTr("Webcam size")
         description: qsTr("Or drag its corners on the capture screen, or while recording.")
     }
@@ -81,7 +78,6 @@ Column {
     }
     SettingRow {
         visible: options.placed
-        icon: "move"
         title: qsTr("Webcam place")
         description: qsTr("Or drag the webcam on the capture screen.")
     }

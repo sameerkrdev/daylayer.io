@@ -130,22 +130,28 @@ PaletteItem Launcher::eventItem(const core::CalendarEvent& event) {
                                      showText(event.summary, details(event), event.calendar);
                                      return QString();
                                  },
-                             .after = After::Stay};
+                             .after = After::Stay,
+                             .keys = u"Ctrl+."_s};
     PaletteItem row =
         item({}, event.summary.isEmpty() ? tr("No title") : event.summary.simplified(),
              event.link.isEmpty() ? u"icon:calendar"_s : u"icon:webcam"_s, {show});
     if (!event.link.isEmpty()) {
-        const PaletteAction join{.title = tr("Join the call"), .icon = u"webcam"_s, .run = [event] {
-                                     return launch::open(QUrl(event.link));
-                                 }};
+        const PaletteAction join{.title = tr("Join the call"),
+                                 .icon = u"webcam"_s,
+                                 .run = [event] { return launch::open(QUrl(event.link)); },
+                                 .keys = u"Ctrl+Return"_s};
         // Enter joins a call that is on or near; for a later one it shows what it is about.
         constexpr qint64 kNear = 3600;
         const bool near = QDateTime::currentDateTime().secsTo(event.start) <= kNear;
         row.actions.insert(near ? 0 : 1, join);
         row.actions << sources::copyAction(tr("Copy the link"), event.link);
     }
+    PaletteAction title = sources::copyAction(tr("Copy the title"), event.summary);
+    title.copies = false;
+    title.keys = u"Ctrl+Shift+."_s;
     row.actions << sources::copyAction(tr("Copy the details"),
                                        event.summary + u'\n' + details(event))
+                << title
                 << PaletteAction{
                        .title = tr("Open in the calendar app"),
                        .icon = u"calendar"_s,
@@ -158,7 +164,8 @@ PaletteItem Launcher::eventItem(const core::CalendarEvent& event) {
                       QUrl::StrictMode);
         row.actions << PaletteAction{.title = tr("Email everyone invited"),
                                      .icon = u"text"_s,
-                                     .run = [mail] { return launch::open(mail); }}
+                                     .run = [mail] { return launch::open(mail); },
+                                     .keys = u"Ctrl+Shift+E"_s}
                     << sources::copyAction(tr("Copy their addresses"), event.attendees.join(u", "));
     }
     row.subtitle = timeText(event);
@@ -221,13 +228,134 @@ QList<PaletteItem> Launcher::scheduleRows() {
     return result;
 }
 
+void Launcher::addEvent(const core::CalendarSource& calendar, const core::NewEvent& event) {
+    m_calendar.add(calendar.id, event, [title = event.title, calendar](const QString& problem) {
+        launch::notify(problem.isEmpty() ? tr("Added to %1").arg(calendar.name)
+                                         : tr("Not added to %1").arg(calendar.name),
+                       problem.isEmpty() ? title : problem);
+    });
+}
+
+PalettePage Launcher::eventForm(const core::NewEvent& event) {
+    const auto moment = [&event](const QDateTime& time) {
+        return time.isValid()
+                   ? time.toString(event.allDay ? u"yyyy-MM-dd"_s : u"yyyy-MM-dd HH:mm"_s)
+                   : QString();
+    };
+    const auto field = [](const QString& name, const QString& title, const QString& value,
+                          const QString& description = {}, const QString& type = u"text"_s,
+                          const QVariantList& choices = {}) {
+        return QVariantMap{{u"name"_s, name},
+                           {u"title"_s, title},
+                           {u"type"_s, type},
+                           {u"value"_s, value},
+                           {u"choices"_s, choices},
+                           {u"description"_s, description},
+                           {u"required"_s, name == u"title" || name == u"start"},
+                           {u"problem"_s, QString()}};
+    };
+    QVariantList places;
+    for (const core::CalendarSource& calendar : m_calendar.writable()) {
+        places << QVariantMap{{u"value"_s, calendar.id}, {u"label"_s, calendar.name}};
+    }
+    if (calendarApp()) {
+        places << QVariantMap{{u"value"_s, QString()},
+                              {u"label"_s, tr("Open in the calendar app")}};
+    }
+    // The end of whole days is the day after the last one.
+    const QDateTime end = event.allDay && event.end.isValid() ? event.end.addDays(-1) : event.end;
+    const QVariantList fields{
+        field(u"title"_s, tr("Title"), event.title),
+        field(u"start"_s, tr("Start"), moment(event.start),
+              tr("Such as tomorrow 13:00, friday 9:00 or 2026-12-25 14:00. A day alone is a whole "
+                 "one.")),
+        field(u"end"_s, tr("End"), moment(end),
+              tr("Such as 14:30. Empty for an hour, or for that day.")),
+        field(u"calendar"_s, tr("Calendar"),
+              places.isEmpty() ? QString()
+                               : places.constFirst().toMap().value(u"value"_s).toString(),
+              places.isEmpty() ? tr("No calendar app and no calendar of yours was found.")
+                               : QString(),
+              u"choice"_s, places),
+        field(u"place"_s, tr("Place"), event.location),
+        field(u"guests"_s, tr("Guests"), event.guests.join(u", "),
+              tr("Email addresses, parted with commas. The calendar may invite them.")),
+        field(u"notes"_s, tr("Notes"), event.notes, {}, u"lines"_s)};
+    return {.title = tr("New event"),
+            .placeholder = tr("Tab goes to the form, Ctrl+Enter creates the event"),
+            .items = [](const QString&) { return QList<PaletteItem>(); },
+            .filtered = false,
+            .cover = {{u"kind"_s, u"form"_s},
+                      {u"title"_s, tr("New event")},
+                      {u"fields"_s, fields},
+                      {u"submit"_s, tr("Create event")}},
+            .onCover =
+                [this](const QString& what, const QVariant& value) {
+                    return what == u"submit" ? submitEvent(value.toMap()) : QString();
+                }};
+}
+
+QString Launcher::submitEvent(const QVariantMap& values) {
+    const auto text = [&values](const QString& name) {
+        return values.value(name).toString().trimmed();
+    };
+    if (text(u"title"_s).isEmpty()) {
+        return tr("Give it a title.");
+    }
+    std::optional<core::NewEvent> event =
+        core::eventBetween(text(u"start"_s), text(u"end"_s), QDateTime::currentDateTime());
+    if (!event) {
+        return tr("Give a start such as tomorrow 13:00, and an end after it.");
+    }
+    event->title = text(u"title"_s).simplified();
+    event->location = text(u"place"_s);
+    event->notes = text(u"notes"_s);
+    for (const QString& guest : text(u"guests"_s).split(u',', Qt::SkipEmptyParts)) {
+        const QString address = guest.trimmed();
+        if (!address.contains(u'@') || address.contains(u' ')) {
+            return tr("“%1” is no email address.").arg(address);
+        }
+        event->guests << address;
+    }
+    const QString id = text(u"calendar"_s);
+    if (id.isEmpty()) {
+        if (const QString problem = openInCalendarApp(*event); !problem.isEmpty()) {
+            return problem;
+        }
+    } else {
+        const QList<core::CalendarSource> all = m_calendar.writable();
+        const auto calendar = std::ranges::find(all, id, &core::CalendarSource::id);
+        if (calendar == all.end()) {
+            return tr("This calendar is gone.");
+        }
+        addEvent(*calendar, *event);
+    }
+    m_model.popPage();
+    m_palette.hide();
+    return {};
+}
+
 QList<PaletteItem> Launcher::newEventRows(const QString& query) {
     const auto event = core::parseNewEvent(query, QDateTime::currentDateTime());
+    const auto form = [this](const core::NewEvent& filled) {
+        return PaletteAction{.title = tr("Fill in the form"),
+                             .icon = u"sliders"_s,
+                             .run =
+                                 [this, filled] {
+                                     m_model.pushPage(eventForm(filled));
+                                     return QString();
+                                 },
+                             .after = After::Stay,
+                             .keys = u"Ctrl+E"_s};
+    };
     if (!event) {
-        return {item({},
-                     tr("Such as “Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: "
-                        "bring the plan”"),
-                     u"icon:info"_s, {})};
+        PaletteItem empty = item({}, tr("Fill in a form"), u"icon:sliders"_s,
+                                 {form({.title = query, .start = {}, .end = {}})});
+        empty.subtitle = tr("Or type it in one line");
+        return {empty, item({},
+                            tr("Such as “Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: "
+                               "bring the plan”"),
+                            u"icon:info"_s, {})};
     }
     PaletteItem row = item({}, event->title, u"icon:calendar"_s, {});
     row.subtitle = dayText(event->start.date()) + u", "_s +
@@ -244,6 +372,7 @@ QList<PaletteItem> Launcher::newEventRows(const QString& query) {
                                      .icon = u"calendar"_s,
                                      .run = [event] { return openInCalendarApp(*event); }};
     }
+    row.actions << form(*event);
     // Written only after the palette has asked (After::Confirm).
     for (const core::CalendarSource& calendar : m_calendar.writable()) {
         row.actions << PaletteAction{
@@ -253,19 +382,12 @@ QList<PaletteItem> Launcher::newEventRows(const QString& query) {
             .icon = u"plus"_s,
             .run =
                 [this, event, calendar] {
-                    m_calendar.add(calendar.id, *event,
-                                   [title = event->title, calendar](const QString& problem) {
-                                       launch::notify(
-                                           problem.isEmpty()
-                                               ? tr("Added to %1").arg(calendar.name)
-                                               : tr("Not added to %1").arg(calendar.name),
-                                           problem.isEmpty() ? title : problem);
-                                   });
+                    addEvent(calendar, *event);
                     return QString();
                 },
             .after = After::Confirm};
     }
-    if (row.actions.isEmpty()) {
+    if (row.actions.size() == 1) { // The form alone.
         row.subtitle = tr("No calendar app and no calendar of yours was found.");
     }
     return {row};

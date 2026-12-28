@@ -162,9 +162,10 @@ PaletteItem scriptItem(const QFileInfo& file, const ScriptHost& host) {
                     .run = [path, directory = script.directory] {
                         return launch::inTerminal({path}, true, directory);
                     }});
-    actions.append({.title = tr("Edit"), .icon = u"pen"_s, .run = [path] {
-                        return launch::open(QUrl::fromLocalFile(path));
-                    }});
+    actions.append({.title = tr("Edit"),
+                    .icon = u"pen"_s,
+                    .run = [path] { return launch::open(QUrl::fromLocalFile(path)); },
+                    .keys = u"Ctrl+E"_s});
     PaletteItem result = item(u"script:"_s + file.fileName(), script.title,
                               scriptIcon(scriptField(head, u"icon"_s), file.path()), actions);
     if (!script.arguments.isEmpty()) {

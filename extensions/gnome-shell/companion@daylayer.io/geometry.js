@@ -45,11 +45,10 @@ export const AT_SIDE = {
 };
 
 // The place of a zone in `area`; as core::zoneFrame() does it.
-export function zoneRect([x, y, width, height], area, gap, atEdges) {
-    const outer = atEdges ? gap : 0;
+export function zoneRect([x, y, width, height], area, gap, edges) {
     const inner = Math.floor(gap / 2);
-    const start = at => at < 1e-6 ? outer : inner;
-    const end = at => at > 1 - 1e-6 ? outer : gap - inner;
+    const start = at => at < 1e-6 ? edges : inner;
+    const end = at => at > 1 - 1e-6 ? edges : gap - inner;
     const left = area.x + Math.round(x * area.width) + start(x);
     const top = area.y + Math.round(y * area.height) + start(y);
     return {

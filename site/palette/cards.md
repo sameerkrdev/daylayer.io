@@ -5,7 +5,7 @@ icon: table-cells-large
 
 # Cards
 
-Up to four small cards can sit above the results while you have typed nothing. Turn them on in Daylayer's settings, under **Palette cards**, and choose and order them there.
+Up to four small cards can sit above the results while you have typed nothing. Turn them on in Daylayer's settings, under **Palette cards**, and press **Manage** there, or search for **Manage the palette's cards**.
 
 | Card | Shows | Enter | Needs this feature |
 |---|---|---|---|
@@ -23,6 +23,9 @@ Up to four small cards can sit above the results while you have typed nothing. T
 
 * Up from the first result goes to the cards. Left and Right move between them. Down goes back.
 * Ctrl+K shows everything a card can do, such as the next song.
+* Ctrl++ and Ctrl+- make a card wider or narrower, Ctrl+Alt+Left and Right move it, Ctrl+D removes it. You can also drag a card, or the gap between two.
+
+**Hide or show the palette's cards** is a command and a switch in the settings; your cards stay as they are.
 
 In the compact palette the cards stay hidden until you press Down.
 

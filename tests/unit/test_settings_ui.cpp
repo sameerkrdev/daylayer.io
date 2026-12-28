@@ -37,9 +37,23 @@ void TestSettingsUi::findsSettingsOfThePages() {
         return place.title == u"Snap windows when I drag them to an edge";
     });
     QVERIFY(snap != found.end());
-    QCOMPARE(snap->page, u"windows"_s);
-    QCOMPARE(snap->file, u"WindowsSettings"_s);
+    QCOMPARE(snap->page, u"arrange"_s);
+    QCOMPARE(snap->file, u"ArrangeSettings"_s);
     QVERIFY(snap->description.startsWith(u"Sides make halves"));
+    // The AI's settings are on pages of their own.
+    const auto on = [&found](QStringView page, QStringView title) {
+        return std::ranges::any_of(found, [&](const SettingPlace& place) {
+            return place.page == page && place.title == title;
+        });
+    };
+    QVERIFY(!on(u"dictation", u"%1. %2"));
+    QVERIFY(on(u"ai", u"Save chats"));
+    QVERIFY(on(u"aiModels", u"Add a server or service"));
+    QVERIFY(on(u"aiPresets", u"Import and export"));
+    QVERIFY(on(u"aiServers", u"MCP servers"));
+    QVERIFY(on(u"aiSkills", u"Skills"));
+    QVERIFY(on(u"aiAutomations", u"Automations"));
+    QVERIFY(on(u"dictation", u"Keys while it listens"));
 }
 
 void TestSettingsUi::readsRowsAndLists() {

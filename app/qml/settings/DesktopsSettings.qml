@@ -206,7 +206,6 @@ Column {
             }
             SettingRow {
                 visible: page.ownStrip
-                icon: "sliders"
                 title: qsTr("Size of the small desktops")
                 description: qsTr("Percent of the screen.")
 
@@ -223,7 +222,6 @@ Column {
             }
             SettingRow {
                 visible: page.ownStrip
-                icon: "text"
                 title: qsTr("Names under them")
                 description: qsTr("A desktop is also dragged by its name.")
 
@@ -234,11 +232,11 @@ Column {
                 }
             }
             SettingRow {
-                icon: "horizontal"
                 title: qsTr("Dash")
                 description: qsTr("The row of apps in the overview. Not with Ubuntu Dock, which takes its place.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Dash")
                     options: [
                         {
                             value: "gnome",
@@ -271,11 +269,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "vertical"
                 title: qsTr("Where the next desktop is")
                 description: qsTr("Below also turns GNOME's keys and swipes for it: up and down, and the overview to the sides.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Where the next desktop is")
                     options: [
                         {
                             value: "beside",
@@ -291,7 +289,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "scroll"
                 title: qsTr("Scroll on the top bar")
                 description: qsTr("Goes to the next desktop or the one before.")
 
@@ -302,11 +299,11 @@ Column {
                 }
             }
             SettingRow {
-                icon: "mouse"
                 title: qsTr("Scroll at a side of the screen")
                 description: qsTr("On the outermost line of pixels, which takes clicks there too.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Scroll at a side of the screen")
                     options: [
                         {
                             value: "",
@@ -326,7 +323,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "info"
                 title: qsTr("Show the name when the desktop changes")
 
                 Toggle {
@@ -336,7 +332,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "pen"
                 title: qsTr("Names")
                 description: qsTr("One per line, the first desktop first. This is GNOME's own setting, so other programs show them too, and they stay when you turn this off.")
             }

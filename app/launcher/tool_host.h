@@ -6,6 +6,7 @@
 
 #include <QList>
 #include <QString>
+#include <QVariant>
 
 #include <functional>
 #include <utility>
@@ -30,6 +31,8 @@ struct ToolHost {
     std::function<PaletteItem(const QString& id, const QString& icon, const QStringList& keywords,
                               const PalettePage& page)>
         pageCommand;
+    std::function<void(const QString& name, const QVariant& value)> setPreference;
+    std::function<void()> hide; // The palette, after a form.
 };
 
 } // namespace daylayer::app

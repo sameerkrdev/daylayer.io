@@ -23,7 +23,6 @@ Column {
     onProjectChanged: factsBox.text = facts
 
     SettingRow {
-        icon: "star"
         title: card.title
         description: card.model === "" ? card.about : qsTr("Your own messages are read by the model below, without answers and attachments. A model on this computer does it once a day after an answer; any other only when you press Learn now.")
 
@@ -40,7 +39,6 @@ Column {
     }
     SettingRow {
         visible: card.model !== ""
-        icon: "layers"
         title: qsTr("The model that reads them")
         description: card.backend.revision >= 0 ? card.backend.whereOf(card.model) : ""
 

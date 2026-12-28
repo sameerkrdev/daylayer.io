@@ -184,7 +184,6 @@ Column {
 
             SettingRow {
                 visible: page.opened?.locked === true
-                icon: "info"
                 title: qsTr("This file is locked")
                 description: qsTr("Type the passphrase it was made with.")
 
@@ -319,9 +318,7 @@ Column {
                     }
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "info"
                 title: qsTr("Lock it with a passphrase")
                 description: page.backup.canEncrypt ? qsTr("Encrypted with AES-256 by GnuPG. Without the passphrase nobody can open it, and there is no way to get it back.") : qsTr("Needs GnuPG, the gpg program, which is not installed.")
 
@@ -413,11 +410,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "timer"
                 title: qsTr("How often")
                 description: qsTr("Everything but the private parts, and not locked. Choose a folder that another program syncs to have it on your other computers too.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("How often")
                     options: [
                         {
                             value: "off",
@@ -430,6 +427,10 @@ Column {
                         {
                             value: "weekly",
                             label: qsTr("Weekly")
+                        },
+                        {
+                            value: "monthly",
+                            label: qsTr("Monthly")
                         }
                     ]
                     current: Preferences.backupEvery
@@ -448,7 +449,6 @@ Column {
             }
             SettingRow {
                 visible: Preferences.backupEvery !== "off"
-                icon: "layers"
                 title: qsTr("Keep the newest")
                 description: qsTr("Older ones that this computer made are removed.")
 
@@ -463,7 +463,6 @@ Column {
             }
             SettingRow {
                 visible: Preferences.backupEvery !== "off"
-                icon: "info"
                 title: page.backup.status !== "" ? page.backup.status : qsTr("No backup made yet")
 
                 TextButton {

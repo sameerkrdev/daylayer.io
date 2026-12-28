@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A bordered text box, one line or several (scrolls when the text is longer than the box). The
 // owner keeps the text: set `text`, and edited() reports what the user typed. In one line,
-// Enter reports accepted(). In a form, `tabMoves` makes Tab go to the next box.
+// Enter reports accepted(). In a form, `tabMoves` makes Tab go to the next box. With `emoji`, ":"
+// and two letters list emoji: for prose, not for code or queries. `placeholders`, [{label, text}], are
+// listed for "{".
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Daylayer
 
@@ -14,6 +18,8 @@ Rectangle {
     property bool wraps: false // For prose; otherwise long lines scroll.
     property bool monospace: false // Read once, when the box is made.
     property bool tabMoves: false
+    property bool emoji: false
+    property var placeholders: []
     readonly property alias textDocument: input.textDocument
     readonly property alias editing: input.activeFocus
     signal edited(string text)
@@ -50,6 +56,21 @@ Rectangle {
     border.color: input.activeFocus ? Tokens.focus : Tokens.border
     border.width: input.activeFocus ? Tokens.focusWidth : 1
 
+    // A window's own Escape waits while the emoji are listed.
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && (emojiMenu.item as EmojiMenu)?.visible === true
+
+    Loader {
+        id: emojiMenu
+
+        readonly property TextEdit box: input
+
+        active: area.emoji || area.placeholders.length > 0
+        sourceComponent: EmojiMenu {
+            input: emojiMenu.box
+            emoji: area.emoji
+            placeholders: area.placeholders
+        }
+    }
     TextMetrics {
         id: space
 
@@ -91,6 +112,7 @@ Rectangle {
             persistentSelection: true
             wrapMode: area.wraps ? TextEdit.Wrap : TextEdit.NoWrap
             activeFocusOnTab: area.tabMoves
+            Keys.forwardTo: emojiMenu.item ? [emojiMenu.item] : []
             Keys.onTabPressed: event => {
                 event.accepted = area.tabMoves;
                 if (area.tabMoves)

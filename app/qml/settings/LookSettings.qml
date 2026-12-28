@@ -34,7 +34,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "theme"
                 title: qsTr("Customise the desktop")
                 description: Preferences.lookEnabled ? qsTr("Looks, colours, wallpaper, dock, top bar, blur, themes, fonts and windows.") : qsTr("Turn this feature on first.")
 
@@ -48,13 +47,10 @@ Column {
             }
             SettingRow {
                 visible: page.backend.companionRuns && page.look.missing !== ""
-                icon: "info"
                 title: qsTr("GNOME extension")
                 description: page.look.missing
             }
-            Divider {}
             SettingRow {
-                icon: "undo"
                 title: qsTr("Put everything back")
                 description: qsTr("Every setting as it was before Daylayer first changed it. Turning the feature off takes back only what Daylayer's GNOME extension does.")
 
@@ -94,7 +90,6 @@ Column {
 
                     required property var modelData
 
-                    icon: "layers"
                     title: modelData.name
 
                     TextButton {

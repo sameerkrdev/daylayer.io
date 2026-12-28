@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The form for a snippet or a quick link (see entry_form.h): its name, its text or address with
-// the placeholders coloured, a menu that puts one in, and what else it can have. Ctrl+Enter
-// saves, Escape closes; with changes, Escape asks once.
+// The form for a snippet or a quick link (see entry_form.h). A snippet has its text on the left,
+// and its name, icon, keyword and tags on the right; a link has one column. "{" or a button puts a
+// placeholder in. Ctrl+Enter saves, Escape closes; with changes, Escape asks once.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
+import "../controls/iconPaths.js" as Lines
 
 Window {
     id: root
@@ -14,8 +15,28 @@ Window {
     property string problem
     property bool leaving: false // Escape was pressed once with changes in the form.
     property bool inserting: false
+    property string icon // "icon:" and a name, a letter or emoji, or empty.
+    property string app
+    property var tags: []
+    readonly property bool link: backend.link
     readonly property var wrong: backend.mistakes(valueBox.text)
-    readonly property bool changed: nameBox.text !== backend.entry.name || valueBox.text !== backend.entry.value || keywordBox.text !== backend.entry.keyword || tagsBox.text !== backend.entry.tags || iconBox.text !== backend.entry.icon
+    readonly property bool changed: nameBox.text !== backend.entry.name || valueBox.text !== backend.entry.value || keywordBox.text !== backend.entry.keyword || tags.join() !== backend.entry.tags.join() || icon !== backend.entry.icon || app !== backend.entry.app
+    // The icons by name, and a letter or emoji that is in use already.
+    readonly property var icons: [
+        {
+            value: "",
+            label: link ? qsTr("The website's icon") : qsTr("Default icon")
+        }
+    ].concat(icon !== "" && !icon.startsWith("icon:") ? [
+        {
+            value: icon,
+            label: icon
+        }
+    ] : [], Object.keys(Lines.paths).map(name => ({
+                value: "icon:" + name,
+                label: name.replace(/([A-Z])/g, " $1").toLowerCase(),
+                icon: "icon:" + name
+            })))
 
     // What the Insert menu offers: {label, text}.
     readonly property var placeholders: [
@@ -82,11 +103,14 @@ Window {
             name: nameBox.text,
             value: valueBox.text,
             keyword: keywordBox.text,
-            tags: tagsBox.text,
-            icon: iconBox.text
+            tags,
+            icon,
+            app
         });
         if (problem === "")
             close();
+        else if (nameBox.text.trim() === "")
+            nameBox.startEditing();
     }
 
     function leave() {
@@ -98,22 +122,23 @@ Window {
             close();
     }
 
-    title: backend.link ? (backend.isNew ? qsTr("New quick link") : qsTr("Edit quick link")) : (backend.isNew ? qsTr("New snippet") : qsTr("Edit snippet"))
-    width: 560
-    height: backend.link ? 470 : 560
-    minimumWidth: 440
-    minimumHeight: 440
-    color: Tokens.canvas
+    title: link ? (backend.isNew ? qsTr("New quick link") : qsTr("Edit quick link")) : (backend.isNew ? qsTr("New snippet") : qsTr("Edit snippet"))
+    width: 780
+    height: 500
+    minimumWidth: 600
+    minimumHeight: 420
+    color: Tokens.surface
     visible: false
 
     Component.onCompleted: {
         nameBox.text = backend.entry.name;
         valueBox.text = backend.entry.value;
         keywordBox.text = backend.entry.keyword;
-        tagsBox.text = backend.entry.tags;
-        iconBox.text = backend.entry.icon;
-        if (backend.entry.name === "")
-            nameBox.startEditing();
+        tags = backend.entry.tags;
+        icon = backend.entry.icon;
+        app = backend.entry.app;
+        if (valueBox.text !== "")
+            nameBox.edit();
         else
             valueBox.startEditing();
     }
@@ -126,179 +151,232 @@ Window {
         sequence: "Escape"
         onActivated: root.leave()
     }
+    Connections {
+        function onFolderChosen(folder) {
+            valueBox.text = folder.toString();
+            if (nameBox.text === "")
+                nameBox.text = decodeURIComponent(valueBox.text.replace(/\/+$/, "").split("/").pop());
+        }
 
-    component Label: Text {
-        color: Tokens.muted
-        font.pointSize: Tokens.textHint
-        font.weight: Font.Medium
+        target: root.backend
     }
 
-    Column {
-        id: head
+    // A label over its field, or for a link at its left.
+    component Field: Item {
+        id: field
 
-        x: Tokens.padLarge
-        y: Tokens.padLarge
-        width: parent.width - 2 * x
-        spacing: Tokens.space + 2
+        property string label
+        default property alias content: holder.data
 
-        Label {
-            text: qsTr("Name")
+        width: parent?.width ?? 0
+        implicitHeight: holder.y + holder.childrenRect.height
+
+        Text {
+            x: root.link ? -width - Tokens.padMedium : 0
+            y: root.link ? Tokens.padSmall : 0
+            text: field.label
+            color: Tokens.muted
+            font.pointSize: Tokens.textHint
+            font.weight: Font.Medium
         }
-        TextArea {
-            id: nameBox
+        Item {
+            id: holder
 
+            y: root.link ? 0 : 24
             width: parent.width
-            singleLine: true
-            tabMoves: true
-            label: root.backend.link ? qsTr("Such as Issues") : qsTr("Such as Address")
-            onAccepted: valueBox.startEditing()
+            height: childrenRect.height
         }
     }
 
     Item {
-        id: valueHead
+        id: body
 
-        anchors.top: head.bottom
-        anchors.topMargin: Tokens.padMedium
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        height: insertButton.height
+        anchors.fill: parent
+        anchors.margins: Tokens.padLarge
+        anchors.bottomMargin: foot.height + Tokens.padMedium
 
-        Label {
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 2
-            text: root.backend.link ? qsTr("Address") : qsTr("Text")
-        }
-        TextButton {
-            id: insertButton
+        Item {
+            id: value
 
-            anchors.right: parent.right
-            height: 26
-            icon: "plus"
-            text: qsTr("Insert")
-            label: qsTr("Insert a placeholder")
-            onClicked: root.inserting = !root.inserting
-        }
-    }
-    TextArea {
-        id: valueBox
+            x: root.link ? Math.round(parent.width * 0.26) : 0
+            width: Math.round(parent.width * (root.link ? 0.52 : 0.47))
+            height: root.link ? 130 : parent.height
 
-        anchors.top: valueHead.bottom
-        anchors.topMargin: Tokens.space + 2
-        anchors.bottom: hint.top
-        anchors.bottomMargin: Tokens.space + 2
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        wraps: true
-        tabMoves: true
-        label: root.backend.link ? qsTr("https://github.com/{owner}/{repo}/issues") : qsTr("What the snippet types, on as many lines as you need")
+            Text {
+                id: valueLabel
 
-        PlaceholderHighlighter {
-            target: valueBox.textDocument
-            shorthand: root.backend.link
-            valid: Tokens.focus
-            wrong: Tokens.error
-        }
-    }
-    Text {
-        id: hint
-
-        anchors.bottom: more.top
-        anchors.bottomMargin: Tokens.padMedium
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        text: {
-            if (root.wrong.length > 0)
-                return qsTr("Not a placeholder Daylayer knows, so it stays as it is: %1").arg(root.wrong.join("  "));
-            return root.backend.link ? qsTr("A name in braces, such as {repo}, is a blank you fill in when you open the link. {query} takes everything you type.") : qsTr("What is coloured is filled in when you use the snippet.");
-        }
-        color: root.wrong.length > 0 ? Tokens.error : Tokens.muted
-        font.pointSize: Tokens.textHint
-        wrapMode: Text.Wrap
-        maximumLineCount: 2
-        elide: Text.ElideRight
-        textFormat: Text.PlainText
-    }
-
-    Row {
-        id: more
-
-        readonly property real column: (width - spacing) / 2
-
-        anchors.bottom: foot.top
-        anchors.bottomMargin: Tokens.padMedium
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        spacing: Tokens.padMedium
-
-        Column {
-            visible: !root.backend.link
-            width: more.column
-            spacing: Tokens.space + 2
-
-            Label {
-                text: qsTr("Keyword")
+                x: root.link ? -width - Tokens.padMedium : 0
+                y: root.link ? Tokens.padSmall : 0
+                text: root.link ? qsTr("Link") : qsTr("Snippet")
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                font.weight: Font.Medium
             }
             TextArea {
-                id: keywordBox
+                id: valueBox
 
+                emoji: !root.link
+                placeholders: root.placeholders
+                y: root.link ? 0 : 24
                 width: parent.width
-                singleLine: true
+                height: tools.y - y - Tokens.space
+                wraps: true
                 tabMoves: true
-                label: qsTr("Such as ;addr")
-                onAccepted: tagsBox.startEditing()
+                label: root.link ? qsTr("https://github.com/{owner}/{repo}/issues") : qsTr("What the snippet types, on as many lines as you need")
+
+                PlaceholderHighlighter {
+                    target: valueBox.textDocument
+                    shorthand: root.link
+                    valid: Tokens.focus
+                    wrong: Tokens.error
+                }
+            }
+            Row {
+                id: tools
+
+                anchors.bottom: hint.top
+                anchors.bottomMargin: Tokens.space
+                spacing: Tokens.padSmall
+
+                TextButton {
+                    height: 26
+                    activeFocusOnTab: false // Typing { does the same, and Tab goes to the name.
+                    icon: "plus"
+                    text: qsTr("Placeholder")
+                    label: qsTr("Insert a placeholder")
+                    onClicked: root.inserting = !root.inserting
+                }
+                TextButton {
+                    visible: root.link
+                    height: 26
+                    icon: "folder"
+                    text: qsTr("Folder")
+                    label: qsTr("Choose a folder to open")
+                    onClicked: root.backend.chooseFolder()
+                }
+            }
+            Text {
+                id: hint
+
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 2 * Math.ceil(hintLine.height) + 4 // The lines of a Text are a little higher.
+                text: {
+                    if (root.wrong.length > 0)
+                        return qsTr("Not a placeholder Daylayer knows, so it stays as it is: %1").arg(root.wrong.join("  "));
+                    return root.link ? qsTr("A name in braces, such as {repo}, is a blank you fill in when you open the link. {query} takes everything you type.") : qsTr("Type { for what is filled in when you use it, such as the copied text or today's date.");
+                }
+                color: root.wrong.length > 0 ? Tokens.error : Tokens.muted
+                font.pointSize: Tokens.textHint
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+
+                TextMetrics {
+                    id: hintLine
+
+                    font: hint.font
+                    text: "Ag"
+                }
             }
         }
+
         Column {
-            visible: root.backend.link
-            width: more.column
-            spacing: Tokens.space + 2
+            x: root.link ? value.x : value.width + Tokens.padLarge
+            y: root.link ? value.height + Tokens.padMedium : 0
+            width: root.link ? value.width : parent.width - x
+            spacing: Tokens.padMedium
 
-            Label {
-                text: qsTr("Icon")
+            Field {
+                label: qsTr("Name and icon")
+
+                TextArea {
+                    id: nameBox
+
+                    emoji: true
+                    width: parent.width - iconList.width - Tokens.padSmall
+                    singleLine: true
+                    tabMoves: true
+                    label: root.link ? qsTr("Such as Issues") : qsTr("Such as Address")
+                    onAccepted: root.save()
+                }
+                PickList {
+                    id: iconList
+
+                    anchors.right: parent.right
+                    width: 56
+                    height: nameBox.height
+                    quiet: false
+                    title: qsTr("Icon")
+                    text: ""
+                    creates: qsTr("Use the letter or emoji %1")
+                    options: root.icons
+                    current: root.icon
+                    onChosen: value => root.icon = value.startsWith("icon:") ? value : Array.from(value).slice(0, 2).join("")
+
+                    PaletteIcon {
+                        x: Tokens.padSmall
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18
+                        height: 18
+                        source: root.icon === "" ? (root.link ? "icon:link" : "icon:text") : (root.icon.startsWith("icon:") ? root.icon : "text:" + root.icon)
+                        iconColor: Tokens.text
+                    }
+                }
             }
-            TextArea {
-                id: iconBox
+            Field {
+                visible: !root.link
+                label: qsTr("Keyword")
 
-                width: parent.width
-                height: tagsBox.height // An emoji's line is lower.
-                singleLine: true
-                tabMoves: true
-                label: qsTr("An emoji or a letter")
-                onAccepted: tagsBox.startEditing()
+                TextArea {
+                    id: keywordBox
+
+                    width: parent.width
+                    singleLine: true
+                    tabMoves: true
+                    label: qsTr("Such as ;addr")
+                    onAccepted: root.save()
+                }
             }
-        }
-        Column {
-            width: more.column
-            spacing: Tokens.space + 2
+            Field {
+                visible: root.link
+                label: qsTr("Open with")
 
-            Label {
-                text: qsTr("Tags")
+                PickList {
+                    quiet: false
+                    title: qsTr("Open with")
+                    options: root.link ? root.backend.apps : []
+                    current: root.app
+                    onChosen: value => root.app = value
+                }
             }
-            TextArea {
-                id: tagsBox
+            Field {
+                label: qsTr("Tags")
 
-                width: parent.width
-                singleLine: true
-                tabMoves: true
-                label: qsTr("Such as work, home")
-                onAccepted: root.save()
+                TagField {
+                    width: parent.width
+                    label: qsTr("Tags")
+                    tags: root.tags
+                    known: root.backend.tags
+                    onEdited: tags => root.tags = tags
+                }
             }
         }
     }
 
+    // The foot, as the palette's: what is wrong at the left, saving at the right.
     Item {
         id: foot
 
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Tokens.padLarge
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        height: 30
+        width: parent.width
+        height: 52
 
         Text {
+            x: Tokens.padLarge
             anchors.verticalCenter: parent.verticalCenter
-            width: buttons.x - Tokens.padMedium
+            width: buttons.x - x - Tokens.padMedium
             text: root.leaving ? qsTr("Press Escape again to close without saving.") : root.problem
             color: Tokens.error
             font.pointSize: Tokens.textHint
@@ -309,20 +387,31 @@ Window {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
-        Row {
+        Pill {
             id: buttons
 
             anchors.right: parent.right
-            spacing: Tokens.padSmall
+            anchors.rightMargin: Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            width: buttonRow.implicitWidth + 2 * Tokens.space
 
-            TextButton {
-                text: qsTr("Cancel")
-                onClicked: root.close()
-            }
-            TextButton {
-                primary: true
-                text: qsTr("Save")
-                onClicked: root.save()
+            Row {
+                id: buttonRow
+
+                anchors.centerIn: parent
+                spacing: Tokens.space
+
+                FooterAction {
+                    text: qsTr("Cancel")
+                    quiet: true
+                    keys: "Esc"
+                    onActivated: root.close()
+                }
+                FooterAction {
+                    text: root.link ? qsTr("Save quick link") : qsTr("Save snippet")
+                    keys: "Ctrl+↵"
+                    onActivated: root.save()
+                }
             }
         }
     }
@@ -337,9 +426,8 @@ Window {
         id: menu
 
         visible: root.inserting
-        y: valueHead.y + valueHead.height + Tokens.space
-        anchors.right: parent.right
-        anchors.rightMargin: Tokens.padLarge
+        x: body.x + value.x
+        y: body.y + (root.link ? value.height - hint.height : Tokens.padLarge)
         width: Math.min(400, parent.width - 2 * Tokens.padLarge)
         height: Math.min(choices.contentHeight + 2 * Tokens.padSmall, root.height - y - Tokens.padLarge)
         radius: Tokens.radiusCard

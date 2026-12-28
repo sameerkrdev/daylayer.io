@@ -107,6 +107,23 @@ private slots:
         }
     }
 
+    static void changesCategories() {
+        const QString own = u"Work: Firefox, Files\n\nnonsense\nFun: Steam"_s;
+        QCOMPARE(focusCategoriesIn(own),
+                 (QList<FocusCategory>{{u"Work"_s, {u"Firefox"_s, u"Files"_s}},
+                                       {u"Fun"_s, {u"Steam"_s}}}));
+        QCOMPARE(withFocusCategory(own, u"Work"_s, {u"Job"_s, {u"Files"_s}}),
+                 u"Job: Files\nFun: Steam"_s);
+        QCOMPARE(withFocusCategory(own, {}, {u"New"_s, {u"Gimp"_s}}),
+                 u"Work: Firefox, Files\nFun: Steam\nNew: Gimp"_s);
+        QCOMPARE(withFocusCategory(own, u"Fun"_s, {}), u"Work: Firefox, Files"_s);
+        QCOMPARE(checkCategoryName(u"New"_s, own), CategoryName::Good);
+        QCOMPARE(checkCategoryName(u"  "_s, own), CategoryName::Empty);
+        QCOMPARE(checkCategoryName(u"a: b"_s, own), CategoryName::Signs);
+        QCOMPARE(checkCategoryName(u"work"_s, own), CategoryName::Taken);
+        QCOMPARE(checkCategoryName(u"Games"_s, own), CategoryName::Taken);
+    }
+
     static void knowsATimeAlone() {
         const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
         for (const QString& time :

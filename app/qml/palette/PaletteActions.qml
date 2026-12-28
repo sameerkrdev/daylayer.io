@@ -8,6 +8,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
+import "../controls/pointer.js" as Pointer
 
 Panel {
     id: root
@@ -21,6 +22,10 @@ Panel {
     property real mostHeight: 400 // The room there is for the panel.
     property bool nested: false // These are under another action: Left and Escape go back.
     property var listKeys: ({}) // With Ctrl; see Palette.qml.
+    // An alias, keys or another text asked for in place of the list: {kind, id, title, prompt,
+    // typed, action}.
+    property var asking: null
+    property var paletteModel: null
     // The actions that fit the filter, each with its index in `actions`.
     readonly property var shown: actions.map((action, index) => Object.assign({
             index
@@ -29,6 +34,8 @@ Panel {
     // The keys of one of the actions.
     signal keysPressed(string keys)
     signal wentBack
+    signal typed(int action, string text) // For an action that asks for a text.
+    signal asked // The alias or the keys are set, or not after all.
 
     function open(list, name, under) {
         if (list.length === 0)
@@ -38,6 +45,29 @@ Panel {
         title = name ?? "";
         filter = "";
         current = 0;
+        asking = null;
+        visible = true;
+    }
+
+    function ask(kind, id, name) {
+        asking = {
+            kind,
+            id,
+            title: name
+        };
+        visible = true;
+    }
+
+    // For an action with `input` "text", such as a name.
+    function askText(action: int, what: var): void {
+        asking = {
+            kind: "text",
+            id: "",
+            title: what.title.replace(/[.…]+$/, ""),
+            prompt: what.prompt,
+            typed: what.typed,
+            action
+        };
         visible = true;
     }
 
@@ -99,7 +129,128 @@ Panel {
         }
     }
 
+    Loader {
+        active: root.visible && root.asking !== null
+        sourceComponent: root.asking?.kind === "keys" ? keysView : aliasView
+    }
+    Component {
+        id: aliasView
+
+        Column {
+            width: 334
+            spacing: Tokens.padSmall
+            padding: Tokens.padSmall
+
+            Text {
+                text: aliasText.other ? (root.asking?.title ?? "") : qsTr("Alias for %1").arg(root.asking?.title ?? "")
+                textFormat: Text.PlainText
+                width: parent.width - 2 * parent.padding
+                elide: Text.ElideRight
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                font.weight: Font.Medium
+            }
+            TextArea {
+                id: aliasText
+
+                readonly property bool other: root.asking?.kind === "text"
+
+                width: parent.width - 2 * parent.padding
+                singleLine: true
+                label: other ? root.asking.prompt : qsTr("Type an alias, such as gc")
+                text: other ? root.asking.typed : root.paletteModel.aliasOf(root.asking?.id ?? "")
+                onAccepted: {
+                    const asked = root.asking;
+                    const value = text.trim();
+                    root.asked();
+                    if (asked.kind === "text")
+                        root.typed(asked.action, value);
+                    else
+                        root.paletteModel.setAlias(asked.id, value);
+                }
+                Keys.onEscapePressed: root.asked()
+                Component.onCompleted: {
+                    startEditing();
+                    selectAll();
+                }
+            }
+            Text {
+                width: parent.width - 2 * parent.padding
+                text: qsTr("Enter saves it, empty takes it away, Esc goes back.")
+                wrapMode: Text.WordWrap
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+            }
+        }
+    }
+    Component {
+        id: keysView
+
+        KeyPopover {
+            id: keysCard
+
+            property string got // Pressed, and theirs or someone else's.
+            property var clash: null
+
+            function use(): void {
+                root.paletteModel.setKeys(root.asking.id, got);
+                saved.start();
+            }
+
+            field: recorder
+            width: 334
+            border.width: 0
+            color: got === "" ? "transparent" : Qt.alpha(clash ? Tokens.error : Tokens.accentFill, 0.12)
+            keys: got !== "" ? got : recorder.shownKeys
+            message: clash ? clash.text + (clash.take ? " " + qsTr("Enter uses it here.") : "") : recorder.message
+            canClear: recorder.key !== ""
+            // After a clash: Enter takes the keys, others start again.
+            Keys.onReturnPressed: if (clash?.take)
+                use()
+            Keys.onEscapePressed: root.asked()
+
+            KeyField {
+                id: recorder
+
+                opacity: 0
+                popover: false
+                combination: true
+                paletteModel: root.paletteModel
+                label: root.asking?.title ?? ""
+                key: root.paletteModel.keysOf(root.asking?.id ?? "")
+                onRecorded: keys => {
+                    keysCard.got = keys;
+                    const problem = root.paletteModel.keyClash(root.asking.id, keys);
+                    keysCard.clash = problem.text ? problem : null;
+                    if (!keysCard.clash)
+                        keysCard.use();
+                    else if (keysCard.clash.take)
+                        keysCard.forceActiveFocus();
+                    else
+                        Qt.callLater(() => recorder.forceActiveFocus());
+                }
+                onCaptured: {
+                    root.paletteModel.setKeys(root.asking.id, "");
+                    root.asked();
+                }
+                onShownKeysChanged: if (activeFocus && shownKeys !== "" && keysCard.got !== "") {
+                    keysCard.got = "";
+                    keysCard.clash = null;
+                }
+                Keys.onEscapePressed: root.asked()
+                Component.onCompleted: forceActiveFocus()
+            }
+            Timer {
+                id: saved
+
+                interval: 700
+                onTriggered: root.asked()
+            }
+        }
+    }
     Column {
+        visible: root.asking === null
+        height: visible ? implicitHeight : 0
         width: 334
 
         Text {
@@ -137,41 +288,24 @@ Panel {
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
             model: root.shown
 
-            // A line above the third action parts the main ones from the rest; the palette's own
-            // actions follow under headings.
+            // Lines part the two main actions from the rest, and those from the palette's own.
             delegate: Item {
                 id: action
 
                 required property int index
                 required property var modelData
 
-                readonly property bool parted: index > 0 && modelData.index === 2 && root.searchable && root.filter === "" && !headed
-                readonly property bool headed: root.filter === "" && (modelData.section ?? "") !== "" && modelData.section !== root.shown[index - 1]?.section
+                readonly property bool parted: index > 0 && root.filter === "" && ((modelData.index === 2 && root.searchable) || (modelData.section ?? "") !== (root.shown[index - 1]?.section ?? ""))
 
                 width: ListView.view.width
                 readonly property int rowHeight: modelData.details ? 46 : 36
 
-                height: rowHeight + (headed ? 26 : (parted ? 2 * Tokens.space + 1 : 0))
+                height: rowHeight + (parted ? 2 * Tokens.space + 1 : 0)
                 Accessible.role: Accessible.MenuItem
                 Accessible.name: modelData.title
                 Accessible.description: modelData.more ? qsTr("Opens more actions") : (modelData.details ?? "")
                 Accessible.selected: index === root.current
 
-                Text {
-                    visible: action.headed
-                    x: Tokens.padSmall
-                    width: parent.width - 2 * x
-                    height: 26
-                    verticalAlignment: Text.AlignBottom
-                    bottomPadding: 3
-                    text: action.headed ? action.modelData.section : ""
-                    textFormat: Text.PlainText
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                    font.weight: Font.Medium
-                    Accessible.role: Accessible.Heading
-                    Accessible.name: text
-                }
                 Rectangle {
                     visible: action.parted
                     y: Tokens.space
@@ -222,7 +356,7 @@ Panel {
                         anchors.rightMargin: Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
                         visible: trigger !== "" && !opens.visible
-                        trigger: (root.ownKeys ? null : ["↵", "Ctrl+↵", "Alt+↵"][action.modelData.index]) ?? action.modelData.keys ?? ""
+                        trigger: (root.ownKeys || action.modelData.section ? null : ["↵", "Ctrl+↵", "Alt+↵"][action.modelData.index]) ?? action.modelData.keys ?? ""
                         capHeight: 18
                     }
                     Text {
@@ -241,7 +375,10 @@ Panel {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onPositionChanged: root.current = action.index
+                        onPositionChanged: mouse => {
+                            if (Pointer.moved(this, mouse))
+                                root.current = action.index;
+                        }
                         onClicked: root.chosen(action.modelData.index)
                     }
                 }

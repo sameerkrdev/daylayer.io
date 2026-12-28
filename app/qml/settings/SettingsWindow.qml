@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings window, laid out like macOS System Settings: Home, General, Themes, Shortcuts and Backup
-// on the left, one page per feature (ExtensionCatalog), each with everything about it. The
-// welcome tour covers it on the first start.
+// Settings window, laid out as Raycast's: the search and the pages at the left, Daylayer's own
+// first and then one per feature (ExtensionCatalog) by name. The welcome tour covers it on the
+// first start.
 // Preferences are read and written through the Preferences singleton; `backend` does what QML
 // cannot (desktop shortcuts, folder chooser, run at login, opening the palette).
 pragma ComponentBehavior: Bound
@@ -13,78 +13,162 @@ Window {
     id: root
 
     required property SettingsBackend backend
-    property string page: "home" // One of `pages`, or a feature's id.
+    property string page: "general" // One of `pages`, or a feature's id.
     property string message: ""
     property bool touring: false
     // The pages before this one, {page, y}, the last one last.
     property var visited: []
+    property var ahead: [] // The same, of those gone back from.
     property string shownPage: page // The page that `visited` gets next.
     property bool goingBack: false
     // Where to go once the page is there: {y}, or a setting {title, words}.
     property var goal: null
     readonly property var feature: ExtensionCatalog.find(page)
-    // The pages that are not features. `words` are for the search.
+    // The pages that are not features. `words` are for the search; those with an `inside` are opened
+    // from that page and not listed.
     readonly property var pages: [
-        {
-            page: "home",
-            icon: "grid",
-            label: qsTr("Home"),
-            words: ""
-        },
         {
             page: "general",
             icon: "sliders",
             label: qsTr("General"),
-            words: qsTr("light dark accent size escape compact login startup matching vim emacs")
+            words: qsTr("light dark accent size compact login startup theme temperature currency")
         },
         {
-            page: "themes",
-            icon: "accent",
-            label: qsTr("Themes"),
-            words: qsTr("colours colors light dark contrast import export")
+            page: "launcher",
+            icon: "search",
+            label: qsTr("Launcher"),
+            words: qsTr("palette matching search results tips fallback")
         },
         {
             page: "shortcuts",
             icon: "keyboard",
             label: qsTr("Shortcuts"),
-            words: qsTr("keys hotkeys short names alias caps lock hyper suggested")
+            words: qsTr("keys hotkeys short names alias suggested turn on off")
+        },
+        {
+            page: "keyboard",
+            icon: "text",
+            label: qsTr("Keyboard"),
+            words: qsTr("escape vim emacs caps lock hyper")
+        },
+        {
+            page: "advanced",
+            icon: "pen",
+            label: qsTr("Advanced"),
+            words: qsTr("proxy network backup export import restore passphrase schedule")
+        },
+        {
+            page: "about",
+            icon: "info",
+            label: qsTr("About"),
+            words: qsTr("version licence changelog new report a problem bug help tour")
+        },
+        {
+            page: "themes",
+            inside: "general",
+            icon: "accent",
+            label: qsTr("Theme studio"),
+            words: qsTr("colours colors light dark contrast import export")
+        },
+        {
+            page: "gallery",
+            inside: "general",
+            icon: "accent",
+            label: qsTr("Theme gallery"),
+            words: qsTr("colours colors light dark ready themes")
+        },
+        {
+            page: "arrange",
+            inside: "windows",
+            icon: "grid",
+            label: qsTr("Arrange windows"),
+            words: qsTr("tiling snap edges layouts zones border rules session automatic")
         },
         {
             page: "backup",
+            inside: "advanced",
             icon: "layers",
             label: qsTr("Backup"),
             words: qsTr("export import restore sync passphrase schedule")
         },
         {
             page: "guide",
-            help: true,
+            inside: "about",
             icon: "info",
             label: qsTr("Guide"),
             words: qsTr("help examples")
         },
         {
-            page: "gallery",
-            hidden: true // Inside Themes.
-            ,
-            icon: "accent",
-            label: qsTr("Theme gallery"),
-            words: qsTr("colours colors light dark ready themes")
-        },
-        {
             page: "diagnostics",
-            help: true,
-            icon: "info",
+            inside: "about",
+            icon: "monitor",
             label: qsTr("Diagnostics"),
             words: qsTr("version portal session bug report programs installed")
         },
         {
-            page: "about",
-            help: true,
-            icon: "star",
-            label: qsTr("About"),
-            words: qsTr("version licence changelog new report a problem bug")
+            page: "aiModels",
+            inside: "ai",
+            icon: "monitor",
+            label: qsTr("Models and providers"),
+            words: qsTr("ai ollama claude openai key service server local test download")
+        },
+        {
+            page: "aiPresets",
+            inside: "ai",
+            icon: "sliders",
+            label: qsTr("AI presets"),
+            words: qsTr("chat instructions ready-made import export")
+        },
+        {
+            page: "aiCommands",
+            inside: "ai",
+            icon: "text",
+            label: qsTr("Your AI commands"),
+            words: qsTr("prompt selection placeholder import export")
+        },
+        {
+            page: "aiTools",
+            inside: "ai",
+            icon: "sliders",
+            label: qsTr("AI tools"),
+            words: qsTr("folders web search log share claude code allow")
+        },
+        {
+            page: "aiServers",
+            inside: "ai",
+            icon: "layers",
+            label: qsTr("MCP servers"),
+            words: qsTr("tools header token import program")
+        },
+        {
+            page: "aiSkills",
+            inside: "ai",
+            icon: "note",
+            label: qsTr("AI skills"),
+            words: qsTr("folder instructions")
+        },
+        {
+            page: "aiProjects",
+            inside: "ai",
+            icon: "folder",
+            label: qsTr("AI projects"),
+            words: qsTr("chats files instructions memory")
+        },
+        {
+            page: "aiAutomations",
+            inside: "ai",
+            icon: "timer",
+            label: qsTr("AI automations"),
+            words: qsTr("schedule prompt cron daily")
         }
     ]
+    readonly property var features: [...ExtensionCatalog.all].sort((a, b) => a.name.localeCompare(b.name))
+    // Those from the store and the user's own folders; their pages are "extension:" and the id.
+    readonly property var installed: Preferences.extensionsEnabled ? backend.extensions?.installed ?? [] : []
+    readonly property var extension: installed.find(one => "extension:" + one.id === page) ?? null
+    readonly property string label: feature?.name ?? extension?.name ?? pages.find(one => one.page === page)?.label ?? ""
+    property bool managing: false // The dialog of the palette's cards, over their page.
+    property bool about: false // What a feature does and needs, over its page.
 
     title: qsTr("Daylayer Settings")
     width: 1040
@@ -96,13 +180,16 @@ Window {
     onActiveChanged: if (active)
         Preferences.reload()
     onPageChanged: {
-        if (!goingBack)
-            visited = [...visited,
-                {
-                    page: shownPage,
-                    y: flick.contentY
-                }
-            ].slice(-50);
+        managing = page === "manage-cards" || (managing && page === "widgets");
+        if (page === "manage-cards") { // From the palette's command.
+            page = "widgets";
+            return;
+        }
+        if (!goingBack) {
+            visited = [...visited, here(shownPage)].slice(-50);
+            ahead = [];
+        }
+        about = false;
         shownPage = page;
         message = "";
         clearMarks();
@@ -115,48 +202,49 @@ Window {
         touring = !Preferences.tourSeen;
     }
 
+    function here(page: string): var {
+        return {
+            page: page,
+            y: flick.contentY
+        };
+    }
+    function go(to: var): void {
+        goingBack = true;
+        page = to.page;
+        goingBack = false;
+        goal = {
+            y: to.y
+        };
+        arrived.restart();
+    }
     function back(): void {
         const last = visited[visited.length - 1];
         if (!last)
             return;
+        ahead = [...ahead, here(page)];
         visited = visited.slice(0, -1);
-        goingBack = true;
-        page = last.page;
-        goingBack = false;
-        goal = {
-            y: last.y
-        };
-        arrived.restart();
+        go(last);
     }
-
-    // Where a page is, for the breadcrumb: {label, page}, itself last.
-    function trailOf(id: string): var {
-        const step = (label, page) => ({
-                    label: label,
-                    page: page
-                });
-        const home = step(qsTr("Home"), "home");
-        if (id === "home")
-            return [home];
-        const feature = ExtensionCatalog.find(id);
-        if (feature)
-            return [home, step(ExtensionCatalog.groups.find(group => group.ids.includes(id))?.name ?? "", ""), step(feature.name, id)].filter(one => one.label !== "");
-        const own = step(pages.find(one => one.page === id)?.label ?? "", id);
-        return id === "gallery" ? [home, step(qsTr("Themes"), "themes"), own] : [home, own];
+    function forward(): void {
+        const next = ahead[ahead.length - 1];
+        if (!next)
+            return;
+        visited = [...visited, here(page)];
+        ahead = ahead.slice(0, -1);
+        go(next);
     }
 
     // Every page and every setting on them, for the search.
     function searchEntries(): var {
-        const place = page => trailOf(page).slice(1).map(step => step.label).join(" › ");
-        const all = pages.concat(ExtensionCatalog.all).map(entry => ({
+        const own = pages.concat(features).map(entry => ({
+                    own: true,
                     page: entry.page ?? entry.id,
                     title: entry.label ?? entry.name,
-                    description: entry.words ?? [entry.description, ...entry.uses.map(use => use.slice(0, 2).join(" "))].join(" "),
-                    place: qsTr("Page")
+                    icon: entry.icon,
+                    tint: entry.tint,
+                    description: entry.words ?? [entry.description, ...entry.uses.map(use => use.slice(0, 2).join(" "))].join(" ")
                 }));
-        return all.concat(backend.settingsIndex().map(entry => Object.assign({
-                place: place(entry.page)
-            }, entry)));
+        return own.concat(backend.settingsIndex());
     }
 
     function itemsIn(item: Item, wanted: var): var {
@@ -209,8 +297,8 @@ Window {
 
     Shortcut {
         sequence: "Escape"
-        enabled: Preferences.settingsEscapeCloses && !root.touring && !finder.visible
-        onActivated: root.close()
+        enabled: !root.touring && (finderField.text !== "" || Preferences.settingsEscapeCloses)
+        onActivated: finderField.text !== "" ? finderField.clear() : root.close()
     }
     Shortcut {
         sequence: "Ctrl+W"
@@ -219,16 +307,21 @@ Window {
     Shortcut {
         sequence: "Ctrl+F"
         enabled: !root.touring
-        onActivated: finder.start()
+        onActivated: finderField.edit()
     }
     Shortcut {
         sequences: [StandardKey.Back]
-        enabled: !root.touring && !finder.visible
+        enabled: !root.touring
         onActivated: root.back()
     }
+    Shortcut {
+        sequences: [StandardKey.Forward]
+        enabled: !root.touring
+        onActivated: root.forward()
+    }
     TapHandler {
-        acceptedButtons: Qt.BackButton
-        onTapped: root.back()
+        acceptedButtons: Qt.BackButton | Qt.ForwardButton
+        onTapped: (point, button) => button === Qt.BackButton ? root.back() : root.forward()
     }
 
     // The new page needs a moment until its parts are in place.
@@ -293,6 +386,10 @@ Window {
         target: root.backend
     }
 
+    AiDefaults {
+        backend: root.backend.ai
+    }
+
     // Navigation.
     Rectangle {
         id: nav
@@ -315,29 +412,52 @@ Window {
             width: parent.width - 2 * Tokens.padSmall
             spacing: Tokens.padSmall
 
-            Row {
-                height: 48
-                leftPadding: Tokens.padSmall
-                spacing: Tokens.padMedium
+            // The search stays where it is; what it finds takes the place of the pages.
+            TextArea {
+                id: finderField
 
-                Logo {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 24
-                    height: 24
+                function clear(): void {
+                    text = "";
+                    finder.typed = "";
                 }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: qsTr("Daylayer")
-                    color: Tokens.text
-                    font.pointSize: Tokens.textBody * 1.15
-                    font.weight: Font.Bold
+
+                width: parent.width
+                singleLine: true
+                label: qsTr("Search settings…")
+                onEdited: text => {
+                    if (finder.entries.length === 0)
+                        finder.entries = root.searchEntries();
+                    finder.typed = text;
                 }
+                onAccepted: finder.take()
+                Keys.onUpPressed: finder.decrementCurrentIndex()
+                Keys.onDownPressed: finder.incrementCurrentIndex()
             }
         }
 
-        Flickable {
+        SettingsSearch {
+            id: finder
+
+            visible: typed.trim() !== ""
             x: Tokens.padSmall
-            y: navTop.y + navTop.height + Tokens.padSmall
+            y: navTop.y + navTop.height + Tokens.padMedium
+            width: parent.width - 2 * x
+            height: parent.height - y - Tokens.space
+            onChosen: (entry, words) => {
+                root.page = entry.page;
+                if (entry.own)
+                    return;
+                root.goal = {
+                    title: entry.title,
+                    words: words
+                };
+                arrived.restart();
+            }
+        }
+        Flickable {
+            visible: !finder.visible
+            x: Tokens.padSmall
+            y: navTop.y + navTop.height + Tokens.padMedium
             width: parent.width - 2 * Tokens.padSmall
             height: parent.height - y - Tokens.space
             contentHeight: navColumn.implicitHeight
@@ -351,72 +471,62 @@ Window {
                 spacing: 2
 
                 Repeater {
-                    model: root.pages.filter(entry => !entry.help && !entry.hidden)
+                    model: root.pages.filter(entry => !entry.inside)
 
                     PageItem {}
                 }
+                Item {
+                    width: 1
+                    height: Tokens.padMedium
+                }
                 Repeater {
-                    model: ExtensionCatalog.groups
+                    model: root.features
 
-                    Column {
-                        id: group
+                    NavItem {
+                        required property var modelData
+
+                        icon: modelData.icon
+                        tint: modelData.tint
+                        label: modelData.name
+                        pill: modelData.beta === true ? qsTr("New") : ""
+                        dimmed: !Preferences[modelData.setting]
+                        current: root.page === modelData.id || root.pages.find(one => one.page === root.page)?.inside === modelData.id
+                        onSelected: root.page = modelData.id
+                        onEntered: root.enter(modelData.id)
+                    }
+                }
+                Item {
+                    visible: root.installed.length > 0
+                    width: 1
+                    height: Tokens.padMedium
+                }
+                Repeater {
+                    model: root.installed
+
+                    NavItem {
+                        id: ownItem
 
                         required property var modelData
 
-                        width: parent.width
-                        spacing: 2
-
-                        NavHeading {
-                            text: group.modelData.name
-                        }
-                        Repeater {
-                            model: group.modelData.ids.map(id => ExtensionCatalog.find(id))
-
-                            NavItem {
-                                required property var modelData
-
-                                icon: modelData.icon
-                                tint: modelData.tint
-                                label: modelData.name
-                                dimmed: !Preferences[modelData.setting]
-                                current: root.page === modelData.id
-                                onSelected: root.page = modelData.id
-                                onEntered: root.enter(modelData.id)
-                            }
-                        }
+                        icon: "layers"
+                        label: modelData.name
+                        dimmed: !modelData.on
+                        current: root.extension?.id === modelData.id
+                        onSelected: root.page = "extension:" + modelData.id
+                        onEntered: root.enter("extension:" + modelData.id)
+                        onMenuWanted: at => extensionMenu.start(modelData, ownItem.mapToItem(extensionMenu.parent, at.x, at.y))
                     }
-                }
-                NavHeading {
-                    text: qsTr("Help")
-                }
-                Repeater {
-                    model: root.pages.filter(entry => entry.help === true)
-
-                    PageItem {}
-                }
-                NavItem {
-                    icon: "star"
-                    label: qsTr("Welcome tour")
-                    onSelected: root.touring = true
                 }
             }
         }
     }
 
-    component NavHeading: Text {
-        leftPadding: Tokens.padSmall
-        topPadding: Tokens.padMedium
-        bottomPadding: Tokens.space
-        color: Tokens.muted
-        font.pointSize: Tokens.textHint
-        font.weight: Font.DemiBold
-    }
     component PageItem: NavItem {
         required property var modelData
 
         icon: modelData.icon
         label: modelData.label
-        current: root.page === modelData.page
+        current: root.page === modelData.page || root.pages.find(one => one.page === root.page)?.inside === modelData.page
         onSelected: root.page = modelData.page
         onEntered: root.enter(modelData.page)
     }
@@ -427,10 +537,36 @@ Window {
         x: nav.x + nav.width
         width: parent.width - x
         canGoBack: root.visited.length > 0
-        trail: root.trailOf(root.page)
+        canGoForward: root.ahead.length > 0
+        title: root.label
+        // A feature's page has its name in the page; a page that another one opened has none.
+        titled: root.feature ? flick.contentY > 96 : flick.contentY > 8 || root.pages.find(one => one.page === root.page)?.inside !== undefined
         onBack: root.back()
-        onOpened: page => root.page = page
-        onSearchWanted: finder.start()
+        onForward: root.forward()
+
+        ShortcutsFilter {
+            id: shortcutsFilter
+
+            visible: root.page === "shortcuts"
+            anchors.verticalCenter: parent.verticalCenter
+        }
+        IconButton {
+            visible: root.feature !== null
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "info"
+            label: qsTr("How to use it and what to know")
+            onActivated: root.about = true
+        }
+        Toggle {
+            visible: root.feature !== null
+            anchors.verticalCenter: parent.verticalCenter
+            checked: root.feature ? Preferences[root.feature.setting] : false
+            label: qsTr("Turn on %1").arg(root.feature?.name ?? "")
+            onToggled: value => {
+                Preferences[root.feature.setting] = value;
+                DesktopExtras.changed(); // Its icon in the top bar.
+            }
+        }
     }
 
     // Page content.
@@ -450,19 +586,10 @@ Window {
             id: pageColumn
 
             x: Math.max(Tokens.padLarge, (flick.width - width) / 2)
-            y: Tokens.padLarge
-            width: Math.min(flick.width - 2 * Tokens.padLarge, 960)
+            y: Tokens.padSmall
+            // The theme studio has three panes.
+            width: Math.min(flick.width - 2 * Tokens.padLarge, ["themes", "gallery"].includes(root.page) ? 1500 : 820)
             spacing: Tokens.padMedium
-
-            Text {
-                visible: text !== ""
-                text: root.page === "home" ? "" : root.pages.find(e => e.page === root.page)?.label ?? ""
-                color: Tokens.text
-                font.pointSize: Tokens.textTitle
-                font.bold: true
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
-            }
 
             Rectangle {
                 visible: root.message !== ""
@@ -486,16 +613,27 @@ Window {
 
             Loader {
                 width: parent.width
-                sourceComponent: root.feature ? featurePage : (({
-                            general: generalPage,
+                sourceComponent: root.feature ? featurePage : root.extension ? extensionPage : (({
+                            launcher: launcherPage,
+                            keyboard: keyboardPage,
+                            advanced: advancedPage,
                             themes: themesPage,
+                            arrange: arrangeSettings,
                             shortcuts: shortcutsPage,
                             backup: backupPage,
                             about: aboutPage,
-                            gallery: themeGallery,
+                            gallery: themesPage,
                             diagnostics: diagnosticsPage,
-                            guide: guidePage
-                        })[root.page] ?? homePage)
+                            guide: guidePage,
+                            aiModels: aiModelsPage,
+                            aiPresets: aiPresetsPage,
+                            aiCommands: aiCommandsPage,
+                            aiTools: aiToolsPage,
+                            aiServers: aiServersPage,
+                            aiSkills: aiSkillsPage,
+                            aiProjects: aiProjectsPage,
+                            aiAutomations: aiAutomationsPage
+                        })[root.page] ?? generalPage)
             }
         }
     }
@@ -512,19 +650,52 @@ Window {
         opacity: 0.6
     }
 
-    SettingsSearch {
-        id: finder
+    Loader {
+        active: root.about && root.feature !== null
+        sourceComponent: FeatureInfo {
+            entry: root.feature
+            backend: root.backend
+            onClosed: root.about = false
+        }
+    }
 
-        anchors.fill: parent
-        onVisibleChanged: if (visible && entries.length === 0)
-            entries = root.searchEntries()
-        onChosen: (entry, words) => {
-            root.page = entry.page;
-            root.goal = {
-                title: entry.title,
-                words: words
-            };
-            arrived.restart();
+    // A right click on an extension in the sidebar.
+    PaletteActions {
+        id: extensionMenu
+
+        property var entry: null
+
+        function start(extension: var, at: point): void {
+            entry = extension;
+            open([
+                {
+                    title: extension.on ? qsTr("Disable") : qsTr("Enable"),
+                    icon: extension.on ? "close" : "check"
+                },
+                {
+                    title: extension.developing ? qsTr("Stop loading this folder") : qsTr("Uninstall…"),
+                    icon: "trash",
+                    confirm: true
+                }
+            ], extension.name);
+            x = at.x;
+            y = Math.max(0, Math.min(at.y, root.height - height));
+            forceActiveFocus();
+        }
+
+        z: 5
+        searchable: false
+        ownKeys: true
+        Keys.onShortcutOverride: event => event.accepted = true
+        Keys.onPressed: event => event.accepted = handleKey(event, "")
+        onActiveFocusChanged: if (!activeFocus)
+            visible = false
+        onChosen: index => {
+            visible = false;
+            if (index === 0)
+                root.backend.extensions.setOn(entry.id, !entry.on);
+            else
+                root.page = "extension:" + entry.id; // Which asks before it deletes anything.
         }
     }
 
@@ -536,19 +707,32 @@ Window {
     }
 
     Component {
-        id: homePage
-
-        HomePage {
-            backend: root.backend
-            onOpened: id => root.page = id
-            onTourWanted: root.touring = true
-        }
-    }
-    Component {
         id: generalPage
 
         GeneralPage {
             backend: root.backend
+            onOpened: page => root.page = page
+        }
+    }
+    Component {
+        id: launcherPage
+
+        LauncherPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: keyboardPage
+
+        KeyboardPage {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: advancedPage
+
+        AdvancedPage {
+            onOpened: page => root.page = page
         }
     }
     Component {
@@ -557,6 +741,15 @@ Window {
         GuidePage {
             backend: root.backend
             onOpened: id => root.page = id
+        }
+    }
+    Component {
+        id: extensionPage
+
+        InstalledExtension {
+            entry: root.extension ?? {}
+            extensions: root.backend.extensions
+            open: true
         }
     }
     Component {
@@ -572,6 +765,7 @@ Window {
                     systemCommands: systemSettings,
                     clipboard: clipboardSettings,
                     web: webSettings,
+                    translate: translateSettings,
                     browser: browserSettings,
                     ai: aiSettings,
                     calculator: calculatorSettings,
@@ -583,6 +777,8 @@ Window {
                     monitor: monitorSettings,
                     desktopWidgets: desktopWidgetsSettings,
                     emoji: emojiSettings,
+                    snippets: snippetSettings,
+                    links: linkSettings,
                     focus: focusSettings,
                     calendar: calendarSettings,
                     widgets: widgetsSettings,
@@ -600,6 +796,10 @@ Window {
 
         ShortcutsPage {
             backend: root.backend
+            query: shortcutsFilter.query
+            show: shortcutsFilter.show
+            feature: shortcutsFilter.feature
+            onOpened: page => root.page = page
         }
     }
     Component {
@@ -607,13 +807,8 @@ Window {
 
         ThemesPage {
             backend: root.backend
-            onGalleryWanted: root.page = "gallery"
+            pageHeight: flick.height - 2 * Tokens.padLarge
         }
-    }
-    Component {
-        id: themeGallery
-
-        ThemeGallery {}
     }
     Component {
         id: diagnosticsPage
@@ -634,12 +829,16 @@ Window {
 
         AboutPage {
             backend: root.backend
+            onOpened: page => root.page = page
+            onTourWanted: root.touring = true
         }
     }
     Component {
         id: appsSettings
 
-        AppsSettings {}
+        AppsSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: systemSettings
@@ -656,12 +855,16 @@ Window {
     Component {
         id: filesSettings
 
-        FilesSettings {}
+        FilesSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: calculatorSettings
 
-        CalculatorSettings {}
+        CalculatorSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: monitorSettings
@@ -685,6 +888,14 @@ Window {
         id: windowsSettings
 
         WindowsSettings {
+            backend: root.backend
+            onOpened: page => root.page = page
+        }
+    }
+    Component {
+        id: arrangeSettings
+
+        ArrangeSettings {
             backend: root.backend
         }
     }
@@ -719,7 +930,19 @@ Window {
     Component {
         id: emojiSettings
 
+        EmojiSettings {}
+    }
+    Component {
+        id: snippetSettings
+
         SnippetSettings {}
+    }
+    Component {
+        id: linkSettings
+
+        LinkSettings {
+            backend: root.backend
+        }
     }
     Component {
         id: focusSettings
@@ -737,7 +960,9 @@ Window {
         id: widgetsSettings
 
         WidgetsSettings {
-            extensions: root.backend.extensions
+            backend: root.backend
+            managing: root.managing
+            onManageWanted: on => root.managing = on
         }
     }
     Component {
@@ -773,6 +998,13 @@ Window {
         }
     }
     Component {
+        id: translateSettings
+
+        TranslateSettings {
+            backend: root.backend
+        }
+    }
+    Component {
         id: webSettings
 
         WebSettings {
@@ -791,6 +1023,104 @@ Window {
 
         AiSettings {
             backend: root.backend.ai
+            onOpened: page => root.page = page
+        }
+    }
+    Component {
+        id: aiModelsPage
+
+        Column {
+            spacing: Tokens.padMedium
+
+            AiProviders {
+                width: parent.width
+                backend: root.backend.ai
+            }
+            AiModels {
+                width: parent.width
+                backend: root.backend.ai
+                open: true
+            }
+        }
+    }
+    Component {
+        id: aiPresetsPage
+
+        AiEntries {
+            backend: root.backend.ai
+            settings: root.backend
+            kind: "preset"
+        }
+    }
+    Component {
+        id: aiCommandsPage
+
+        AiEntries {
+            backend: root.backend.ai
+            settings: root.backend
+            kind: "command"
+        }
+    }
+    Component {
+        id: aiToolsPage
+
+        AiToolSettings {
+            tools: root.backend.ai.tools
+        }
+    }
+    Component {
+        id: aiServersPage
+
+        Column {
+            spacing: Tokens.padMedium
+
+            AiToolsOff {
+                tools: root.backend.ai.tools
+            }
+            AiServers {
+                visible: root.backend.ai.tools.on
+                width: parent.width
+                tools: root.backend.ai.tools
+            }
+        }
+    }
+    Component {
+        id: aiSkillsPage
+
+        Column {
+            spacing: Tokens.padMedium
+
+            AiToolsOff {
+                tools: root.backend.ai.tools
+            }
+            AiSkills {
+                visible: root.backend.ai.tools.on
+                width: parent.width
+                tools: root.backend.ai.tools
+            }
+        }
+    }
+    Component {
+        id: aiProjectsPage
+
+        AiProjects {
+            backend: root.backend.ai
+        }
+    }
+    Component {
+        id: aiAutomationsPage
+
+        Column {
+            spacing: Tokens.padMedium
+
+            AiToolsOff {
+                tools: root.backend.ai.tools
+            }
+            AiAutomations {
+                visible: root.backend.ai.tools.on
+                width: parent.width
+                backend: root.backend.ai
+            }
         }
     }
     Component {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Dictation's pill, at the foot of the screen: how loud it is, for how long it has listened, a
-// button to finish and one to cancel; then that it is written down, or what went wrong. A window
-// like RecordingBar's, in the same process. It never takes the keyboard from the app that gets the
-// text.
+// Dictation's pill, at the foot of the screen: how loud it is, and under the pointer, in the last
+// minute or where no keys end it, also for how long it has listened and the buttons to finish and
+// to cancel; then that it is written down, or what went wrong. A window like RecordingBar's, in the
+// same process. It never takes the keyboard from the app that gets the text.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -15,6 +15,7 @@ Window {
     readonly property bool problem: backend.problem !== ""
     readonly property int seconds: backend.options.seconds ?? 0
     readonly property int limit: 20 * 60 // As kLongest in app/dictation/dictation.cpp.
+    readonly property bool open: hover.hovered || limit - seconds <= 60 || !backend.options.keys
     readonly property rect area: Qt.rect(pill.x, pill.y, pill.width, pill.height)
     // The latest levels, the newest at the right.
     property var levels: Array(24).fill(0)
@@ -41,11 +42,14 @@ Window {
     Pill {
         id: pill
 
-        height: 44
-        width: row.implicitWidth + 2 * Tokens.padSmall
+        height: 34
+        width: row.implicitWidth + 2 * (root.open ? Tokens.padSmall : Tokens.padMedium)
         x: (root.width - width) / 2
         y: root.height - height - 3 * Tokens.padLarge
 
+        HoverHandler {
+            id: hover
+        }
         Row {
             id: row
 
@@ -53,14 +57,15 @@ Window {
             spacing: Tokens.padSmall
 
             Icon {
+                visible: root.problem
                 anchors.verticalCenter: parent.verticalCenter
-                name: root.problem ? "info" : "microphone"
-                color: root.problem ? Tokens.error : (root.backend.recording ? Tokens.focus : Tokens.muted)
+                name: "info"
+                color: Tokens.error
             }
             Row {
                 visible: root.backend.recording
                 anchors.verticalCenter: parent.verticalCenter
-                height: 24
+                height: 20
                 spacing: 2
                 Accessible.role: Accessible.Graphic
                 Accessible.name: qsTr("How loud the microphone hears you")
@@ -73,13 +78,14 @@ Window {
 
                         anchors.verticalCenter: parent.verticalCenter
                         width: 3
-                        height: Math.max(3, 24 * root.levels[index])
+                        height: Math.max(3, 20 * root.levels[index])
                         radius: 1.5
                         color: root.levels[index] > 0.08 ? Tokens.text : Tokens.muted
                     }
                 }
             }
             Text {
+                visible: root.open || !root.backend.recording
                 anchors.verticalCenter: parent.verticalCenter
                 leftPadding: Tokens.space
                 rightPadding: Tokens.space
@@ -102,20 +108,20 @@ Window {
                 Accessible.name: text
             }
             IconButton {
-                visible: root.backend.recording
+                visible: root.backend.recording && root.open
                 anchors.verticalCenter: parent.verticalCenter
-                height: 28
-                radius: 14
+                height: 24
+                radius: 12
                 primary: true
                 icon: "check"
                 label: qsTr("Finish and write it down")
                 onActivated: root.backend.stopRecording()
             }
             IconButton {
-                visible: !root.problem
+                visible: !root.problem && (root.open || !root.backend.recording)
                 anchors.verticalCenter: parent.verticalCenter
-                height: 28
-                radius: 14
+                height: 24
+                radius: 12
                 icon: "close"
                 label: qsTr("Cancel, and forget what was said")
                 onActivated: root.backend.tellRecorder("cancel")

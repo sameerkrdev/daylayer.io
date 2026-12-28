@@ -51,7 +51,9 @@ const QString kScreenSaver = u"org.freedesktop.ScreenSaver"_s;
 // The extension (ADR 0012) of a palette command; empty for commands that are always there.
 QString extensionOf(const QString& id) {
     static const QHash<QString, QString> table{
-        {u"palette.translate"_s, u"web"_s},
+        {u"palette.translate"_s, u"translate"_s},
+        {u"app.widgets"_s, u"widgets"_s},
+        {u"palette.cards-shown"_s, u"widgets"_s},
         {u"page.browser-history"_s, u"web"_s},
         {u"page.browser-tabs"_s, u"browser"_s},
         {u"page.link-from-tab"_s, u"browser"_s},
@@ -102,21 +104,25 @@ QString extensionOf(const QString& id) {
         {u"page.games"_s, u"systemCommands"_s},
         {u"page.year"_s, u"systemCommands"_s},
         {u"page.focus-snooze"_s, u"focus"_s},
-        {u"page.new-link"_s, u"web"_s},
-        {u"page.links"_s, u"web"_s},
-        {u"page.export-links"_s, u"web"_s},
-        {u"page.import-links"_s, u"web"_s},
+        {u"page.new-link"_s, u"links"_s},
+        {u"page.links"_s, u"links"_s},
+        {u"page.export-links"_s, u"links"_s},
+        {u"page.import-links"_s, u"links"_s},
         {u"page.new-site"_s, u"web"_s},
         {u"page.ask"_s, u"ai"_s},
         {u"page.emoji"_s, u"emoji"_s},
-        {u"page.snippets"_s, u"emoji"_s},
-        {u"page.new-snippet"_s, u"emoji"_s},
-        {u"page.export-snippets"_s, u"emoji"_s},
-        {u"page.import-snippets"_s, u"emoji"_s},
+        {u"page.snippets"_s, u"snippets"_s},
+        {u"page.new-snippet"_s, u"snippets"_s},
+        {u"page.export-snippets"_s, u"snippets"_s},
+        {u"page.import-snippets"_s, u"snippets"_s},
+        {u"page.snippet-library"_s, u"snippets"_s},
         {u"page.reminders"_s, u"everyday"_s},
         {u"page.awake"_s, u"awake"_s},
         {u"palette.awake"_s, u"awake"_s},
         {u"page.focus"_s, u"focus"_s},
+        {u"page.focus-session"_s, u"focus"_s},
+        {u"page.focus-category"_s, u"focus"_s},
+        {u"page.focus-categories"_s, u"focus"_s},
         {u"page.todo"_s, u"everyday"_s},
         {u"palette.notes"_s, u"everyday"_s},
         {u"notes.toggle"_s, u"notes"_s},
@@ -129,10 +135,11 @@ QString extensionOf(const QString& id) {
         {u"palette.dictate-note"_s, u"dictation"_s},
         {u"palette.dictate-cancel"_s, u"dictation"_s},
         {u"palette.dictate-ai"_s, u"dictation"_s},
+        {u"palette.dictate-copy"_s, u"dictation"_s},
         {u"palette.dictate-word"_s, u"dictation"_s},
         {u"page.dictations"_s, u"dictation"_s},
     };
-    return id.startsWith(u"palette.translate-") ? u"web"_s : table.value(id);
+    return id.startsWith(u"palette.translate-") ? u"translate"_s : table.value(id);
 }
 
 QDBusMessage screenSaverCall(const QString& method) {
@@ -143,9 +150,32 @@ QDBusMessage screenSaverCall(const QString& method) {
 } // namespace
 
 void Launcher::openPicker(const QString& page, const QString& activationToken) {
-    m_palette.hide();
+    if (m_palette.isVisible() && m_model.hasPage(page)) {
+        m_palette.hide();
+        return;
+    }
+    m_palette.show(activationToken);
+    openListPage(page);
+}
+
+void Launcher::openListPage(const QString& id) {
+    if (!preferences::extensionOn(id)) {
+        m_model.pushPage({.title = tr("Off"),
+                          .placeholder = tr("This feature is off"),
+                          .items = [this, id](const QString&) { return offRows({}, id); }});
+        return;
+    }
     m_typingAnswer = false;
-    m_picker.show(page, activationToken);
+    m_picker.begin();
+    if (id == u"emoji") {
+        m_model.pushPage(emojiPage());
+    } else if (id == u"snippets") {
+        m_model.pushPage(snippetPage());
+    } else if (id == u"links") {
+        m_model.pushPage(linkPage());
+    } else {
+        m_model.pushPage(clipboardPage());
+    }
 }
 
 // On GNOME Wayland the clipboard can be read only while a Daylayer window has the keyboard, so
@@ -155,6 +185,9 @@ void Launcher::rememberClip() {
     const QMimeData* data = QGuiApplication::clipboard()->mimeData();
     // Password managers mark what they copy.
     if (data == nullptr || data->hasFormat(u"x-kde-passwordManagerHint"_s)) {
+        return;
+    }
+    if (m_picker.isOwn(data->text().toUtf8(), false)) {
         return;
     }
     const QList<QUrl> urls = data->urls();
@@ -225,7 +258,7 @@ QList<PaletteItem> Launcher::textRows(bool selected) {
                              },
                          .after = After::Stay}});
     }
-    if (preferences::extensionOn(u"web"_s)) {
+    if (preferences::extensionOn(u"translate"_s)) {
         result << item({}, tr("Translate it..."), u"icon:text"_s,
                        {{.title = tr("Open"), .icon = u"play"_s, .run = [this, text] {
                              m_palette.hide();
@@ -301,6 +334,13 @@ QList<PaletteItem> Launcher::contentRows(const QString& query) {
 // What can be typed; Enter types it.
 QList<PaletteItem> Launcher::helpRows() {
     const QList<std::pair<QString, QString>> examples{
+        {u"> ping daylayer.io"_s, tr("Run a command")},
+        {u":rocket"_s, tr("Emoji. In Daylayer's own text boxes too")},
+        {u"@"_s, tr("Ask the AI, with a tool when some are on")},
+        {u"!yt lofi"_s, tr("Search a site; ! lists them")},
+        {u"?? anything"_s, tr("Search the web")},
+        {u"~/Documents"_s, tr("Browse folders; / starts at the top")},
+        {u"cb"_s, tr("An alias: opens the clipboard history. Ctrl+K on a command gives it one")},
         {u"12% of 80"_s, tr("Calculate")},
         {u"10 km in miles"_s, tr("Convert units")},
         {u"20 usd in eur"_s, tr("Convert money")},
@@ -309,10 +349,6 @@ QList<PaletteItem> Launcher::helpRows() {
         {u"#356ac3"_s, tr("A colour's codes")},
         {u"timer 10 min tea"_s, tr("Start a timer")},
         {u"remind me at 17:30 to call"_s, tr("Be reminded")},
-        {u"!yt lofi"_s, tr("Search a site; ! lists them")},
-        {u"?? anything"_s, tr("Search the web")},
-        {u"> ping daylayer.io"_s, tr("Run a command")},
-        {u"~/Documents"_s, tr("Browse folders")},
         {u"ask why is the sky blue"_s, tr("Ask an AI, if one is installed")},
         {u"weather delhi"_s, tr("The weather")},
         {u"define serendipity"_s, tr("What a word means")},
@@ -384,6 +420,15 @@ QList<PaletteItem> Launcher::commands() {
             return tr("Reading the file names again.");
         },
         After::Stay);
+    result << command(
+        u"palette.cards-shown"_s, tr("Hide or show the palette's cards"), u"layers"_s,
+        {u"widgets toggle row"_s},
+        [this] {
+            setPreference(u"widgetsShown"_s, cardSetting("widgetsShown") == u"false");
+            m_model.refreshWidgets();
+            return QString();
+        },
+        After::Stay);
     if (m_content.isAvailable()) {
         result << pageCommand(u"inside-files"_s, u"search"_s,
                               {u"content full text grep documents"_s},
@@ -401,17 +446,23 @@ QList<PaletteItem> Launcher::commands() {
                           {.title = tr("Projects"),
                            .placeholder = tr("Search Git projects"),
                            .items = [](const QString&) { return sources::projects(); }});
-    // The picker's tabs, in a window of their own. The ids are kept from when they were pages.
+    // Their pages are made when they open, as what is in them and whether it can be pasted change.
     for (const auto& [id, title, icon, keywords] :
          {std::tuple{u"emoji"_s, tr("Emoji and symbols"), u"emoji"_s,
                      u"smiley symbols characters"_s},
           std::tuple{u"clipboard"_s, tr("Clipboard history"), u"clipboard"_s, u"paste copied"_s},
-          std::tuple{u"snippets"_s, tr("Snippets"), u"text"_s, u"text templates canned"_s}}) {
+          std::tuple{u"snippets"_s, tr("Snippets"), u"text"_s, u"text templates canned"_s},
+          std::tuple{u"links"_s, tr("Quick links"), u"link"_s,
+                     u"quicklinks bookmarks search all hidden"_s}}) {
         PaletteItem opener = item(u"page."_s + id, title, u"icon:"_s + icon,
-                                  {{.title = tr("Open"), .icon = u"play"_s, .run = [this, id] {
-                                        openPicker(id, {});
-                                        return QString();
-                                    }}});
+                                  {{.title = tr("Open"),
+                                    .icon = u"play"_s,
+                                    .run =
+                                        [this, id] {
+                                            openListPage(id);
+                                            return QString();
+                                        },
+                                    .after = After::Stay}});
         opener.keywords = {keywords};
         result << opener;
     }
@@ -443,8 +494,10 @@ QList<PaletteItem> Launcher::commands() {
                            .items = [this](const QString&) { return helpRows(); }});
     result << pageCommand(u"calculations"_s, u"calculator"_s, {u"math history calculator"_s},
                           {.title = tr("Calculator history"),
-                           .placeholder = tr("Search past answers"),
-                           .items = [this](const QString&) { return calculationRows(); }});
+                           .placeholder = tr("Calculate, convert or search past answers"),
+                           .items = [this](const QString& query) { return calculationRows(query); },
+                           .filtered = false});
+    result += clipboardCommands();
     result += snippetCommands();
     result += noteCommands();
     result << command(
@@ -710,7 +763,8 @@ QString Launcher::featureOf(const QString& id) {
         {u"app:"_s, u"apps"_s},
         {u"script:"_s, u"terminal"_s},
         {u"ssh:"_s, u"terminal"_s},
-        {u"link:"_s, u"web"_s},
+        {u"link:"_s, u"links"_s},
+        {u"clipboard."_s, u"clipboard"_s},
         {u"ext:"_s, u"extensions"_s},
         {u"desk."_s, u"desktopWidgets"_s},
         {u"media."_s, u"media"_s},

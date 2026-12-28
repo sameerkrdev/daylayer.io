@@ -5,6 +5,9 @@
 
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
+#include <QUrl>
+#include <QVariantList>
 #include <QVariantMap>
 #include <QtQmlIntegration>
 
@@ -21,8 +24,11 @@ class EntryForm : public QObject {
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(bool link READ link CONSTANT)   // A quick link, not a snippet.
     Q_PROPERTY(bool isNew READ isNew CONSTANT) // Not a change of one there is.
-    // What to start with: {name, value, keyword, tags, icon}, `tags` as one text.
+    // What to start with: {name, value, keyword, tags, icon, app}.
     Q_PROPERTY(QVariantMap entry READ entry CONSTANT)
+    Q_PROPERTY(QStringList tags READ tags CONSTANT) // Those in use, of snippets and links.
+    // What can open a link: [{value, label, icon}], `value` being the app's desktop id.
+    Q_PROPERTY(QVariantList apps READ apps CONSTANT)
 
 public:
     EntryForm(QQmlEngine& engine, core::PaletteStore& store, QObject* parent = nullptr);
@@ -34,6 +40,10 @@ public:
     [[nodiscard]] bool link() const { return m_link; }
     [[nodiscard]] bool isNew() const { return m_old.isEmpty(); }
     [[nodiscard]] QVariantMap entry() const;
+    [[nodiscard]] QStringList tags() const;
+    [[nodiscard]] static QVariantList apps();
+    // Opens the desktop's folder chooser; folderChosen() follows if the user picks one.
+    Q_INVOKABLE void chooseFolder();
 
     // Saves what is in the form, with entry()'s fields. What is wrong with it, or nothing.
     Q_INVOKABLE [[nodiscard]] QString save(const QVariantMap& fields);
@@ -42,6 +52,7 @@ public:
 
 signals:
     void saved(bool link);
+    void folderChosen(const QUrl& folder);
 
 private:
     [[nodiscard]] QString clash(const core::PaletteStore::Entry& entry) const;

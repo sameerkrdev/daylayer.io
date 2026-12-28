@@ -9,7 +9,6 @@ Column {
     spacing: Tokens.padSmall
 
     SettingRow {
-        icon: "microphone"
         title: qsTr("Microphone")
         description: RecordingDevices.microphones.length === 0 ? qsTr("No microphone found.") : ""
     }
@@ -26,7 +25,6 @@ Column {
         onChosen: value => Preferences.microphoneDevice = value
     }
     SettingRow {
-        icon: "layers"
         title: qsTr("Separate sound tracks")
         description: qsTr("For video editors: the microphone and the computer's sound also get a track each.")
 

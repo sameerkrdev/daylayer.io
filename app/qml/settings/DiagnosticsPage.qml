@@ -19,7 +19,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "info"
             title: page.copied ? qsTr("Copied") : qsTr("For a bug report")
             description: qsTr("Copies what is below as text. Your name, your folders and this computer's name are left out, and so is everything you wrote or copied. Daylayer sends it nowhere.")
 

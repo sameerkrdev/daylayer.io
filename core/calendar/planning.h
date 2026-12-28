@@ -29,6 +29,12 @@ struct NewEvent {
 // "Lunch tomorrow 13:00; Cafe Roma; sam@example.com; notes: bring the plan".
 [[nodiscard]] std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now);
 
+// The start and end of a form: "tomorrow 13:00" and "14:30", or days alone for whole ones. Without
+// an end it lasts an hour, or that day. Empty when one of them says something else, or the end is
+// not after the start.
+[[nodiscard]] std::optional<NewEvent> eventBetween(const QString& start, const QString& end,
+                                                   const QDateTime& now);
+
 // It as iCalendar text: one VEVENT, without the VCALENDAR around it.
 [[nodiscard]] QString eventText(const NewEvent& event, const QString& uid, const QDateTime& now);
 

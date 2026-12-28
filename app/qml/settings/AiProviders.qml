@@ -29,14 +29,21 @@ Card {
             keyPage: provider.keyPage || "",
             hasKey: provider.hasKey === true
         };
+        if (nameBox.text === "" || useVariable)
+            nameBox.startEditing();
+        else
+            keyBox.forceActiveFocus();
+    }
+
+    function close() {
+        keyBox.clear();
+        form = null;
     }
 
     function save() {
         problem = backend.saveProvider(form.id, nameBox.text, addressBox.text, useVariable ? variableBox.text : "", useVariable ? "" : keyBox.text);
-        if (problem !== "")
-            return;
-        keyBox.clear();
-        form = null;
+        if (problem === "")
+            close();
     }
 
     function remove(id) {
@@ -64,6 +71,11 @@ Card {
         });
     }
 
+    Component.onCompleted: {
+        backend.refreshModels(); // Asks what runs on this computer only.
+        backend.lookForClaude();
+    }
+
     Connections {
         function onTested(provider: string, ok: bool, result: string) {
             card.setResult(provider, ok, result);
@@ -89,7 +101,6 @@ Card {
                 spacing: Tokens.space
 
                 SettingRow {
-                    icon: entry.modelData.id === "claude" ? "text" : (entry.modelData.address.startsWith("http://") ? "monitor" : "link")
                     title: entry.modelData.name
                     description: {
                         if (entry.modelData.id === "claude")
@@ -187,18 +198,13 @@ Card {
                 }
             }
         }
-        Divider {
-            width: parent.width
-        }
 
         // Adding one.
         SettingRow {
-            icon: "plus"
             title: qsTr("Add a server or service")
             description: qsTr("Any that speaks the OpenAI-compatible API. Those with a free tier say so.")
         }
         Flow {
-            visible: card.form === null
             width: parent.width
             spacing: Tokens.padSmall
 
@@ -221,8 +227,18 @@ Card {
                 }, qsTr("The address usually ends with /v1."))
             }
         }
+    }
+
+    Sheet {
+        parent: card.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: card.form !== null
+        title: card.form?.id ? qsTr("Edit provider") : qsTr("Add a server or service")
+        icon: "link"
+        cardWidth: 640
+        onClosed: card.close()
+        onSubmitted: card.save()
+
         Column {
-            visible: card.form !== null
             width: parent.width
             spacing: Tokens.padSmall
 
@@ -254,11 +270,11 @@ Card {
                 }
             }
             SettingRow {
-                icon: "keyboard"
                 title: qsTr("Key")
                 description: card.useVariable ? qsTr("Daylayer reads the variable when it asks. It must be set for your whole session, for example in ~/.config/environment.d, not only in a terminal.") : qsTr("Kept in the desktop's keyring, never in Daylayer's own files. A server on this computer seldom needs one.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Key")
                     options: [
                         {
                             value: "keyring",
@@ -326,31 +342,10 @@ Card {
                     }
                 }
             }
-            Text {
-                visible: card.problem !== ""
-                width: parent.width
-                text: card.problem
-                wrapMode: Text.WordWrap
-                color: Tokens.error
-                font.pointSize: Tokens.textHint
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            Row {
-                spacing: Tokens.padSmall
-
-                TextButton {
-                    primary: true
-                    text: qsTr("Save")
-                    onClicked: card.save()
-                }
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: {
-                        keyBox.clear();
-                        card.form = null;
-                    }
-                }
+            FormButtons {
+                problem: card.problem
+                onSaved: card.save()
+                onCancelled: card.close()
             }
         }
     }

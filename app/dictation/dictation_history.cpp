@@ -47,7 +47,8 @@ DictationHistory::DictationHistory() {
         const QJsonObject entry = value.toObject();
         m_entries.append(
             {.text = entry.value(u"text"_s).toString(),
-             .when = QDateTime::fromString(entry.value(u"when"_s).toString(), Qt::ISODateWithMs)});
+             .when = QDateTime::fromString(entry.value(u"when"_s).toString(), Qt::ISODateWithMs),
+             .seconds = entry.value(u"seconds"_s).toInt()});
     }
 }
 
@@ -70,7 +71,7 @@ void DictationHistory::add(const QString& text, int seconds) {
     if (!keep) {
         m_entries.clear();
     }
-    m_entries.prepend({.text = text, .when = QDateTime::currentDateTime()});
+    m_entries.prepend({.text = text, .when = QDateTime::currentDateTime(), .seconds = seconds});
     m_entries = m_entries.first(std::min(m_entries.size(), kMost));
     if (keep) {
         save();
@@ -101,7 +102,8 @@ void DictationHistory::save() const {
     QJsonArray saved;
     for (const Entry& entry : m_entries) {
         saved.append(QJsonObject{{u"text"_s, entry.text},
-                                 {u"when"_s, entry.when.toString(Qt::ISODateWithMs)}});
+                                 {u"when"_s, entry.when.toString(Qt::ISODateWithMs)},
+                                 {u"seconds"_s, entry.seconds}});
     }
     QDir().mkpath(QFileInfo(historyFile()).path());
     QSaveFile file(historyFile());

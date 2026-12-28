@@ -189,7 +189,6 @@ Column {
             backend: page.backend
             key: "org.gnome.desktop.interface/cursor-size"
             kind: "number"
-            icon: "select"
             title: qsTr("Pointer size")
             options: [
                 {

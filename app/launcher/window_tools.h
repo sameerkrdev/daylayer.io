@@ -37,6 +37,12 @@ public:
     QString openWorkspace(const QString& name);
     QString runWorkspace(const core::Workspace& workspace);
     QString saveArrangement();
+    // Of the settings' dialogs; `old` is the name before, empty for a new one.
+    QString saveCommand(const QString& old, const core::WindowBook::Command& typed);
+    QString deleteCommand(const QString& name);
+    QString addWorkspace(const core::Workspace& typed);
+    QString renameWorkspace(const QString& old, const QString& typed);
+    QString deleteWorkspace(const QString& name);
     // Saves what is open now into a workspace that is there, for the screens there are now.
     QString updateWorkspace(const QString& name);
     // The app windows on the desktop shown now, or on all of them.
@@ -46,11 +52,17 @@ public:
     // Daylayer's own keys for all of this (WRK-005).
     [[nodiscard]] bool hasDefaultKeys() const;
     QString setDefaultKeys(bool on);
+    // Whose keys can be taken over; setPreset() takes one by its place in the list.
+    [[nodiscard]] static QStringList presetNames();
+    QString setPreset(int preset);
     // Forgets the keys of all built-in window commands; Daylayer's own come back if they were on.
     QString resetKeys();
 
 signals:
     void changed();
+    // To make or change one in the settings; `old` is empty for a new one, which starts so.
+    void commandWanted(const QString& old, const core::WindowBook::Command& start);
+    void workspaceWanted(const QString& old, const core::Workspace& start);
 
 private:
     // A workspace being opened: apps start, their windows come, then they are placed.
@@ -75,17 +87,10 @@ private:
     [[nodiscard]] QString nameProblem(const QString& name, const QString& old) const;
 
     [[nodiscard]] PaletteItem ownCommand(const core::WindowBook::Command& command);
-    void editCommand(const QString& old, const core::WindowBook::Command& start);
+    void moveKeys(const QString& from, const QString& to, const QString& title) const;
     QString runCommand(const QString& name, const core::OwnPlace& place);
     [[nodiscard]] PaletteItem layoutItem(const core::Workspace& saved);
-    void editLayout(const QString& name);
-    [[nodiscard]] QList<PaletteItem> layoutRows(const QString& name);
-    [[nodiscard]] PaletteItem windowRow(const QString& name, int index);
-    [[nodiscard]] QList<PaletteItem> appRows(const QString& name);
     [[nodiscard]] core::Workspace* layout(const QString& name);
-    QString changeWindow(const QString& name, int index,
-                         const std::function<void(core::WorkspaceWindow&)>& change);
-    void nameLayout(const QString& title, const core::Workspace& start);
 
     void startApps(const Windows& windows);
     void look();
@@ -106,7 +111,6 @@ private:
     [[nodiscard]] QString restartFront() const;
     [[nodiscard]] QList<PaletteItem> presetRows();
     [[nodiscard]] QList<PaletteItem> presetKeys(int preset);
-    QString setPreset(int preset);
     [[nodiscard]] QString removePreset(int preset) const;
     // The other command that has these keys; empty for none.
     [[nodiscard]] QString ownerOf(const QString& keys, const QString& id) const;

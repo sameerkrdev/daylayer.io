@@ -46,6 +46,11 @@ void Launcher::setUpLocalTools() {
     connect(&m_textIndex, &TextIndex::changed, this, &Launcher::countLocal);
     m_picker.setTextOf([this](const QString& path) { return m_textIndex.textOf(path); });
     connect(&m_picker, &Picker::pictureRead, this, [this](const Reading& reading) {
+        if (m_palette.isVisible() && reading.onlyText()) {
+            launch::copy(reading.text);
+            m_palette.setStatus(tr("Copied the text."));
+            return;
+        }
         m_palette.show({});
         showReading(tr("Text in the copied picture"), reading);
     });
@@ -75,11 +80,23 @@ void Launcher::setUpLocalTools() {
     m_pillEnd.setSingleShot(true);
     connect(&m_pillEnd, &QTimer::timeout, &m_pill, &RecordingToolbar::hide);
     connect(&m_pill, &RecordingToolbar::stopRequested, &m_dictation, &Dictation::finish);
-    connect(&m_pill, &RecordingToolbar::cancelRequested, this, [this] {
-        m_dictation.cancel();
-        m_pill.hide();
-    });
+    connect(&m_pill, &RecordingToolbar::cancelRequested, this, &Launcher::cancelDictation);
+    connect(&m_companion, &Companion::keyPressed, this,
+            [this](const QString& id, const QString& token) {
+                if (id == u"dictate-finish" && m_dictation.state() == Dictation::State::Recording) {
+                    m_dictationToken = token;
+                    m_dictation.finish();
+                } else if (id == u"dictate-cancel" &&
+                           m_dictation.state() == Dictation::State::Recording) {
+                    cancelDictation();
+                }
+            });
     countLocal();
+}
+
+void Launcher::cancelDictation() {
+    m_dictation.cancel();
+    m_pill.hide();
 }
 
 void Launcher::countLocal() {
@@ -241,6 +258,9 @@ void Launcher::rewriteDictation(const QString& text,
 }
 
 void Launcher::stopListening() {
+    if (std::exchange(m_keysTaken, false)) {
+        Companion::listening({});
+    }
     if (!std::exchange(m_listens, false)) {
         return;
     }
@@ -265,12 +285,19 @@ void Launcher::showPill() {
     }
     m_pillEnd.stop();
     const bool listens = m_dictation.state() == Dictation::State::Recording;
+    if (listens && !m_keysTaken && preferences::dictationKeys() != u"none" &&
+        Companion::isRunning()) {
+        m_keysTaken = true;
+        Companion::listening(preferences::dictationKeys());
+    }
     ToolbarState state;
     state.recording = listens;
     state.starting = !listens;
     state.options = {{u"source"_s, u"dictate"_s},
                      {u"level"_s, m_dictation.level()},
-                     {u"seconds"_s, m_dictation.seconds()}};
+                     {u"seconds"_s, m_dictation.seconds()},
+                     // Whether Enter and Esc work; otherwise the pill always shows its buttons.
+                     {u"keys"_s, m_keysTaken ? preferences::dictationKeys() : QString()}};
     m_pill.show(state);
 }
 
@@ -308,10 +335,10 @@ void Launcher::dictate(const QString& activationToken, const Dictation::Use& use
     if (preferences::dictationSounds()) {
         playDictationSound(true);
     }
-    if (preferences::dictationPauseMedia()) {
-        m_mediaPause.pause();
-    } else if (preferences::dictationLowerMedia()) {
+    if (preferences::dictationLowerMedia()) {
         m_mediaQuiet.lower();
+    } else if (preferences::dictationPauseMedia()) {
+        m_mediaPause.pause();
     }
     m_dictation.start([this, use](const QString& text) {
         m_pill.hide();
@@ -337,10 +364,21 @@ void Launcher::showDictated(const QString& text) {
 
 QList<PaletteItem> Launcher::dictationRows() {
     QList<PaletteItem> result;
+    const QDateTime now = QDateTime::currentDateTime();
+    const auto factOf = [](const QString& label, const QString& value) {
+        return QVariantMap{{u"label"_s, label}, {u"value"_s, value}};
+    };
     for (const DictationHistory::Entry& entry : m_dictations.entries()) {
         PaletteItem row =
             item({}, entry.text.simplified(), u"icon:microphone"_s,
-                 {sources::copyAction(tr("Copy"), entry.text),
+                 {{.title = tr("Paste into the app you came from"),
+                   .icon = u"text"_s,
+                   .run =
+                       [this, text = entry.text] {
+                           typeAnswer(text);
+                           return QString();
+                       }},
+                  sources::copyAction(tr("Copy"), entry.text),
                   {.title = tr("Show all of it"),
                    .icon = u"fullscreen"_s,
                    .run =
@@ -359,8 +397,14 @@ QList<PaletteItem> Launcher::dictationRows() {
                            return QString();
                        },
                    .after = After::Stay}});
-        row.kind = agoText(entry.when, QDateTime::currentDateTime());
+        row.kind = agoText(entry.when, now);
+        row.section = dayGroup(entry.when, now);
         row.text = entry.text;
+        row.facts = {factOf(tr("Created"), QLocale().toString(entry.when, QLocale::ShortFormat))};
+        if (entry.seconds > 0) {
+            row.facts.append(factOf(tr("Duration"), tr("%1 s").arg(entry.seconds)));
+        }
+        row.facts.append(factOf(tr("Length"), wordsText(entry.text)));
         result.append(row);
     }
     if (result.isEmpty()) {
@@ -426,6 +470,15 @@ QList<PaletteItem> Launcher::dictationCommands() {
         setPreference(u"dictationVocabulary"_s, (words + QStringList{word}).join(u'\n'));
         return tr("Dictation knows “%1” now.").arg(word);
     };
+    if (!m_dictations.entries().isEmpty()) {
+        result << command(u"palette.dictate-copy"_s, tr("Copy the last dictation"), u"duplicate"_s,
+                          u"speech voice again"_s, [this] {
+                              if (!m_dictations.entries().isEmpty()) {
+                                  launch::copy(m_dictations.entries().constFirst().text);
+                              }
+                              return QString();
+                          });
+    }
     PaletteItem word =
         command(u"palette.dictate-word"_s, tr("Add a word to dictation"), u"plus"_s,
                 u"vocabulary dictionary name spelling speech"_s, [this, addWord] {
@@ -439,8 +492,7 @@ QList<PaletteItem> Launcher::dictationCommands() {
     if (m_dictation.state() != Dictation::State::Idle) {
         result << command(u"palette.dictate-cancel"_s, tr("Cancel dictating"), u"close"_s,
                           u"speech voice stop discard"_s, [this] {
-                              m_dictation.cancel();
-                              m_pill.hide();
+                              cancelDictation();
                               return QString();
                           });
     }
@@ -448,7 +500,8 @@ QList<PaletteItem> Launcher::dictationCommands() {
                           {u"speech voice transcription last history"_s},
                           {.title = tr("Past dictations"),
                            .placeholder = tr("Search what you dictated"),
-                           .items = [this](const QString&) { return dictationRows(); }});
+                           .items = [this](const QString&) { return dictationRows(); },
+                           .preview = true});
     return result;
 }
 

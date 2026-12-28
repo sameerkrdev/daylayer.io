@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What the AI may use on this computer (AI-110 to AI-137): the switch for all of it, Daylayer's own
-// tools, the folders and the search service they may use, skills, what other programs get, and the
-// log.
+// tools, the folders and the search service they may use, what other programs get, and the log.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,7 +10,6 @@ Column {
     id: page
 
     required property AiToolsBackend tools
-    property string notice
     property bool showTools: false
     property bool showShared: false
     property bool showLog: false
@@ -39,14 +37,6 @@ Column {
     spacing: Tokens.padMedium
     Component.onCompleted: tools.lookForKey()
 
-    Connections {
-        function onMessage(text: string) {
-            page.notice = text;
-        }
-
-        target: page.tools
-    }
-
     Card {
         width: parent.width
 
@@ -55,7 +45,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "grid"
                 title: qsTr("Tools for the AI")
                 description: qsTr("Lets a chat in the chat window use what you turn on here. Off stops everything: tools, servers, automations and what other programs get. A text that the AI reads can try to mislead it, so each change is shown to you first, and nothing that sends or runs something can be allowed for good.")
 
@@ -67,7 +56,6 @@ Column {
             }
             SettingRow {
                 visible: page.tools.on
-                icon: "sliders"
                 title: qsTr("Daylayer's own tools")
                 description: qsTr("%1 of %2 are on. What they read goes to the model you chat with.").arg(page.own.filter(tool => tool.on).length).arg(page.own.length)
 
@@ -82,16 +70,8 @@ Column {
                 tools: page.tools
                 rows: page.own
             }
-            Text {
-                visible: page.notice !== ""
-                width: parent.width
-                text: page.notice
-                textFormat: Text.PlainText
-                wrapMode: Text.Wrap
-                color: Tokens.muted
-                font.pointSize: Tokens.textHint
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
+            AiNotice {
+                source: page.tools
             }
         }
     }
@@ -105,7 +85,6 @@ Column {
             spacing: Tokens.padSmall
 
             SettingRow {
-                icon: "folder"
                 title: qsTr("Folders the AI may read")
                 description: qsTr("For the file tools. Hidden files, and names that look like keys or passwords, are left out. A secret inside an ordinary file is not noticed.")
 
@@ -133,15 +112,12 @@ Column {
                     }
                 }
             }
-            Divider {
-                width: parent.width
-            }
             SettingRow {
-                icon: "search"
                 title: qsTr("Search service")
                 description: qsTr("For the tool that searches the web, with your own account there. The service sees each search, after you allowed it.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Search service")
                     options: page.sites
                     current: page.site
                     onChosen: value => {
@@ -203,66 +179,6 @@ Column {
             spacing: Tokens.padSmall
 
             SettingRow {
-                icon: "note"
-                title: qsTr("Skills")
-                description: qsTr("Folders with a SKILL.md: instructions that the AI follows when a task fits, or when you name one with @. It only reads them; programs in them are not run. Turn on only what you have read.")
-
-                TextButton {
-                    icon: "plus"
-                    text: qsTr("Add…")
-                    label: qsTr("Add a folder with skills")
-                    onClicked: page.tools.addSkillFolder()
-                }
-            }
-            Repeater {
-                model: page.tools.skillFolders
-
-                SettingRow {
-                    id: skillFolder
-
-                    required property string modelData
-
-                    icon: "folder"
-                    title: modelData
-
-                    IconButton {
-                        icon: "trash"
-                        label: qsTr("Leave out the skills of %1").arg(skillFolder.modelData)
-                        onActivated: page.tools.removeSkillFolder(skillFolder.modelData)
-                    }
-                }
-            }
-            Repeater {
-                model: page.tools.skills
-
-                SettingRow {
-                    id: skill
-
-                    required property var modelData
-
-                    title: "@" + modelData.name
-                    description: modelData.description
-
-                    Toggle {
-                        checked: skill.modelData.on
-                        label: skill.modelData.name
-                        onToggled: value => page.tools.setSkillOn(skill.modelData.folder, value)
-                    }
-                }
-            }
-        }
-    }
-
-    Card {
-        visible: page.tools.on
-        width: parent.width
-
-        Column {
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            SettingRow {
-                icon: "monitor"
                 title: qsTr("Daylayer for other AI programs")
                 description: qsTr("Programs such as Claude Code can start “daylayer mcp” and use what you share here. Any program of yours can do so without asking, and what it does with the answers is out of Daylayer's hands. Only tools that read can be shared.")
 
@@ -312,7 +228,6 @@ Column {
             spacing: Tokens.padSmall
 
             SettingRow {
-                icon: "info"
                 title: qsTr("Log")
                 description: qsTr("Every call of a tool: when, from which chat, with what, and what came of it. The last 500 stay on this computer, unless chats are not saved.")
 

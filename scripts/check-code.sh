@@ -19,8 +19,14 @@ by_memory=$(awk '/^MemAvailable/ { print int($2 / 1572864) }' /proc/meminfo)
 ((jobs <= by_memory)) || jobs=$((by_memory > 0 ? by_memory : 1))
 echo "using $jobs jobs"
 
-mapfile -t cpp_files < <(git ls-files --cached --others --exclude-standard -- '*.cpp' '*.h')
-mapfile -t qml_files < <(git ls-files --cached --others --exclude-standard -- '*.qml')
+# Without the files whose deletion is not committed yet.
+files() {
+    git ls-files --cached --others --exclude-standard -- "$@" | while read -r file; do
+        [[ ! -e "$file" ]] || echo "$file"
+    done
+}
+mapfile -t cpp_files < <(files '*.cpp' '*.h')
+mapfile -t qml_files < <(files '*.qml')
 qt_bin="$(qtpaths6 --query QT_HOST_BINS 2>/dev/null || echo /usr/lib/qt6/bin)"
 
 echo "clang-format"

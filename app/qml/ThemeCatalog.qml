@@ -661,8 +661,6 @@ QtObject {
     // builtIn end
     readonly property var own: read(Preferences.themes)
     readonly property var all: builtIn.concat(own)
-    // What the Themes page lists: the user's own and those in use. The gallery has the rest.
-    readonly property var chosenOnes: all.filter(theme => own.some(mine => mine.name === theme.name) || theme.name === (theme.dark ? Preferences.themeDark : Preferences.themeLight))
 
     // The user's themes. They were checked when they came in (ThemeFiles); this keeps a settings
     // file changed by hand from breaking the colours.

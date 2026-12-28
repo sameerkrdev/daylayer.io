@@ -215,11 +215,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "select"
                 title: qsTr("Fingers")
                 description: qsTr("What you do not change stays as GNOME has it. Two fingers always scroll. What goes with your fingers, such as switching the desktop, is also set for the way back if that is still GNOME's.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Fingers")
                     options: [
                         {
                             value: "3",
@@ -299,7 +299,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "timer"
                 title: qsTr("Speed")
                 description: qsTr("How far your fingers go for the gestures you chose here. More is a shorter way.")
 
@@ -316,7 +315,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "undo"
                 title: qsTr("Back to GNOME's gestures")
                 description: qsTr("Forgets everything chosen on this page.")
 

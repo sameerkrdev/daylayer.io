@@ -81,7 +81,8 @@ Column {
         PickList {
             title: field.label
             options: field.groups.concat(field.apps).filter(option => !field.lines.some(line => line.split("=")[0].trim().toLowerCase() === option.value.toLowerCase()))
-            text: qsTr("Add an app  ▾")
+            icon: "plus"
+            text: qsTr("Add an app")
             label: field.label + ": " + qsTr("Add an app")
             onChosen: value => field.edited(field.lines.concat([value]).join("\n"))
         }

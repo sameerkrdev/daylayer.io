@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The translation window (see translate_window.h): the text on the left, its translation on the
-// right, each with its language. Ctrl+Enter translates, and pastes the translation once it is
-// there; Ctrl+Shift+C copies it, Ctrl+Shift+S swaps the languages, Escape closes.
+// The translation window (see translate_window.h): the languages on top, the text, and its
+// translation below. Ctrl+Enter translates, and pastes or copies the translation once it is there;
+// Ctrl+S swaps the languages, Ctrl+P and Ctrl+Shift+P choose them, Ctrl+K lists what can be done.
+// Escape empties the text, then closes.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -23,6 +24,31 @@ Window {
     // The last translation; it stays, greyed, while its text is changed, until a language is.
     readonly property string shown: asked === "" ? "" : backend.result
     readonly property bool choosing: fromList.open || toList.open
+    readonly property bool pastes: backend.canType && Preferences.translatePrimary !== "copy"
+    readonly property var actions: {
+        const list = [
+            {
+                id: "act",
+                title: done ? (pastes ? qsTr("Paste the translation") : qsTr("Copy the translation")) : qsTr("Translate"),
+                icon: done ? "clipboard" : "text",
+                keys: "Ctrl+Enter"
+            }
+        ];
+        const add = (id, title, icon, keys) => list.push({
+                id,
+                title,
+                icon,
+                keys
+            });
+        if (done && backend.canType)
+            add(pastes ? "copy" : "paste", pastes ? qsTr("Copy the translation") : qsTr("Paste the translation"), "clipboard", "Ctrl+Shift+C");
+        add("swap", qsTr("Swap the languages"), "swap", "Ctrl+S");
+        add("from", qsTr("Translate from…"), "text", "Ctrl+P");
+        add("to", qsTr("Translate into…"), "text", "Ctrl+Shift+P");
+        if (from !== "auto" && from !== to && !(pairSaved >= 0 && backend.hasPair(from, to))) // Read again after a click.
+            add("pair", qsTr("Save this pair as a command"), "plus", "");
+        return list;
+    }
 
     function count(text: string): string {
         const words = text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
@@ -32,11 +58,25 @@ Window {
         asked = source.text;
         backend.translate(source.text, from, to);
     }
-    function act(): void {
-        if (done)
+    function run(id: string): void {
+        if (id === "act" && !done) {
+            if (!backend.busy)
+                translate();
+        } else if (id === "paste" || (id === "act" && pastes)) {
             backend.use(backend.result);
-        else
-            translate();
+        } else if (id === "copy" || id === "act") {
+            backend.copy(backend.result);
+            close();
+        } else if (id === "swap") {
+            swap();
+        } else if (id === "from") {
+            fromList.open = true;
+        } else if (id === "to") {
+            toList.open = true;
+        } else if (id === "pair") {
+            backend.savePair(from, to);
+            pairSaved = !pairSaved;
+        }
     }
     function swap(): void {
         const now = from === "auto" ? backend.languageOf(source.text) : from;
@@ -48,10 +88,10 @@ Window {
     }
 
     title: qsTr("Translate")
-    width: 760
-    height: 420
-    minimumWidth: 560
-    minimumHeight: 320
+    width: 750
+    height: 480
+    minimumWidth: 480
+    minimumHeight: 360
     color: Tokens.canvas
     visible: false
 
@@ -87,35 +127,51 @@ Window {
     }
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
-        onActivated: root.act()
+        onActivated: root.run("act")
     }
     Shortcut {
         sequence: "Ctrl+Shift+C"
         enabled: root.done
-        onActivated: root.backend.copy(root.backend.result)
+        onActivated: root.run(root.pastes || !root.backend.canType ? "copy" : "paste")
     }
     Shortcut {
-        sequence: "Ctrl+Shift+S"
+        sequences: ["Ctrl+S", "Ctrl+Shift+S"]
         onActivated: root.swap()
     }
     Shortcut {
+        sequence: "Ctrl+P"
+        onActivated: root.run("from")
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+P"
+        onActivated: root.run("to")
+    }
+    Shortcut {
+        sequence: "Ctrl+K"
+        enabled: !menu.visible
+        onActivated: menu.start()
+    }
+    Shortcut {
         sequence: "Escape"
+        enabled: !menu.visible
         onActivated: {
             if (root.choosing)
                 fromList.open = toList.open = false;
+            else if (source.text !== "")
+                source.text = "";
             else
                 root.close();
         }
     }
 
-    Item {
+    Row {
         id: head
 
         z: 1
-        x: Tokens.padLarge
-        y: Tokens.padLarge
-        width: parent.width - 2 * x
+        y: Tokens.padMedium
         height: 30
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: Tokens.padSmall
 
         PickList {
             id: fromList
@@ -128,30 +184,20 @@ Window {
                 toList.open = false
         }
         IconButton {
-            anchors.right: right.left
-            anchors.rightMargin: Tokens.padSmall
             anchors.verticalCenter: parent.verticalCenter
             icon: "swap"
-            label: qsTr("Swap the languages (Ctrl+Shift+S)")
+            label: qsTr("Swap the languages (Ctrl+S)")
             onActivated: root.swap()
         }
-        Item {
-            id: right
+        PickList {
+            id: toList
 
-            x: parent.width / 2 + Tokens.padSmall / 2
-            width: parent.width - x
-            height: parent.height
-
-            PickList {
-                id: toList
-
-                title: qsTr("Translate into")
-                options: root.backend.languages.slice(1)
-                current: root.to
-                onChosen: value => root.to = value
-                onOpenChanged: if (open)
-                    fromList.open = false
-            }
+            title: qsTr("Translate into")
+            options: root.backend.languages.slice(1)
+            current: root.to
+            onChosen: value => root.to = value
+            onOpenChanged: if (open)
+                fromList.open = false
         }
     }
 
@@ -159,11 +205,10 @@ Window {
         id: source
 
         anchors.top: head.bottom
-        anchors.topMargin: Tokens.padSmall
-        anchors.bottom: counts.top
-        anchors.bottomMargin: Tokens.space
+        anchors.topMargin: Tokens.padMedium
         x: Tokens.padLarge
-        width: (parent.width - 2 * x - Tokens.padSmall) / 2
+        width: parent.width - 2 * x
+        height: (foot.y - y - Tokens.padMedium) / 2 - sourceCount.height - Tokens.padSmall
         wraps: true
         tabMoves: true
         label: qsTr("Text to translate")
@@ -172,9 +217,10 @@ Window {
     Rectangle {
         id: target
 
-        anchors.top: source.top
-        anchors.bottom: source.bottom
-        x: source.x + source.width + Tokens.padSmall
+        anchors.top: sourceCount.bottom
+        anchors.topMargin: Tokens.padSmall
+        height: source.height
+        x: source.x
         width: source.width
         radius: Tokens.radiusControl
         color: Tokens.surface
@@ -216,36 +262,31 @@ Window {
             visible: translation.text === ""
             anchors.fill: parent
             anchors.margins: Tokens.padSmall
-            text: root.offline ? qsTr("Type, or press Ctrl+Enter. Argos Translate translates on this computer; the text goes nowhere.") : (root.live ? qsTr("What you type goes to MyMemory (mymemory.translated.net) whenever you pause. Settings, Web turns that off.") : qsTr("Press Ctrl+Enter to translate. The text then goes to MyMemory (mymemory.translated.net), and never while you type."))
+            text: root.offline ? qsTr("Type, or press Ctrl+Enter. Argos Translate translates on this computer; the text goes nowhere.") : (root.live ? qsTr("What you type goes to MyMemory (mymemory.translated.net) whenever you pause. Settings, Translator turns that off.") : qsTr("Press Ctrl+Enter to translate. The text then goes to MyMemory (mymemory.translated.net), and never while you type."))
             color: Tokens.muted
             font.pointSize: Tokens.textBody
             wrapMode: Text.Wrap
         }
     }
 
-    Item {
-        id: counts
+    Text {
+        id: sourceCount
 
-        anchors.bottom: foot.top
-        anchors.bottomMargin: Tokens.padSmall
-        x: Tokens.padLarge
-        width: parent.width - 2 * x
-        height: sourceCount.implicitHeight
-
-        Text {
-            id: sourceCount
-
-            text: root.count(source.text)
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-        }
-        Text {
-            visible: root.shown !== ""
-            x: target.x - counts.x
-            text: (root.backend.guessed !== "" ? qsTr("From %1, a guess.").arg(root.backend.guessed) + " " : "") + root.count(root.shown)
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-        }
+        anchors.top: source.bottom
+        anchors.topMargin: Tokens.space
+        x: source.x
+        text: root.count(source.text) + (root.backend.guessed !== "" && root.shown !== "" ? ". " + qsTr("From %1, a guess.").arg(root.backend.guessed) : "")
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
+    }
+    Text {
+        visible: root.shown !== ""
+        anchors.top: target.bottom
+        anchors.topMargin: Tokens.space
+        x: source.x
+        text: root.count(root.shown)
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
     }
 
     Item {
@@ -257,16 +298,6 @@ Window {
         width: parent.width - 2 * x
         height: 30
 
-        TextButton {
-            readonly property bool kept: root.pairSaved >= 0 && root.backend.hasPair(root.from, root.to) // Read again after a click.
-
-            enabled: root.from !== "auto" && root.from !== root.to && !kept
-            text: kept ? qsTr("Saved as a command") : qsTr("Save this pair as a command")
-            onClicked: {
-                root.backend.savePair(root.from, root.to);
-                root.pairSaved = !root.pairSaved;
-            }
-        }
         Row {
             anchors.right: parent.right
             spacing: Tokens.padSmall
@@ -277,16 +308,42 @@ Window {
                 onClicked: root.backend.copy(root.backend.install)
             }
             TextButton {
-                visible: root.done && root.backend.canType
-                text: qsTr("Copy")
-                onClicked: root.backend.copy(root.backend.result)
+                quiet: true
+                text: qsTr("Actions") + "  Ctrl K"
+                label: qsTr("Actions (Ctrl+K)")
+                onClicked: menu.start()
             }
             TextButton {
                 primary: true
                 enabled: !root.backend.busy
-                text: root.done ? (root.backend.canType ? qsTr("Paste") : qsTr("Copy")) : qsTr("Translate")
-                onClicked: root.act()
+                text: root.done ? (root.pastes ? qsTr("Paste") : qsTr("Copy")) : qsTr("Translate")
+                onClicked: root.run("act")
             }
+        }
+    }
+    PaletteActions {
+        id: menu
+
+        function start(): void {
+            open(root.actions, qsTr("Translate"));
+            forceActiveFocus();
+        }
+
+        z: 3
+        anchors.right: parent.right
+        anchors.rightMargin: Tokens.padSmall
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Tokens.padSmall
+        ownKeys: true
+        mostHeight: root.height - 2 * Tokens.padMedium
+        Keys.onShortcutOverride: event => event.accepted = true
+        Keys.onPressed: event => event.accepted = handleKey(event, "")
+        onVisibleChanged: if (!visible)
+            source.startEditing()
+        onChosen: index => {
+            const id = actions[index].id;
+            visible = false;
+            root.run(id);
         }
     }
 }

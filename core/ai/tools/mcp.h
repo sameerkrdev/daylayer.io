@@ -24,12 +24,13 @@ struct McpServer {
     QStringList arguments;
     QStringList variables; // Names.
     QString address;
-    QString header; // Its name, such as "Authorization"; empty for none.
+    QString header; // Its name, such as "Authorization", or several with spaces between.
     bool on = false;
     QString instructions{}; // The user's, for the model, while its tools are offered (AI-191).
     QString clientId{};     // For a sign-in where Daylayer cannot register itself.
     bool signedIn = false;  // Its token is in the keyring (AI-190).
 
+    [[nodiscard]] QStringList headers() const { return header.split(u' ', Qt::SkipEmptyParts); }
     [[nodiscard]] bool isHttp() const { return !address.isEmpty(); }
     bool operator==(const McpServer&) const = default;
 };
@@ -37,7 +38,7 @@ struct McpServer {
 // One to add, with the values that go to the keyring.
 struct McpImport {
     McpServer server;
-    QHash<QString, QString> secrets; // Values by variable name, or the header's under its name.
+    QHash<QString, QString> secrets; // Values by the name of the variable or header.
     QString note;                    // Why it cannot be added; empty when it can.
 };
 // Those in the "mcpServers" of Claude Desktop, Cursor and others (AI-130).

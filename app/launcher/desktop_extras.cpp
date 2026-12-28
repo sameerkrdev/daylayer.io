@@ -7,6 +7,7 @@
 #include "core/desktop/streams.h"
 #include "core/desktop/year_store.h"
 #include "core/look/sun.h"
+#include "emoji_uses.h"
 #include "launch.h"
 #include "output_files.h"
 #include "palette_model.h"
@@ -95,32 +96,47 @@ QList<PaletteItem> volumeRows(const ToolHost& host) {
     const QString dump = launch::output({u"pw-dump"_s}, ok);
     QList<PaletteItem> result;
     for (const core::Stream& stream : core::streamsOf(ok ? dump.toUtf8() : QByteArray())) {
-        if (!stream.playing) {
+        if (!stream.playing) { // It records.
             continue;
         }
         const QString id = QString::number(stream.id);
         const auto action = [&host](const QString& title, const QString& icon,
-                                    const QStringList& command) {
+                                    const QStringList& command, const QString& keys) {
             return PaletteAction{.title = title,
                                  .icon = icon,
                                  .run = [&host, command] { return change(host, command); },
-                                 .after = After::Stay};
+                                 .after = After::Stay,
+                                 .keys = keys};
         };
         const PaletteAction exact{
             .title = text("Set its volume..."),
             .icon = u"sliders"_s,
             .run = [&host, id, app = stream.app] { return askVolume(host, id, app); },
             .after = After::Stay};
-        PaletteItem row =
-            item({}, stream.app, stream.muted ? u"icon:soundOff"_s : u"icon:sound"_s,
-                 {action(stream.muted ? text("Turn its sound on") : text("Mute it"), u"soundOff"_s,
-                         {u"wpctl"_s, u"set-mute"_s, id, u"toggle"_s}),
-                  action(text("Louder"), u"plus"_s, volumeCommand(id, u"10%+"_s)),
-                  action(text("Quieter"), u"minus"_s, volumeCommand(id, u"10%-"_s)), exact});
+        PaletteItem row = item(
+            {}, stream.app, stream.muted ? u"icon:soundOff"_s : u"icon:sound"_s,
+            {action(stream.muted ? text("Turn its sound on") : text("Mute it"), u"soundOff"_s,
+                    {u"wpctl"_s, u"set-mute"_s, id, u"toggle"_s}, u"Ctrl+M"_s),
+             action(text("Louder"), u"plus"_s, volumeCommand(id, u"10%+"_s), u"Right"_s),
+             action(text("Quieter"), u"minus"_s, volumeCommand(id, u"10%-"_s), u"Left"_s), exact});
+        for (const int level : {25, 50, 75, 100}) {
+            row.actions << action(text("Set it to %1 %").arg(level), u"sound"_s,
+                                  volumeCommand(id, QString::number(level) + u'%'), {});
+        }
         row.subtitle = stream.title;
-        row.kind = stream.muted ? text("Muted") : u"%1 %"_s.arg(stream.volume);
+        constexpr int kSteps = 10;
+        const auto full = std::clamp(stream.volume / kSteps, 0, kSteps);
+        row.kind = stream.muted
+                       ? text("Muted")
+                       : u"%1%2  %3 %"_s.arg(QString(full, u'▰'), QString(kSteps - full, u'▱'))
+                             .arg(stream.volume);
+        row.section = stream.running ? text("Playing") : text("Idle");
+        row.key = id;
         result << row;
     }
+    std::ranges::stable_sort(result, [](const PaletteItem& a, const PaletteItem& b) {
+        return a.section == text("Playing") && b.section != a.section;
+    });
     if (result.isEmpty()) {
         result << item({}, ok ? text("No app plays sound now.") : dump, u"icon:info"_s, {});
     }
@@ -337,6 +353,16 @@ PaletteItem hyperCommand(bool on) {
 }
 
 } // namespace
+
+QVariantList DesktopExtras::emoji(const QString& word, int most) {
+    static const QStringList lines = [] {
+        QFile file(u":/daylayer/emoji.tsv"_s);
+        return file.open(QIODevice::ReadOnly)
+                   ? QString::fromUtf8(file.readAll()).split(u'\n', Qt::SkipEmptyParts)
+                   : QStringList();
+    }();
+    return emojiFor(lines, word, most);
+}
 
 DesktopExtras::DesktopExtras(QObject* parent) : QObject(parent) {
     using namespace std::chrono_literals;

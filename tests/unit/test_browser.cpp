@@ -161,6 +161,17 @@ private slots:
                               u"localhost"_s}));
     }
 
+    static void findsSitesInAddresses() {
+        const QStringList sites = websitesIn(u"bank.example\nmünchen.example"_s);
+        QVERIFY(isOnSite(u"https://bank.example/account?id=1"_s, sites));
+        QVERIFY(isOnSite(u"https://www.Bank.example:8443/"_s, sites));
+        QVERIFY(isOnSite(u"https://bank.example./"_s, sites));
+        QVERIFY(isOnSite(u"https://münchen.example/"_s, sites));
+        QVERIFY(!isOnSite(u"https://notbank.example/"_s, sites));
+        QVERIFY(!isOnSite(u"https://example.org/?to=bank.example"_s, sites));
+        QVERIFY(!isOnSite(QString(), sites));
+    }
+
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     static void tellsWhichSitesRest() {
         const QStringList sites{u"youtube.com"_s, u"reddit.com"_s};

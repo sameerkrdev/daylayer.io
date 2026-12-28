@@ -6,7 +6,7 @@
 
 * [Install Daylayer](get-started/install.md)
 * [First steps](get-started/first-steps.md)
-* [Shortcuts and short names](get-started/shortcuts.md)
+* [Hotkeys and aliases](get-started/shortcuts.md)
 * [Themes](get-started/themes.md)
 * [Customise the desktop](get-started/customise.md)
 * [Back up and restore](get-started/backup.md)

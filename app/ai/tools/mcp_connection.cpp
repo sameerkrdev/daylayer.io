@@ -254,9 +254,11 @@ void McpConnection::post(const QByteArray& message, bool again) {
     if (m_client && !m_client->protocol().isEmpty()) {
         request.setRawHeader("MCP-Protocol-Version", m_client->protocol().toLatin1());
     }
-    const QByteArray value = m_secrets.value(m_server.header).trimmed().toUtf8();
-    if (!m_server.header.isEmpty() && !value.contains('\n') && !value.contains('\r')) {
-        request.setRawHeader(m_server.header.toLatin1(), value);
+    for (const QString& header : m_server.headers()) {
+        const QByteArray value = m_secrets.value(header).trimmed().toUtf8();
+        if (!value.contains('\n') && !value.contains('\r')) {
+            request.setRawHeader(header.toLatin1(), value);
+        }
     }
     if (!m_grant.access.isEmpty()) {
         request.setRawHeader("Authorization", "Bearer " + m_grant.access.toLatin1());

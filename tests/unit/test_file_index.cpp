@@ -99,10 +99,12 @@ private slots:
     }
 
     void findsHiddenFolders() {
+        QSettings().setValue(QStringLiteral("preferences/filesHidden"), true);
         FileIndex index;
         const QList<FileHit> hits = hitsFor(index, QStringLiteral("zqx-app"));
         QCOMPARE(hits.size(), 1);
         QVERIFY(hits.first().folder);
+        QSettings().remove(QStringLiteral("preferences/filesHidden"));
     }
 
     void leavesOutByNamePathAndEnding() {
@@ -115,6 +117,7 @@ private slots:
     }
 
     void keepsOneEndingOrType() {
+        QSettings().setValue(QStringLiteral("preferences/filesHidden"), true);
         FileIndex index;
         const QList<FileHit> hits = hitsFor(index, QStringLiteral("zqx-paper .pdf"));
         QCOMPARE(hits.size(), 1);
@@ -125,6 +128,7 @@ private slots:
         QVERIFY(neverFound(index, QStringLiteral("zqx-paper"), daylayer::core::FileType::Images));
         QCOMPARE(
             hitsFor(index, QStringLiteral("zqx-app"), daylayer::core::FileType::Folders).size(), 1);
+        QSettings().remove(QStringLiteral("preferences/filesHidden"));
     }
 
     void followsIgnoreFiles() {
@@ -134,12 +138,10 @@ private slots:
         QVERIFY(neverFound(index, QStringLiteral("zqx-global")));
     }
 
-    void hiddenFilesCanBeLeftOut() {
-        QSettings().setValue(QStringLiteral("preferences/filesHidden"), false);
+    void leavesOutHiddenFilesAtFirst() {
         FileIndex index;
         QVERIFY(!hitsFor(index, QStringLiteral("zqx-report")).isEmpty());
         QVERIFY(neverFound(index, QStringLiteral("zqx-app")));
-        QSettings().remove(QStringLiteral("preferences/filesHidden"));
     }
 
     void leavingOutCanBeTurnedOff() {

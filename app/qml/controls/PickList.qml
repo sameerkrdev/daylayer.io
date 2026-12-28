@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A button that shows one of many options and opens a list with a search field to choose another,
-// where a Segmented would be too long. `options` is a list of {value, label} and maybe an `icon`,
-// the address of a picture. The list lies over
-// the rest of the window, so nothing has to make room for it.
+// The chosen option with a chevron, which opens the list of all, with a search field when they are
+// many. `options` is a list of {value, label} and maybe an `icon`, the address of a picture. The
+// list lies over the rest of the window, so nothing has to make room for it.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
+import "pointer.js" as Pointer
 
 TextButton {
     id: picker
@@ -15,10 +15,21 @@ TextButton {
     property string current
     property string title // Accessible name.
     property bool open: false
+    property string creates // Offers what is typed too, as a new one: "Create: %1".
     readonly property var found: {
         const typed = search.text.trim().toLowerCase();
-        return options.filter(option => option.label.toLowerCase().includes(typed));
+        const fitting = options.filter(option => option.label.toLowerCase().includes(typed));
+        if (creates === "" || typed === "" || fitting.some(option => option.label.toLowerCase() === typed))
+            return fitting;
+        const made = search.text.trim();
+        return fitting.concat([
+            {
+                value: made,
+                label: creates.arg(made)
+            }
+        ]);
     }
+    readonly property bool searches: options.length > 8 || creates !== ""
     signal chosen(string value)
 
     function take(): void {
@@ -34,13 +45,15 @@ TextButton {
         const at = picker.mapToItem(window, 0, 0);
         const below = at.y + picker.height + Tokens.space;
         const y = below + panel.height > window.height ? at.y - Tokens.space - panel.height : below;
-        panel.x = Math.max(0, Math.min(at.x, window.width - panel.width - Tokens.padSmall));
+        panel.x = Math.max(0, Math.min(at.x + picker.width - panel.width, window.width - panel.width - Tokens.padSmall));
         panel.y = Math.max(0, Math.min(y, window.height - panel.height));
     }
 
     readonly property string chosenLabel: options.find(option => option.value === current)?.label ?? ""
 
-    text: chosenLabel + "  ▾"
+    quiet: true
+    opens: true
+    text: chosenLabel
     label: title + ": " + chosenLabel
     onClicked: open = !open
     onOpenChanged: {
@@ -49,7 +62,10 @@ TextButton {
             search.text = "";
             list.currentIndex = Math.max(0, options.findIndex(option => option.value === current));
             list.positionViewAtIndex(list.currentIndex, ListView.Center);
-            search.startEditing();
+            if (searches)
+                search.startEditing();
+            else
+                panel.forceActiveFocus();
         } else {
             forceActiveFocus();
         }
@@ -69,8 +85,8 @@ TextButton {
         Rectangle {
             id: panel
 
-            width: 220
-            height: Math.min(260, veil.height)
+            width: Math.min(veil.width, Math.max(220, widest.width + 2 * Tokens.padLarge + 56))
+            height: Math.min(320, veil.height, list.y + Math.max(30, list.contentHeight) + Tokens.padSmall)
             radius: Tokens.radiusCard
             color: Tokens.surface
             border.color: Tokens.border
@@ -78,6 +94,17 @@ TextButton {
             Keys.onEscapePressed: picker.open = false
             Keys.onUpPressed: list.decrementCurrentIndex()
             Keys.onDownPressed: list.incrementCurrentIndex()
+            Keys.onReturnPressed: picker.take()
+            Keys.onEnterPressed: picker.take()
+            Keys.onSpacePressed: picker.take()
+
+            // As wide as the longest, or what fits a list of ready texts.
+            TextMetrics {
+                id: widest
+
+                font.pointSize: Tokens.textBody
+                text: picker.options.reduce((most, option) => option.label.length > most.length ? option.label : most, "")
+            }
 
             MouseArea {
                 anchors.fill: parent // Clicks and scrolling do not reach what is below.
@@ -86,6 +113,7 @@ TextButton {
             TextArea {
                 id: search
 
+                visible: picker.searches
                 x: Tokens.padSmall
                 y: Tokens.padSmall
                 width: parent.width - 2 * x
@@ -97,10 +125,9 @@ TextButton {
             ListView {
                 id: list
 
-                anchors.top: search.bottom
-                anchors.bottom: parent.bottom
-                anchors.margins: Tokens.padSmall
                 x: Tokens.padSmall
+                y: picker.searches ? search.y + search.height + Tokens.padSmall : Tokens.padSmall
+                height: parent.height - y - Tokens.padSmall
                 width: parent.width - 2 * x
                 clip: true
                 model: picker.found
@@ -125,7 +152,7 @@ TextButton {
                     required property int index
 
                     width: ListView.view.width
-                    height: 30
+                    height: 34
                     radius: Tokens.radiusControl
                     color: ListView.isCurrentItem ? Tokens.selected : "transparent"
                     Accessible.role: Accessible.ListItem
@@ -164,7 +191,10 @@ TextButton {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onPositionChanged: list.currentIndex = option.index
+                        onPositionChanged: mouse => {
+                            if (Pointer.moved(this, mouse))
+                                list.currentIndex = option.index;
+                        }
                         onClicked: picker.take()
                     }
                 }

@@ -32,7 +32,7 @@ icon: calculator
 | `unix 1700000000`, `1700000000 to date` | A date from a Unix time |
 | `weather delhi` | The weather now, in the next hours and for five days, from open-meteo.com. **General** has °C and °F |
 | `define serendipity` | What a word means, from dictionaryapi.dev |
-| `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Set the usual languages in **Settings**, **Web search and translation** |
+| `hello in german`, `translate hallo from german to english` | A translation, from MyMemory (mymemory.translated.net). Turn it on and set the usual languages in **Settings**, **Translator** |
 
 Questions such as `what is 20% of 80` and a trailing `=` work too.
 
@@ -44,7 +44,7 @@ Daylayer asks the internet only when you press **Enter** on a row that says so.
 
 **Ctrl+K** on an answer copies it as shown or together with the question, puts it in the search bar, or swaps the units.
 
-**Calculator history** in the palette lists your past answers. Pin the ones you want to keep; pins stay after a restart, the rest goes when Daylayer ends. Set the pixels to the rem on the calculator's settings page.
+**Calculator history** in the palette lists the answers you copied or pasted, by day, for three months. Pinned ones (**Ctrl+.**) stay for as long as you like. **Ctrl+X** removes one, **Ctrl+Shift+X** all of them, after asking. They are in a file on your computer that only your user can read. Set the pixels to the rem on the calculator's settings page.
 
 ## Make something
 
@@ -58,18 +58,24 @@ Daylayer asks the internet only when you press **Enter** on a row that says so.
 
 ## Emoji
 
-Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. A small window opens with the emoji by group, and symbols such as arrows and quotes under the last one. Type to search, use the arrows to choose, and press **Enter**. **Tab** goes to the clipboard history and your snippets.
+Turn on **Emoji** in **Settings** first. Press **Ctrl+Alt+E** over any app, or search for **Emoji and symbols**. The palette shows them in a grid by group, with symbols such as arrows and quotes under the last one. Type to search, use the arrows to choose, and press **Enter**.
 
-The hand at the top right picks a skin tone. Daylayer remembers it and puts it on every emoji that takes one.
+With the [GNOME extension](../get-started/gnome-extension.md) on, **Enter** types the emoji into the box you were typing in, without the clipboard. Where that isn't possible, it copies; then paste with **Ctrl+V**.
 
-The clock, the first group, has your pinned emoji and then the ones you use most and lately; it opens first once you have picked some. Search results put them first too. **Ctrl+K** on an emoji shows more: copy it, another skin tone for just this one, pin it (**Ctrl+P**), your own search words for it, or copy its name or code point (such as `U+1F44B`). **Ctrl+Enter** copies, and **Ctrl+1** to **Ctrl+9** pick one of the first nine.
+The ones you use most come first, and pinned ones before them.
 
-**Shift+Enter** gathers several: they show at the bottom, and **Enter** puts all of them in. **Backspace** takes the last one out again. **Ctrl+Plus** and **Ctrl+Minus** make the emoji larger or smaller.
+| Key | Does |
+|---|---|
+| **Ctrl+P** | Goes to one group |
+| **Ctrl+Enter** | Copies in place of typing |
+| **Shift+Enter** | Gathers several, which **Enter** puts in together |
+| **Ctrl+Alt+V**, **Ctrl+Alt+C** | Pastes or copies it with a skin tone |
+| **Ctrl+.** | Pins it |
+| **Ctrl+E** | Your own search words for it |
+| **Ctrl+Plus**, **Ctrl+Minus** | Larger or smaller |
+
+The columns, the usual skin tone and what **Enter** does are in **Settings**, **Emoji**.
 
 You can search in English and in your computer's languages: Arabic, Chinese, Dutch, French, German, Hindi, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Turkish and Ukrainian.
 
-With the [GNOME extension](../get-started/gnome-extension.md) on, the window opens at your text cursor, and **Enter** types the emoji into the box you were typing in, without the clipboard. Where that isn't possible, **Enter** copies; then paste with **Ctrl+V**.
-
-Turn on **Emoji and snippets** in **Settings** first: it is under **Features** on the left. Change the keys on its page.
-
-<figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji window: tabs for emoji, clipboard and snippets, a search field, the emoji groups and a grid of emoji"><figcaption></figcaption></figure>
+<figure><img src="../.gitbook/assets/palette-emoji.png" alt="The emoji page: a search field, the list of groups and a grid of emoji"><figcaption></figcaption></figure>

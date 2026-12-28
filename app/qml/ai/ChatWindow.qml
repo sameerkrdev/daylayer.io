@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The AI chat window (AI-045 to AI-049, AI-080 to AI-091, AI-160 to AI-175): the chats on the left,
-// the open one on
-// the right and the box to write in below, which always says where the text goes and what goes
-// along. Enter sends (or Ctrl+Enter, by a setting), Shift+Enter starts a line, Ctrl+N a new chat,
-// Ctrl+R answers again, Ctrl+F searches in the chat and Ctrl+Shift+F the chats, Ctrl+1 to 9 opens
-// one of the first chats, Ctrl+U attaches, Ctrl+M dictates, Ctrl+Shift+Enter stops the answer and
-// sends at once, Ctrl+Shift+D marks the chat as unread, Ctrl++ and Ctrl+- change the size of the text, Escape
-// stops an answer. The companion finds this window by the end of its title.
+// The AI chat window (AI-045 to AI-049, AI-080 to AI-091, AI-160 to AI-175): the projects and chats
+// on the left, the open one in the middle and its settings on the right, when they are wanted. Under
+// the title it always says who answers and where the text goes. Enter sends (or Ctrl+Enter, by a
+// setting), Shift+Enter starts a line, Ctrl+K lists what can be done with the chat, Ctrl+. opens its
+// settings, Ctrl+N a new chat, Ctrl+R answers again, Ctrl+F searches in the chat and Ctrl+Shift+F
+// the chats, Ctrl+1 to 9 opens one of the first chats, Ctrl+U attaches, Ctrl+M dictates, Ctrl+Shift+D
+// marks the chat as unread, Ctrl++ and Ctrl+- change the size of the text, Escape stops an answer.
+// The companion finds this window by the end of its title.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -17,10 +17,10 @@ Window {
 
     required property AiBackend backend
     property string chatId
-    property string popup: "" // "model", "preset", "more", "attach" or "project" while it is open.
+    property string popup: "" // "model" or "attach" while it is open.
+    property bool configuring: false // The chat's settings show.
     property string project: "" // Only the chats of this project are listed.
     property bool renaming: false
-    property bool deleting: false // The delete button was pressed once.
     property int editing: -1 // The message being edited.
     property string notice
     property string shelf: "" // "archived" or "deleted" while those are listed.
@@ -53,6 +53,15 @@ Window {
             return;
         editing = -1;
         composer.clear();
+    }
+
+    // Enter. While an answer runs the message waits for it, or stops it: as the setting says, and the
+    // other way with `other`.
+    function submit(other) {
+        if (chat.busy && (Preferences.aiFollowUp === "steer") !== other)
+            steer();
+        else
+            send();
     }
 
     // While an answer runs: stops it, keeps what there is of it, and sends.
@@ -91,6 +100,9 @@ Window {
         } else if (editing >= 0) {
             editing = -1;
             composer.clear();
+        } else if (Preferences.settingsEscapeCloses && composer.text === "") {
+            close();
+            return;
         }
         composer.forceActiveFocus();
     }
@@ -126,14 +138,76 @@ Window {
         composer.forceActiveFocus();
     }
 
-    function remove() {
-        // Once, it goes to the recently deleted ones; from there for good, which is asked.
-        if (chat.deleted && !deleting) {
-            deleting = true;
-            return;
+    // What can be done with a chat of the list; the open one's own come first.
+    function openMenu(id, x, y) {
+        const about = backend.chat(id);
+        const open = id === chatId;
+        const action = (name, title, icon, keys, section, confirm) => ({
+                    id: name,
+                    title: title,
+                    icon: icon,
+                    keys: open ? keys : "",
+                    section: section,
+                    confirm: confirm === true
+                });
+        const kept = about.started === true && !about.deleted;
+        menu.chat = id;
+        menu.open([].concat(open && kept && !about.busy ? [action("again", qsTr("Answer again"), "redo", "Ctrl+R", "answer")] : [], open && about.started ? [action("find", qsTr("Find in this chat"), "search", "Ctrl+F", "answer")] : [], open ? [action("model", qsTr("Change the model"), "layers", "", "answer"), action("settings", qsTr("Chat settings"), "sliders", "Ctrl+.", "answer")] : [], kept ? [action("pin", about.pinned ? qsTr("Unpin") : qsTr("Pin"), "star", "", "chat"), action("rename", qsTr("Rename"), "pen", "", "chat")] : [], kept && !about.busy ? [action("unread", qsTr("Mark as unread"), "bell", "Ctrl+Shift+D", "chat")] : [], about.started ? [action("copy", qsTr("Copy the whole chat"), "clipboard", "", "chat")] : [], kept ? [action("archive", about.archived ? qsTr("Take out of the archive") : qsTr("Archive"), "folder", "", "chat"), action("delete", qsTr("Delete"), "trash", "", "delete", true)] : [], about.deleted ? [action("restore", qsTr("Restore"), "undo", "", "delete"), action("delete", qsTr("Delete for good"), "trash", "", "delete", true)] : [], open ? [action("new", qsTr("New chat"), "plus", "Ctrl+N", "new")] : []), about.title ?? "");
+        menu.x = Math.max(Tokens.padSmall, Math.min(width - menu.width - Tokens.padSmall, x));
+        menu.y = Qt.binding(() => Math.max(Tokens.padSmall, Math.min(height - menu.height - Tokens.padSmall, y)));
+        menuKeys.forceActiveFocus();
+    }
+
+    function openOwnMenu() {
+        popup = "";
+        openMenu(chatId, width - Tokens.padSmall, 48);
+    }
+
+    function runMenu(name) {
+        const id = menu.chat;
+        menu.visible = false;
+        composer.forceActiveFocus();
+        ({
+                again: () => backend.regenerate(id),
+                find: () => find(),
+                model: () => changeModel(),
+                settings: () => configuring = true,
+                pin: () => backend.setPinned(id, !backend.chat(id).pinned),
+                rename: () => {
+                    chatId = id;
+                    titleBox.text = chat.title;
+                    renaming = true;
+                    titleBox.edit();
+                },
+                unread: () => id === chatId ? markUnread() : backend.markUnread(id),
+                copy: () => backend.copyChat(id),
+                archive: () => backend.setArchived(id, !backend.chat(id).archived),
+                restore: () => backend.restoreChat(id),
+                // Once, it goes to the recently deleted ones; from there for good, which is asked.
+                delete: () => backend.chat(id).deleted ? sure.chat = id : remove(id),
+                new: () => startNew()
+            })[name]();
+    }
+
+    function remove(id) {
+        backend.removeChat(id);
+        if (id === chatId)
+            startNew();
+    }
+
+    function changeModel() {
+        if (chat.locked) {
+            notice = qsTr("The preset answers with this model only");
+            noticeEnd.restart();
+        } else {
+            popup = popup === "model" ? "" : "model";
         }
-        backend.removeChat(chatId);
-        startNew();
+    }
+
+    function find() {
+        finding = true;
+        findBox.forceActiveFocus();
+        findBox.selectAll();
     }
 
     title: chat.title ? qsTr("%1 – AI chat").arg(chat.title) : qsTr("AI chat")
@@ -145,7 +219,6 @@ Window {
     onChatIdChanged: {
         popup = "";
         renaming = false;
-        deleting = false;
         if (editing >= 0)
             composer.text = ""; // It belongs to the other chat.
         editing = -1;
@@ -157,7 +230,7 @@ Window {
     }
     onActiveChanged: if (active) {
         backend.seen(chatId);
-        if (popup === "" && !renaming && !finding)
+        if (popup === "" && !renaming && !finding && !menu.visible)
             composer.forceActiveFocus();
     }
     // GNOME on Wayland leaves this to the companion; X11 takes the flag.
@@ -179,11 +252,7 @@ Window {
     Shortcut {
         sequence: "Ctrl+F"
         enabled: root.chat.started
-        onActivated: {
-            root.finding = true;
-            findBox.forceActiveFocus();
-            findBox.selectAll();
-        }
+        onActivated: root.find()
     }
     Shortcut {
         sequence: "Ctrl+M"
@@ -198,6 +267,14 @@ Window {
     Shortcut {
         sequence: "Ctrl+U"
         onActivated: root.popup = root.popup === "attach" ? "" : "attach"
+    }
+    Shortcut {
+        sequence: "Ctrl+K"
+        onActivated: menu.visible ? menuKeys.leave() : root.openOwnMenu()
+    }
+    Shortcut {
+        sequence: "Ctrl+."
+        onActivated: root.configuring = !root.configuring
     }
     Shortcut {
         sequences: ["Ctrl++", "Ctrl+="]
@@ -261,6 +338,21 @@ Window {
         onTriggered: root.notice = ""
     }
 
+    component SideHeading: Text {
+        width: parent?.width ?? 0
+        height: 28
+        leftPadding: Tokens.padSmall
+        bottomPadding: Tokens.space
+        verticalAlignment: Text.AlignBottom
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: Tokens.muted
+        font.pointSize: Tokens.textHint
+        font.weight: Font.Medium
+        Accessible.role: Accessible.Heading
+        Accessible.name: text
+    }
+
     // The chats.
     Rectangle {
         id: side
@@ -320,28 +412,11 @@ Window {
             label: qsTr("New chat (Ctrl+N)")
             onActivated: root.startNew()
         }
-        IconButton {
-            id: projectBox
-
-            visible: root.backend.tools.projects.length > 0
-            x: Tokens.padSmall
-            anchors.top: searchBox.bottom
-            anchors.topMargin: Tokens.space
-            icon: "folder"
-            text: root.projectName(root.project) || qsTr("All chats")
-            label: qsTr("Show the chats of a project")
-            checked: root.project !== ""
-            // Goes through them; the list is short.
-            onActivated: {
-                const ids = [""].concat(root.backend.tools.projects.map(entry => entry.id));
-                root.project = ids[(ids.indexOf(root.project) + 1) % ids.length];
-            }
-        }
         ListView {
             id: chatList
 
             x: Tokens.padSmall
-            anchors.top: projectBox.visible ? projectBox.bottom : searchBox.bottom
+            anchors.top: searchBox.bottom
             anchors.topMargin: Tokens.padSmall
             anchors.bottom: shelves.top
             anchors.bottomMargin: Tokens.padSmall
@@ -352,6 +427,85 @@ Window {
             boundsBehavior: Flickable.StopAtBounds
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Chats")
+
+            // A project shows its own chats while it is chosen; again shows all.
+            header: Column {
+                width: ListView.view.width
+                spacing: 2
+                visible: root.backend.tools.projects.length > 0 && root.shelf === "" && search.text === ""
+                height: visible ? implicitHeight : 0
+
+                SideHeading {
+                    text: qsTr("Projects")
+                }
+                Repeater {
+                    model: root.backend.tools.projects
+
+                    Rectangle {
+                        id: projectRow
+
+                        required property var modelData
+                        readonly property bool shown: modelData.id === root.project
+
+                        function toggle(): void {
+                            root.project = shown ? "" : modelData.id;
+                        }
+
+                        width: parent.width
+                        height: 32
+                        radius: Tokens.radiusControl
+                        color: shown ? Tokens.selected : (projectMouse.containsMouse ? Tokens.elevated : "transparent")
+                        border.color: Tokens.focus
+                        border.width: activeFocus ? Tokens.focusWidth : 0
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("The project %1").arg(modelData.name)
+                        Accessible.checkable: true
+                        Accessible.checked: shown
+                        Accessible.onPressAction: toggle()
+                        Keys.onReturnPressed: toggle()
+                        Keys.onSpacePressed: toggle()
+
+                        Icon {
+                            id: projectIcon
+
+                            x: Tokens.padSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 16
+                            height: 16
+                            name: "folder"
+                            color: Tokens.muted
+                        }
+                        Text {
+                            anchors.left: projectIcon.right
+                            anchors.leftMargin: Tokens.padSmall
+                            anchors.right: parent.right
+                            anchors.rightMargin: Tokens.padSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: projectRow.modelData.name
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Tokens.text
+                            font.pointSize: Tokens.textBody
+                        }
+                        MouseArea {
+                            id: projectMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: projectRow.toggle()
+                        }
+                    }
+                }
+            }
+            section.property: "section"
+            section.delegate: SideHeading {
+                required property string section
+
+                width: ListView.view.width
+                text: section
+            }
 
             delegate: Rectangle {
                 id: entry
@@ -372,6 +526,12 @@ Window {
                 Accessible.onPressAction: root.chatId = modelData.id
                 Keys.onReturnPressed: root.chatId = modelData.id
                 Keys.onSpacePressed: root.chatId = modelData.id
+                Keys.onMenuPressed: showMenu(x + width / 2, height)
+
+                function showMenu(x: real, y: real): void {
+                    const at = mapToItem(null, x, y);
+                    root.openMenu(modelData.id, at.x, at.y);
+                }
                 Component.onDestruction: if (entryMouse.drag.active)
                     root.dragging = ""
 
@@ -399,13 +559,13 @@ Window {
                 Icon {
                     id: mark
 
-                    visible: entry.modelData.pinned || entry.modelData.busy
+                    visible: entry.modelData.busy
                     anchors.right: parent.right
                     anchors.rightMargin: Tokens.padSmall
                     anchors.verticalCenter: parent.verticalCenter
                     width: 14
                     height: 14
-                    name: entry.modelData.busy ? "timer" : "star"
+                    name: "timer"
                     color: Tokens.muted
                 }
                 MouseArea {
@@ -430,7 +590,13 @@ Window {
                         root.dragging = "";
                     }
                     onCanceled: root.dragging = ""
-                    onClicked: root.chatId = entry.modelData.id
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: mouse => {
+                        if (mouse.button === Qt.RightButton)
+                            entry.showMenu(mouse.x, mouse.y);
+                        else
+                            root.chatId = entry.modelData.id;
+                    }
                 }
             }
         }
@@ -477,7 +643,7 @@ Window {
         id: main
 
         x: side.x + side.width
-        width: parent.width - x
+        width: parent.width - x - (root.configuring && settings.beside ? settings.width : 0)
         height: parent.height
 
         // The title and what can be done with the chat.
@@ -488,18 +654,47 @@ Window {
             width: parent.width - 2 * x
             height: 52
 
-            Text {
+            Column {
                 visible: !root.renaming
                 anchors.verticalCenter: parent.verticalCenter
                 width: headButtons.x - Tokens.padMedium
-                text: root.chat.title || qsTr("New chat")
-                textFormat: Text.PlainText
-                elide: Text.ElideRight
-                color: Tokens.text
-                font.pointSize: Tokens.textBody
-                font.weight: Font.DemiBold
-                Accessible.role: Accessible.Heading
-                Accessible.name: text
+
+                Text {
+                    width: parent.width
+                    text: root.chat.title || qsTr("New chat")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
+                    font.weight: Font.DemiBold
+                    Accessible.role: Accessible.Heading
+                    Accessible.name: text
+                }
+                // Who answers, and where the text goes.
+                Text {
+                    id: whereText
+
+                    readonly property string where: (root.chat.where || "") + (root.chat.where && (root.backend.profile.trim() !== "" || root.backend.remembered.trim() !== "" || (root.backend.memoryModel !== "" && root.backend.memory.trim() !== "")) ? qsTr(", with what is known about you") : "") + (root.chat.where && root.chat.notes ? qsTr(", with the project's notes") : "")
+
+                    width: Math.min(implicitWidth, parent.width)
+                    text: root.chat.modelLabel ? root.chat.modelLabel + "  ·  " + where : qsTr("Choose a model")
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: whereMouse.containsMouse ? Tokens.text : Tokens.muted
+                    font.pointSize: Tokens.textHint
+                    Accessible.role: Accessible.Button
+                    Accessible.name: root.chat.locked ? text : qsTr("%1. Changes the model").arg(text)
+                    Accessible.onPressAction: root.changeModel()
+
+                    MouseArea {
+                        id: whereMouse
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.changeModel()
+                    }
+                }
             }
             TextArea {
                 id: titleBox
@@ -515,62 +710,21 @@ Window {
             Row {
                 id: headButtons
 
-                visible: root.chat.started
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 2
 
                 IconButton {
-                    icon: "star"
-                    label: root.chat.pinned ? qsTr("Unpin the chat") : qsTr("Pin the chat")
-                    checked: root.chat.pinned
-                    filledIcon: root.chat.pinned
-                    onActivated: root.backend.setPinned(root.chatId, !root.chat.pinned)
+                    icon: "bullets"
+                    label: qsTr("What can be done with the chat (Ctrl+K)")
+                    checked: menu.visible && menu.chat === root.chatId
+                    onActivated: root.openOwnMenu()
                 }
                 IconButton {
-                    icon: root.renaming ? "check" : "pen"
-                    label: root.renaming ? qsTr("Save the name") : qsTr("Rename the chat")
-                    onActivated: {
-                        if (root.renaming) {
-                            root.finishRenaming(true);
-                        } else {
-                            titleBox.text = root.chat.title;
-                            root.renaming = true;
-                            titleBox.edit();
-                        }
-                    }
-                }
-                IconButton {
-                    visible: !root.chat.deleted && !root.chat.busy
-                    icon: "bell"
-                    label: qsTr("Mark as unread (Ctrl+Shift+D)")
-                    onActivated: root.markUnread()
-                }
-                IconButton {
-                    icon: "clipboard"
-                    label: qsTr("Copy the whole chat")
-                    onActivated: root.backend.copyChat(root.chatId)
-                }
-                IconButton {
-                    visible: !root.chat.deleted
-                    icon: "folder"
-                    label: root.chat.archived ? qsTr("Take the chat out of the archive") : qsTr("Archive the chat")
-                    checked: root.chat.archived
-                    onActivated: root.backend.setArchived(root.chatId, !root.chat.archived)
-                }
-                IconButton {
-                    visible: root.chat.deleted
-                    icon: "undo"
-                    text: qsTr("Restore")
-                    label: qsTr("Restore the chat")
-                    onActivated: root.backend.restoreChat(root.chatId)
-                }
-                IconButton {
-                    icon: "trash"
-                    text: root.deleting ? qsTr("For good?") : ""
-                    label: root.deleting ? qsTr("Press again to delete the chat for good") : root.chat.deleted ? qsTr("Delete the chat for good") : qsTr("Delete the chat")
-                    iconColor: root.deleting ? Tokens.error : Tokens.text
-                    onActivated: root.remove()
+                    icon: "sliders"
+                    label: qsTr("Chat settings (Ctrl+.)")
+                    checked: root.configuring
+                    onActivated: root.configuring = !root.configuring
                 }
             }
         }
@@ -715,7 +869,7 @@ Window {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Tokens.padLarge
             width: parent.width - 2 * x
-            height: writing.y + writing.height + bar.height + Tokens.padSmall
+            height: writing.y + writing.height + Tokens.padMedium + (chips.visible ? chips.height + Tokens.padSmall : 0)
             radius: Tokens.radiusTransient
             color: Tokens.canvas
             border.color: composer.activeFocus ? Tokens.focus : Tokens.border
@@ -742,10 +896,10 @@ Window {
                         contentY = r.y + r.height - height;
                 }
 
-                x: Tokens.padLarge
-                y: Tokens.padSmall + 2 + (attached.visible ? attached.height + Tokens.space : 0)
-                width: parent.width - 2 * x
-                height: Math.min(180, Math.max(28, composer.contentHeight))
+                x: attachButton.x + attachButton.width + Tokens.space
+                y: Tokens.padMedium + (attached.visible ? attached.height + Tokens.space : 0)
+                width: (micButton.visible ? micButton.x : sendButton.x) - x - Tokens.padSmall
+                height: Math.min(180, Math.max(22, composer.contentHeight))
                 contentHeight: composer.contentHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -767,45 +921,26 @@ Window {
                     Accessible.name: qsTr("Write a message")
                     Accessible.description: whereText.text
                     KeyNavigation.priority: KeyNavigation.BeforeItem
-                    KeyNavigation.tab: mentions.open || slash.open ? null : attachButton
+                    Keys.forwardTo: [emojiMenu]
+                    KeyNavigation.tab: mentions.open || slash.open || emojiMenu.visible ? null : micButton
                     onCursorRectangleChanged: writing.follow(cursorRectangle)
                     // The text box keeps it from the shortcut.
-                    Keys.onEscapePressed: {
-                        if (mentions.open)
-                            mentions.dropped = true;
-                        else if (slash.open)
-                            slash.dropped = true;
-                        else
+                    Keys.onEscapePressed: event => {
+                        if (!mentions.handleKey(event) && !slash.handleKey(event))
                             root.stopOrGiveUp();
                     }
                     Keys.onPressed: event => {
                         const control = (event.modifiers & Qt.ControlModifier) !== 0;
-                        if (mentions.open && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
-                            if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
-                                mentions.move(event.key === Qt.Key_Up ? -1 : 1);
-                            else
-                                mentions.take(mentions.names[mentions.current]);
-                            event.accepted = true;
-                            return;
-                        }
-                        if (slash.open && [Qt.Key_Up, Qt.Key_Down, Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(event.key)) {
-                            if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
-                                slash.move(event.key === Qt.Key_Up ? -1 : 1);
-                            else
-                                slash.take(slash.current);
+                        if (mentions.handleKey(event) || slash.handleKey(event)) {
                             event.accepted = true;
                             return;
                         }
                         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            if (control && (event.modifiers & Qt.ShiftModifier)) {
-                                root.steer();
-                                event.accepted = true;
-                                return;
-                            }
-                            const sends = Preferences.aiSendKey === "control" ? control : !(event.modifiers & Qt.ShiftModifier);
-                            if (sends)
-                                root.send();
-                            event.accepted = sends;
+                            const shift = (event.modifiers & Qt.ShiftModifier) !== 0;
+                            const byControl = Preferences.aiSendKey === "control";
+                            event.accepted = control || !(byControl || shift);
+                            if (event.accepted)
+                                root.submit(byControl ? shift : control);
                         } else if (control && event.key === Qt.Key_V) {
                             event.accepted = root.backend.attachCopiedPicture(root.chatId);
                         }
@@ -820,115 +955,91 @@ Window {
                     }
                 }
             }
-            Item {
-                id: bar
+            IconButton {
+                id: attachButton
 
+                x: Tokens.padSmall
+                anchors.verticalCenter: sendButton.verticalCenter
+                icon: "plus"
+                label: qsTr("Attach something (Ctrl+U)")
+                checked: root.popup === "attach"
+                onActivated: root.popup = root.popup === "attach" ? "" : "attach"
+            }
+            IconButton {
+                id: micButton
+
+                anchors.right: sendButton.left
+                anchors.rightMargin: 2
+                anchors.verticalCenter: sendButton.verticalCenter
+                visible: Preferences.dictationEnabled
+                icon: root.backend.dictating ? "stop" : "microphone"
+                label: root.backend.dictating ? qsTr("Stop, and write down what was said (Ctrl+M)") : qsTr("Dictate (Ctrl+M)")
+                checked: root.backend.dictating
+                onActivated: root.backend.dictate(root.chatId)
+            }
+            IconButton {
+                id: sendButton
+
+                readonly property bool stops: root.chat.busy === true && composer.text.trim() === ""
+
+                anchors.right: parent.right
+                anchors.rightMargin: Tokens.padSmall
+                // Beside the last line.
+                y: writing.y + writing.height - 11 - height / 2
+                primary: true
+                icon: stops ? "stop" : "forward"
+                label: stops ? qsTr("Stop (Esc)") : (root.chat.busy ? (Preferences.aiFollowUp === "steer" ? qsTr("Stop the answer and send now") : qsTr("Send when the answer is there")) : (Preferences.aiSendKey === "control" ? qsTr("Send (Ctrl+Enter)") : qsTr("Send (Enter)")))
+                enabled: stops || composer.text.trim() !== ""
+                onActivated: stops ? root.backend.stop(root.chatId) : root.submit(false)
+            }
+            // What is set for the chat, and only that.
+            Row {
+                id: chips
+
+                visible: chipList.count > 0
                 x: Tokens.padSmall
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Tokens.padSmall
                 width: parent.width - 2 * x
-                height: Tokens.toolHeight
+                clip: true
+                spacing: Tokens.space
 
-                Row {
-                    id: choices
+                Repeater {
+                    id: chipList
 
-                    // Only icons where the words would lie over Send.
-                    readonly property bool narrow: bar.width < 620 * Tokens.scale
-
-                    spacing: 2
-
-                    IconButton {
-                        id: attachButton
-
-                        icon: "plus"
-                        label: qsTr("Attach something (Ctrl+U)")
-                        checked: root.popup === "attach"
-                        onActivated: root.popup = root.popup === "attach" ? "" : "attach"
-                    }
-                    IconButton {
-                        id: modelButton
-
-                        icon: "layers"
-                        enabled: !root.chat.locked
-                        text: {
-                            const name = root.chat.modelLabel || qsTr("Choose a model");
-                            return name.length > 28 ? name.slice(0, 27) + "…" : name;
+                    model: [
+                        {
+                            icon: "sliders",
+                            text: root.chat.presetName ?? ""
+                        },
+                        {
+                            icon: "folder",
+                            text: root.projectName(root.chat.project)
+                        },
+                        {
+                            icon: "timer",
+                            text: root.chat.effort ? qsTr("Thinking set") : ""
+                        },
+                        {
+                            icon: "theme",
+                            text: root.chat.creativity ? qsTr("Creativity set") : ""
+                        },
+                        {
+                            icon: "grid",
+                            text: !root.backend.tools.on || root.chat.toolsProblem ? "" : (root.chat.tools !== true ? qsTr("No tools") : (root.chat.toolsOff ?? []).length > 0 ? qsTr("Fewer tools") : "")
                         }
-                        label: root.chat.locked ? qsTr("The preset answers with this model only") : qsTr("The model that answers")
-                        checked: root.popup === "model"
-                        onActivated: root.popup = root.popup === "model" ? "" : "model"
-                    }
+                    ].filter(chip => chip.text !== "")
+
                     IconButton {
-                        visible: root.backend.presets.length > 0
-                        icon: "sliders"
-                        text: choices.narrow ? "" : root.chat.presetName || qsTr("No preset")
-                        label: qsTr("The instructions it follows")
-                        checked: root.popup === "preset"
-                        onActivated: root.popup = root.popup === "preset" ? "" : "preset"
+                        required property var modelData
+
+                        height: 26
+                        icon: modelData.icon
+                        text: modelData.text
+                        label: qsTr("%1: opens the chat settings").arg(modelData.text)
+                        bordered: true
+                        onActivated: root.configuring = true
                     }
-                    IconButton {
-                        icon: "theme"
-                        label: qsTr("How it answers, and the window")
-                        checked: root.popup === "more"
-                        onActivated: root.popup = root.popup === "more" ? "" : "more"
-                    }
-                    IconButton {
-                        id: projectButton
-
-                        visible: root.backend.tools.projects.length > 0
-                        icon: "folder"
-                        text: choices.narrow ? "" : root.projectName(root.chat.project) || qsTr("No project")
-                        label: qsTr("The project it belongs to")
-                        checked: root.popup === "project"
-                        onActivated: root.popup = root.popup === "project" ? "" : "project"
-                    }
-                    IconButton {
-                        visible: root.backend.tools.on
-                        enabled: !root.chat.toolsProblem
-                        icon: "grid"
-                        text: choices.narrow ? "" : root.usesTools ? qsTr("Tools") : qsTr("No tools")
-                        label: root.chat.toolsProblem || qsTr("The tools this chat may use")
-                        checked: root.popup === "tools"
-                        onActivated: root.popup = root.popup === "tools" ? "" : "tools"
-                    }
-                }
-                Text {
-                    id: whereText
-
-                    anchors.left: choices.right
-                    anchors.leftMargin: Tokens.padSmall
-                    anchors.right: micButton.visible ? micButton.left : sendButton.left
-                    anchors.rightMargin: Tokens.padMedium
-                    anchors.verticalCenter: parent.verticalCenter
-                    horizontalAlignment: Text.AlignRight
-                    text: (root.chat.where || "") + (root.chat.where && (root.backend.profile.trim() !== "" || root.backend.remembered.trim() !== "" || (root.backend.memoryModel !== "" && root.backend.memory.trim() !== "")) ? qsTr(", with what is known about you") : "") + (root.chat.where && root.chat.notes ? qsTr(", with the project's notes") : "")
-                    textFormat: Text.PlainText
-                    elide: Text.ElideRight
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                }
-                IconButton {
-                    id: micButton
-
-                    anchors.right: sendButton.left
-                    anchors.rightMargin: 2
-                    visible: Preferences.dictationEnabled
-                    icon: root.backend.dictating ? "stop" : "microphone"
-                    label: root.backend.dictating ? qsTr("Stop, and write down what was said (Ctrl+M)") : qsTr("Dictate (Ctrl+M)")
-                    checked: root.backend.dictating
-                    onActivated: root.backend.dictate(root.chatId)
-                }
-                IconButton {
-                    id: sendButton
-
-                    anchors.right: parent.right
-                    primary: true
-                    readonly property bool stops: root.chat.busy && composer.text.trim() === ""
-
-                    icon: stops ? "stop" : "forward"
-                    label: stops ? qsTr("Stop (Esc)") : (root.chat.busy ? qsTr("Send when the answer is there. Ctrl+Shift+Enter stops it and sends now") : (Preferences.aiSendKey === "control" ? qsTr("Send (Ctrl+Enter)") : qsTr("Send (Enter)")))
-                    enabled: stops || composer.text.trim() !== ""
-                    onActivated: stops ? root.backend.stop(root.chatId) : root.send()
                 }
             }
         }
@@ -947,8 +1058,8 @@ Window {
         }
         ModelPicker {
             visible: root.popup === "model"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
+            anchors.top: head.bottom
+            height: Math.min(420, composerBox.y - head.height)
             x: composerBox.x
             backend: root.backend
             current: root.chat.model ?? ""
@@ -979,14 +1090,10 @@ Window {
             chatId: root.chatId
             locked: root.chat.locked === true
         }
-        ChatTools {
-            visible: root.popup === "tools"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
-            anchors.right: composerBox.right
-            backend: root.backend
-            chatId: root.chatId
-            chat: root.chat
+        EmojiMenu {
+            id: emojiMenu
+
+            input: composer
         }
         ToolMentions {
             id: mentions
@@ -997,71 +1104,10 @@ Window {
             tools: root.backend.tools
             input: composer
         }
-        Panel {
-            visible: root.popup === "project"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
-            x: composerBox.x + choices.x + projectButton.x
-
-            Column {
-                Repeater {
-                    model: [
-                        {
-                            id: "",
-                            name: qsTr("No project")
-                        }
-                    ].concat(root.backend.tools.projects)
-
-                    IconButton {
-                        required property var modelData
-
-                        text: modelData.name
-                        label: modelData.name
-                        checked: (root.chat.project ?? "") === modelData.id
-                        onActivated: {
-                            root.backend.setChatProject(root.chatId, modelData.id);
-                            root.popup = "";
-                            composer.forceActiveFocus();
-                        }
-                    }
-                }
-            }
-        }
-        Panel {
-            visible: root.popup === "preset"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
-            x: composerBox.x + choices.x + modelButton.x + modelButton.width
-
-            Column {
-                Repeater {
-                    model: [
-                        {
-                            id: "",
-                            name: qsTr("No preset")
-                        }
-                    ].concat(root.backend.presets)
-
-                    IconButton {
-                        required property var modelData
-
-                        icon: modelData.icon || "sliders"
-                        text: modelData.name
-                        label: modelData.name
-                        checked: (root.chat.preset ?? "") === modelData.id
-                        onActivated: {
-                            root.backend.setChatPreset(root.chatId, modelData.id);
-                            root.popup = "";
-                            composer.forceActiveFocus();
-                        }
-                    }
-                }
-            }
-        }
         AttachMenu {
             visible: root.popup === "attach"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
+            anchors.bottom: composerBox.top
+            anchors.bottomMargin: Tokens.space
             x: composerBox.x
             backend: root.backend
             chatId: root.chatId
@@ -1070,98 +1116,101 @@ Window {
                 composer.forceActiveFocus();
             }
         }
-        Panel {
-            visible: root.popup === "more"
-            anchors.bottom: composerBox.bottom
-            anchors.bottomMargin: bar.height + 2 * Tokens.padSmall
-            anchors.right: composerBox.right
+    }
+    ChatSettings {
+        id: settings
+
+        // Where the chat would get too narrow it lies over it.
+        readonly property bool beside: root.width - side.width - width > 420
+
+        visible: root.configuring
+        anchors.right: parent.right
+        width: Math.min(340, Math.round(root.width * 0.36))
+        height: parent.height
+        backend: root.backend
+        chatId: root.chatId
+        chat: root.chat
+        onAboveChosen: above => root.stayAbove(above)
+        onClosed: {
+            root.configuring = false;
+            composer.forceActiveFocus();
+        }
+    }
+
+    // The actions of a chat; a click elsewhere closes them.
+    MouseArea {
+        visible: menu.visible
+        anchors.fill: parent
+        acceptedButtons: Qt.LeftButton | Qt.RightButton
+        z: 2
+        onClicked: menuKeys.leave()
+    }
+    Item {
+        id: menuKeys
+
+        function leave(): void {
+            menu.visible = false;
+            composer.forceActiveFocus();
+        }
+
+        // Plain keys are the menu's while it is open; those with Ctrl are the window's.
+        Keys.onShortcutOverride: event => event.accepted = menu.visible && !(event.modifiers & Qt.ControlModifier)
+        Keys.onPressed: event => {
+            event.accepted = menu.visible && menu.handleKey(event, "");
+            if (!menu.visible)
+                composer.forceActiveFocus();
+        }
+    }
+    PaletteActions {
+        id: menu
+
+        property string chat
+
+        z: 3
+        ownKeys: true
+        transformOrigin: Item.TopLeft
+        mostHeight: root.height - 2 * Tokens.padLarge
+        onChosen: index => root.runMenu(actions[index].id)
+    }
+    Loader {
+        id: sure
+
+        property string chat: ""
+
+        active: chat !== ""
+        sourceComponent: Sheet {
+            title: qsTr("Delete the chat for good?")
+            cardWidth: 420
+            onClosed: sure.chat = ""
 
             Column {
-                spacing: Tokens.padSmall
+                width: parent.width
+                spacing: Tokens.padLarge
 
                 Text {
-                    visible: effort.visible
-                    text: qsTr("How long it thinks first")
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                }
-                Segmented {
-                    id: effort
-
-                    readonly property var names: ({
-                            none: qsTr("Not at all"),
-                            low: qsTr("Short"),
-                            medium: qsTr("Medium"),
-                            high: root.chat.efforts?.length === 2 ? qsTr("Thinks") : qsTr("Long")
-                        })
-
-                    visible: (root.chat.efforts ?? []).length > 0
-                    options: [
-                        {
-                            value: "",
-                            label: qsTr("As usual")
-                        }
-                    ].concat((root.chat.efforts ?? []).map(value => ({
-                                value: value,
-                                label: names[value]
-                            })))
-                    current: root.chat.effort ?? ""
-                    onChosen: value => root.backend.setEffort(root.chatId, value)
-                }
-                Text {
-                    visible: root.chat.creative === true
-                    text: qsTr("Creativity")
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                }
-                Segmented {
-                    visible: root.chat.creative === true
-                    options: [
-                        {
-                            value: "",
-                            label: qsTr("As usual")
-                        },
-                        {
-                            value: "none",
-                            label: qsTr("None")
-                        },
-                        {
-                            value: "low",
-                            label: qsTr("Low")
-                        },
-                        {
-                            value: "medium",
-                            label: qsTr("Medium")
-                        },
-                        {
-                            value: "high",
-                            label: qsTr("High")
-                        }
-                    ]
-                    current: root.chat.creativity ?? ""
-                    onChosen: value => root.backend.setCreativity(root.chatId, value)
-                }
-                TextButton {
-                    enabled: root.chat.started === true && !root.chat.busy
-                    text: qsTr("Summarise the earlier messages for the model")
-                    onClicked: {
-                        root.popup = "";
-                        root.backend.summarise(root.chatId);
-                    }
+                    width: parent.width
+                    text: qsTr("“%1” cannot be brought back after this.").arg(root.backend.chat(sure.chat).title ?? "")
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
                 }
                 Row {
+                    anchors.right: parent.right
                     spacing: Tokens.padSmall
 
-                    Toggle {
-                        checked: Preferences.aiOnTop
-                        label: qsTr("Keep this window over the others")
-                        onToggled: value => root.stayAbove(value)
+                    TextButton {
+                        text: qsTr("Cancel")
+                        onClicked: sure.chat = ""
                     }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: qsTr("Keep this window over the others")
-                        color: Tokens.text
-                        font.pointSize: Tokens.textHint
+                    TextButton {
+                        text: qsTr("Delete for good")
+                        primary: true
+                        onClicked: {
+                            const id = sure.chat;
+                            sure.chat = "";
+                            root.remove(id);
+                        }
                     }
                 }
             }

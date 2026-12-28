@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// What goes along with a message to the AI (AI-081), a card each: [{title, icon, details, text}].
-// Pressing a card shows the text that is sent; `removable` ones can be taken away before that.
+// What goes along with a message to the AI (AI-081), a card each: [{title, icon, details, picture,
+// text}]. Pressing a card shows the text or picture that is sent; `removable` ones can be taken
+// away before that.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -31,7 +32,8 @@ Column {
 
                 required property var modelData
                 required property int index
-                readonly property bool opens: modelData.text !== ""
+                readonly property bool opens: modelData.text !== "" || picture !== ""
+                readonly property string picture: modelData.picture ?? ""
 
                 function toggle() {
                     if (opens)
@@ -39,7 +41,7 @@ Column {
                 }
 
                 width: Math.min(cards.width, mark.width + words.width + (removeButton.visible ? removeButton.width : 0) + 3 * Tokens.padSmall)
-                height: Math.max(words.height + Tokens.padSmall, 34)
+                height: Math.max(words.height + Tokens.padSmall, picture !== "" ? 48 : 34)
                 radius: Tokens.radiusControl
                 color: Tokens.elevated
                 border.color: activeFocus ? Tokens.focus : Tokens.border
@@ -62,10 +64,21 @@ Column {
 
                     x: Tokens.padSmall
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 16
+                    width: card.picture !== "" ? 40 : 16
                     height: 16
-                    name: card.modelData.icon
+                    name: card.picture !== "" ? "" : card.modelData.icon
                     color: Tokens.muted
+
+                    Image {
+                        visible: card.picture !== ""
+                        anchors.centerIn: parent
+                        width: 40
+                        height: 40
+                        source: card.picture
+                        sourceSize.height: 80
+                        fillMode: Image.PreserveAspectCrop
+                        clip: true
+                    }
                 }
                 Column {
                     id: words
@@ -115,7 +128,7 @@ Column {
     Rectangle {
         visible: cards.open >= 0
         width: parent.width
-        height: Math.min(140, content.height + Tokens.padSmall)
+        height: Math.min(large.visible ? 320 : 140, Math.max(large.visible ? large.height : 0, content.height) + Tokens.padSmall)
         radius: Tokens.radiusControl
         color: Tokens.canvas
         border.color: Tokens.border
@@ -123,13 +136,22 @@ Column {
         Flickable {
             anchors.fill: parent
             anchors.margins: Tokens.space
-            contentHeight: content.height
+            contentHeight: large.visible ? large.height : content.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            Image {
+                id: large
+
+                visible: source.toString() !== ""
+                width: Math.min(parent.width, implicitWidth)
+                height: visible && implicitWidth > 0 ? implicitHeight * width / implicitWidth : 0
+                source: cards.items[cards.open]?.picture ?? ""
+            }
             Text {
                 id: content
 
+                visible: !large.visible
                 width: parent.width
                 text: cards.items[cards.open]?.text ?? ""
                 textFormat: Text.PlainText

@@ -17,8 +17,10 @@ using daylayer::app::appIgnored;
 using daylayer::app::Clip;
 using daylayer::app::ClipboardHistory;
 using daylayer::app::colourOf;
+using daylayer::app::dayGroup;
 using daylayer::app::isEmail;
 using daylayer::app::isLink;
+using daylayer::app::sequenceRestarts;
 using daylayer::app::sizeText;
 namespace preferences = daylayer::app::preferences;
 using namespace Qt::StringLiterals;
@@ -109,6 +111,40 @@ private slots:
         settings.clear();
         preferences::splitEveryday();
         QVERIFY(!preferences::extensionOn(QStringLiteral("emoji")));
+    }
+
+    // Snippets were part of "emoji", and quick links of "web".
+    void keepsSnippetsAndLinksOn() {
+        QSettings settings;
+        settings.clear();
+        set("emojiEnabled", true);
+        preferences::splitSnippets();
+        QVERIFY(preferences::extensionOn(u"snippets"_s));
+        QVERIFY(!preferences::extensionOn(u"links"_s));
+        set("snippetsEnabled", false);
+        set("webEnabled", true);
+        preferences::splitSnippets();
+        QVERIFY(!preferences::extensionOn(u"snippets"_s)); // Turned off since.
+        QVERIFY(!preferences::extensionOn(u"links"_s));    // Asked once only.
+    }
+
+    static void startsPastingAtTheNewestAgain() {
+        const QDateTime now = QDateTime::currentDateTime();
+        const QDateTime before = now.addSecs(-10);
+        QVERIFY(sequenceRestarts({}, before, now, 60)); // The first time.
+        QVERIFY(!sequenceRestarts(before, now.addSecs(-20), now, 60));
+        QVERIFY(sequenceRestarts(before, now.addSecs(-5), now, 60)); // Copied since.
+        QVERIFY(sequenceRestarts(now.addSecs(-61), now.addSecs(-90), now, 60));
+    }
+
+    void countsHowOftenATextWasCopied() {
+        ClipboardHistory history;
+        for (const QString& text : {u"one"_s, u"one"_s, u"two"_s, u"one"_s}) {
+            history.addText(text);
+        }
+        QCOMPARE(history.clips().constFirst().text, u"one"_s);
+        QCOMPARE(history.clips().constFirst().times, 2); // Twice in a row counts once.
+        QVERIFY(history.clips().constFirst().first.isValid());
     }
 
     void keepsNewestFirstWithoutDuplicates() {
@@ -329,6 +365,12 @@ private slots:
         QCOMPARE(agoText(now.addSecs(-57'600), now), u"Yesterday"_s);
         QCOMPARE(agoText(now.addDays(-4), now), u"4 days ago"_s);
         QVERIFY(!agoText(now.addDays(-30), now).contains(u"ago"_s));
+        // By the calendar's days, not by 24 hours.
+        QCOMPARE(dayGroup(now.addSecs(-3600), now), u"Today"_s);
+        QCOMPARE(dayGroup(now.addSecs(-57'600), now), u"Yesterday"_s);
+        QCOMPARE(dayGroup(now.addDays(-7), now), u"Last 7 days"_s);
+        QCOMPARE(dayGroup(now.addDays(-8), now), u"Last 30 days"_s);
+        QCOMPARE(dayGroup(now.addDays(-31), now), u"Older"_s);
     }
 
     void tellsTheSize() {

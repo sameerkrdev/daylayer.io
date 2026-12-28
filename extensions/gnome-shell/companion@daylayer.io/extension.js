@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023,
-// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039, ADR 0040 and ADR 0042). It answers Daylayer, and nothing
-// else, over the session bus. It keeps no history and makes no network calls, and writes no file but
-// the marker in tiling.js.
+// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039, ADR 0040, ADR 0042 and ADR 0045). It answers
+// Daylayer, and nothing else, over the session bus. It keeps no history and makes no network calls,
+// and writes no file but the marker in tiling.js.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -50,6 +50,15 @@ const MOST_TYPED = 4; // Characters that one report of the text may add when it 
 const MOST_SINCE = 12; // Characters typed after a keyword while Daylayer fills in its snippet.
 const CALM_MS = 40; // Without a key press before a keyword is replaced.
 const PASSWORD_HINT = 'x-kde-passwordManagerHint';
+
+// What ends a dictation while it listens (ADR 0045); Daylayer cannot ask for other keys.
+const LISTEN_KEYS = {
+    enter: [['Return', 'dictate-finish'], ['KP_Enter', 'dictate-finish'],
+        ['Escape', 'dictate-cancel']],
+    control: [['<Control>Return', 'dictate-finish'], ['<Control>KP_Enter', 'dictate-finish'],
+        ['<Control>Escape', 'dictate-cancel']],
+};
+const LISTEN_S = 1260; // Longer than the longest dictation.
 
 const INTERFACE = `
 <node>
@@ -152,6 +161,9 @@ const INTERFACE = `
     <method name="GrabKeys">
       <arg type="s" name="json" direction="in"/>
       <arg type="s" name="taken" direction="out"/>
+    </method>
+    <method name="Listening">
+      <arg type="s" name="keys" direction="in"/>
     </method>
     <method name="PlaceAtCursor">
       <arg type="b" name="canType" direction="out"/>
@@ -446,6 +458,8 @@ export default class DaylayerCompanion extends Extension {
         this._front = []; // Signals that tell which app is in front, while Daylayer wants to know.
         this._keys = new Map(); // Daylayer's shortcut ids by GNOME's action numbers.
         this._firsts = new Map(); // The same for first steps: {accelerator, choices}.
+        this._listenKeys = new Map(); // What finishes and cancels a dictation, while one listens.
+        this._listenEnd = 0;
         this._pairs = new Pairs({
             chosen: id => this._tellPressed(id), colors: () => this._tiler.colors,
         });
@@ -485,6 +499,7 @@ export default class DaylayerCompanion extends Extension {
                 this._watchClipboard(false);
                 this._watchSnippets(null);
                 this._ungrabKeys();
+                this._listen('');
                 this._block([]);
                 this._watchFront(false);
                 this._tiler.set({});
@@ -535,6 +550,7 @@ export default class DaylayerCompanion extends Extension {
         this._injections = null;
         this._watchClipboard(false);
         this._ungrabKeys();
+        this._listen('');
         global.display.disconnect(this._accelerator);
         Gio.bus_unwatch_name(this._watch);
         Gio.bus_unown_name(this._name);
@@ -986,6 +1002,34 @@ export default class DaylayerCompanion extends Extension {
         });
     }
 
+    // While a dictation listens, Enter finishes and Escape cancels it in any app: 'enter', or
+    // 'control' for Ctrl with them; '' gives them back (ADR 0045).
+    ListeningAsync([keys], invocation) {
+        this._reply(invocation, null, () => this._listen(keys));
+    }
+
+    _listen(keys) {
+        if (this._listenEnd)
+            GLib.source_remove(this._listenEnd);
+        this._listenEnd = 0;
+        for (const action of this._listenKeys.keys())
+            this._freeKey(action);
+        this._listenKeys.clear();
+        if (!Object.hasOwn(LISTEN_KEYS, keys))
+            return;
+        for (const [accelerator, id] of LISTEN_KEYS[keys]) {
+            const action = this._grabKey(accelerator);
+            if (action !== null)
+                this._listenKeys.set(action, id);
+        }
+        // Should Daylayer hang, the keys come back by themselves.
+        this._listenEnd = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, LISTEN_S, () => {
+            this._listenEnd = 0;
+            this._listen('');
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     // GNOME's number for the shortcut, or null when something else has the keys.
     _grabKey(accelerator) {
         const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
@@ -1137,7 +1181,8 @@ export default class DaylayerCompanion extends Extension {
     }
 
     // Reports when one of these snippet keywords was typed (ADR 0023): {keywords, apps (names or
-    // ids that are left alone), afterSpace, insideWords}. No keywords end it.
+    // ids that are left alone), afterSpace, dropEnd (what followed is left out), insideWords}. No
+    // keywords end it.
     WatchSnippetsAsync([json], invocation) {
         this._reply(invocation, null, () => this._watchSnippets(JSON.parse(json)));
     }
@@ -1160,6 +1205,7 @@ export default class DaylayerCompanion extends Extension {
             keywords: keywords.sort((a, b) => b.length - a.length), // The longest that fits.
             apps: new Set((wanted.apps ?? []).map(app => String(app).trim().toLowerCase())),
             afterSpace: Boolean(wanted.afterSpace),
+            dropEnd: Boolean(wanted.dropEnd),
             insideWords: Boolean(wanted.insideWords),
         };
         // The app tells the input method the text around its cursor. Keys are neither read nor
@@ -1245,7 +1291,7 @@ export default class DaylayerCompanion extends Extension {
             const count = [...wanted + since].length;
             this._near = null; // What comes now is not typing.
             method.delete_surrounding(-count, count);
-            method.commit(text + typed.end + since);
+            method.commit(text + (this._snippets?.dropEnd ? '' : typed.end) + since);
             return true;
         };
         // Between two keys: one still on its way to the app would make this delete the wrong
@@ -1266,18 +1312,27 @@ export default class DaylayerCompanion extends Extension {
 
     _ungrabKeys() {
         this._pairs.stop();
-        for (const action of [...this._keys.keys(), ...this._firsts.keys()]) {
-            Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
-                Shell.ActionMode.NONE);
-            global.display.ungrab_accelerator(action);
-        }
+        for (const action of [...this._keys.keys(), ...this._firsts.keys()])
+            this._freeKey(action);
         this._keys.clear();
         this._firsts.clear();
+    }
+
+    _freeKey(action) {
+        Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
+            Shell.ActionMode.NONE);
+        global.display.ungrab_accelerator(action);
     }
 
     _keyPressed(action) {
         if (!this._daylayer)
             return;
+        const listening = this._listenKeys.get(action);
+        if (listening) {
+            this._listen(''); // Once; and the text goes where the dictation began, so no _aim().
+            this._tellPressed(listening);
+            return;
+        }
         const id = this._keys.get(action);
         const pair = this._firsts.get(action);
         if (id !== undefined) {

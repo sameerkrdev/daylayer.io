@@ -38,7 +38,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "monitor"
                 title: qsTr("Screen")
                 description: qsTr("All of this can also be changed on the capture screen, before each recording.")
             }
@@ -46,21 +45,15 @@ Column {
                 x: 34
                 wrapWidth: parent.width - x
             }
-            Divider {}
             Choice {
-                icon: "webcam"
                 title: qsTr("Webcam")
                 setting: "recordWebcam"
             }
-            Divider {}
             Choice {
-                icon: "microphone"
                 title: qsTr("Microphone")
                 setting: "recordMicrophone"
             }
-            Divider {}
             Choice {
-                icon: "sound"
                 title: qsTr("Computer sound")
                 description: qsTr("What the computer plays.")
                 setting: "recordSystemAudio"
@@ -110,7 +103,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "folder"
                 title: qsTr("Save recordings to")
                 description: qsTr("Videos are saved as MP4, recordings of sound only as M4A.")
             }
@@ -120,13 +112,12 @@ Column {
                 path: Preferences.recordingFolder
                 fallback: qsTr("Videos/Screencasts (default)")
             }
-            Divider {}
             SettingRow {
-                icon: "film"
                 title: qsTr("Encoder")
                 description: qsTr("Automatic uses the graphics card's encoder (NVIDIA) when there is one, and the processor otherwise. Processor only uses more CPU.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Encoder")
                     options: [
                         {
                             value: "auto",
@@ -155,7 +146,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "select"
                 title: qsTr("Mouse pointer")
 
                 Toggle {
@@ -164,9 +154,7 @@ Column {
                     onToggled: value => Preferences.recordingCursor = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "horizontal"
                 title: qsTr("Recording toolbar")
                 description: qsTr("When off, the toolbar hides if there is no room for it outside the recorded area, as with the full screen. The shortcut above then pauses and shows it; press it again to stop.")
 
@@ -190,11 +178,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "horizontal"
                 title: qsTr("Toolbar layout")
                 description: qsTr("Also a button on the toolbar itself.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Toolbar layout")
                     options: [
                         {
                             value: "horizontal",
@@ -209,9 +197,7 @@ Column {
                     onChosen: value => Preferences.recordingBarVertical = value === "vertical"
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "move"
                 title: qsTr("Toolbar position")
                 description: qsTr("Where the toolbar appears when recording starts. It moves just outside the recorded area when it would cover it, and you can drag it by its grip.")
             }
@@ -269,7 +255,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "timer"
                 title: qsTr("Seconds on screen")
                 description: qsTr("How long a disappearing drawing stays while recording. Also on the drawing toolbar.")
 
@@ -282,9 +267,7 @@ Column {
                     onMoved: value => Preferences.drawingFadeSeconds = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "ink"
                 title: qsTr("Tools that disappear")
                 description: qsTr("The disappearing pen always does. Choose other tools that should too.")
             }

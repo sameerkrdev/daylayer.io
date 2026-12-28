@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "app/preferences.h"
 #include "launch.h"
 #include "sources.h"
 
@@ -6,13 +7,17 @@
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusReply>
 #include <QLocale>
 #include <QStandardPaths>
 #include <QStorageInfo>
 #include <QUrl>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 
 namespace daylayer::app::sources {
 
@@ -164,10 +169,14 @@ QList<PaletteItem> players() {
 }
 
 PaletteAction copyAction(const QString& title, const QString& text) {
-    return {.title = title, .icon = u"clipboard"_s, .run = [text] {
-                launch::copy(text);
-                return QString();
-            }};
+    return {.title = title,
+            .icon = u"clipboard"_s,
+            .run =
+                [text] {
+                    launch::copy(text);
+                    return QString();
+                },
+            .copies = true};
 }
 
 QList<PaletteItem> drives() {
@@ -203,6 +212,140 @@ QList<PaletteItem> drives() {
         result.append(row);
     }
     return result;
+}
+
+namespace {
+
+// A state that is on or off: how to read it, and the commands for both.
+struct State {
+    const char* id;
+    const char* title;
+    const char16_t* icon;
+    const char16_t* keywords;
+    QStringList read;   // Empty for airplane mode, which GNOME tells over D-Bus.
+    QString on;         // What the answer has when it is on.
+    const char* turnOn; // The ids of the commands from before 2026-12-28.
+    const char* turnOff;
+    const char* onText = "On";
+    const char* offText = "Off";
+};
+
+const QList<State>& states() {
+    const auto read = [](const QString& schema, const QString& key) {
+        return QStringList{u"gsettings"_s, u"get"_s, schema, key};
+    };
+    // NOLINTBEGIN(modernize-use-designated-initializers): a table.
+    static const QList<State> list{
+        {"appearance", "Toggle appearance", u"theme", u"theme mode dark light night day",
+         read(u"org.gnome.desktop.interface"_s, u"color-scheme"_s), u"prefer-dark"_s, "dark",
+         "light", "Dark", "Light"},
+        {"dnd", "Toggle Do not disturb", u"bell", u"notifications silence mute focus dnd",
+         read(u"org.gnome.desktop.notifications"_s, u"show-banners"_s), u"false"_s, "dnd-on",
+         "dnd-off"},
+        {"night-light", "Toggle Night light", u"weather", u"blue warm eyes",
+         read(u"org.gnome.settings-daemon.plugins.color"_s, u"night-light-enabled"_s), u"true"_s,
+         "night-light-on", "night-light-off"},
+        // "Off" is what disable-camera calls true.
+        {"camera", "Toggle camera", u"camera", u"webcam privacy block allow",
+         read(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s), u"false"_s, "camera-on",
+         "camera-off"},
+        {"hidden-files", "Toggle hidden files in Files", u"folder",
+         u"dot show hide nautilus file manager",
+         read(u"org.gtk.gtk4.Settings.FileChooser"_s, u"show-hidden"_s), u"true"_s,
+         "hidden-files-on", "hidden-files-off", "Shown", "Hidden"},
+        {"wifi",
+         "Toggle Wi-Fi",
+         u"link",
+         u"wireless network internet turn on off",
+         {u"nmcli"_s, u"radio"_s, u"wifi"_s},
+         u"enabled"_s,
+         "wifi-on",
+         "wifi-off"},
+        {"bluetooth",
+         "Toggle Bluetooth",
+         u"link",
+         u"wireless headphones turn on off",
+         {u"bluetoothctl"_s, u"show"_s},
+         u"Powered: yes"_s,
+         "bluetooth-on",
+         "bluetooth-off"},
+        {"airplane",
+         "Toggle Airplane mode",
+         u"power",
+         u"flight wireless radio wi-fi bluetooth offline",
+         {},
+         {},
+         "airplane-on",
+         "airplane-off"},
+    };
+    // NOLINTEND(modernize-use-designated-initializers)
+    return list;
+}
+
+QDBusMessage airplaneQuestion() {
+    const QString rfkill = u"org.gnome.SettingsDaemon.Rfkill"_s;
+    QDBusMessage call =
+        QDBusMessage::createMethodCall(rfkill, u"/org/gnome/SettingsDaemon/Rfkill"_s,
+                                       u"org.freedesktop.DBus.Properties"_s, u"Get"_s);
+    call << rfkill << u"AirplaneMode"_s;
+    return call;
+}
+
+QString idOf(const char* name) {
+    return u"system."_s + QString::fromLatin1(name);
+}
+
+// Reads the state and runs the command for the other one.
+QString toggle(const State& state, const PaletteItem& turnOn, const PaletteItem& turnOff) {
+    bool on = false;
+    if (state.read.isEmpty()) {
+        constexpr int kTimeoutMs = 2000;
+        const QDBusReply<QVariant> reply =
+            QDBusConnection::sessionBus().call(airplaneQuestion(), QDBus::Block, kTimeoutMs);
+        if (!reply.isValid()) {
+            return tr("GNOME did not say whether airplane mode is on.");
+        }
+        on = reply.value().toBool();
+    } else {
+        bool ok = false;
+        const QString said = launch::output(state.read, ok);
+        if (!ok) {
+            return said;
+        }
+        on = said.contains(state.on);
+    }
+    return (on ? turnOff : turnOn).actions.constFirst().run();
+}
+
+} // namespace
+
+void readState(const QString& id, QObject* context,
+               const std::function<void(const QString& state)>& done) {
+    const auto state =
+        std::ranges::find_if(states(), [&id](const State& one) { return id == idOf(one.id); });
+    if (state == states().end()) {
+        return;
+    }
+    const auto tell = [done, one = *state](bool on) { done(tr(on ? one.onText : one.offText)); };
+    if (state->read.isEmpty()) {
+        auto* waiting = new QDBusPendingCallWatcher(
+            QDBusConnection::sessionBus().asyncCall(airplaneQuestion()), context);
+        QObject::connect(waiting, &QDBusPendingCallWatcher::finished, context, [waiting, tell] {
+            const QDBusPendingReply<QVariant> reply = *waiting;
+            if (!reply.isError()) {
+                tell(reply.value().toBool());
+            }
+            waiting->deleteLater();
+        });
+        return; // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks): `context` owns the watcher.
+    }
+    using namespace std::chrono_literals;
+    launch::run({.command = state->read, .input = {}, .directory = {}, .limit = 3s}, context,
+                [tell, on = state->on](const QString& said, bool ok) {
+                    if (ok) {
+                        tell(said.contains(on));
+                    }
+                });
 }
 
 QString setVolume(int percent) {
@@ -257,14 +400,14 @@ QList<PaletteItem> systemCommands() {
          {u"wpctl"_s, u"set-volume"_s, speaker, u"5%-"_s},
          After::Stay},
         {"mute",
-         "Mute or unmute the sound",
-         u"sound",
-         u"volume audio speaker silence",
+         "Toggle mute",
+         u"soundOff",
+         u"volume sound audio speaker silence unmute",
          {u"wpctl"_s, u"set-mute"_s, speaker, u"toggle"_s}},
         {"mute-microphone",
-         "Mute or unmute the microphone",
-         u"sound",
-         u"mic audio input",
+         "Toggle microphone mute",
+         u"microphoneOff",
+         u"mic audio input unmute",
          {u"wpctl"_s, u"set-mute"_s, microphone, u"toggle"_s}},
         {"camera-off", "Turn off the camera", u"camera", u"webcam privacy block disable",
          setting(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s, u"true"_s)},
@@ -351,12 +494,15 @@ QList<PaletteItem> systemCommands() {
             continue;
         }
         const QStringList command = entry.command;
-        result.append(systemItem(u"system."_s + QString::fromLatin1(entry.id), tr(entry.title),
-                                 QString::fromUtf16(entry.icon), QString::fromUtf16(entry.keywords),
-                                 {.title = tr("Run"),
-                                  .icon = u"play"_s,
-                                  .run = [command] { return launch::start(command); },
-                                  .after = entry.after}));
+        result.append(
+            systemItem(u"system."_s + QString::fromLatin1(entry.id), tr(entry.title),
+                       QString::fromUtf16(entry.icon), QString::fromUtf16(entry.keywords),
+                       {.title = tr("Run"),
+                        .icon = u"play"_s,
+                        .run = [command] { return launch::start(command); },
+                        .after = qstrcmp(entry.id, "empty-trash") == 0 && !preferences::trashAsks()
+                                     ? After::Hide
+                                     : entry.after}));
     }
     const auto media = [&result](const char* id, const char* title, const QString& method) {
         result.append(systemItem(u"system."_s + QString::fromLatin1(id), tr(title), u"play"_s,
@@ -365,6 +511,22 @@ QList<PaletteItem> systemCommands() {
                                       return mediaPlayer(method);
                                   }}));
     };
+    // The pairs from before are one command each now, but still run by their ids.
+    for (const State& state : states()) {
+        const auto on = std::ranges::find(result, idOf(state.turnOn), &PaletteItem::id);
+        const auto off = std::ranges::find(result, idOf(state.turnOff), &PaletteItem::id);
+        if (on == result.end() || off == result.end()) {
+            continue;
+        }
+        on->old = true;
+        off->old = true;
+        const PaletteAction run{
+            .title = tr("Toggle"), .icon = u"redo"_s, .run = [state, turnOn = *on, turnOff = *off] {
+                return toggle(state, turnOn, turnOff);
+            }};
+        result.append(systemItem(idOf(state.id), tr(state.title), QString::fromUtf16(state.icon),
+                                 QString::fromUtf16(state.keywords), run));
+    }
     media("play-pause", "Play or pause", u"PlayPause"_s);
     media("next", "Next track", u"Next"_s);
     media("previous", "Previous track", u"Previous"_s);

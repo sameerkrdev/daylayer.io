@@ -80,13 +80,10 @@ QList<McpImport> mcpServersIn(const QByteArray& json) {
         import.server.address = entry.value(u"url"_s).toString().trimmed();
         if (import.server.isHttp()) {
             const QJsonObject headers = entry.value(u"headers"_s).toObject();
-            if (headers.size() > 1) {
-                import.note = u"It needs more than one header."_s;
-            } else if (!headers.isEmpty()) {
-                import.server.header = headers.constBegin().key();
-                import.secrets.insert(import.server.header,
-                                      headers.constBegin().value().toString());
+            for (auto header = headers.begin(); header != headers.end(); ++header) {
+                import.secrets.insert(header.key(), header.value().toString());
             }
+            import.server.header = headers.keys().join(u' ');
             if (!isAllowedAddress(import.server.address)) {
                 import.note = u"Its address must start with https://, or be on this computer, and "
                               "have no question mark."_s;

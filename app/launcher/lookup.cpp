@@ -94,9 +94,6 @@ std::pair<QString, QString> nextHours(const QJsonObject& hourly) {
 } // namespace
 
 QList<PaletteItem> Lookup::answers(const QString& query) {
-    if (QList<PaletteItem> found = translation(query); !found.isEmpty()) {
-        return found;
-    }
     static const QRegularExpression pattern(
         u"^(weather|define)\\s+(?:in\\s+|for\\s+)?([\\p{L}][\\p{L} ,'-]{1,60})$"_s,
         QRegularExpression::CaseInsensitiveOption);
@@ -159,10 +156,21 @@ QStringList Lookup::weatherNow(const QString& place) {
 }
 
 QList<PaletteItem> Lookup::translation(const QString& query) {
-    const auto asked =
+    auto asked =
         core::translationAsked(query, preferences::translateFrom(), preferences::translateTo());
     if (!asked) {
         return {};
+    }
+    if (asked->from == u"auto") { // The words decide, or English where they do not say.
+        const QString guess = core::guessLanguage(asked->text);
+        if (!guess.isEmpty() && guess != asked->to) {
+            asked->from = guess;
+        } else {
+            asked->from = asked->to != u"en" ? u"en"_s : preferences::translateTo();
+        }
+        if (asked->from == asked->to) {
+            return {};
+        }
     }
     const QString from = core::languageName(asked->from);
     const QString to = core::languageName(asked->to);
@@ -199,6 +207,7 @@ QList<PaletteItem> Lookup::translation(const QString& query) {
                                  .arg(words)
                            : lines.constFirst().second;
         row.text = translated;
+        row.asked = asked->text;
         return {row};
     }
     PaletteItem ask =

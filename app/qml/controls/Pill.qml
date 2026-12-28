@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The floating capsule at the foot of the palette and the picker, with a soft edge.
+// The floating capsule at the foot of the palette and of forms, with a soft edge.
 import QtQuick
 import Daylayer
 

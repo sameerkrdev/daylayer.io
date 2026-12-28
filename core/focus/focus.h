@@ -79,6 +79,21 @@ struct FocusApp {
 // Groups of apps that come with Daylayer, found by what the apps say they are: "social",
 // "email", "games", "media", "news" and "browsers".
 [[nodiscard]] QStringList focusCategories();
+// The user's own categories, one per line, as "Work: Firefox, Files".
+struct FocusCategory {
+    QString name;
+    QStringList apps;
+
+    bool operator==(const FocusCategory&) const = default;
+};
+[[nodiscard]] QList<FocusCategory> focusCategoriesIn(const QString& own);
+// `own` with `category` in place of the one called `before`, or as a new one when that is empty.
+// Without a name, `before` goes.
+[[nodiscard]] QString withFocusCategory(const QString& own, const QString& before,
+                                        const FocusCategory& category);
+// Why a category cannot have this name, or nothing. `own` are the other ones.
+enum class CategoryName : std::uint8_t { Good, Empty, Signs, Taken };
+[[nodiscard]] CategoryName checkCategoryName(const QString& name, const QString& own);
 // The ids of the apps that `lines` name: an app's name, its .desktop file name with or without
 // ".desktop", or "@" and a category. `own` holds the user's own categories, one per line, as
 // "Work: Firefox, Files". Case does not matter.

@@ -4,6 +4,7 @@
 #include "core/palette/suggest_keys.h"
 #include "core/ui/settings_index.h"
 #include "launcher/companion.h"
+#include "launcher/file_index.h"
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "launcher/web.h"
@@ -41,6 +42,14 @@ QString quotedExec(const QString& path) {
         quoted.replace(special, QString(u'\\') + special);
     }
     return u'"' + quoted + u'"';
+}
+
+// A command that another one took over, and to which the user gave no alias or hotkey.
+bool isOld(const QVariant& command) {
+    const QVariantMap map = command.toMap();
+    return map.value(QStringLiteral("old")).toBool() &&
+           map.value(QStringLiteral("keys")).toString().isEmpty() &&
+           map.value(QStringLiteral("alias")).toString().isEmpty();
 }
 
 } // namespace
@@ -131,9 +140,27 @@ QVariantList SettingsWindow::commandsOf(const QString& feature) const {
     list.removeIf([&feature](const QVariant& command) {
         const QString id = command.toMap().value(QStringLiteral("id")).toString();
         // Not each app and script ("app:..."); the shortcuts page has those.
-        return id.contains(u':') || !Launcher::belongsTo(id, feature);
+        return (id.contains(u':') && !id.startsWith(u"window.")) || isOld(command) ||
+               !Launcher::belongsTo(id, feature);
     });
     return list;
+}
+
+QVariantList SettingsWindow::installedApps() const {
+    QVariantList list = m_palette.commands({}, std::numeric_limits<int>::max(), true);
+    list.removeIf([](const QVariant& command) {
+        return !command.toMap().value(QStringLiteral("id")).toString().startsWith(u"app:");
+    });
+    std::ranges::stable_sort(list, [](const QVariant& one, const QVariant& other) {
+        const QString title = QStringLiteral("title");
+        return one.toMap().value(title).toString().localeAwareCompare(
+                   other.toMap().value(title).toString()) < 0;
+    });
+    return list;
+}
+
+QStringList SettingsWindow::usuallyLeftOut() {
+    return FileIndex::usuallyLeftOut();
 }
 
 QVariantList SettingsWindow::commandActions() const {
@@ -153,15 +180,18 @@ QVariantList SettingsWindow::commandActions() const {
 QVariantList SettingsWindow::shortcutCommands(const QString& query, const QString& feature,
                                               const QString& show) const {
     const bool filtered = !feature.isEmpty() || show != u"all";
-    QVariantList list =
-        filtered ? m_palette.commands(query, std::numeric_limits<int>::max(), !feature.isEmpty())
-                 : m_palette.commands(query);
+    QVariantList list = filtered ? m_palette.commands(query, std::numeric_limits<int>::max(), true)
+                                 : m_palette.commands(query);
     list.removeIf([&feature, &show](const QVariant& command) {
         const QVariantMap map = command.toMap();
         const bool hasKeys = !map.value(QStringLiteral("keys")).toString().isEmpty();
-        return (!feature.isEmpty() &&
+        const bool enabled = map.value(QStringLiteral("enabled")).toBool();
+        return isOld(command) ||
+               (!feature.isEmpty() &&
                 !Launcher::belongsTo(map.value(QStringLiteral("id")).toString(), feature)) ||
-               (show == u"keys" && !hasKeys) || (show == u"none" && hasKeys);
+               (show == u"keys" && !hasKeys) ||
+               (show == u"alias" && map.value(QStringLiteral("alias")).toString().isEmpty()) ||
+               (show == u"on" && !enabled) || (show == u"off" && enabled);
     });
     constexpr qsizetype kMost = 100;
     return filtered ? list.first(std::min(list.size(), kMost)) : list;
@@ -178,7 +208,8 @@ QVariantList SettingsWindow::suggestedKeys() const {
         const QVariantMap map = command.toMap();
         const QString id = map.value(QStringLiteral("id")).toString();
         const int count = m_store.useCount(id);
-        if (count >= kOften && map.value(QStringLiteral("keys")).toString().isEmpty() &&
+        if (count >= kOften && !isOld(command) &&
+            map.value(QStringLiteral("keys")).toString().isEmpty() &&
             map.value(QStringLiteral("enabled")).toBool() && !dismissed.contains(id)) {
             often.emplace_back(count, map);
         }
@@ -199,21 +230,8 @@ QVariantList SettingsWindow::suggestedKeys() const {
 }
 
 QVariantMap SettingsWindow::keyClash(const QString& id, const QString& keys) const {
-    const auto answer = [](const QString& text, const ShortcutOwner& owner = {}) {
-        return QVariantMap{{QStringLiteral("text"), text},
-                           // Only the same keys can change hands.
-                           {QStringLiteral("take"), owner.clash == core::KeyClash::Same}};
-    };
-    if (const auto owner = shortcutOwner(m_store, keys, id)) {
-        if (owner->clash == core::KeyClash::Same) {
-            return answer(tr("%1 belongs to “%2”.").arg(keys, owner->title), *owner);
-        }
-        return answer(
-            owner->clash == core::KeyClash::StartsOther
-                ? tr("%1 is the first step of “%2”. Press other keys.").arg(keys, owner->title)
-                : tr("%1 already runs “%2”, so it cannot be a first step.")
-                      .arg(core::keySteps(keys).first, owner->title),
-            *owner);
+    if (const QVariantMap clash = m_palette.keyClash(id, keys); !clash.isEmpty()) {
+        return clash;
     }
     const QString accelerator =
         core::comparable(core::gnomeAccelerator(core::keySteps(keys).first));
@@ -221,9 +239,11 @@ QVariantMap SettingsWindow::keyClash(const QString& id, const QString& keys) con
     if (gnome.isEmpty()) {
         return {};
     }
-    return answer(tr("GNOME uses %1 for “%2”. Free it in GNOME's keyboard settings first, or press "
-                     "other keys.")
-                      .arg(core::keySteps(keys).first, gnome));
+    return {{QStringLiteral("text"),
+             tr("GNOME uses %1 for “%2”. Free it in GNOME's keyboard settings first, or press "
+                "other keys.")
+                 .arg(core::keySteps(keys).first, gnome)},
+            {QStringLiteral("take"), false}};
 }
 
 void SettingsWindow::readGnomeKeys() {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Commands with their short name, keys and switch, as Raycast's extension settings. `commands` is
-// PaletteModel::commands(). Keys another command has are taken over only after asking.
+// Commands with their alias, keys and a box to tick, as Raycast's extension settings. `commands` is
+// PaletteModel::commands(). Keys another command has are taken over only after asking. `options`
+// has settings of single commands, components by command id: a chevron opens them in the list.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,6 +12,9 @@ Card {
 
     required property SettingsBackend backend
     property var commands: []
+    property var options: ({})
+    property bool titled: false // Names above the columns.
+    property string open // The command whose options show.
     signal changed
 
     // Keys pressed for `id` that something else has: keyClash() with `id` and `keys`, or null.
@@ -40,23 +44,24 @@ Card {
         spacing: Tokens.space
 
         Item {
+            visible: table.titled
             width: parent.width
             height: 24
 
             Text {
-                text: qsTr("Command")
+                text: qsTr("Name")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
             Text {
                 x: parent.width - 40 - table.keysWidth - table.aliasWidth - 2 * Tokens.padMedium + Tokens.padSmall
-                text: qsTr("Short name")
+                text: qsTr("Alias")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
             Text {
                 x: parent.width - 40 - table.keysWidth - Tokens.padMedium + Tokens.padSmall
-                text: qsTr("Keys")
+                text: qsTr("Hotkey")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
@@ -73,14 +78,19 @@ Card {
             Column {
                 id: row
 
+                required property int index
                 required property var modelData
+                readonly property var options: table.options[modelData.id]
                 readonly property bool taken: table.backend.takenShortcuts.includes(modelData.id)
                 readonly property bool asking: table.conflict !== null && table.conflict.id === modelData.id
 
                 width: parent.width
                 spacing: Tokens.space
 
-                Divider {}
+                Divider {
+                    visible: row.index > 0
+                    opacity: 0.45
+                }
                 Item {
                     width: parent.width
                     height: 38
@@ -89,14 +99,47 @@ Card {
                         id: rowHover
                     }
 
-                    Text {
+                    PaletteIcon {
+                        id: rowIcon
+
                         anchors.verticalCenter: parent.verticalCenter
-                        width: aliasField.x - Tokens.padMedium
+                        width: 20
+                        height: 20
+                        source: row.modelData.icon
+                        iconColor: Tokens.text
+                        opacity: row.modelData.enabled ? 1 : 0.5
+                    }
+                    Text {
+                        id: rowTitle
+
+                        x: rowIcon.width + Tokens.padMedium
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, aliasField.x - x - Tokens.padMedium - (chevron.visible ? chevron.width : 0))
                         text: row.modelData.title
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: row.modelData.enabled ? Tokens.text : Tokens.muted
                         font.pointSize: Tokens.textBody
+                    }
+                    IconButton {
+                        id: chevron
+
+                        visible: row.options !== undefined
+                        anchors.left: rowTitle.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 24
+                        height: 24
+                        label: qsTr("Options of %1").arg(row.modelData.title)
+                        onActivated: table.open = table.open === row.modelData.id ? "" : row.modelData.id
+
+                        Icon {
+                            anchors.centerIn: parent
+                            width: 12
+                            height: 12
+                            rotation: table.open === row.modelData.id ? 90 : 0
+                            name: "chevron"
+                            color: Tokens.muted
+                        }
                     }
                     TextArea {
                         id: aliasField
@@ -106,7 +149,7 @@ Card {
                         anchors.verticalCenter: parent.verticalCenter
                         implicitWidth: table.aliasWidth
                         singleLine: true
-                        label: qsTr("Add name")
+                        label: qsTr("Add alias")
                         color: rowHover.hovered || editing ? Tokens.canvas : "transparent"
                         border.color: editing ? Tokens.focus : (rowHover.hovered ? Tokens.border : "transparent")
                         text: row.modelData.alias
@@ -151,7 +194,7 @@ Card {
                             onActivated: table.use(row.modelData.id, "")
                         }
                     }
-                    Toggle {
+                    CheckBox {
                         // Without this one there is no way back to the settings.
                         visible: row.modelData.id !== "app.settings"
                         anchors.right: parent.right
@@ -162,6 +205,14 @@ Card {
                             table.backend.palette.setCommandEnabled(row.modelData.id, value);
                         }
                     }
+                }
+                Loader {
+                    active: row.options !== undefined && table.open === row.modelData.id
+                    x: rowIcon.width + Tokens.padMedium
+                    width: parent.width - x
+                    sourceComponent: row.options ?? null
+                    onLoaded: if ("commandId" in item)
+                        item.commandId = row.modelData.id
                 }
                 Text {
                     visible: text !== ""

@@ -51,6 +51,16 @@ QString ownProgram() {
     return image.isEmpty() ? QCoreApplication::applicationFilePath() : image;
 }
 
+// The settings may name websites that no AI may read.
+bool isPrivate(const QString& address) {
+    return core::isOnSite(address, core::websitesIn(preferences::browserPrivateSites()));
+}
+
+QString privateText() {
+    return BrowserLink::tr("This website is on your list of those that the AI may not read, in "
+                           "Settings, Browser.");
+}
+
 } // namespace
 
 BrowserLink::BrowserLink(QObject* parent) : QObject(parent) {
@@ -170,7 +180,11 @@ bool BrowserLink::take(int link, const core::BrowserMessage& message) {
     case Type::Page:
         if (message.request == 0) {
             if (m_asks && preferences::browserPages()) {
-                emit pageGiven(message.page);
+                if (isPrivate(message.page.url)) {
+                    launch::notify(tr("Daylayer did not read this page"), privateText());
+                } else {
+                    emit pageGiven(message.page);
+                }
             }
             return true;
         }
@@ -232,6 +246,23 @@ void BrowserLink::greet(int link) {
     send(link, {{u"type"_s, u"welcome"_s},
                 {u"protocol"_s, core::kBrowserProtocol},
                 {u"asks"_s, m_asks && preferences::browserPages()}});
+}
+
+void BrowserLink::test() {
+    if (!isLinked()) {
+        emit tested(false, hasOld() ? tr("The extension in the browser does not fit this "
+                                         "Daylayer. Load it again.")
+                                    : tr("No browser is connected. Is one open, with the "
+                                         "extension loaded?"));
+        return;
+    }
+    tabs(true, [this](const QList<Tab>& front) {
+        if (front.isEmpty()) {
+            emit tested(false, tr("The browser did not answer, or no tab is open in it."));
+        } else {
+            emit tested(true, tr("%1 answered.").arg(front.constFirst().browser));
+        }
+    });
 }
 
 bool BrowserLink::isLinked() const {
@@ -311,9 +342,18 @@ void BrowserLink::read(const Tab& tab, const PageDone& done) {
         done({}, tr("Pages for the AI are off in Settings, Browser."));
         return;
     }
+    if (isPrivate(tab.tab.url)) {
+        done({}, privateText()); // Without asking the browser for its text.
+        return;
+    }
     request(tab.link, {{u"type"_s, u"read"_s}, {u"tab"_s, tab.tab.id}},
             [done](const std::optional<core::BrowserMessage>& message) {
                 const core::BrowserPage page = message ? message->page : core::BrowserPage();
+                // The tab may have gone to another address meanwhile.
+                if (isPrivate(page.url)) {
+                    done({}, privateText());
+                    return;
+                }
                 QString problem = problemText(message);
                 if (problem.isEmpty() && page.text.trimmed().isEmpty()) {
                     problem = tr("This page has no text that can be read.");

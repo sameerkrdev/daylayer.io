@@ -5,7 +5,7 @@ icon: box-archive
 
 # Back up and restore
 
-Open **Settings**, then **Backup**, or search for **Back up or restore** in the palette.
+Open **Settings**, **Advanced**, **Backup**, or search for **Back up or restore** in the palette.
 
 ## Make a backup
 
@@ -14,7 +14,7 @@ Tick what goes in and press **Save to Downloads**. You get one file that only yo
 | Part | What is in it |
 |---|---|
 | Settings | Everything in the settings window |
-| Short names, Keys, Favourites and groups | What you set for commands, with hidden commands and fallback scripts |
+| Aliases, Keys, Favourites and groups | What you set for commands, with hidden commands and fallback scripts |
 | Snippets, Quick links, Themes | Yours |
 | List of scripts | Their names only. Copy the scripts folder yourself |
 | Clipboard history (private) | Texts and file paths, not pictures. Off until you tick it |
@@ -36,7 +36,7 @@ Before it changes anything, Daylayer saves the present state in `~/.local/share/
 
 ## Back up by itself
 
-Choose **Daily** or **Weekly**, a folder and how many to keep. These backups leave out the private parts, and they are not locked. Daylayer must be running when one is due; otherwise it makes one the next time it runs.
+Choose **Daily**, **Weekly** or **Monthly**, a folder and how many to keep. These backups leave out the private parts, and they are not locked. Daylayer must be running when one is due; otherwise it makes one the next time it runs.
 
 ## The same settings on two computers
 

@@ -32,7 +32,6 @@ Card {
         spacing: Tokens.padMedium
 
         SettingRow {
-            icon: card.entry.developing ? "code" : "grid"
             title: card.entry.name + (card.entry.version ? " " + card.entry.version : "")
             description: card.entry.problem || card.entry.withdrawn || card.entry.description
 

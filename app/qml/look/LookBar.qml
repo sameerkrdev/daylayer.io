@@ -23,7 +23,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: "daylayer.bar/opacity"
-                icon: "fill"
                 title: qsTr("Opacity")
                 description: page.backend.values["daylayer.bar/blur"] ? qsTr("With blur, the tint on the Blur page counts instead.") : qsTr("At 100 % it stays as the theme has it.")
                 stepSize: 5
@@ -50,7 +49,6 @@ Column {
                 backend: page.backend
                 key: "daylayer.bar/height"
                 kind: "number"
-                icon: "vertical"
                 title: qsTr("Height")
                 options: [
                     {
@@ -103,7 +101,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: "daylayer.bar/clock"
-                icon: "move"
                 title: qsTr("Place")
                 options: [
                     {
@@ -123,7 +120,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "clock-format"
-                icon: "timer"
                 title: qsTr("Hours")
                 options: [
                     {

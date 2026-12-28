@@ -182,6 +182,15 @@ QStringList websitesIn(const QString& lines) {
     return result;
 }
 
+bool isOnSite(const QString& address, const QStringList& sites) {
+    QString host = QString::fromLatin1(QUrl::toAce(QUrl(address).host())).toLower();
+    while (host.endsWith(u'.')) {
+        host.chop(1); // "example.com." is the same site.
+    }
+    return std::ranges::any_of(
+        sites, [&host](const QString& site) { return host == site || host.endsWith(u'.' + site); });
+}
+
 QJsonObject focusMessage(const QString& mode, const QStringList& sites, const QStringList& paused,
                          const QString& goal, int pause) {
     QStringList listed = sites;

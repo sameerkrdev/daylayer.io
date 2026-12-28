@@ -22,7 +22,7 @@ struct FileHit {
     bool folder = false;
 };
 
-// Finds files and folders by name, hidden ones too unless turned off, in the home folder, on
+// Finds files and folders by name, hidden ones too if turned on, in the home folder, on
 // mounted drives and in folders the user adds, or on the whole computer. The names are read when
 // the first search asks for them and kept in memory only, for as long as the palette is in use.
 // Links to folders, the folders that the user leaves out in Settings and what ignore files name
@@ -44,6 +44,8 @@ public:
     // ~/.config/daylayer/ignore, lines as in .gitignore for the whole computer; "~/" is the home
     // folder.
     [[nodiscard]] static QString ignoreFile();
+    // What "Leave out system and build files" leaves out.
+    [[nodiscard]] static const QStringList& usuallyLeftOut();
 
 signals:
     void found();

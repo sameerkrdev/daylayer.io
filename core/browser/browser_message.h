@@ -78,6 +78,10 @@ private:
 // case, in the letters of the network, without "www.".
 [[nodiscard]] QStringList websitesIn(const QString& lines);
 
+// Whether `address` is on one of `sites`, as websitesIn() gives them, or on a part of one:
+// "youtube.com" also stands for "m.youtube.com".
+[[nodiscard]] bool isOnSite(const QString& address, const QStringList& sites);
+
 // The message that tells which sites rest: those in `sites` with the mode "block", all others with
 // "allow". `paused` ones are free for now. Without a site nothing is blocked, in both modes.
 // `pause` is how many minutes a site may be opened for, 0 for never.

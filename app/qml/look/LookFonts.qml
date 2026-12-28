@@ -61,7 +61,6 @@ Column {
                 font.pointSize: Math.max(4, page.font.size)
             }
             SettingRow {
-                icon: "text"
                 title: page.font.family
                 description: qsTr("Search for another one below.")
 
@@ -151,7 +150,6 @@ Column {
                 backend: page.backend
                 key: page.schema + "text-scaling-factor"
                 kind: "number"
-                icon: "fullscreen"
                 title: qsTr("Size of all text")
                 options: [
                     {
@@ -179,7 +177,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "font-hinting"
-                icon: "text"
                 title: qsTr("Hinting")
                 description: qsTr("Fits letters to the pixels. Less keeps their shape, more is sharper on older screens.")
                 options: [
@@ -204,7 +201,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "font-antialiasing"
-                icon: "text"
                 title: qsTr("Smooth edges")
                 options: [
                     {

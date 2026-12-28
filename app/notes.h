@@ -227,8 +227,6 @@ public:
     Q_INVOKABLE bool pastePicture();
     // Links picture files of this computer; false when none of `urls` is one.
     Q_INVOKABLE bool addPictures(const QList<QUrl>& urls);
-    // Emoji for a word after ":", as [{text, name}] (NOT-072); more of them for a page's icon.
-    Q_INVOKABLE [[nodiscard]] QVariantList emoji(const QString& word, int most = 8);
     Q_INVOKABLE void openFile(const QUrl& url);
     Q_INVOKABLE void showInFolder();
 
@@ -324,7 +322,6 @@ private:
     int m_notesOf = -1;        // The revision they were read for.
     QList<core::NoteStore::Deleted> m_deleted;
     QList<QUrl> m_images;
-    QStringList m_emoji; // Lines of emoji.tsv, once one is asked for.
     QString m_message;
     QVariantMap m_question;
     Answer m_answer;

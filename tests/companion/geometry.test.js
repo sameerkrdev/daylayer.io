@@ -24,13 +24,13 @@ import {
 
 const screen = { x: 0, y: 0, width: 1000, height: 800 };
 const area = { x: 0, y: 30, width: 1000, height: 770 };
-const places = zones => zones.map(zone => zoneRect(zone, area, 0, false));
+const places = zones => zones.map(zone => zoneRect(zone, area, 0, 0));
 
 test("a zone gets half a gap on each inner side", () => {
-    const [a, b] = HALVES.map(zone => zoneRect(zone, area, 10, true));
+    const [a, b] = HALVES.map(zone => zoneRect(zone, area, 10, 10));
     assert.deepEqual(a, { x: 10, y: 40, width: 485, height: 750 });
     assert.equal(b.x - (a.x + a.width), 10);
-    assert.equal(zoneRect([0, 0, 1, 1], area, 10, false).width, 1000);
+    assert.equal(zoneRect([0, 0, 1, 1], area, 10, 0).width, 1000);
 });
 
 test("zones that are joined give the one around them", () => {

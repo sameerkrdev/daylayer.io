@@ -2,6 +2,7 @@
 // The row of small cards above the empty palette (CMD-070 to CMD-077). Each is a PaletteItem of
 // a feature; it is left out while that feature is off.
 #include "core/answers/answers.h"
+#include "core/palette/card_row.h"
 #include "launcher.h"
 #include "palette.h"
 #include "palette_model.h"
@@ -12,11 +13,15 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
+#include <QFileInfo>
+#include <QHash>
 #include <QSet>
+#include <QUrl>
 
 #include <algorithm>
 #include <chrono>
 #include <memory>
+#include <tuple>
 
 namespace daylayer::app {
 
@@ -37,47 +42,132 @@ bool isPlaying(const QVariantMap& player) {
 
 } // namespace
 
+// Nothing for a card that is unknown or whose feature is off.
+std::optional<PaletteItem> Launcher::cardOf(const QString& id) {
+    if (id == u"next" && preferences::extensionOn(u"calendar"_s)) {
+        return nextEventCard();
+    }
+    if (id == u"schedule" && preferences::extensionOn(u"calendar"_s)) {
+        return scheduleCard();
+    }
+    if (id == u"notes" && preferences::extensionOn(u"notes"_s)) {
+        return notesCard();
+    }
+    if (id == u"media" && preferences::extensionOn(u"systemCommands"_s)) {
+        return mediaCard();
+    }
+    if (id == u"focus" && preferences::extensionOn(u"focus"_s)) {
+        return focusCard();
+    }
+    if (id == u"reminders" && preferences::extensionOn(u"everyday"_s)) {
+        return reminderCard();
+    }
+    if (id == u"weather" && preferences::extensionOn(u"web"_s)) {
+        return weatherCard();
+    }
+    if (id == u"clock" && preferences::extensionOn(u"calculator"_s)) {
+        return clockCard();
+    }
+    if (id.startsWith(u"ext:") && preferences::extensionOn(u"extensions"_s)) {
+        return m_installed.card(id);
+    }
+    return std::nullopt;
+}
+
 QList<PaletteItem> Launcher::widgets() {
     QList<PaletteItem> result;
-    if (!preferences::extensionOn(u"widgets"_s)) {
+    if (!preferences::extensionOn(u"widgets"_s) || cardSetting("widgetsShown") == u"false") {
         return result;
     }
-    const QStringList chosen = preferences::widgets().split(u' ', Qt::SkipEmptyParts);
+    // A card with nothing to tell keeps its place, so that the others do not jump.
+    static const QHash<QString, std::tuple<const char*, const char*, QString>> kEmpty{
+        {u"next"_s, {"Nothing more today", "Next event", u"calendar"_s}},
+        {u"schedule"_s, {"Nothing more today", "My schedule", u"calendar"_s}},
+        {u"notes"_s, {"No notes yet", "Notes", u"note"_s}},
+        {u"media"_s, {"Nothing is playing", "Music and video", u"sound"_s}},
+        {u"reminders"_s, {"No reminders", "Timers and reminders", u"bell"_s}}};
+    const QStringList chosen = cardSetting("widgets").split(u' ', Qt::SkipEmptyParts);
     for (const QString& id : chosen) {
-        PaletteItem card;
-        if (id == u"next" && preferences::extensionOn(u"calendar"_s)) {
-            card = nextEventCard();
-        } else if (id == u"schedule" && preferences::extensionOn(u"calendar"_s)) {
-            card = scheduleCard();
-        } else if (id == u"notes" && preferences::extensionOn(u"notes"_s)) {
-            card = notesCard();
-        } else if (id == u"media" && preferences::extensionOn(u"systemCommands"_s)) {
-            card = mediaCard();
-        } else if (id == u"focus" && preferences::extensionOn(u"focus"_s)) {
-            card = focusCard();
-        } else if (id == u"reminders" && preferences::extensionOn(u"everyday"_s)) {
-            card = reminderCard();
-        } else if (id == u"weather" && preferences::extensionOn(u"web"_s)) {
-            card = weatherCard();
-        } else if (id == u"clock" && preferences::extensionOn(u"calculator"_s)) {
-            card = clockCard();
-        } else if (id.startsWith(u"ext:") && preferences::extensionOn(u"extensions"_s)) {
-            card = m_installed.card(id);
-        } else {
+        const std::optional<PaletteItem> own = cardOf(id);
+        if (!own) {
             continue;
         }
+        PaletteItem card = *own;
         if (card.title.isEmpty()) {
-            continue; // Nothing to show, or its extension is gone.
+            if (!kEmpty.contains(id)) {
+                continue; // Its extension is gone.
+            }
+            const auto& [title, subtitle, icon] = *kEmpty.constFind(id);
+            card = item({}, tr(title), u"icon:"_s + icon, {});
+            card.subtitle = tr(subtitle);
         }
         card.id = id;
-        card.actions << PaletteAction{
-            .title = tr("Choose and order the cards..."), .icon = u"sliders"_s, .run = [this] {
-                m_model.runById(u"app.widgets"_s);
-                return QString();
-            }};
+        const QList<PaletteAction> all = cardActions(id);
+        if (card.actions.isEmpty()) { // Enter is not to change its size.
+            card.actions << all.constLast();
+        }
+        card.actions << all;
         result << card;
     }
     return result.first(std::min(result.size(), kMostWidgets));
+}
+
+QString Launcher::cardSetting(const char* name) const {
+    return m_preferences == nullptr ? QString() : m_preferences->property(name).toString();
+}
+
+QList<PaletteAction> Launcher::cardActions(const QString& id) {
+    const auto change = [this](const QString& title, const QString& icon, const QString& keys,
+                               const QString& name, const std::function<QString()>& value) {
+        return PaletteAction{.title = title,
+                             .icon = icon,
+                             .run =
+                                 [this, name, value] {
+                                     setPreference(name, value());
+                                     m_model.refreshWidgets();
+                                     return QString();
+                                 },
+                             .after = After::Stay,
+                             .keys = keys,
+                             .section = tr("Card")};
+    };
+    const auto sized = [this, id](int step) {
+        return
+            [this, id, step] { return core::withCardSize(cardSetting("widgetSizes"), id, step); };
+    };
+    const auto moved = [this, id](int step) {
+        return [this, id, step] {
+            QStringList shown;
+            const QVariantList cards = m_model.widgets();
+            for (const QVariant& card : cards) {
+                shown << card.toMap().value(u"id"_s).toString();
+            }
+            return core::withCardMoved(cardSetting("widgets").split(u' ', Qt::SkipEmptyParts),
+                                       shown, id, step)
+                .join(u' ');
+        };
+    };
+    const QString sizes = u"widgetSizes"_s;
+    const QString cards = u"widgets"_s;
+    return {change(tr("Larger"), u"plus"_s, u"Ctrl+="_s, sizes, sized(1)),
+            change(tr("Smaller"), u"minus"_s, u"Ctrl+-"_s, sizes, sized(-1)),
+            change(tr("Move to the left"), u"back"_s, u"Ctrl+Alt+Left"_s, cards, moved(-1)),
+            change(tr("Move to the right"), u"chevron"_s, u"Ctrl+Alt+Right"_s, cards, moved(1)),
+            change(tr("Remove the card"), u"close"_s, u"Ctrl+D"_s, cards,
+                   [this, id] {
+                       QStringList left = cardSetting("widgets").split(u' ', Qt::SkipEmptyParts);
+                       left.removeAll(id);
+                       return left.join(u' ');
+                   }),
+            {.title = tr("Manage the cards..."),
+             .icon = u"sliders"_s,
+             .run =
+                 [this] {
+                     m_model.runById(u"app.widgets"_s);
+                     return QString();
+                 },
+             .keys = u"Ctrl+Shift+,"_s,
+             .section = tr("Card")}};
 }
 
 PaletteAction Launcher::openPageAction(const QString& title, const QString& page) {
@@ -151,6 +241,13 @@ PaletteItem Launcher::mediaCard() {
         return {};
     }
     PaletteItem card = sources::player(m_player.first, m_player.second);
+    // The cover, where the player saved it on this computer; one from the web is not fetched.
+    const QUrl cover(qdbus_cast<QVariantMap>(m_player.second.value(u"Metadata"_s))
+                         .value(u"mpris:artUrl"_s)
+                         .toString());
+    if (cover.isLocalFile() && QFileInfo(cover.toLocalFile()).isFile()) {
+        card.file = cover.toLocalFile();
+    }
     // The card shows what Enter does.
     card.icon = isPlaying(m_player.second) ? u"icon:pause"_s : u"icon:play"_s;
     if (card.subtitle.isEmpty()) {
@@ -213,8 +310,11 @@ PaletteItem Launcher::weatherCard() {
     }
     const QStringList now = m_lookup.weatherNow(place);
     if (!now.isEmpty()) {
-        card.title = now.constFirst();
-        card.subtitle = now.size() > 1 ? place + u" · "_s + now.at(1) : place;
+        // "21°C, light rain": the temperature is the large part.
+        card.title = now.constFirst().section(u',', 0, 0);
+        QStringList rest{place, now.constFirst().section(u',', 1).trimmed(), now.value(1)};
+        rest.removeAll(QString());
+        card.subtitle = rest.join(u" · ");
     }
     card.actions << PaletteAction{.title = tr("Show the next days"),
                                   .icon = u"weather"_s,

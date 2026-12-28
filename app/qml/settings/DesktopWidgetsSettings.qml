@@ -45,7 +45,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "info"
             title: qsTr("Nothing is on the desktop yet")
             description: page.desk.missing
         }
@@ -62,7 +61,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "mouse"
                 title: qsTr("Edit on the desktop")
                 description: qsTr("Shows the widgets above your windows, with a gallery to drag new ones from. Escape ends it.")
 
@@ -73,7 +71,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "layers"
                 title: qsTr("Lock the widgets")
                 description: qsTr("They cannot be moved, resized or removed by accident. You can still use them.")
 
@@ -84,7 +81,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "image"
                 title: qsTr("Hide all widgets")
                 description: qsTr("They keep their places and texts.")
 
@@ -158,7 +154,6 @@ Column {
                 spacing: Tokens.padMedium
 
                 SettingRow {
-                    icon: card.widget.icon
                     title: card.widget.name
                     description: card.widget.title
 

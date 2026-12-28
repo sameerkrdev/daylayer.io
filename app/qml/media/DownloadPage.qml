@@ -199,7 +199,6 @@ Column {
             }
             SettingRow {
                 visible: root.found.subtitles === true && root.kind === "videos"
-                icon: "text"
                 title: qsTr("Subtitles as well")
                 description: qsTr("As an SRT file beside the video.")
 

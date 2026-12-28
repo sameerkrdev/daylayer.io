@@ -23,7 +23,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "search"
                 title: qsTr("Shake the mouse to find it")
                 description: qsTr("Move it there and back quickly. The screen goes dark but for a light on the pointer.")
 
@@ -34,7 +33,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "marker"
                 title: qsTr("Ring around the pointer")
                 description: qsTr("It goes along and shows each click, for presentations and recordings.")
 
@@ -45,7 +43,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "plus"
                 title: qsTr("Lines through the pointer")
                 description: qsTr("Across the whole screen, to line things up or to see the pointer better.")
 
@@ -55,13 +52,12 @@ Column {
                     onToggled: value => Preferences.mouseLines = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "sliders"
                 title: qsTr("Size")
                 description: qsTr("Of the light, the ring and the lines.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Size")
                     options: [
                         {
                             value: "75",
@@ -81,11 +77,11 @@ Column {
                 }
             }
             SettingRow {
-                icon: "accent"
                 title: qsTr("Colour")
                 description: qsTr("Of the ring and the lines.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Colour")
                     options: [
                         {
                             value: "",
@@ -110,10 +106,10 @@ Column {
             }
             SettingRow {
                 visible: Preferences.mouseShake
-                icon: "mouse"
                 title: qsTr("How hard to shake")
 
-                Segmented {
+                PickList {
+                    title: qsTr("How hard to shake")
                     options: [
                         {
                             value: "easy",

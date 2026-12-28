@@ -24,6 +24,7 @@ Column {
     property bool marked: false // Found by a search.
     property bool summarising: false
     property bool open: false // All of a long message of the user's shows.
+    property bool openSteps: false
     readonly property bool mine: role === "user"
     readonly property var blocks: mine || text === "" ? [] : backend.blocks(text, Tokens.focus)
     signal editWanted
@@ -71,7 +72,7 @@ Column {
             Text {
                 id: question
 
-                width: Math.min(implicitWidth, message.width * 0.8)
+                width: Math.min(implicitWidth, message.width * 0.65)
                 text: message.mine ? message.text : ""
                 textFormat: Text.PlainText
                 wrapMode: Text.Wrap
@@ -86,6 +87,64 @@ Column {
                 color: "transparent"
                 activeFocusOnTab: !message.compact
                 onClicked: message.open = !message.open
+            }
+        }
+    }
+
+    // What tools did, a line each; more than three wait behind their number.
+    Column {
+        id: stepList
+
+        readonly property bool folds: message.steps.length > 3 && !message.busy
+
+        visible: message.steps.length > 0
+        width: parent.width
+        spacing: Tokens.space
+        Accessible.role: Accessible.StaticText
+        Accessible.name: qsTr("Tools used: %1").arg(message.steps.join(", "))
+
+        TextButton {
+            visible: stepList.folds
+            text: message.openSteps ? qsTr("Hide the steps") : qsTr("Used tools (%1)").arg(message.steps.length)
+            activeFocusOnTab: !message.compact
+            onClicked: message.openSteps = !message.openSteps
+        }
+        Repeater {
+            model: stepList.folds && !message.openSteps ? [] : message.steps
+
+            Row {
+                id: stepRow
+
+                required property string modelData
+
+                spacing: Tokens.padSmall
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 20
+                    height: 20
+                    radius: 5
+                    color: Tokens.elevated
+
+                    Icon {
+                        anchors.centerIn: parent
+                        width: 13
+                        height: 13
+                        name: "grid"
+                        color: Tokens.muted
+                    }
+                }
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, stepList.width - 20 - stepRow.spacing)
+                    text: stepRow.modelData
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    maximumLineCount: message.openSteps ? 6 : 1
+                    wrapMode: message.openSteps ? Text.Wrap : Text.NoWrap
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textHint
+                }
             }
         }
     }
@@ -211,17 +270,6 @@ Column {
         }
     }
 
-    Text {
-        visible: message.steps.length > 0
-        width: parent.width
-        text: message.steps.map(step => "•  " + step).join("\n")
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        color: Tokens.muted
-        font.pointSize: Tokens.textHint
-        Accessible.role: Accessible.StaticText
-        Accessible.name: qsTr("Tools used: %1").arg(message.steps.join(", "))
-    }
     Text {
         visible: message.busy && message.text === ""
         width: parent.width

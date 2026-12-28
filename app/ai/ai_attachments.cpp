@@ -93,6 +93,12 @@ QString attachmentIcon(const QString& kind) {
     return u"text"_s;
 }
 
+QString attachmentPicture(const QByteArray& picture) {
+    return picture.isEmpty() ? QString()
+                             : u"data:"_s + core::pictureType(picture) + u";base64,"_s +
+                                   QString::fromLatin1(picture.toBase64());
+}
+
 QVariantList Ai::attached(const QString& id) const {
     const auto choice = choose(modelOf(m_chats.value(id)));
     const bool sees = choice && infoOf(*choice).sees.value_or(false);
@@ -116,6 +122,7 @@ QVariantList Ai::attached(const QString& id) const {
         result.append(QVariantMap{{u"title"_s, draft.item.title},
                                   {u"icon"_s, attachmentIcon(draft.item.kind)},
                                   {u"details"_s, details},
+                                  {u"picture"_s, attachmentPicture(draft.item.picture)},
                                   {u"text"_s, sees && !draft.item.picture.isEmpty()
                                                   ? QString()
                                                   : draft.item.text.left(kShownText)}});

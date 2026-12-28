@@ -59,6 +59,10 @@ struct Apps {
 
 // Lock, sleep, sound, appearance and so on, where the desktop has them.
 [[nodiscard]] QList<PaletteItem> systemCommands();
+// Whether the state behind a "Toggle ..." command is on, such as "Dark" or "Off"; `done` is not
+// called for another command, or when it cannot be read.
+void readState(const QString& id, QObject* context,
+               const std::function<void(const QString& state)>& done);
 // Mounted removable drives, to eject (SYS-034).
 [[nodiscard]] QList<PaletteItem> drives();
 // Sets the speaker's volume, 0 to 100 (SYS-030).

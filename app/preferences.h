@@ -89,12 +89,16 @@ inline bool filesDrives() {
     return value("filesDrives", true).toBool();
 }
 inline bool filesHidden() {
-    return value("filesHidden", true).toBool();
+    return value("filesHidden", false).toBool();
 }
 // How a folder being browsed is sorted: "name", or "modified" or "created" (newest first).
 // Folders come first.
 inline QString filesSort() {
     return value("filesSort", QStringLiteral("name")).toString();
+}
+// Whether the page Search files looks into documents too, in GNOME's index.
+inline bool filesInside() {
+    return value("filesInside", false).toBool();
 }
 // The folders in a setting that has one per line: full paths, or ones that start with ~/. Those
 // that are not there are left out.
@@ -127,7 +131,8 @@ inline QString paletteMatching() {
 inline QString suggestionsDismissed() {
     return value("suggestionsDismissed", QString()).toString();
 }
-// Backups on a schedule (CMD-082): "off", "daily" or "weekly", where, and how many to keep.
+// Backups on a schedule (CMD-082): "off", "daily", "weekly" or "monthly", where, and how many to
+// keep.
 inline QString backupEvery() {
     return value("backupEvery", QStringLiteral("off")).toString();
 }
@@ -161,6 +166,10 @@ inline QString browserSiteMode() {
 }
 inline QString browserSites() {
     return value("browserSites", QString()).toString();
+}
+// Websites that no AI may read, one per line.
+inline QString browserPrivateSites() {
+    return value("browserPrivateSites", QString()).toString();
 }
 inline bool paletteBookmarks() {
     return value("paletteBookmarks", false).toBool();
@@ -206,6 +215,26 @@ inline void splitEveryday() {
         }
     }
 }
+// Until 2026-12-28 translation was part of the feature "web": it stays on for those who had it.
+inline void splitTranslate() {
+    QSettings settings;
+    const QString path = QStringLiteral("preferences/translateEnabled");
+    if (!settings.contains(path)) {
+        settings.setValue(path, extensionOn(QStringLiteral("web")));
+    }
+}
+// Until 2026-12-28 snippets were part of the feature "emoji" and quick links of "web": they stay on
+// for those who had these.
+inline void splitSnippets() {
+    QSettings settings;
+    for (const auto& [feature, was] : {std::pair("snippets", "emoji"), std::pair("links", "web")}) {
+        const QString path =
+            QStringLiteral("preferences/%1Enabled").arg(QLatin1StringView(feature));
+        if (!settings.contains(path)) {
+            settings.setValue(path, extensionOn(QLatin1StringView(was)));
+        }
+    }
+}
 // Whether the clipboard history is saved, to be there after a restart.
 inline bool clipboardKeep() {
     return value("clipboardKeep", false).toBool();
@@ -239,6 +268,10 @@ inline QString calendarFiles() {
 inline int calendarBefore() {
     return value("calendarBefore", 10).toInt();
 }
+// Minutes after its start that it stays there.
+inline int calendarAfter() {
+    return value("calendarAfter", 10).toInt();
+}
 // Minutes before its start that a notification comes; 0 for none.
 inline int calendarRemind() {
     return value("calendarRemind", 0).toInt();
@@ -246,6 +279,10 @@ inline int calendarRemind() {
 // The next meeting in GNOME's top bar (NOT-081), and whether its title is there too.
 inline bool calendarInBar() {
     return value("calendarInBar", false).toBool();
+}
+// From how many minutes before its start.
+inline int calendarBarBefore() {
+    return value("calendarBarBefore", 480).toInt();
 }
 inline bool calendarInBarTitle() {
     return value("calendarInBarTitle", true).toBool();
@@ -263,6 +300,13 @@ inline bool calendarOnlyCalls() {
 inline QString widgets() {
     return value("widgets", QStringLiteral("next media focus")).toString();
 }
+inline bool widgetsShown() {
+    return value("widgetsShown", true).toBool();
+}
+// "media:2 next:1", how wide a card is beside the others; 1 for one that is not named.
+inline QString widgetSizes() {
+    return value("widgetSizes", QString()).toString();
+}
 inline QString widgetWeatherPlace() {
     return value("widgetWeatherPlace", QString()).toString();
 }
@@ -271,7 +315,27 @@ inline QString widgetClockPlace() {
 }
 // Whether a clip that is used goes to the top, as if it was copied again (CLP-066).
 inline bool clipboardToTop() {
-    return value("clipboardToTop", false).toBool();
+    return value("clipboardToTop", true).toBool();
+}
+// Clips go into the app without their formatting.
+inline bool clipboardPlain() {
+    return value("clipboardPlain", false).toBool();
+}
+// Pasting clips one after another (ADR 0046) starts anew after so long without it.
+inline int sequenceSeconds() {
+    return value("sequenceSeconds", 60).toInt();
+}
+// And each text brings a new line.
+inline bool sequenceNewLine() {
+    return value("sequenceNewLine", true).toBool();
+}
+// What Enter does with an emoji: "paste" or "copy".
+inline QString emojiPrimary() {
+    return value("emojiPrimary", QStringLiteral("paste")).toString();
+}
+// A quick link with something to fill in takes the selected text, or the copied one.
+inline bool linkSelection() {
+    return value("linkSelection", true).toBool();
 }
 // What Enter does with a snippet: "paste" or "copy" (CLP-067).
 inline QString snippetPrimary() {
@@ -285,8 +349,31 @@ inline int windowsGap() {
 inline bool windowsCycleHalves() {
     return value("windowsCycleHalves", true).toBool();
 }
-inline bool windowsGapEdges() {
-    return value("windowsGapEdges", true).toBool();
+// Pixels at the screen's edges. Before 2026-12-28 there was only a switch for the same gap.
+inline int windowsScreenGap() {
+    const int own = value("windowsScreenGap", -1).toInt();
+    if (own >= 0) {
+        return own;
+    }
+    return value("windowsGapEdges", true).toBool() ? windowsGap() : 0;
+}
+// "none", "sizes" or "screens": what a half does when the window fills it already.
+inline QString windowsCycling() {
+    QString chosen = value("windowsCycling", QString()).toString();
+    if (!chosen.isEmpty()) {
+        return chosen;
+    }
+    return windowsCycleHalves() ? QStringLiteral("sizes") : QStringLiteral("none");
+}
+// Whether quitting all apps asks first, and the apps it leaves open, one per line.
+inline bool quitAsks() {
+    return value("quitAsks", true).toBool();
+}
+inline QString quitLeaves() {
+    return value("quitLeaves", QString()).toString();
+}
+inline bool trashAsks() {
+    return value("trashAsks", true).toBool();
 }
 // Apps that a focus session quits and does not start, one name or .desktop file per line
 // (SYS-036).
@@ -397,6 +484,14 @@ inline QString paletteAssistant() {
 inline QString aiModelFor(const char* key) {
     return value(key, QString()).toString();
 }
+// Whether a notification says that a chat has its answer, while nobody looks at it.
+inline bool aiNotify() {
+    return value("aiNotify", true).toBool();
+}
+// Whether the screen stays on while a chat waits for its answer.
+inline bool aiStayAwake() {
+    return value("aiStayAwake", true).toBool();
+}
 // Whether the chat window stays over the others.
 inline bool aiOnTop() {
     return value("aiOnTop", false).toBool();
@@ -479,11 +574,17 @@ inline QString dictationStyles() {
     return value("dictationStyles", QString()).toString();
 }
 inline bool dictationPauseMedia() {
-    return value("dictationPauseMedia", false).toBool();
+    return value("dictationPauseMedia", true).toBool();
 }
-// Turns it down instead (AI-201).
+// Turns it down instead (AI-201). It goes before the other, which is on by default since
+// 2026-12-28.
 inline bool dictationLowerMedia() {
     return value("dictationLowerMedia", false).toBool();
+}
+// The keys that finish and cancel while it listens (ADR 0045): "enter" (Enter and Esc), "control"
+// (Ctrl with them) or "none".
+inline QString dictationKeys() {
+    return value("dictationKeys", QStringLiteral("enter")).toString();
 }
 inline bool dictationSounds() {
     return value("dictationSounds", false).toBool();
@@ -515,12 +616,16 @@ inline bool webIcons() {
 inline bool webPreviews() {
     return value("webPreviews", false).toBool();
 }
-// The languages translations go from and to when none is named (ISO 639-1 codes).
+// The languages translations go from and to when none is named (ISO 639-1 codes); "auto" guesses.
 inline QString translateFrom() {
-    return value("translateFrom", QStringLiteral("en")).toString();
+    return value("translateFrom", QStringLiteral("auto")).toString();
 }
 inline QString translateTo() {
     return value("translateTo", QStringLiteral("de")).toString();
+}
+// Whether the window Translate opens with the selected text.
+inline bool translateSelection() {
+    return value("translateSelection", true).toBool();
 }
 // Empty means the default folder.
 inline QString screenshotFolder() {

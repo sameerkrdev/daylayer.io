@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A look at a result: a picture, or the start of a text, with a line of details. `info` comes
-// from C++ (launcher/preview.h): {title, image, text, details, metadata, large, full, link}. Full ones
+// from C++ (launcher/preview.h): {title, image, text, color, details, metadata, large, full, link}. Full ones
 // are to read and scroll. Large ones fill the space with big letters or a picture with sharp
 // edges, such as a QR code. `metadata`, [{label, value}], shows as Raycast's Information rows.
 pragma ComponentBehavior: Bound
@@ -51,6 +51,7 @@ Rectangle {
         x: Tokens.padLarge
         y: Tokens.padMedium
         width: parent.width - 2 * x
+        visible: text !== ""
         text: root.page.title || root.info.title || ""
         textFormat: Text.PlainText
         elide: Text.ElideMiddle
@@ -61,7 +62,7 @@ Rectangle {
     Item {
         id: middle
 
-        anchors.top: titleText.bottom
+        anchors.top: titleText.visible ? titleText.bottom : parent.top
         anchors.bottom: root.metadata.length > 0 && !root.covers ? facts.top : detailsText.top
         anchors.margins: Tokens.padMedium
         x: Tokens.padLarge
@@ -112,9 +113,20 @@ Rectangle {
                 font.pointSize: Tokens.textBody
             }
         }
+        Rectangle {
+            id: swatch
+
+            visible: !root.covers && (root.info.color ?? "") !== ""
+            width: parent.width
+            height: visible ? Math.min(140, parent.height * 0.6) : 0
+            radius: Tokens.radiusControl
+            color: visible ? root.info.color : "transparent"
+            border.color: Tokens.border
+        }
         Text {
             visible: !root.covers && !root.page.image
             anchors.fill: parent
+            anchors.topMargin: swatch.visible ? swatch.height + Tokens.padMedium : 0
             text: root.covers ? "" : root.info.text || ""
             textFormat: Text.PlainText
             color: Tokens.text
@@ -124,8 +136,9 @@ Rectangle {
             font.pointSize: Tokens.textHint
         }
     }
-    // Information: one row per fact, the label on the left and the value on the right.
-    Column {
+    // Information: one row per fact, the label on the left and the value on the right. It scrolls
+    // when there are more than fit under the preview.
+    Flickable {
         id: facts
 
         visible: root.metadata.length > 0 && !root.covers
@@ -133,54 +146,64 @@ Rectangle {
         anchors.bottomMargin: Tokens.padSmall
         x: Tokens.padLarge
         width: parent.width - 2 * x
+        height: Math.min(contentHeight, root.height * 0.45)
+        contentHeight: factColumn.height
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
-        Text {
+        Column {
+            id: factColumn
+
             width: parent.width
-            bottomPadding: Tokens.space
-            text: qsTr("Information")
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-            font.weight: Font.Medium
-        }
-        Repeater {
-            model: facts.visible ? root.metadata : []
 
-            Item {
-                id: fact
+            Text {
+                width: parent.width
+                bottomPadding: Tokens.space
+                text: qsTr("Information")
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+                font.weight: Font.Medium
+            }
+            Repeater {
+                model: facts.visible ? root.metadata : []
 
-                required property int index
-                required property var modelData
+                Item {
+                    id: fact
 
-                width: facts.width
-                height: 28
+                    required property int index
+                    required property var modelData
 
-                Rectangle {
-                    visible: fact.index % 2 === 0
-                    anchors.fill: parent
-                    anchors.leftMargin: -Tokens.padSmall
-                    anchors.rightMargin: -Tokens.padSmall
-                    radius: 6
-                    color: Tokens.elevated
-                }
-                Text {
-                    id: label
+                    width: facts.width
+                    height: 28
 
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: fact.modelData.label
-                    textFormat: Text.PlainText
-                    color: Tokens.muted
-                    font.pointSize: Tokens.textHint
-                }
-                Text {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(implicitWidth, parent.width - label.width - Tokens.padMedium)
-                    text: fact.modelData.value
-                    textFormat: Text.PlainText
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideMiddle
-                    color: Tokens.text
-                    font.pointSize: Tokens.textHint
+                    Rectangle {
+                        visible: fact.index % 2 === 0
+                        anchors.fill: parent
+                        anchors.leftMargin: -Tokens.padSmall
+                        anchors.rightMargin: -Tokens.padSmall
+                        radius: 6
+                        color: Tokens.elevated
+                    }
+                    Text {
+                        id: label
+
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: fact.modelData.label
+                        textFormat: Text.PlainText
+                        color: Tokens.muted
+                        font.pointSize: Tokens.textHint
+                    }
+                    Text {
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, parent.width - label.width - Tokens.padMedium)
+                        text: fact.modelData.value
+                        textFormat: Text.PlainText
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideMiddle
+                        color: Tokens.text
+                        font.pointSize: Tokens.textHint
+                    }
                 }
             }
         }

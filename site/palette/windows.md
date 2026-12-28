@@ -26,6 +26,8 @@ Type `window` for the list. The command works on the window that you used last.
 | Left, middle or right third; left, middle or right two thirds | On a third of a wide screen |
 | First, second, third or last fourth; left or right three fourths | On a column of a wide screen |
 | Six sixths, such as top left sixth | On a 3 × 2 grid |
+| Almost maximise, centre half | Large with a margin; half the width in the middle |
+| Thirds and two thirds by height | At the top, middle or bottom |
 | Centre; reasonable size | In the middle, large or at 60 % |
 | Centre without resizing; move to the left, right, top or bottom edge | There, at the size it has |
 | Larger, smaller | A tenth of the screen more or less |
@@ -37,17 +39,17 @@ Type `window` for the list. The command works on the window that you used last.
 | Always on top, on all workspaces | Where you always see it |
 | Minimise all on this screen, hide all other windows | Out of the way |
 
-Run **Left half** again and the window becomes two thirds wide, then one third, then a half again. The same goes for the other halves. Turn this off, or set a gap around and between windows, in the Windows settings.
+Run **Left half** again and the window becomes two thirds wide, then one third, then a half again. The same goes for the other halves. **Cycling** in the Windows settings chooses this, going on to the next screen, or nothing. The gap between windows and the one at the edges of the screen are set there too.
 
 **Switch to the next workspace** and **Switch to the previous workspace** change the workspace you see.
 
-On a window in **Switch windows**, Ctrl+K moves, tiles, minimises or closes that window without switching to it.
+On a window in **Switch windows**, **Ctrl+M** minimises, **Ctrl+Shift+W** closes, **Ctrl+F** makes it full screen and **Ctrl+H** hides its app. Ctrl+K also moves, tiles, minimises or closes that window without switching to it.
 
 **Next window of the same app** and **Previous window of the same app** go through the windows of the app you are in. **Restart the app in front** asks first.
 
 ## Your own commands
 
-**New window command...** asks for a name and a place. Ctrl+K on a built-in command, **Make my own from this...**, starts from that one.
+**New command** in the Windows settings asks for a name, a size and a place, and shows it in a picture. **New window command...** in the palette takes them as text. Ctrl+K on a built-in command, **Make my own from this...**, starts from that one.
 
 | Type | The window gets |
 |---|---|

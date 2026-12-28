@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/palette/card_row.h"
 #include "core/palette/desktop_entry.h"
 #include "core/palette/fuzzy.h"
 #include "core/palette/palette_store.h"
@@ -109,6 +110,28 @@ private slots:
         QCOMPARE(scriptField(text, "title"), QString("Say rm -rf"));
         QCOMPARE(scriptField(text, "mode"), QString("fullOutput"));
         QCOMPARE(scriptField(text, "argument1"), QString()); // Only an example yet.
+    }
+
+    void readyAliasesGiveWay() {
+        const QTemporaryDir dir;
+        const QString path = dir.filePath("palette.json");
+        const QHash<QString, QString> ready{{"clips", "cb"}, {"shot", "ss"}};
+        PaletteStore store(path);
+        store.setReadyAliases(ready);
+        QCOMPARE(store.alias("clips"), QString("cb"));
+        QVERIFY(!store.hasOwnAlias("clips"));
+        store.setAlias("other", "CB"); // Taken by another command, until that lets go.
+        QCOMPARE(store.alias("clips"), QString());
+        store.setAlias("other", "");
+        QCOMPARE(store.alias("clips"), QString("cb"));
+        store.setAlias("clips", ""); // Taken away, for good.
+        store.setAlias("shot", "");
+        PaletteStore again(path);
+        again.setReadyAliases(ready);
+        QCOMPARE(again.alias("clips"), QString());
+        QCOMPARE(again.alias("shot"), QString());
+        again.setAlias("clips", "v");
+        QCOMPARE(again.alias("clips"), QString("v"));
     }
 
     void movesFavoritesAndRestores() {
@@ -323,6 +346,26 @@ private slots:
         const ScriptArgument argument = scriptArgument(
             R"({"type": "password", "placeholder": "Key", "optional": true, "percentEncoded": true})");
         QVERIFY(argument.secret && argument.optional && argument.encoded);
+    }
+
+    void sizesAndMovesCards() {
+        QCOMPARE(cardSize("media:2 ext:a:b:3", "media"), 2);
+        QCOMPARE(cardSize("media:2 ext:a:b:3", "ext:a:b"), 3);
+        QCOMPARE(cardSize("media:2 next:9 focus:x", "next"), 3);
+        QCOMPARE(cardSize("media:2 next:9 focus:x", "focus"), 1);
+        QCOMPARE(cardSize("", "media"), 1);
+        QCOMPARE(withCardSize("media:2", "media", 1), QString("media:3"));
+        QCOMPARE(withCardSize("media:3 next:2", "media", 1), QString("next:2 media:3"));
+        QCOMPARE(withCardSize("media:2 next:2", "media", -1), QString("next:2"));
+        // "notes" has nothing to show: it is passed.
+        const QStringList chosen{"next", "notes", "media", "focus"};
+        const QStringList shown{"next", "media", "focus"};
+        QCOMPARE(withCardMoved(chosen, shown, "media", -1),
+                 (QStringList{"media", "next", "notes", "focus"}));
+        QCOMPARE(withCardMoved(chosen, shown, "next", 1),
+                 (QStringList{"notes", "media", "next", "focus"}));
+        QCOMPARE(withCardMoved(chosen, shown, "next", -1), chosen);
+        QCOMPARE(withCardMoved(chosen, shown, "gone", 1), chosen);
     }
 
     void startsOverOnADamagedFile() {

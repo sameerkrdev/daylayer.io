@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Which chat opens (AI-160), when old ones go to the archive (AI-161), and what Enter and Tab do
-// in the palette (AI-170, AI-172).
+// The chats: which one opens (AI-160), when old ones go to the archive (AI-161), what is saved, how
+// a message is sent, what happens while an answer comes, and what Enter and Tab do in the palette
+// (AI-170, AI-172).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -12,12 +13,10 @@ Card {
         spacing: Tokens.padMedium
 
         SettingRow {
-            icon: "callout"
             title: qsTr("Chats and answers")
             description: qsTr("The chat window and an empty question in the palette open with your last chat for a while, then with a new one. A question typed in the search always starts its own.")
         }
         SettingRow {
-            icon: "timer"
             title: qsTr("Start a new chat after")
 
             PickList {
@@ -57,7 +56,6 @@ Card {
             }
         }
         SettingRow {
-            icon: "folder"
             title: qsTr("Archive chats not used for")
             description: qsTr("When the chat window opens. Pinned chats and those with an answer you have not read stay.")
 
@@ -90,19 +88,91 @@ Card {
             }
         }
         SettingRow {
-            icon: "keyboard"
+            title: qsTr("Save chats")
+            description: qsTr("On this computer, in files that only you can read. Off, new messages are kept until Daylayer ends; chats saved before stay until you delete them. AI commands are never saved, unless you go on with one in the chat window.")
+
+            Toggle {
+                checked: Preferences.aiHistory
+                label: qsTr("Save chats")
+                onToggled: value => Preferences.aiHistory = value
+            }
+        }
+        SettingRow {
+            title: qsTr("Send with")
+            description: qsTr("In the chat window. Shift+Enter always starts a new line.")
+
+            PickList {
+                title: qsTr("Send with")
+                options: [
+                    {
+                        value: "enter",
+                        label: qsTr("Enter")
+                    },
+                    {
+                        value: "control",
+                        label: qsTr("Ctrl+Enter")
+                    }
+                ]
+                current: Preferences.aiSendKey
+                onChosen: value => Preferences.aiSendKey = value
+            }
+        }
+        SettingRow {
+            title: qsTr("A message sent while an answer comes")
+            description: Preferences.aiFollowUp === "steer" ? qsTr("Stops the answer and is sent at once. %1").arg(otherKey) : qsTr("Waits until the answer is whole. %1").arg(otherKey)
+
+            readonly property string otherKey: Preferences.aiSendKey === "control" ? qsTr("Ctrl+Shift+Enter does the other.") : qsTr("Ctrl+Enter does the other.")
+
+            PickList {
+                title: qsTr("A message sent while an answer comes")
+                options: [
+                    {
+                        value: "queue",
+                        label: qsTr("Waits")
+                    },
+                    {
+                        value: "steer",
+                        label: qsTr("Steers it")
+                    }
+                ]
+                current: Preferences.aiFollowUp
+                onChosen: value => Preferences.aiFollowUp = value
+            }
+        }
+        SettingRow {
+            title: qsTr("Notify me when an answer is there")
+            description: qsTr("Only while you are not looking at the chat. Automations always do.")
+
+            Toggle {
+                checked: Preferences.aiNotify
+                label: qsTr("Notify me when an answer is there")
+                onToggled: value => Preferences.aiNotify = value
+            }
+        }
+        SettingRow {
+            title: qsTr("Keep the screen on while it answers")
+            description: qsTr("The computer does not go to sleep either.")
+
+            Toggle {
+                checked: Preferences.aiStayAwake
+                label: qsTr("Keep the screen on while it answers")
+                onToggled: value => Preferences.aiStayAwake = value
+            }
+        }
+        SettingRow {
             title: qsTr("Enter on an answer in the palette")
             description: Preferences.aiEnter === "type" ? qsTr("Types it into the app you were in, where Daylayer's extension can. It is copied too.") : (Preferences.aiEnter === "chat" ? qsTr("Goes on in the chat window.") : qsTr("Copies it."))
 
-            Segmented {
+            PickList {
+                title: qsTr("Enter on an answer in the palette")
                 options: [
-                    {
-                        value: "copy",
-                        label: qsTr("Copy")
-                    },
                     {
                         value: "type",
                         label: qsTr("Type in")
+                    },
+                    {
+                        value: "copy",
+                        label: qsTr("Copy")
                     },
                     {
                         value: "chat",
@@ -114,10 +184,10 @@ Card {
             }
         }
         SettingRow {
-            icon: "keyboard"
             title: qsTr("Tab in the palette asks in")
 
-            Segmented {
+            PickList {
+                title: qsTr("Tab in the palette asks in")
                 options: [
                     {
                         value: "quick",
@@ -133,7 +203,6 @@ Card {
             }
         }
         SettingRow {
-            icon: "info"
             title: qsTr("Show “Ask AI” with its key beside the search")
 
             Toggle {

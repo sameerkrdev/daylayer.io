@@ -218,6 +218,24 @@ private slots:
         QCOMPARE(found, expected);
     }
 
+    static void readsAStartAndAnEnd() {
+        const QDateTime now(QDate(2026, 12, 22), QTime(12, 0)); // A Tuesday.
+        const auto read = [&now](const QString& start, const QString& end) {
+            const auto event = daylayer::core::eventBetween(start, end, now);
+            const QString format = u"yyyy-MM-dd HH:mm"_s;
+            return event ? event->start.toString(format) + u'|' + event->end.toString(format)
+                         : QString();
+        };
+        QCOMPARE(read(u"tomorrow 13:00"_s, u"14:30"_s), u"2026-12-23 13:00|2026-12-23 14:30"_s);
+        QCOMPARE(read(u"2026-12-25 14:00"_s, {}), u"2026-12-25 14:00|2026-12-25 15:00"_s);
+        QCOMPARE(read(u"2026-12-25 23:00"_s, u"01:00"_s), u"2026-12-25 23:00|2026-12-26 01:00"_s);
+        QCOMPARE(read(u"25 dec"_s, u"27 dec"_s), u"2026-12-25 00:00|2026-12-28 00:00"_s);
+        QCOMPARE(read(u"25 dec"_s, u"14:00"_s), QString());
+        QCOMPARE(read(u"tomorrow 13:00"_s, u"2026-12-22 14:00"_s), QString());
+        QCOMPARE(read(u"lunch 13:00"_s, {}), QString());
+        QCOMPARE(read({}, {}), QString());
+    }
+
     static void writesWhatItReads() {
         const QDateTime now(QDate(2026, 12, 22), QTime(12, 0));
         const NewEvent event{.title = u"Tea; cake, and\\or END:VEVENT"_s,

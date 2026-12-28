@@ -25,7 +25,6 @@ Card {
         spacing: Tokens.padSmall
 
         SettingRow {
-            icon: "sliders"
             title: qsTr("Models")
             description: qsTr("What each can do, as far as its server says. Those that are off are not offered anywhere.")
 

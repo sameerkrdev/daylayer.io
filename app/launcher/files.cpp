@@ -48,17 +48,22 @@ PaletteItem file(const QString& path, bool folder) {
     actions.append({.title = tr("Open"), .icon = u"play"_s, .run = [path] {
                         return launch::open(QUrl::fromLocalFile(path));
                     }});
-    actions.append({.title = tr("Show in the folder"), .icon = u"folder"_s, .run = [path] {
-                        return launch::showInFolder(path);
-                    }});
+    actions.append({.title = tr("Show in the folder"),
+                    .icon = u"folder"_s,
+                    .run = [path] { return launch::showInFolder(path); },
+                    .keys = u"Ctrl+Shift+O"_s});
     actions.append(copyAction(tr("Copy the path"), path));
     actions.append({.title = tr("Copy the file"), .icon = u"duplicate"_s, .run = [path] {
                         return copyFile(path);
                     }});
-    actions.append({.title = tr("Open a terminal here"), .icon = u"keyboard"_s, .run = [inside] {
-                        // Without a command, the terminal starts the user's shell.
-                        return launch::inTerminal({}, false, inside);
-                    }});
+    actions.append({.title = tr("Open a terminal here"),
+                    .icon = u"keyboard"_s,
+                    .run =
+                        [inside] {
+                            // Without a command, the terminal starts the user's shell.
+                            return launch::inTerminal({}, false, inside);
+                        },
+                    .keys = u"Ctrl+Alt+Return"_s});
     actions.append({.title = tr("Move to the trash"),
                     .icon = u"trash"_s,
                     .run =
@@ -66,7 +71,8 @@ PaletteItem file(const QString& path, bool folder) {
                             return QFile::moveToTrash(path) ? QString()
                                                             : tr("Could not move it to the trash.");
                         },
-                    .after = PaletteAction::After::Delete});
+                    .after = PaletteAction::After::Delete,
+                    .keys = u"Ctrl+X"_s});
     static const QMimeDatabase types;
     QString icon = u"folder"_s;
     if (!folder) {

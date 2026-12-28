@@ -70,7 +70,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "info"
             title: qsTr("The store is not open yet")
             description: qsTr("Nothing is downloaded. You can write an extension of your own and load its folder below.")
         }
@@ -133,7 +132,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "grid"
             title: qsTr("No extensions yet")
             description: qsTr("Those you install or load from a folder are listed here, with their settings.")
         }
@@ -158,7 +156,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "code"
             title: qsTr("Load a folder while developing")
             description: qsTr("A folder with a daylayer.json. It stays where it is, and is read again when a file in it changes. Start one with: daylayer extension new my-extension")
 

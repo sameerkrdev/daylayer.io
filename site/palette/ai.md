@@ -5,7 +5,7 @@ icon: sparkles
 
 # Ask AI
 
-Turn on **AI answers** in Settings first. Then type `ask` and your question, press **Tab** on any search, or open **AI chat** from the palette.
+Turn on **AI answers** in Settings first. Then type `ask` and your question, press **Tab** on what you typed, which asks it at once, or open **AI chat** from the palette.
 
 Daylayer has no AI of its own and sells none. You choose who answers:
 
@@ -24,7 +24,9 @@ The answer appears as it is written.
 
 | Key | What it does |
 |---|---|
-| **Enter** | Sends what you typed as a follow-up, or copies the answer when you typed nothing |
+| **Enter** | Sends what you typed as a follow-up. When you typed nothing, it types the answer into the app you were in, or copies it without the [GNOME extension](../get-started/gnome-extension.md) |
+| **Ctrl+K** | All actions, also while the answer is still coming |
+| **@**, **/** | A tool; a model, a preset or an AI command |
 | **Ctrl+U** | Attaches something |
 | **Ctrl+J** | Goes on in the chat window |
 | **Ctrl+R** | Answers again |
@@ -56,7 +58,7 @@ Give **Quick Fix the selected text** a key in Settings. Select text anywhere and
 
 ## The chat window
 
-Your chats are on the left. Search them, give them a name, pin, archive or delete them. Deleted chats can be restored for 30 days. Under the message box you choose the model, a preset, how long the model thinks and how creative it is.
+Your chats are on the left: projects, pinned ones, then the rest by date. Search them, and right-click one, or press **Ctrl+K**, to give it a name, pin, archive or delete it. Deleted chats can be restored for 30 days. **Ctrl+.** opens the settings of the chat at the right: the model, a preset, how long the model thinks and how creative it is.
 
 | Key | What it does |
 |---|---|
@@ -71,9 +73,9 @@ Your chats are on the left. Search them, give them a name, pin, archive or delet
 | **Ctrl+Shift+D** | Marks the chat as unread and leaves it for later |
 | **/** | A model, a preset or an AI command |
 | **Ctrl++**, **Ctrl+-**, **Ctrl+0** | Larger, smaller or usual text |
-| **Esc** | Stops the answer |
+| **Esc** | Stops the answer, or closes the window when nothing is open or typed |
 
-You can write the next message while an answer is still coming. **Enter** sends it afterwards. **Ctrl+Shift+Enter** stops the answer, keeps what is there and sends your words at once, for example "shorter, and only for Ubuntu". When a chat gets too long for the model, its older messages are summarised first, and you can read the summary at the top.
+You can write the next message while an answer is still coming. **Enter** sends it afterwards; a setting can make it stop the answer instead. **Ctrl+Shift+Enter** stops the answer, keeps what is there and sends your words at once, for example "shorter, and only for Ubuntu". When a chat gets too long for the model, its older messages are summarised first, and you can read the summary at the top.
 
 Chats are saved on this computer, in files that only you can read. Turn that off, or delete them all, in **Settings**, **AI answers**.
 
@@ -87,7 +89,7 @@ A project keeps chats together, with instructions and text files. Make one in Se
 
 Select text in any app, open the palette and choose a command such as **Fix spelling and grammar**. You see the text it will send and where, and **Enter** sends it. **Ctrl+T** lists all commands for the selected text.
 
-Make your own in Settings. `{selection}` stands for the selected text, `{clipboard}` for the copied text, and `{argument name="language"}` asks you first. Each command can have its own model, creativity, thinking time and keys. The answer is shown, copied, or typed into the app you were in after you press **Enter** on it. Typing needs the [GNOME extension](../get-started/gnome-extension.md).
+Make your own in **Settings**, **AI answers**, **AI commands**. Alias and hotkey are in the row of each. `{selection}` stands for the selected text, `{clipboard}` for the copied text, and `{argument name="language"}` asks you first. Each command can have its own model, creativity, thinking time and keys. The answer is shown, copied, or typed into the app you were in after you press **Enter** on it. Typing needs the [GNOME extension](../get-started/gnome-extension.md).
 
 **Presets** are instructions for a whole chat. Settings has ready-made ones to add, such as **Meeting notes** or **Linux terminal**. A preset can keep its chats to one model. Tags sort both lists.
 

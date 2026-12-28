@@ -9,7 +9,6 @@ Column {
     spacing: Tokens.padMedium
 
     SettingRow {
-        icon: "film"
         title: qsTr("Frames a second")
 
         Segmented {
@@ -21,9 +20,7 @@ Column {
             onChosen: value => Preferences.recordingFps = Number(value)
         }
     }
-    Divider {}
     SettingRow {
-        icon: "quality"
         title: qsTr("Quality")
 
         Segmented {
@@ -49,9 +46,7 @@ Column {
             onChosen: value => Preferences.recordingQuality = Number(value)
         }
     }
-    Divider {}
     SettingRow {
-        icon: "frame"
         title: qsTr("Largest size")
 
         Segmented {
@@ -77,9 +72,7 @@ Column {
             onChosen: value => Preferences.recordingMaxHeight = Number(value)
         }
     }
-    Divider {}
     SettingRow {
-        icon: "image"
         title: qsTr("Video format")
         description: qsTr("H.264 plays everywhere. The others make smaller files.")
 
@@ -102,9 +95,7 @@ Column {
             onChosen: value => Preferences.recordingCodec = value
         }
     }
-    Divider {}
     SettingRow {
-        icon: "film"
         title: qsTr("Also save a GIF")
         description: RecordingDevices.hasFfmpeg ? qsTr("Best for short recordings. The video is kept too.") : qsTr("This needs FFmpeg. Install the package ffmpeg.")
 
@@ -115,9 +106,7 @@ Column {
             onToggled: value => Preferences.recordingGif = value
         }
     }
-    Divider {}
     SettingRow {
-        icon: "timer"
         title: qsTr("Countdown")
 
         Segmented {

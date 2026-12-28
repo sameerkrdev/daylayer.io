@@ -11,6 +11,31 @@ Column {
 
     property string message: ""
 
+    // For the command table below the page.
+    function optionsFor(commands: var): var {
+        return {
+            "system.empty-trash": trashOptions
+        };
+    }
+
+    Component {
+        id: trashOptions
+
+        SettingRow {
+            title: qsTr("Ask first")
+            description: qsTr("What was in the trash cannot come back.")
+
+            Toggle {
+                checked: Preferences.trashAsks
+                label: qsTr("Ask before the trash is emptied")
+                onToggled: value => {
+                    Preferences.trashAsks = value;
+                    DesktopExtras.changed();
+                }
+            }
+        }
+    }
+
     spacing: Tokens.padMedium
 
     Card {
@@ -23,15 +48,13 @@ Column {
             DarkTimes {
                 width: parent.width
             }
-            Divider {}
             SettingRow {
-                icon: "monitor"
-                title: qsTr("Rest the keys in fullscreen apps")
+                title: qsTr("Game mode")
                 description: qsTr("While an app fills the screen, such as a game or a film, Daylayer's own keys go to it. Needs the GNOME extension.")
 
                 Toggle {
                     checked: Preferences.gameMode
-                    label: qsTr("Rest the keys in fullscreen apps")
+                    label: qsTr("Game mode")
                     onToggled: value => {
                         Preferences.gameMode = value;
                         DesktopExtras.changed();
@@ -48,7 +71,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "star"
                 title: qsTr("Count for “My year with Daylayer”")
                 description: qsTr("Counts how often you open Daylayer, start apps, run commands and focus. Only the counts, in one file on this computer that only you can read.")
 
@@ -59,7 +81,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "trash"
                 title: qsTr("Forget the counts")
                 description: page.message || qsTr("Deletes the file. Turning the switch off only stops counting.")
 

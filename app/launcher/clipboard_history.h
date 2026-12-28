@@ -26,6 +26,8 @@ struct Clip {
     // The text as the app formatted it, when it did (CLP-061).
     QString html{};
     QString rtf{};
+    int times = 1;     // It was copied.
+    QDateTime first{}; // When it was copied first, where that is known.
 
     // What tells clips apart: the text, or the picture's file.
     [[nodiscard]] QString key() const { return image.isEmpty() ? text : image; }
@@ -41,6 +43,12 @@ struct Clip {
 // How long ago `when` was: "Just now", "5 min ago", "3 h ago", "Yesterday", "4 days ago", or the
 // date.
 [[nodiscard]] QString agoText(const QDateTime& when, const QDateTime& now);
+// The day of `when` as a heading: "Today", "Yesterday", "Last 7 days", "Last 30 days" or "Older".
+[[nodiscard]] QString dayGroup(const QDateTime& when, const QDateTime& now);
+// Whether pasting clips one after another (ADR 0046) starts at the newest again: the first time,
+// `seconds` after the last one, and when something was copied since.
+[[nodiscard]] bool sequenceRestarts(const QDateTime& lastPaste, const QDateTime& newestCopy,
+                                    const QDateTime& now, int seconds);
 // How big a clip is: "42 characters", "3 files", or a picture's size, "800 × 600, 120 kB".
 [[nodiscard]] QString sizeText(const Clip& clip);
 // Whether the app with this name or desktop id is in `list`, the apps whose copies are left out,

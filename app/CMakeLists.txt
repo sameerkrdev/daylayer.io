@@ -25,14 +25,21 @@ set(shared_qml
     qml/ThemeCatalog.qml
     qml/controls/AppField.qml
     qml/controls/Card.qml
+    qml/controls/CheckBox.qml
+    qml/controls/Sheet.qml
     qml/controls/Divider.qml
+    qml/controls/EmojiMenu.qml
     qml/controls/FieldList.qml
     qml/controls/FooterAction.qml
     qml/controls/Icon.qml
+    qml/controls/iconPaths.js
+    qml/controls/pointer.js
     qml/controls/IconTile.qml
     qml/controls/IconButton.qml
     qml/controls/KeyCombo.qml
     qml/controls/KeyField.qml
+    qml/controls/KeyPopover.qml
+    qml/controls/LineList.qml
     qml/controls/Logo.qml
     qml/controls/MarkedText.qml
     qml/controls/Panel.qml
@@ -45,6 +52,7 @@ set(shared_qml
     qml/controls/SettingRow.qml
     qml/controls/Slider.qml
     qml/controls/Stepper.qml
+    qml/controls/TagField.qml
     qml/controls/Strip.qml
     qml/controls/TextArea.qml
     qml/controls/TextButton.qml
@@ -58,11 +66,13 @@ set(shared_qml
     qml/palette/Palette.qml
     qml/palette/PaletteAnswer.qml
     qml/palette/ArgumentField.qml
+    qml/palette/AnswerCard.qml
     qml/palette/ArgumentFields.qml
     qml/palette/ExtensionPage.qml
     qml/palette/PaletteActions.qml
     qml/palette/PaletteIcon.qml
     qml/palette/PalettePreview.qml
+    qml/palette/TileGrid.qml
     qml/palette/WidgetRow.qml
 )
 
@@ -70,6 +80,7 @@ if(LINUX)
     # Daylayer's own capture UI (ADR 0007) and the settings window; their portal backends are
     # Linux-only for now.
     set(capture_qml
+        qml/ai/ChatSettings.qml
         qml/ai/ChatTools.qml
         qml/ai/ChatWindow.qml
         qml/ai/ModelPicker.qml
@@ -120,22 +131,26 @@ if(LINUX)
         qml/notes/NotesStatus.qml
         qml/notes/NotesTabs.qml
         qml/notes/NotesWindow.qml
-        qml/picker/PickerWindow.qml
         qml/settings/AboutPage.qml
         qml/settings/AiAutomations.qml
+        qml/settings/AiDefaults.qml
         qml/settings/AiEntries.qml
+        qml/settings/AiNotice.qml
         qml/settings/AiProjects.qml
         qml/settings/AiProviders.qml
         qml/settings/AiServers.qml
         qml/settings/AiSettings.qml
+        qml/settings/AiSkills.qml
         qml/settings/AiToolList.qml
         qml/settings/AiToolSettings.qml
+        qml/settings/AiToolsOff.qml
         qml/settings/AppsSettings.qml
         qml/settings/BackupPage.qml
         qml/settings/BrowserSettings.qml
         qml/settings/CalculatorSettings.qml
         qml/settings/CalendarSettings.qml
         qml/settings/ClipboardSettings.qml
+        qml/settings/ColumnsPicture.qml
         qml/settings/CommandTable.qml
         qml/settings/DesktopsSettings.qml
         qml/settings/DictationSettings.qml
@@ -147,12 +162,19 @@ if(LINUX)
         qml/settings/FeatureUses.qml
         qml/settings/FilesSettings.qml
         qml/settings/FocusSettings.qml
+        qml/settings/FormButtons.qml
         qml/settings/FolderRow.qml
         qml/settings/GeneralPage.qml
         qml/settings/GesturePicture.qml
         qml/settings/GesturesSettings.qml
         qml/settings/GuidePage.qml
-        qml/settings/HomePage.qml
+        qml/settings/AdvancedPage.qml
+        qml/settings/FallbackCard.qml
+        qml/settings/FeatureInfo.qml
+        qml/settings/KeyboardPage.qml
+        qml/settings/LauncherPage.qml
+        qml/settings/ModePicture.qml
+        qml/settings/ShortcutsFilter.qml
         qml/settings/MissingProgram.qml
         qml/settings/MouseSettings.qml
         qml/settings/NavItem.qml
@@ -165,7 +187,7 @@ if(LINUX)
         qml/settings/SettingsHeader.qml
         qml/settings/SettingsSearch.qml
         qml/settings/SettingsWindow.qml
-        qml/settings/ShortcutCard.qml
+        qml/settings/ShortcutRow.qml
         qml/settings/StoreEntry.qml
         qml/settings/StorePage.qml
         qml/settings/InstalledExtension.qml
@@ -174,17 +196,25 @@ if(LINUX)
         qml/settings/TerminalSettings.qml
         qml/settings/ThemeEditor.qml
         qml/settings/DiagnosticsPage.qml
-        qml/settings/ThemeGallery.qml
+        qml/controls/ColorSwatch.qml
         qml/settings/ThemePreview.qml
         qml/settings/ThemesPage.qml
         qml/settings/SitesCard.qml
         qml/settings/SnippetSettings.qml
+        qml/settings/EmojiSettings.qml
+        qml/settings/LinkSettings.qml
+        qml/settings/LinkPreviewsRow.qml
+        qml/settings/PrimaryActionRow.qml
         qml/settings/SystemSettings.qml
+        qml/settings/TranslateSettings.qml
         qml/settings/WebSettings.qml
         qml/settings/WelcomeTour.qml
         qml/settings/WidgetField.qml
         qml/settings/WidgetsSettings.qml
         qml/settings/WindowsSettings.qml
+        qml/settings/ArrangeSettings.qml
+        qml/settings/CommandSheet.qml
+        qml/settings/LayoutSheet.qml
         qml/settings/LookSettings.qml
         qml/look/DarkTimes.qml
         qml/look/LookBar.qml
@@ -202,8 +232,10 @@ if(LINUX)
         qml/look/LookThemes.qml
         qml/look/LookWallpaper.qml
         qml/look/LookWindow.qml
-        qml/settings/WorkspaceCard.qml
+        qml/windows/AnchorGrid.qml
         qml/windows/LayoutEditor.qml
+        qml/windows/LengthField.qml
+        qml/windows/ScreenPicture.qml
         qml/windows/ZonePicture.qml
         qml/media/ClipSettings.qml
         qml/media/DownloadPage.qml
@@ -233,6 +265,7 @@ if(LINUX)
         ai/tools/mcp_sign_in.cpp ai/tools/mcp_sign_in.h ai/tools/more_tools.cpp
         ai/tools/tool_run.cpp ai/tools/tool_run.h ai/tools/tool_server.cpp ai/tools/tool_server.h
         launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
+        launcher/calculator_history.cpp launcher/calculator_history.h
         launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
         dev/containers.cpp dev/containers.h dev/data_client.cpp dev/data_client.h
@@ -260,15 +293,15 @@ if(LINUX)
         vision/picture_reader.cpp vision/picture_reader.h vision/text_index.cpp vision/text_index.h
         launcher/apps.cpp launcher/browser_history.cpp launcher/browser_history.h
         launcher/browser_link.cpp launcher/browser_link.h launcher/browser_rows.cpp
-        launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/clipboard_vault.cpp launcher/clipboard_vault.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
+        launcher/clipboard_history.cpp launcher/clipboard_history.h launcher/clip_data.h launcher/clipboard_page.cpp launcher/clipboard_vault.cpp launcher/clipboard_vault.h launcher/companion.cpp launcher/companion.h launcher/computer.cpp
         launcher/currency.cpp launcher/currency.h launcher/devices.cpp
         launcher/desktop_extras.cpp launcher/desktop_extras.h
-        launcher/emoji_uses.cpp launcher/emoji_uses.h
+        launcher/emoji_page.cpp launcher/emoji_uses.cpp launcher/emoji_uses.h
         launcher/file_index.cpp launcher/file_index.h launcher/files.cpp
         launcher/focus_time.cpp launcher/focus_time.h launcher/front_watch.cpp launcher/front_watch.h
         launcher/icon_provider.h
         launcher/launch.cpp launcher/launch.h launcher/launcher.cpp launcher/launcher.h
-        launcher/launcher_local.cpp launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp
+        launcher/launcher_local.cpp launcher/launcher_pages.cpp launcher/launcher_tools.cpp launcher/snippets.cpp launcher/snippets_page.cpp
         launcher/lookup.cpp launcher/lookup.h
         launcher/lists.cpp launcher/palette_item.h launcher/script_lines.cpp launcher/script_lines.h
         launcher/notes_page.cpp launcher/meeting_bar.cpp launcher/meeting_bar.h

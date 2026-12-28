@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // What fits a "/" at the start of the message in `input` (AI-173): the chat's model, a preset, or
 // an AI command, whose prompt goes into the message box. Up and Down choose, Tab and Enter take:
-// whoever owns the input passes its keys to take() and move().
+// whoever owns the input passes its keys to handleKey().
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -73,6 +73,21 @@ Panel {
             text = backend.commandText(chatId, entry.id);
         input.text = text;
         input.cursorPosition = input.length;
+    }
+
+    // The keys of the box while it is open; Escape leaves the text alone.
+    function handleKey(event): bool {
+        if (!open)
+            return false;
+        if (event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+            move(event.key === Qt.Key_Up ? -1 : 1);
+        else if ([Qt.Key_Tab, Qt.Key_Return, Qt.Key_Enter].includes(event.key))
+            take(current);
+        else if (event.key === Qt.Key_Escape)
+            dropped = true;
+        else
+            return false;
+        return true;
     }
 
     visible: open

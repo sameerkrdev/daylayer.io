@@ -37,7 +37,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "dock-position"
-                icon: "move"
                 title: qsTr("Side")
                 options: [
                     {
@@ -62,7 +61,6 @@ Column {
                 backend: page.backend
                 key: page.schema + "extend-height"
                 kind: "flag"
-                icon: "box"
                 title: qsTr("Shape")
                 options: [
                     {
@@ -78,7 +76,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: page.schema + "dash-max-icon-size"
-                icon: "grid"
                 title: qsTr("Icon size")
                 from: 16
                 to: 96
@@ -90,7 +87,6 @@ Column {
                 readonly property var values: page.backend.values
 
                 visible: values[page.schema + "dock-fixed"] !== undefined
-                icon: "toBack"
                 title: qsTr("Hide")
                 description: qsTr("A hidden dock comes when the pointer pushes against its edge.")
 
@@ -126,7 +122,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "transparency-mode"
-                icon: "blur"
                 title: qsTr("Opacity")
                 options: [
                     {
@@ -147,7 +142,6 @@ Column {
                 backend: page.backend
                 key: page.schema + "background-opacity"
                 visible: value !== undefined && page.backend.values[page.schema + "transparency-mode"] === "FIXED"
-                icon: "blur"
                 title: qsTr("How opaque")
                 factor: 0.01
                 stepSize: 5
@@ -156,7 +150,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "running-indicator-style"
-                icon: "dotted"
                 title: qsTr("Signs of running apps")
                 options: [
                     {
@@ -188,7 +181,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "click-action"
-                icon: "select"
                 title: qsTr("A click on a running app")
                 options: [
                     {
@@ -266,7 +258,6 @@ Column {
                 backend: page.backend
                 key: "daylayer.dock/radius"
                 kind: "number"
-                icon: "box"
                 title: qsTr("Corners")
                 options: [
                     {
@@ -290,7 +281,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: "daylayer.dock/margin"
-                icon: "move"
                 title: qsTr("Room to the edge")
                 from: 0
                 to: 40
@@ -311,7 +301,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: "daylayer.dock/magnify"
-                icon: "search"
                 title: qsTr("Icons grow under the pointer")
                 description: qsTr("As on macOS. 0 is off.")
                 from: 0

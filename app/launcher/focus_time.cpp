@@ -26,12 +26,40 @@ constexpr qint64 kMinute = 60'000;
 constexpr int kMoreMinutes = 5; // What "more time" adds by itself.
 
 const QString kLast = u"focus/last"_s;             // The last session, as it was typed.
+const QString kLastTime = u"focus/lastTime"_s;     // Of the form.
 const QString kBannersOff = u"focus/bannersOff"_s; // Notifications are off because of focus time.
 
 PaletteItem row(const QString& title, const QString& icon, const std::function<QString()>& run,
                 After after = After::Hide) {
     return item({}, title, u"icon:"_s + icon,
                 {{.title = sources::tr("Choose"), .icon = u"check"_s, .run = run, .after = after}});
+}
+
+QVariantMap field(const QString& name, const QString& title, const QString& type,
+                  const QVariant& value, const QString& description = {},
+                  const QVariantList& choices = {}, const QStringList& when = {}) {
+    return {{u"name"_s, name},      {u"title"_s, title},       {u"type"_s, type},
+            {u"value"_s, value},    {u"choices"_s, choices},   {u"description"_s, description},
+            {u"required"_s, false}, {u"problem"_s, QString()}, {u"when"_s, when}};
+}
+
+// The ones that come with Daylayer and the user's own, for AppField.qml.
+QVariantList categoryChoices() {
+    QVariantList result;
+    const auto add = [&result](const QString& name, const QString& label) {
+        result.append(QVariantMap{{u"value"_s, QString(u'@' + name)}, {u"label"_s, label}});
+    };
+    add(u"social"_s, sources::tr("Social"));
+    add(u"email"_s, sources::tr("Email"));
+    add(u"games"_s, sources::tr("Games"));
+    add(u"media"_s, sources::tr("Music and video"));
+    add(u"news"_s, sources::tr("News"));
+    add(u"browsers"_s, sources::tr("Browsers"));
+    for (const core::FocusCategory& own :
+         core::focusCategoriesIn(preferences::focusOwnCategories())) {
+        add(own.name, own.name);
+    }
+    return result;
 }
 
 int minutesOf(qint64 milliseconds) {
@@ -132,7 +160,8 @@ QString FocusTime::start(const QString& typed) {
         core::focusApps(preferences::focusAllowedApps(), preferences::focusOwnCategories(),
                         installed())
             .isEmpty()) {
-        return tr("Only allowed apps may run, but none is. Choose them in Settings, Everyday.");
+        return tr(
+            "Only allowed apps may run, but none is. Choose them under “Start focus session”.");
     }
     if (isOn()) {
         finish(true);
@@ -423,6 +452,13 @@ QList<PaletteItem> FocusTime::sessionRows() {
         After::Stay);
     goal.subtitle = m_clock.plan().goal;
     result << goal;
+    result << row(
+        tr("Edit focus session..."), u"sliders"_s,
+        [this] {
+            m_host.model->pushPage(sessionForm());
+            return QString();
+        },
+        After::Stay);
     if (!m_blocked.isEmpty() && preferences::focusSnoozeMinutes() > 0) {
         result << row(
             tr("Snooze a blocked app..."), u"bell"_s,
@@ -438,6 +474,188 @@ QList<PaletteItem> FocusTime::sessionRows() {
         finish(true);
         return QString();
     });
+    return result;
+}
+
+PalettePage FocusTime::sessionForm() {
+    const bool on = isOn();
+    const QString mode = preferences::focusMode() == u"allow" ? u"allow"_s : u"block"_s;
+    const bool sites = preferences::browserSiteMode() != u"off";
+    QVariantList fields{field(u"goal"_s, tr("Goal"), u"text"_s,
+                              on ? m_clock.plan().goal : QString(),
+                              tr("What you want to get done. You see it on the timer bar."))};
+    if (!on) {
+        fields << field(u"time"_s, tr("Time"), u"text"_s,
+                        QSettings().value(kLastTime, u"25"_s).toString(),
+                        tr("Such as 50, 1h 30m, until 16:30, or 4x25/5 for rounds with breaks. "
+                           "Empty for no end."));
+    }
+    const QVariantList modes{
+        QVariantMap{{u"value"_s, u"block"_s}, {u"label"_s, tr("Block some")}},
+        QVariantMap{{u"value"_s, u"allow"_s}, {u"label"_s, tr("Allow only some")}}};
+    fields << field(u"mode"_s, tr("Apps and websites"), u"choice"_s, mode,
+                    tr("Blocked apps are asked to close. Needs Daylayer's GNOME extension."), modes)
+           << field(u"blocked"_s, tr("Blocked apps and categories"), u"apps"_s,
+                    preferences::focusBlockedApps(), {}, categoryChoices(), {u"mode"_s, u"block"_s})
+           << field(u"allowed"_s, tr("Allowed apps and categories"), u"apps"_s,
+                    preferences::focusAllowedApps(),
+                    tr("Daylayer, Files and the desktop's settings are always allowed."),
+                    categoryChoices(), {u"mode"_s, u"allow"_s})
+           << field(u"sites"_s, tr("Websites"), u"lines"_s,
+                    sites ? preferences::browserSites() : QString(),
+                    tr("One per line, such as youtube.com: blocked, or the only ones allowed. "
+                       "Empty leaves websites alone. Needs Daylayer's browser extension."));
+    return {.title = on ? tr("Edit focus session") : tr("Start focus session"),
+            .placeholder = tr("Tab goes to the form, Ctrl+Enter starts"),
+            .items = [](const QString&) { return QList<PaletteItem>(); },
+            .filtered = false,
+            .cover = {{u"kind"_s, u"form"_s},
+                      {u"title"_s, tr("Focus session")},
+                      {u"fields"_s, fields},
+                      {u"submit"_s, on ? tr("Save") : tr("Start")}},
+            .onCover =
+                [this](const QString& event, const QVariant& value) {
+                    return event == u"submit" ? submitSession(value.toMap()) : QString();
+                }};
+}
+
+QString FocusTime::submitSession(const QVariantMap& values) {
+    const QString goal = values.value(u"goal"_s).toString().simplified();
+    const QString time = values.value(u"time"_s).toString().simplified();
+    const bool on = isOn();
+    if (!on && !core::isFocusTime(time, QDateTime::currentDateTime())) {
+        return tr("Give a time such as 50, 1h 30m, until 16:30, 4x25/5 or no limit.");
+    }
+    const QString mode = values.value(u"mode"_s).toString();
+    const QString allowed = values.value(u"allowed"_s).toString();
+    if (mode == u"allow" &&
+        core::focusApps(allowed, preferences::focusOwnCategories(), installed()).isEmpty()) {
+        return tr("Add the apps that may run.");
+    }
+    m_host.setPreference(u"focusMode"_s, mode);
+    m_host.setPreference(u"focusBlockedApps"_s, values.value(u"blocked"_s));
+    m_host.setPreference(u"focusAllowedApps"_s, allowed);
+    const QString sites = values.value(u"sites"_s).toString().trimmed();
+    if (!sites.isEmpty()) {
+        m_host.setPreference(u"browserSites"_s, sites);
+    }
+    m_host.setPreference(u"browserSiteMode"_s, sites.isEmpty() ? u"off"_s : mode);
+    if (on) {
+        m_clock.setGoal(goal);
+        apply();
+    } else {
+        QSettings().setValue(kLastTime, time);
+        if (const QString problem = start((time.isEmpty() ? u"no limit"_s : time) + u' ' + goal);
+            !problem.isEmpty()) {
+            return problem;
+        }
+    }
+    m_host.model->popPage();
+    m_host.hide();
+    return {};
+}
+
+PalettePage FocusTime::categoryForm(const core::FocusCategory& before) {
+    const QVariantList fields{field(u"name"_s, tr("Name"), u"text"_s, before.name),
+                              field(u"apps"_s, tr("Apps"), u"apps"_s, before.apps.join(u'\n'))};
+    return {.title =
+                before.name.isEmpty() ? tr("Create focus category") : tr("Edit focus category"),
+            .placeholder = tr("Tab goes to the form, Ctrl+Enter saves"),
+            .items = [](const QString&) { return QList<PaletteItem>(); },
+            .filtered = false,
+            .cover = {{u"kind"_s, u"form"_s},
+                      {u"title"_s, tr("Focus category")},
+                      {u"fields"_s, fields},
+                      {u"submit"_s, tr("Save")}},
+            .onCover =
+                [this, name = before.name](const QString& event, const QVariant& value) {
+                    return event == u"submit" ? submitCategory(name, value.toMap()) : QString();
+                }};
+}
+
+QString FocusTime::submitCategory(const QString& before, const QVariantMap& values) {
+    const core::FocusCategory category{
+        .name = values.value(u"name"_s).toString().simplified(),
+        .apps = values.value(u"apps"_s).toString().split(u'\n', Qt::SkipEmptyParts)};
+    const QString own = preferences::focusOwnCategories();
+    switch (core::checkCategoryName(category.name, core::withFocusCategory(own, before, {}))) {
+    case core::CategoryName::Empty:
+        return tr("Give it a name.");
+    case core::CategoryName::Signs:
+        return tr("A name has no colon and no @.");
+    case core::CategoryName::Taken:
+        return tr("There is a category with this name.");
+    case core::CategoryName::Good:
+        break;
+    }
+    if (category.apps.isEmpty()) {
+        return tr("Add an app.");
+    }
+    m_host.setPreference(u"focusOwnCategories"_s, core::withFocusCategory(own, before, category));
+    if (!before.isEmpty()) {
+        renameInLists(before, category.name);
+    }
+    apply();
+    m_host.model->popPage();
+    m_host.model->refresh();
+    return tr("Saved. Choose it when you start a focus session.");
+}
+
+void FocusTime::renameInLists(const QString& before, const QString& now) const {
+    for (const auto& [name, text] :
+         {std::pair(u"focusBlockedApps"_s, preferences::focusBlockedApps()),
+          std::pair(u"focusAllowedApps"_s, preferences::focusAllowedApps())}) {
+        QStringList lines = text.split(u'\n', Qt::SkipEmptyParts);
+        for (QString& line : lines) {
+            if (line.trimmed().compare(u'@' + before, Qt::CaseInsensitive) == 0) {
+                line = now.isEmpty() ? QString() : u'@' + now;
+            }
+        }
+        lines.removeAll(QString());
+        m_host.setPreference(name, lines.join(u'\n'));
+    }
+}
+
+void FocusTime::deleteCategory(const QString& name) {
+    m_host.setPreference(u"focusOwnCategories"_s,
+                         core::withFocusCategory(preferences::focusOwnCategories(), name, {}));
+    renameInLists(name, {});
+    apply();
+    m_host.model->refresh();
+}
+
+QList<PaletteItem> FocusTime::categoryRows() {
+    QList<PaletteItem> result;
+    for (const core::FocusCategory& own :
+         core::focusCategoriesIn(preferences::focusOwnCategories())) {
+        PaletteItem one = item({}, own.name, u"icon:layers"_s,
+                               {{.title = tr("Edit"),
+                                 .icon = u"pen"_s,
+                                 .run =
+                                     [this, own] {
+                                         m_host.model->pushPage(categoryForm(own));
+                                         return QString();
+                                     },
+                                 .after = After::Stay},
+                                {.title = tr("Delete"),
+                                 .icon = u"trash"_s,
+                                 .run =
+                                     [this, name = own.name] {
+                                         deleteCategory(name);
+                                         return QString();
+                                     },
+                                 .after = After::Delete,
+                                 .keys = u"Ctrl+X"_s}});
+        one.subtitle = own.apps.join(u", ");
+        result << one;
+    }
+    result << row(
+        tr("Create focus category"), u"plus"_s,
+        [this] {
+            m_host.model->pushPage(categoryForm({}));
+            return QString();
+        },
+        After::Stay);
     return result;
 }
 
@@ -481,6 +699,16 @@ QList<PaletteItem> FocusTime::rows(const QString& query) {
         choices.removeDuplicates();
     }
     QList<PaletteItem> result;
+    if (query.isEmpty()) {
+        result << row(
+            tr("Start focus session..."), u"sliders"_s,
+            [this] {
+                m_host.model->pushPage(sessionForm());
+                return QString();
+            },
+            After::Stay);
+        result.last().subtitle = tr("Choose the time, apps and websites in a form");
+    }
     for (const QString& typed : std::as_const(choices)) {
         const auto plan =
             core::parseFocus(typed, QDateTime::currentDateTime(), preferences::focusBreakMinutes());
@@ -505,6 +733,16 @@ QList<PaletteItem> FocusTime::pages() {
     if (isOn()) {
         result.last().subtitle = status();
     }
+    result << m_host.pageCommand(u"focus-session"_s, u"timer"_s,
+                                 {u"concentrate block apps websites form edit start"_s},
+                                 sessionForm())
+           << m_host.pageCommand(u"focus-category"_s, u"plus"_s, {u"new group of apps block"_s},
+                                 categoryForm({}))
+           << m_host.pageCommand(u"focus-categories"_s, u"layers"_s,
+                                 {u"edit delete groups of apps block"_s},
+                                 {.title = tr("Search focus categories"),
+                                  .placeholder = tr("Search focus categories"),
+                                  .items = [this](const QString&) { return categoryRows(); }});
     return result;
 }
 

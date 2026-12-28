@@ -17,7 +17,7 @@ QtObject {
     readonly property var groups: [
         {
             name: qsTr("Search"),
-            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "browser", "ai", "widgets"]
+            ids: ["apps", "files", "systemSettings", "systemCommands", "calculator", "web", "links", "translate", "browser", "ai", "widgets"]
         },
         {
             name: qsTr("Capture and media"),
@@ -25,7 +25,7 @@ QtObject {
         },
         {
             name: qsTr("Writing and planning"),
-            ids: ["clipboard", "emoji", "notes", "dictation", "calendar", "everyday", "focus"]
+            ids: ["clipboard", "snippets", "emoji", "notes", "dictation", "calendar", "everyday", "focus"]
         },
         {
             name: qsTr("Windows and desktop"),
@@ -49,7 +49,7 @@ QtObject {
             needs: "",
             online: "",
             pictures: [],
-            uses: [["vsc", qsTr("Visual Studio Code: names do not have to be exact"), "vsc"], [qsTr("An app, then Ctrl+K"), qsTr("Open with arguments, quit, force quit, restart, hide, copy its name or path, add to favourites, set a short name or keys, add to a group, uninstall")], [qsTr("An app, then Find leftover files"), qsTr("Its settings and cache folders, to move to the trash")], [qsTr("An app, then Quit by itself when unused"), qsTr("Asks it to close after some minutes without use")]],
+            uses: [["vsc", qsTr("Visual Studio Code: names do not have to be exact"), "vsc"], [qsTr("An app, then Ctrl+K"), qsTr("Open with arguments, quit, force quit, restart, hide, copy its name or path, add to favourites, set an alias or keys, add to a group, uninstall")], [qsTr("An app, then Find leftover files"), qsTr("Its settings and cache folders, to move to the trash")], [qsTr("An app, then Quit by itself when unused"), qsTr("Asks it to close after some minutes without use")]],
             tips: [qsTr("What you use most comes first."), qsTr("AppImages and other apps outside the usual folders: add their folder below."), qsTr("A group starts several apps, files or links at once. Press Ctrl+K on the first one and choose Add to a group.")],
             limits: []
         },
@@ -290,7 +290,7 @@ QtObject {
             needs: qsTr("The GNOME extension, to have everything you copy"),
             online: "",
             pictures: [],
-            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("A small window with the history, at your text cursor. Enter types a text clip in, with the GNOME extension; otherwise it copies")], [qsTr("Clipboard history"), qsTr("The same, from the palette"), "Clipboard history"], ["Ctrl+P", qsTr("Pins the chosen clip; the star does too")], ["Delete", qsTr("Removes it; the bin does too")], ["Ctrl+K", qsTr("More for the chosen clip: copy, name it, edit then paste, save as a snippet, paste one after another, delete the last minutes, hour or day")], ["Shift+Enter", qsTr("Gathers several clips; Enter then pastes them together, one per line")], ["Ctrl+Enter", qsTr("Copies, with the formatting it was copied with, in place of typing in; or the other way round when Enter copies (a setting)")], ["Ctrl+1 … Ctrl+9", qsTr("Picks one of the first nine")]],
+            uses: [[qsTr("The clipboard keys (Ctrl+Alt+V at first)"), qsTr("The palette with the history, by day, and a preview. Enter types a text clip into the app you were in, with the GNOME extension; otherwise it copies")], [qsTr("Clipboard history"), qsTr("The same, from the palette"), "Clipboard history"], ["Ctrl+P", qsTr("Shows one kind: text, pictures, files, links or colours")], ["Ctrl+K", qsTr("Everything for the chosen clip, with its keys: copy, paste as plain text, pin, edit, save as a snippet, delete")], ["Shift+Enter", qsTr("Gathers several clips; Enter then pastes them together, one per line")], ["Ctrl+Enter", qsTr("Copies in place of pasting; or the other way round when Enter copies (a setting)")], [qsTr("Paste one after another"), qsTr("Give this command a hotkey: each press pastes the next older clip"), "Paste one after another"]],
             tips: [qsTr("Pinned clips stay until you unpin them, past the number of clips and days."), qsTr("Passwords that a password manager copies are left out."), qsTr("Turning the feature off keeps the clips. Forget everything, in its settings, removes them.")],
             limits: []
         },
@@ -438,14 +438,29 @@ QtObject {
             id: "web",
             tint: "#32ADE6",
             icon: "link",
-            name: qsTr("Web search and translation"),
-            description: qsTr("Web search, sites, quick links, bookmarks, currency, crypto, weather, word meanings and translation."),
+            name: qsTr("Web search"),
+            description: qsTr("Web search, sites, bookmarks, currency, crypto, weather and word meanings."),
             system: false,
             setting: "webEnabled",
             needs: "",
-            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words, MyMemory (mymemory.translated.net) for translations, which gets the text. Icons and pictures of websites and translation while you type are off until you turn them on below."),
+            online: qsTr("Only when you press Enter on a row that says so: your search engine, the European Central Bank for money, Coinbase for crypto, open-meteo.com for weather, dictionaryapi.dev for words. Icons and pictures of websites are off until you turn them on below."),
             pictures: ["palette-sites.png"],
-            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["hello in german", qsTr("A translation. Set the usual languages below"), "hello in german"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Translate"), qsTr("A window with the text and its translation side by side. Save a pair of languages as a command of its own"), "Translate"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on below"), "Browser history"], [qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"]],
+            uses: [[qsTr("?? and your words"), qsTr("A web search"), "?? "], ["!yt lofi", qsTr("Searches one site. ! alone lists them all"), "!yt lofi"], ["20 usd in eur", qsTr("Money"), "20 usd in eur"], ["weather delhi", qsTr("The weather"), "weather delhi"], ["define serendipity", qsTr("What a word means"), "define serendipity"], ["1 btc in usd", qsTr("Crypto"), "1 btc in usd"], [qsTr("Browser history"), qsTr("Pages you visited, once you turn it on below"), "Browser history"]],
+            tips: [],
+            limits: []
+        },
+        {
+            id: "translate",
+            tint: "#0A84FF",
+            icon: "text",
+            name: qsTr("Translator"),
+            description: qsTr("Quickly translate text between languages."),
+            system: false,
+            setting: "translateEnabled",
+            needs: qsTr("Argos Translate, only to translate on this computer"),
+            online: qsTr("Only when you translate: MyMemory (mymemory.translated.net) gets the text and the two languages. While you type only if you turn that on below, and never when this computer translates."),
+            pictures: [],
+            uses: [["hello in german", qsTr("The translation, right in the list"), "hello in german"], [qsTr("Translate"), qsTr("A window with the text and its translation. Ctrl+S swaps the languages, Ctrl+P and Ctrl+Shift+P choose them"), "Translate"]],
             tips: [],
             limits: []
         },
@@ -508,7 +523,7 @@ QtObject {
             needs: qsTr("The feature that a card belongs to: Calendar, System commands, Focus time, Timers, Web search or Calculator"),
             online: qsTr("Only the weather card: it sends the place you name to open-meteo.com when the palette opens, at most every half hour. The other cards never."),
             pictures: [],
-            uses: [["↑", qsTr("From the first result, goes up to the cards")], ["← →", qsTr("The card before or after")], [qsTr("Enter, or Space for music"), qsTr("What the card does: join, play or pause, open its page")], ["Ctrl+K", qsTr("Everything the card can do, such as the next song")]],
+            uses: [["↑", qsTr("From the first result, goes up to the cards")], ["← →", qsTr("The card before or after")], [qsTr("Enter, or Space for music"), qsTr("What the card does: join, play or pause, open its page")], ["Ctrl + −", qsTr("Make the card larger or smaller")], ["Ctrl+Alt+← →", qsTr("Move the card")], ["Ctrl+D", qsTr("Take the card out")], ["Ctrl+K", qsTr("Everything the card can do, such as the next song")]],
             tips: [qsTr("The cards go while you type, and stay hidden in the compact palette until you press Down.")],
             limits: []
         },
@@ -517,16 +532,47 @@ QtObject {
             companion: true,
             tint: "#F5A300",
             icon: "emoji",
-            name: qsTr("Emoji and snippets"),
-            description: qsTr("Emoji and symbols, and texts of yours that you use often."),
+            name: qsTr("Emoji"),
+            description: qsTr("Emoji and symbols by group, with your own search words."),
             system: false,
             setting: "emojiEnabled",
             shortcut: "emoji",
             needs: qsTr("The GNOME extension, to type into other apps"),
             online: "",
             pictures: ["palette-emoji.png"],
-            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("A small window with emoji by group, at your text cursor. Enter types the emoji in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette"), "Emoji and symbols"], [qsTr("New snippet"), qsTr("Text you use often"), "New snippet"], [qsTr("Snippets"), qsTr("The snippets tab of the same window; Enter types one in"), "Snippets"], [qsTr("A snippet's keyword, in any app"), qsTr("Puts the snippet in, once you turn it on below; needs the GNOME extension")], [qsTr("Shift+Enter"), qsTr("Gathers several emoji; Enter then puts all of them in")], [qsTr("The hand at the top right"), qsTr("A skin tone for every emoji that takes one")], [qsTr("An emoji, then Ctrl+K"), qsTr("Another skin tone for this one, pin it, your own search words, copy its name or code point")], [qsTr("Ctrl+Plus, Ctrl+Minus"), qsTr("Larger or smaller emoji")], [qsTr("The clock group"), qsTr("Pinned and most used emoji first")]],
+            uses: [[qsTr("The emoji keys (Ctrl+Alt+E at first)"), qsTr("The palette with emoji by group. Enter types the emoji into the app you were in, with the GNOME extension; otherwise it copies")], [qsTr("Emoji and symbols"), qsTr("The same, from the palette"), "Emoji and symbols"], [":rocket", qsTr("Emoji in the palette. In Daylayer's own text boxes, : and two letters list them too"), ":rocket"], ["Ctrl+P", qsTr("Chooses a group")], [qsTr("Shift+Enter"), qsTr("Gathers several emoji; Enter then puts all of them in")], [qsTr("An emoji, then Ctrl+K"), qsTr("Another skin tone for this one, pin it, your own search words, copy its name or code point")], [qsTr("Ctrl+Plus, Ctrl+Minus"), qsTr("Larger or smaller emoji")]],
+            tips: [qsTr("Pinned and most used emoji come first.")],
+            limits: []
+        },
+        {
+            id: "snippets",
+            companion: true,
+            tint: "#FF9500",
+            icon: "text",
+            name: qsTr("Snippets"),
+            description: qsTr("Texts of yours that you use often, by name or by a keyword typed in any app."),
+            system: false,
+            setting: "snippetsEnabled",
+            needs: qsTr("The GNOME extension, to type into other apps"),
+            online: "",
+            pictures: [],
+            uses: [[qsTr("New snippet"), qsTr("A name, a text and maybe a keyword. Type { in the text for what is filled in later, such as the copied text or today's date"), "New snippet"], [qsTr("Snippets"), qsTr("All of them with a preview; Enter types one in"), "Snippets"], [qsTr("A snippet's keyword, in any app"), qsTr("Puts the snippet in, once you turn it on below; needs the GNOME extension")], ["Ctrl+P", qsTr("Shows one tag only")], ["Ctrl+K", qsTr("Everything else: edit, duplicate, pin, copy, delete")]],
             tips: [],
+            limits: []
+        },
+        {
+            id: "links",
+            tint: "#30B0C7",
+            icon: "link",
+            name: qsTr("Quick links"),
+            description: qsTr("Websites, folders and app links by name, with blanks to fill in."),
+            system: false,
+            setting: "linksEnabled",
+            needs: "",
+            online: "",
+            pictures: [],
+            uses: [[qsTr("New quick link"), qsTr("An address or folder with a name; {query} takes your words"), "New quick link"], [qsTr("Quick links"), qsTr("All of them with a preview; Enter opens one"), "Quick links"], [qsTr("A link with a blank, such as {repo}"), qsTr("Takes the text you have selected, or asks for it")], ["Ctrl+P", qsTr("Shows one tag only")], ["Ctrl+K", qsTr("Everything else: edit, duplicate, copy the link, open with another app, delete")]],
+            tips: [qsTr("Each link can have an alias and a hotkey, in its list below.")],
             limits: []
         },
         {

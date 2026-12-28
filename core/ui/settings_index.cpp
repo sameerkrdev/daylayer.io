@@ -40,7 +40,9 @@ QList<SettingPlace> settingsIn(const QString& qml) {
         }
         if (line.startsWith(u'}') && !open.isEmpty()) {
             const Block block = open.takeLast();
-            if (block.wanted && !block.found.title.isEmpty()) {
+            if (block.wanted && !block.found.title.isEmpty() &&
+                // Starts with a blank, such as "%1 is on too": a notice or a name, not a setting.
+                !block.found.title.startsWith(u'%')) {
                 result.append(block.found);
             }
         }

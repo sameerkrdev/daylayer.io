@@ -50,7 +50,6 @@ Card {
         spacing: Tokens.padMedium
 
         SettingRow {
-            icon: "grid"
             title: card.entry.name
             description: card.entry.withdrawn !== "" ? qsTr("Withdrawn: %1").arg(card.entry.withdrawn) : card.entry.description + "\n" + qsTr("By %1, version %2").arg(card.entry.author).arg(card.entry.version)
 

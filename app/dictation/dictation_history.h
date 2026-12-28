@@ -15,6 +15,7 @@ public:
     struct Entry {
         QString text;
         QDateTime when;
+        int seconds = 0; // How long it took to say; 0 for one from before 2026-12-28.
     };
 
     DictationHistory();

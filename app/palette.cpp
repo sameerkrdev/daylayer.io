@@ -61,6 +61,10 @@ void Palette::search(const QString& query) {
     QMetaObject::invokeMethod(m_window, "search", query);
 }
 
+void Palette::fillIn(const QString& query) {
+    QMetaObject::invokeMethod(m_window, "fillIn", query);
+}
+
 void Palette::setAi(QObject* ai) {
     m_window->setProperty("ai", QVariant::fromValue(ai));
 }

@@ -15,7 +15,6 @@ Column {
     spacing: Tokens.padMedium
 
     SettingRow {
-        icon: "theme"
         title: qsTr("Dark mode by itself")
         description: qsTr("Changes the desktop's style at these times, while Daylayer runs. What you choose yourself in between stays until the next change.")
 
@@ -43,7 +42,6 @@ Column {
     }
     SettingRow {
         visible: Preferences.darkSchedule && !Preferences.darkBySun
-        icon: "timer"
         title: qsTr("Dark from and until")
         description: qsTr("In 24 hours, such as 20:00 and 07:00.")
 
@@ -64,7 +62,6 @@ Column {
     }
     SettingRow {
         visible: Preferences.darkSchedule && Preferences.darkBySun
-        icon: "weather"
         title: qsTr("Your place")
         description: DesktopExtras.sunText(Preferences.darkPlace) + " " + qsTr("Worked out on this computer. Empty takes the city of your time zone.")
 

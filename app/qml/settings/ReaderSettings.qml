@@ -40,7 +40,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "text"
                 title: qsTr("Languages in the pictures")
                 description: qsTr("Automatic is your system's language and English. Fewer languages are faster and make fewer mistakes. More of them come as packages, such as tesseract-ocr-deu for German.")
             }
@@ -69,9 +68,7 @@ Column {
                     }
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "search"
                 title: qsTr("Find pictures by their text")
                 description: qsTr("Reads your screenshots and the pictures in the clipboard history, and keeps the text in a file only you can read. Search for it in Screenshots and recordings and in the clipboard history; text:invoice looks at the text alone. Turning it off deletes the file.")
 
@@ -89,7 +86,6 @@ Column {
             }
             SettingRow {
                 visible: Preferences.readerIndex
-                icon: "layers"
                 title: LocalTools.picturesRead === 1 ? qsTr("1 picture read so far") : qsTr("%1 pictures read so far").arg(LocalTools.picturesRead)
                 description: qsTr("Delete forgets the text. While the switch is on, the pictures are read again later.")
 

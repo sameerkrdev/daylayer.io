@@ -22,6 +22,13 @@ Card {
             id: project.id,
             files: Array.from(project.files) // A list of its own to change.
         };
+        nameBox.startEditing();
+    }
+
+    function save() {
+        problem = tools.saveProject(form.id, nameBox.text, textBox.text, form.files);
+        if (problem === "")
+            form = null;
     }
 
     function setFiles(files) {
@@ -45,7 +52,6 @@ Card {
         spacing: Tokens.padSmall
 
         SettingRow {
-            icon: "folder"
             title: qsTr("Projects")
             description: qsTr("Chats that belong together, with instructions and text files. All of it goes along with each message, to whoever answers. Choose the project in the chat window, drag a chat to it there, or start one in it from the palette.")
 
@@ -59,85 +65,6 @@ Card {
                     instructions: "",
                     files: []
                 })
-            }
-        }
-        Column {
-            visible: card.form !== null
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            TextArea {
-                id: nameBox
-
-                width: parent.width
-                singleLine: true
-                label: qsTr("Name")
-            }
-            TextArea {
-                id: textBox
-
-                width: parent.width
-                implicitHeight: 100
-                wraps: true
-                label: qsTr("Instructions")
-            }
-            Repeater {
-                model: card.form?.files ?? []
-
-                SettingRow {
-                    id: file
-
-                    required property string modelData
-
-                    icon: "note"
-                    title: modelData
-
-                    IconButton {
-                        icon: "trash"
-                        label: qsTr("Leave out %1").arg(file.modelData)
-                        onActivated: card.setFiles(card.form.files.filter(path => path !== file.modelData))
-                    }
-                }
-            }
-            TextButton {
-                icon: "plus"
-                text: qsTr("Add a text file…")
-                onClicked: card.tools.chooseProjectFile()
-            }
-            Loader {
-                active: (card.form?.id ?? "") !== ""
-                visible: active
-                width: parent.width
-
-                sourceComponent: AiMemory {
-                    backend: card.backend
-                    project: card.form?.id ?? ""
-                }
-            }
-            Text {
-                visible: card.problem !== ""
-                text: card.problem
-                color: Tokens.error
-                font.pointSize: Tokens.textHint
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            Row {
-                spacing: Tokens.padSmall
-
-                TextButton {
-                    primary: true
-                    text: qsTr("Save")
-                    onClicked: {
-                        card.problem = card.tools.saveProject(card.form.id, nameBox.text, textBox.text, card.form.files);
-                        if (card.problem === "")
-                            card.form = null;
-                    }
-                }
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: card.form = null
-                }
             }
         }
         Repeater {
@@ -165,6 +92,74 @@ Card {
                         onActivated: card.tools.removeProject(entry.modelData.id)
                     }
                 }
+            }
+        }
+    }
+
+    Sheet {
+        parent: card.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: card.form !== null
+        title: card.form?.id ? qsTr("Edit project") : qsTr("New project")
+        icon: "folder"
+        cardWidth: 640
+        onClosed: card.form = null
+        onSubmitted: card.save()
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padSmall
+
+            TextArea {
+                id: nameBox
+
+                width: parent.width
+                singleLine: true
+                label: qsTr("Name")
+            }
+            TextArea {
+                id: textBox
+
+                width: parent.width
+                implicitHeight: 100
+                wraps: true
+                label: qsTr("Instructions")
+            }
+            Repeater {
+                model: card.form?.files ?? []
+
+                SettingRow {
+                    id: file
+
+                    required property string modelData
+
+                    title: modelData
+
+                    IconButton {
+                        icon: "trash"
+                        label: qsTr("Leave out %1").arg(file.modelData)
+                        onActivated: card.setFiles(card.form.files.filter(path => path !== file.modelData))
+                    }
+                }
+            }
+            TextButton {
+                icon: "plus"
+                text: qsTr("Add a text file…")
+                onClicked: card.tools.chooseProjectFile()
+            }
+            Loader {
+                active: (card.form?.id ?? "") !== ""
+                visible: active
+                width: parent.width
+
+                sourceComponent: AiMemory {
+                    backend: card.backend
+                    project: card.form?.id ?? ""
+                }
+            }
+            FormButtons {
+                problem: card.problem
+                onSaved: card.save()
+                onCancelled: card.form = null
             }
         }
     }

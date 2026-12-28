@@ -45,6 +45,11 @@ class Tiling : public QObject {
     // [{name, id, others, windows: [...]}]; a window is {app, name, icon, argument, screen, x, y,
     // width, height, maximized, desktop}.
     Q_PROPERTY(QVariantList workspaces READ workspaces NOTIFY changed)
+    // The user's own window commands: [{name, place, id, keys}]
+    Q_PROPERTY(QVariantList ownCommands READ ownCommands NOTIFY changed)
+    // The dialog to show on the Windows page: {kind: "command", old, name, place} or {kind:
+    // "layout", old, name, others, windows}, `old` being empty for a new one; empty for none.
+    Q_PROPERTY(QVariantMap wanted READ wanted WRITE want NOTIFY wantedChanged)
     Q_PROPERTY(bool defaultKeys READ defaultKeys NOTIFY changed)
 
 public:
@@ -58,6 +63,9 @@ public:
     [[nodiscard]] QVariantList layouts() const;
     [[nodiscard]] QVariantList screens() const;
     [[nodiscard]] QVariantList workspaces() const;
+    [[nodiscard]] QVariantList ownCommands() const;
+    [[nodiscard]] QVariantMap wanted() const { return m_wanted; }
+    void want(const QVariantMap& dialog);
     [[nodiscard]] bool defaultKeys() const;
 
     // Looks for other extensions and the screens; the Windows page does it when it opens.
@@ -69,6 +77,9 @@ public:
     // All these give a message, empty when it went well.
     Q_INVOKABLE QString setDefaultKeys(bool on);
     Q_INVOKABLE QString resetKeys();
+    // Other window managers whose keys can be taken over, and what does it, by its place there.
+    Q_INVOKABLE [[nodiscard]] static QStringList presets();
+    Q_INVOKABLE QString setPreset(int preset);
     Q_INVOKABLE QString useLayout(const QString& screen, const QString& layout);
     Q_INVOKABLE QString deleteLayout(const QString& id);
     Q_INVOKABLE QString openWorkspace(const QString& name);
@@ -76,6 +87,21 @@ public:
     // `windows` as in `workspaces`; `others`: "minimize", "close" or empty.
     Q_INVOKABLE QString changeWorkspace(const QString& name, const QVariantList& windows,
                                         const QString& others);
+    // As changeWorkspace(), with a name that may be new; an empty `old` makes a new one.
+    Q_INVOKABLE QString saveWorkspace(const QString& old, const QString& name,
+                                      const QVariantList& windows, const QString& others);
+    Q_INVOKABLE QString saveCommand(const QString& old, const QString& name, const QString& place);
+    Q_INVOKABLE QString deleteCommand(const QString& name);
+    // The parts of a place such as "50% x 100% right": {width, height, anchor, x, y, screen}, each
+    // length being {value, percent}. Empty when it is no place.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap placeValues(const QString& place);
+    // Where it puts a usual window on such a screen, from 0 to 1.
+    Q_INVOKABLE [[nodiscard]] static QVariantMap placed(const QString& place, int width,
+                                                        int height);
+    // [{value, label, icon}] for a PickList; `value` is the .desktop file's name.
+    Q_INVOKABLE [[nodiscard]] static QVariantList apps();
+    // The windows on this desktop; openWindowsRead() follows, with an empty list for none.
+    Q_INVOKABLE void readOpenWindows();
     // The editor's window: for a layout, or for a new one, which starts from `id` if there is one.
     Q_INVOKABLE void editLayout(const QString& id, bool asNew = false);
 
@@ -109,6 +135,9 @@ signals:
     void changed();
     void otherChanged();
     void imported(const QString& message);
+    void wantedChanged();
+    void openWindowsRead(const QVariantList& windows);
+    void settingsWanted(const QString& feature);
 
 private slots:
     void onNotificationAction(uint id, const QString& action);
@@ -128,6 +157,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] bool on(const char* name) const { return setting(name).toBool(); }
     [[nodiscard]] QString text(const char* name) const { return setting(name).toString(); }
     [[nodiscard]] int gap() const { return setting("windowsGap").toInt(); }
+    [[nodiscard]] int screenGap() const;          // At the screen's edges.
+    [[nodiscard]] QStringList screenKeys() const; // Sorted.
     void noteScreens(const Screens& screens);
     void addLayouts(const QByteArray& json);
     // Surveys, and says what is missing when there is nothing.
@@ -172,6 +203,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     std::optional<QByteArray> m_session; // The one before this login.
     QHash<uint, std::function<void()>> m_buttons;
     QPointer<QQuickWindow> m_editor;
+    QVariantMap m_wanted;
 };
 
 } // namespace daylayer::app

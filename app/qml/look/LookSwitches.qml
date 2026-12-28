@@ -24,7 +24,6 @@ Column {
 
             backend: switches.backend
             key: modelData.key
-            icon: modelData.icon
             title: modelData.title
             description: modelData.description ?? ""
 

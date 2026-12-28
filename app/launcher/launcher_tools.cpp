@@ -662,6 +662,23 @@ QList<PaletteItem> Launcher::oldCaptureRows() {
     return result;
 }
 
+QVariantList Launcher::languages() {
+    return TranslateWindow::languages();
+}
+
+void Launcher::addTranslation(const QString& from, const QString& to) {
+    m_translate.savePair(from, to);
+}
+
+void Launcher::removeTranslation(const QString& commandId) {
+    for (const QString& pair : TranslateWindow::pairs()) { // Codes can have a "-", as zh-CN.
+        if (commandId == u"palette.translate-"_s + QString(pair).replace(u'>', u'-')) {
+            TranslateWindow::removePair(pair);
+        }
+    }
+    m_reload.start();
+}
+
 QList<PaletteItem> Launcher::translateCommands() {
     const auto open = [this](const QString& id, const QString& title, const QString& from,
                              const QString& to) {
@@ -669,7 +686,9 @@ QList<PaletteItem> Launcher::translateCommands() {
             const QClipboard* clipboard = QGuiApplication::clipboard();
             // Before the palette, which has the keyboard, goes.
             const QString selected =
-                clipboard->supportsSelection() ? clipboard->text(QClipboard::Selection) : QString();
+                preferences::translateSelection() && clipboard->supportsSelection()
+                    ? clipboard->text(QClipboard::Selection)
+                    : QString();
             m_palette.hide();
             m_translate.open(selected, from, to);
             return QString();
@@ -777,7 +796,6 @@ QList<PaletteItem> Launcher::leftoverRows(const QString& itemId) {
 }
 
 QList<PaletteAction> Launcher::restingActions(const QString& desktopId, const QString& name) {
-    // The same rows whatever the state is: the apps are not read again when it changes.
     return {{.title = tr("Snooze its block (focus time)"),
              .icon = u"bell"_s,
              .run =
@@ -785,7 +803,8 @@ QList<PaletteAction> Launcher::restingActions(const QString& desktopId, const QS
                      return m_focus.blocks(desktopId) ? m_focus.snooze(desktopId, true)
                                                       : tr("It is not blocked now.");
                  }},
-            {.title = tr("Quit by itself when unused: on or off"),
+            {.title = FrontWatch::quitsByItself(desktopId, name) ? tr("Turn off auto quit")
+                                                                 : tr("Turn on auto quit"),
              .icon = u"timer"_s,
              .run =
                  [this, desktopId, name] {
@@ -830,19 +849,22 @@ void Launcher::addAppActions(QList<PaletteItem>& apps) {
                        ? tr("Blocked until focus time is over. Ctrl+K snoozes it.")
                        : open();
         };
-        for (const auto& [what, label, icon, after] :
-             {std::tuple{u"quit"_s, tr("Quit"), u"close"_s, After::Hide},
+        for (const auto& [what, label, icon, after, keys] :
+             {std::tuple{u"quit"_s, tr("Quit"), u"close"_s, After::Hide, u"Ctrl+Q"_s},
               std::tuple{u"force-quit"_s, tr("Force to quit (unsaved work is lost)"), u"trash"_s,
-                         After::Confirm},
-              std::tuple{u"restart"_s, tr("Restart"), u"play"_s, After::Hide},
-              std::tuple{u"hide"_s, tr("Hide its windows"), u"close"_s, After::Hide}}) {
+                         After::Confirm, u"Ctrl+Shift+Q"_s},
+              std::tuple{u"restart"_s, tr("Restart"), u"play"_s, After::Hide, u"Ctrl+R"_s},
+              std::tuple{u"hide"_s, tr("Hide its windows"), u"close"_s, After::Hide,
+                         u"Ctrl+Shift+H"_s}}) {
             app.actions << PaletteAction{
                 .title = label,
                 .icon = icon,
                 .run = [desktopId, what] { return Companion::app(desktopId, what); },
-                .after = after};
+                .after = after,
+                .keys = keys};
         }
-        app.actions << restingActions(desktopId, title);
+        // Asked for each time: they say what is on now.
+        app.more = [this, desktopId, title] { return restingActions(desktopId, title); };
         app.actions << PaletteAction{.title = tr("Open with arguments..."),
                                      .icon = u"keyboard"_s,
                                      .run =

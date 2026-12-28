@@ -92,7 +92,8 @@ QList<PaletteItem> Launcher::noteRows(const QString& query) {
                    .after = After::Stay},
                   {.title = tr("Show in the folder"),
                    .icon = u"folder"_s,
-                   .run = [this, file] { return launch::showInFolder(m_notes.path(file)); }},
+                   .run = [this, file] { return launch::showInFolder(m_notes.path(file)); },
+                   .keys = u"Ctrl+Shift+O"_s},
                   {.title = tr("Move to the trash"),
                    .icon = u"trash"_s,
                    .run =
@@ -101,7 +102,8 @@ QList<PaletteItem> Launcher::noteRows(const QString& query) {
                            m_model.refresh();
                            return m_notes.message();
                        },
-                   .after = After::Confirm}});
+                   .after = After::Confirm,
+                   .keys = u"Ctrl+X"_s}});
         row.subtitle = found.excerpt;
         row.kind = agoText(found.note.modified, now);
         row.text = found.note.text;

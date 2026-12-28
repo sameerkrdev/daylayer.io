@@ -56,7 +56,6 @@ constexpr auto kReloadDelay = 2s;
 constexpr auto kWidgetTick = 10s;
 constexpr auto kMaxAge = 5min; // Of what no watcher covers: bookmarks, SSH hosts.
 constexpr qsizetype kMaxFilesInResults = 6;
-constexpr qsizetype kMaxCalculations = 20;
 
 bool on(const QString& extension) {
     return preferences::extensionOn(extension);
@@ -78,15 +77,18 @@ QString forTyping(const QString& answer) {
 QString extensionState() {
     QString state;
     for (const QString& id :
-         {u"apps"_s,       u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
-          u"web"_s,        u"windows"_s,        u"clipboard"_s,      u"everyday"_s,
-          u"emoji"_s,      u"focus"_s,          u"docker"_s,         u"notes"_s,
-          u"ai"_s,         u"extensions"_s,     u"look"_s,           u"desktops"_s,
-          u"gestures"_s,   u"developer"_s,      u"mouse"_s,          u"awake"_s,
-          u"colorPicker"_s}) {
+         {u"apps"_s,        u"systemSettings"_s, u"systemCommands"_s, u"terminal"_s,
+          u"web"_s,         u"windows"_s,        u"clipboard"_s,      u"everyday"_s,
+          u"emoji"_s,       u"focus"_s,          u"docker"_s,         u"notes"_s,
+          u"ai"_s,          u"extensions"_s,     u"look"_s,           u"desktops"_s,
+          u"gestures"_s,    u"developer"_s,      u"mouse"_s,          u"awake"_s,
+          u"colorPicker"_s, u"translate"_s,      u"snippets"_s,       u"links"_s}) {
         state += on(id) ? u'1' : u'0';
     }
     state += preferences::appsAlsoIn() + preferences::scriptsAlsoIn();
+    // Whether these ask first is part of the commands.
+    state += preferences::quitAsks() ? u'1' : u'0';
+    state += preferences::trashAsks() ? u'1' : u'0';
     return state;
 }
 
@@ -96,17 +98,19 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     : m_palette(palette), m_model(palette.model()), m_store(store),
       m_content({u"localsearch"_s, u"search"_s, u"--files"_s, u"--limit=40"_s, u"--"_s}),
       m_packages({u"apt-cache"_s, u"search"_s, u"--names-only"_s, u"--"_s}), m_reminders(store),
-      m_ai(palette.engine()), m_picker(palette.engine(), m_history, m_companion, store),
+      m_ai(palette.engine()), m_picker(m_history, m_companion, store, [this] { m_palette.hide(); }),
       m_notes(palette.engine(), m_companion),
-      m_tools{
-          .companion = &m_companion,
-          .model = &m_model,
-          .store = &store,
-          .ask = [this](const QString& title, const QString& prompt, const auto& next,
-                        const auto& suggestions) { ask(title, prompt, next, suggestions); },
-          .pageCommand =
-              [this](const QString& id, const QString& icon, const QStringList& keywords,
-                     const PalettePage& page) { return pageCommand(id, icon, keywords, page); }},
+      m_tools{.companion = &m_companion,
+              .model = &m_model,
+              .store = &store,
+              .ask = [this](const QString& title, const QString& prompt, const auto& next,
+                            const auto& suggestions) { ask(title, prompt, next, suggestions); },
+              .pageCommand =
+                  [this](const QString& id, const QString& icon, const QStringList& keywords,
+                         const PalettePage& page) { return pageCommand(id, icon, keywords, page); },
+              .setPreference = [this](const QString& name,
+                                      const QVariant& value) { setPreference(name, value); },
+              .hide = [this] { m_palette.hide(); }},
       m_windowTools(m_tools), m_tiling(palette.engine(), m_tools, m_windowTools),
       m_desktopParts(palette.engine(), m_companion), m_focus(m_tools), m_frontWatch(m_companion),
       m_form(palette.engine(), store), m_translate(palette.engine(), m_companion),
@@ -139,13 +143,6 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
                 m_translate.open(text, from, to, true);
             });
     connect(&m_currency, &Currency::queryWanted, &m_palette, &Palette::search);
-    connect(&m_companion, &Companion::typeFailed, this, [this] {
-        launch::notify(
-            tr("Not typed"),
-            m_typingAnswer
-                ? tr("The app did not take the text. It is copied: paste it with Ctrl+V.")
-                : tr("The app did not take the text. Do it again, and copy it this time."));
-    });
     m_ai.tools()->setSources({.store = &store,
                               .history = &m_history,
                               .notes = &m_notes,
@@ -171,30 +168,8 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     if (m_preferences != nullptr) {
         connect(m_preferences, SIGNAL(networkProxyChanged()), this, SLOT(changeProxy()));
     }
-    connect(&m_form, &EntryForm::saved, this, [this](bool link) {
-        if (link) {
-            loadLinks();
-        } else {
-            m_picker.refresh();
-        }
-    });
-    connect(&m_browserHistory, &BrowserHistory::loaded, &m_model, &PaletteModel::refresh);
-    connect(&m_picker, &Picker::editWanted, this,
-            [this](const QString& snippet) { editSnippet(snippet); });
-    connect(&m_picker, &Picker::commandWanted, this, [this](const QString& id) {
-        if (id.startsWith(u"page.")) {
-            m_palette.show({}); // Pages open in the palette.
-        }
-        m_model.runById(id);
-    });
-    connect(&m_companion, &Companion::windowsChanged, this, [this] {
-        m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
-                         PaletteModel::Home::SearchOnly);
-        loadWindowCommands();
-        if (m_model.onPage()) {
-            m_model.refresh();
-        }
-    });
+    connectCompanion();
+    connectPicker();
     connectTools();
     connectBrowser();
     connectExtensions();
@@ -226,6 +201,12 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         }
         m_canPaste = false;
         m_companion.canType([this](bool can) { m_canPaste = can; });
+        // It may open where it was closed a moment ago.
+        for (const QString& page : {u"clipboard"_s, u"emoji"_s, u"snippets"_s}) {
+            if (m_model.hasPage(page)) {
+                m_picker.begin();
+            }
+        }
         m_browserHistory.clear();
         watchSnippets();
         m_vault.check();
@@ -235,6 +216,7 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         if (preferences::paletteBookmarks() != m_withBookmarks ||
             extensionState() != m_extensions) {
             loadGroups();
+            loadWindowCommands();
         } else if (m_loaded.isValid() && m_loaded.durationElapsed() > kMaxAge) {
             m_reload.start();
         }
@@ -243,7 +225,21 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
         m_scriptLines.setActive(true);
         readRecentFiles();
     });
-    connect(&palette, &Palette::hidden, this, [this] { m_scriptLines.setActive(false); });
+    connect(&palette, &Palette::hidden, this, [this] {
+        m_scriptLines.setActive(false);
+        m_picker.closed();
+    });
+    // The state of a "Toggle ..." is read when its row first shows, once each time it opens.
+    connect(&palette, &Palette::aboutToShow, this, [this] { m_statesRead.clear(); });
+    connect(&m_model, &PaletteModel::modelReset, this, [this] {
+        for (const QString& id : m_model.shownIds()) {
+            if (id.startsWith(u"system.") && !m_statesRead.contains(id)) {
+                m_statesRead.insert(id);
+                sources::readState(
+                    id, this, [this, id](const QString& state) { m_model.setSubtitle(id, state); });
+            }
+        }
+    });
     connect(&m_scriptLines, &ScriptLines::changed, this, &Launcher::loadScripts);
     connect(QGuiApplication::clipboard(), &QClipboard::dataChanged, this, &Launcher::rememberClip);
     // The selection arrives only after the palette has the keyboard.
@@ -271,25 +267,75 @@ void Launcher::connectClipboard() {
     connect(&m_companion, &Companion::copied, this,
             [this](const QString& text, const QString& app, const QString& appId,
                    const QString& html, const QString& rtf) {
-                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                if (!m_picker.isOwn(text.toUtf8()) &&
+                    !appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
                     m_history.addText(text, app, html, rtf);
                     m_picker.refresh();
                 }
             });
     connect(&m_companion, &Companion::copiedFiles, this,
             [this](const QStringList& paths, const QString& app, const QString& appId) {
-                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                if (!m_picker.isOwn(paths.join(u'\n').toUtf8()) &&
+                    !appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
                     m_history.addFiles(paths, app);
                     m_picker.refresh();
                 }
             });
     connect(&m_companion, &Companion::copiedImage, this,
             [this](const QByteArray& png, const QString& app, const QString& appId) {
-                if (!appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
+                if (!m_picker.isOwn(png) &&
+                    !appIgnored(app, appId, preferences::clipboardIgnoredApps())) {
                     m_history.addImage(png, app);
                     m_picker.refresh();
                 }
             });
+}
+
+void Launcher::connectCompanion() {
+    connect(&m_companion, &Companion::windowsChanged, this, [this] {
+        QSet<QString> ids;
+        for (const QString& app : m_companion.openApps()) {
+            ids.insert(u"app:"_s + app);
+        }
+        m_model.setRunning(ids);
+    });
+    connect(&m_companion, &Companion::typeFailed, this, [this] {
+        launch::notify(
+            tr("Not typed"),
+            m_typingAnswer
+                ? tr("The app did not take the text. It is copied: paste it with Ctrl+V.")
+                : tr("The app did not take the text. Do it again, and copy it this time."));
+    });
+    connect(&m_companion, &Companion::windowsChanged, this, [this] {
+        m_model.setGroup(tr("Windows"), ifOn(u"windows"_s, m_companion.windows()),
+                         PaletteModel::Home::SearchOnly);
+        loadWindowCommands();
+        if (m_model.onPage()) {
+            m_model.refresh();
+        }
+    });
+}
+
+void Launcher::connectPicker() {
+    connect(&m_form, &EntryForm::saved, this, [this](bool link) {
+        if (link) {
+            loadLinks();
+        } else {
+            m_picker.refresh();
+        }
+    });
+    connect(&m_browserHistory, &BrowserHistory::loaded, &m_model, &PaletteModel::refresh);
+    connect(&m_picker, &Picker::clipsChanged, this, [this] {
+        if (m_palette.isVisible() &&
+            (m_model.hasPage(u"clipboard"_s) || m_model.hasPage(u"snippets"_s))) {
+            m_model.refresh();
+        }
+    });
+    connect(&m_picker, &Picker::argumentsWanted, this, [this](const QString& keyword) {
+        m_palette.show({});
+        openListPage(u"snippets"_s);
+        m_palette.fillIn(keyword);
+    });
 }
 
 void Launcher::connectSnippets() {
@@ -334,6 +380,7 @@ void Launcher::watchSwitches(DesktopExtras& settings) {
 void Launcher::connectTools() {
     connect(&m_windowTools, &WindowTools::changed, this, &Launcher::loadWindowCommands);
     connect(&m_look, &Customiser::settingsWanted, this, &Launcher::settingsWanted);
+    connect(&m_tiling, &Tiling::settingsWanted, this, &Launcher::settingsWanted);
     connect(&m_model, &PaletteModel::used, this, &extras::countUsed);
     connect(&m_focus, &FocusTime::finished, this, &extras::countFocus);
     auto* settings =
@@ -398,8 +445,8 @@ void Launcher::loadWindowCommands() {
     m_model.setGroup(tr("Window"), commands, PaletteModel::Home::SearchOnly);
 }
 
-// Features that are off, by what their name says.
-QList<PaletteItem> Launcher::offRows(const QString& query) {
+// Features that are off, by what their name says, or the one with this id.
+QList<PaletteItem> Launcher::offRows(const QString& query, const QString& only) {
     if (m_features.isEmpty()) {
         if (const auto* catalog =
                 m_palette.engine().singletonInstance<QObject*>("Daylayer", "ExtensionCatalog")) {
@@ -409,13 +456,13 @@ QList<PaletteItem> Launcher::offRows(const QString& query) {
     QList<PaletteItem> rows;
     for (const QVariant& one : std::as_const(m_features)) {
         const QVariantMap feature = one.toMap();
+        const QString id = feature.value(u"id"_s).toString();
         const QString name = feature.value(u"name"_s).toString();
         const QByteArray setting = feature.value(u"setting"_s).toString().toLatin1();
         if (m_preferences == nullptr || m_preferences->property(setting.constData()).toBool() ||
-            !core::startsWords(query, name)) {
+            (only.isEmpty() ? !core::startsWords(query, name) : id != only)) {
             continue;
         }
-        const QString id = feature.value(u"id"_s).toString();
         PaletteItem row =
             item({}, tr("%1 is off").arg(name), u"icon:"_s + feature.value(u"icon"_s).toString(),
                  {{.title = tr("Turn it on"),
@@ -439,20 +486,31 @@ QList<PaletteItem> Launcher::offRows(const QString& query) {
 
 void Launcher::addSources() {
     using Place = PaletteModel::Place;
-    // shortcut: a prefix of an extension that is off still takes the query and shows nothing;
-    // let it fall through to the normal search if users trip over it.
-    m_model.addPrefix(u">"_s, tr("Run a command"), [this](const QString& rest) {
-        return ifOn(u"terminal"_s, terminalRows(rest));
-    });
-    m_model.addPrefix(u"??"_s, tr("Web"),
-                      [](const QString& rest) { return ifOn(u"web"_s, web::searchItems(rest)); });
-    m_model.addPrefix(u"!"_s, tr("Search a site"),
-                      [this](const QString& rest) { return ifOn(u"web"_s, siteSearch(rest)); });
-    m_model.addPrefix(u"/"_s, tr("Files"), [this](const QString& rest) {
-        return on(u"files"_s) ? browseRows(u'/' + rest) : QList<PaletteItem>();
-    });
-    m_model.addPrefix(u"~/"_s, tr("Files"), [this](const QString& rest) {
-        return on(u"files"_s) ? browseRows(u"~/"_s + rest) : QList<PaletteItem>();
+    // A sign at the start asks one feature alone, or offers to turn it on.
+    const auto sign = [this](const QString& prefix, const QString& heading, const QString& feature,
+                             const PaletteModel::Source& rows) {
+        m_model.addPrefix(prefix, heading, [this, feature, rows](const QString& rest) {
+            return on(feature) ? rows(rest) : offRows({}, feature);
+        });
+    };
+    sign(u">"_s, tr("Run a command"), u"terminal"_s,
+         [this](const QString& rest) { return terminalRows(rest); });
+    sign(u":"_s, tr("Emoji"), u"emoji"_s, [this](const QString& rest) { return emojiRows(rest); });
+    sign(u"@"_s, tr("Ask AI"), u"ai"_s, [this](const QString& rest) { return mentionRows(rest); });
+    sign(u"??"_s, tr("Web"), u"web"_s, [](const QString& rest) { return web::searchItems(rest); });
+    sign(u"!"_s, tr("Search a site"), u"web"_s,
+         [this](const QString& rest) { return siteSearch(rest); });
+    sign(u"/"_s, tr("Files"), u"files"_s,
+         [this](const QString& rest) { return browseRows(u'/' + rest); });
+    sign(u"~/"_s, tr("Files"), u"files"_s,
+         [this](const QString& rest) { return browseRows(u"~/"_s + rest); });
+    // After "??".
+    m_model.addPrefix(u"?"_s, tr("What can I type?"), [this](const QString& rest) {
+        QList<PaletteItem> rows = helpRows();
+        rows.removeIf([&rest](const PaletteItem& row) {
+            return !(row.title + u' ' + row.subtitle).contains(rest.trimmed(), Qt::CaseInsensitive);
+        });
+        return rows;
     });
     m_model.addSource(tr("Next event"), Place::Home, [this](const QString&) { return soonRows(); });
     m_model.addSource(tr("Recent files"), Place::Recent,
@@ -479,7 +537,7 @@ void Launcher::addSources() {
     });
     m_model.addSource(tr("Files"), Place::AfterResults,
                       [this](const QString&) { return std::exchange(m_filesFound, {}); });
-    m_model.addSource(tr("Use what you typed"), Place::AfterResults,
+    m_model.addSource(tr("Use “%1” with…"), Place::AfterResults,
                       [this](const QString& query) { return otherUses(query); });
 }
 
@@ -614,7 +672,7 @@ void Launcher::loadLinks() {
             links.append(linkItem(link));
         }
     }
-    m_model.setGroup(tr("Quick links"), ifOn(u"web"_s, links), PaletteModel::Home::SearchOnly);
+    m_model.setGroup(tr("Quick links"), ifOn(u"links"_s, links), PaletteModel::Home::SearchOnly);
 }
 
 void Launcher::loadTogether() {
@@ -652,34 +710,70 @@ void Launcher::loadTogether() {
     m_model.setGroup(tr("Groups"), groups, PaletteModel::Home::SearchOnly);
 }
 
+// What can be done with an answer, here and in the history.
+QList<PaletteAction> Launcher::calculationActions(const Calculation& entry) {
+    const PaletteAction copy = sources::copyAction(tr("Copy the answer"), entry.copy);
+    QList<PaletteAction> actions{copy};
+    if (m_canPaste) {
+        actions.append(pasteAction(entry.copy));
+    }
+    PaletteAction both = sources::copyAction(tr("Copy the question and answer"),
+                                             entry.question + u" = "_s + entry.answer);
+    both.copies = false;
+    both.keys = u"Ctrl+Alt+Shift+C"_s;
+    actions.append(both);
+    actions.append({.title = tr("Put the answer in the search bar"),
+                    .icon = u"search"_s,
+                    .run =
+                        [this, typed = forTyping(entry.copy)] {
+                            m_palette.search(typed);
+                            return QString();
+                        },
+                    .after = After::Stay,
+                    .keys = u"Ctrl+Shift+Return"_s});
+    return actions;
+}
+
 // An answer of the calculator to `question`, with what can be done with it.
 PaletteItem Launcher::answerItem(const core::Answer& answer, const QString& question) {
     PaletteItem entry = item({}, answer.text, u"icon:calculator"_s, {});
     entry.text = answer.copy;
-    entry.actions = {
-        {.title = tr("Copy the answer"), .icon = u"clipboard"_s, .run = [this, answer] {
-             launch::copy(answer.copy);
-             if (answer.keep) {
-                 keepCalculation(answer.detail + u" = "_s + answer.text);
-             }
-             return QString();
-         }}};
-    if (m_canPaste) {
-        entry.actions.append(pasteAction(answer.copy));
+    const Calculation kept{.question = question,
+                           .answer = answer.text,
+                           .copy = answer.copy,
+                           .when = QDateTime::currentDateTime()};
+    entry.actions = calculationActions(kept);
+    if (answer.keep) {
+        for (PaletteAction& action : entry.actions) {
+            if (action.after != After::Stay) { // Those that take it.
+                action.run = [this, kept, run = action.run] {
+                    m_calculations.keep(kept);
+                    return run();
+                };
+            }
+        }
+        entry.actions.append({.title = tr("Pin in the calculator history"),
+                              .icon = u"star"_s,
+                              .run =
+                                  [this, kept] {
+                                      m_calculations.setPinned(kept, true);
+                                      return tr("Pinned in the calculator history.");
+                                  },
+                              .after = After::Stay,
+                              .keys = u"Ctrl+."_s});
     }
+    entry.actions.append({.title = tr("Show the calculator history"),
+                          .icon = u"calculator"_s,
+                          .run =
+                              [this] {
+                                  m_model.runById(u"page.calculations"_s);
+                                  return QString();
+                              },
+                          .after = After::Stay,
+                          .keys = u"Ctrl+Shift+H"_s});
     if (answer.text != answer.copy) {
         entry.actions.append(sources::copyAction(tr("Copy as shown"), answer.text));
     }
-    entry.actions.append(
-        sources::copyAction(tr("Copy the question and answer"), question + u" = "_s + answer.copy));
-    entry.actions.append({.title = tr("Put the answer in the search bar"),
-                          .icon = u"search"_s,
-                          .run =
-                              [this, typed = forTyping(answer.copy)] {
-                                  m_palette.search(typed);
-                                  return QString();
-                              },
-                          .after = After::Stay});
     if (!answer.swap.isEmpty()) {
         entry.actions.append({.title = tr("Swap the units"),
                               .icon = u"redo"_s,
@@ -699,6 +793,7 @@ PaletteItem Launcher::answerItem(const core::Answer& answer, const QString& ques
                               },
                           .after = After::Stay});
     entry.subtitle = answer.detail;
+    entry.asked = question;
     if (const QColor color(answer.copy); answer.copy.startsWith(u'#') && color.isValid()) {
         constexpr qsizetype kWithAlpha = 9; // CSS #RRGGBBAA; Qt reads #AARRGGBB.
         entry.icon = u"color:"_s + (answer.copy.size() == kWithAlpha
@@ -706,6 +801,32 @@ PaletteItem Launcher::answerItem(const core::Answer& answer, const QString& ques
                                         : answer.copy);
     }
     return entry;
+}
+
+QList<PaletteItem> Launcher::moneyRows(const QString& text) {
+    QList<PaletteItem> money = m_currency.answers(text);
+    for (PaletteItem& row : money) {
+        // Not the row that offers to get the rates.
+        if (row.icon != u"icon:calculator") {
+            continue;
+        }
+        row.asked = text;
+        const Calculation kept{.question = text,
+                               .answer = row.title,
+                               .copy = core::ungrouped(row.title.section(u' ', 0, 0), false),
+                               .when = QDateTime::currentDateTime()};
+        QList<PaletteAction> actions = calculationActions(kept);
+        for (PaletteAction& action : actions) {
+            if (action.after != After::Stay) {
+                action.run = [this, kept, run = action.run] {
+                    m_calculations.keep(kept);
+                    return run();
+                };
+            }
+        }
+        row.actions = actions + row.actions.sliced(1); // Its first one copies, too.
+    }
+    return money;
 }
 
 QList<PaletteItem> Launcher::answers(const QString& query) {
@@ -734,7 +855,10 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
         result += jotRows(text);
     }
     if (webOn) {
-        result += m_currency.answers(text) + m_lookup.answers(text);
+        result += moneyRows(text) + m_lookup.answers(text);
+    }
+    if (on(u"translate"_s)) {
+        result += m_lookup.translation(text);
     }
     if (on(u"ai"_s) && text.startsWith(u"ask ", Qt::CaseInsensitive)) {
         result += askRows(text.sliced(4));
@@ -758,65 +882,89 @@ QList<PaletteItem> Launcher::answers(const QString& query) {
     return result;
 }
 
-void Launcher::keepCalculation(const QString& line) {
-    m_calculations.removeAll(line);
-    m_calculations.prepend(line);
-    m_calculations = m_calculations.first(std::min(m_calculations.size(), kMaxCalculations));
+void Launcher::clearCalculations() {
+    m_calculations.clear();
+    m_model.refresh();
 }
 
-QList<PaletteItem> Launcher::calculationRows() {
-    const QString key = u"calculator/pinned"_s;
-    const QStringList pinned = QSettings().value(key).toStringList();
-    QStringList lines = pinned;
-    for (const QString& line : std::as_const(m_calculations)) {
-        if (!lines.contains(line)) {
-            lines.append(line);
-        }
-    }
+QList<PaletteItem> Launcher::calculationRows(const QString& query) {
+    static const QRegularExpression time(
+        u"\\b(time|today|tomorrow|yesterday|now|until|since|days?|weeks?|monday|tuesday|wednesday|"
+        "thursday|friday|saturday|sunday)\\b"_s,
+        QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression converts(u"\\s(in|to|as)\\s+\\S+$"_s,
+                                             QRegularExpression::CaseInsensitiveOption);
     QList<PaletteItem> result;
-    for (const QString& line : std::as_const(lines)) {
-        const bool isPinned = pinned.contains(line);
-        const QString answer =
-            core::ungrouped(line.section(u" = "_s, -1), preferences::calculatorComma());
-        PaletteItem row = item({}, line, isPinned ? u"icon:star"_s : u"icon:calculator"_s,
-                               {sources::copyAction(tr("Copy the answer"), answer),
-                                sources::copyAction(tr("Copy the question and answer"), line),
-                                {.title = tr("Put the answer in the search bar"),
-                                 .icon = u"search"_s,
-                                 .run =
-                                     [this, typed = forTyping(answer)] {
-                                         m_palette.search(typed);
-                                         return QString();
-                                     },
-                                 .after = After::Stay},
-                                {.title = isPinned ? tr("Unpin") : tr("Pin"),
-                                 .icon = u"star"_s,
-                                 .run =
-                                     [this, key, line, isPinned] {
-                                         QStringList now = QSettings().value(key).toStringList();
-                                         now.removeAll(line);
-                                         if (!isPinned) {
-                                             now.prepend(line);
-                                         }
-                                         QSettings().setValue(key, now);
-                                         m_model.refresh();
-                                         return QString();
-                                     },
-                                 .after = After::Stay},
-                                {.title = tr("Remove from the history"),
-                                 .icon = u"trash"_s,
-                                 .run =
-                                     [this, key, line] {
-                                         QStringList now = QSettings().value(key).toStringList();
-                                         now.removeAll(line);
-                                         QSettings().setValue(key, now);
-                                         m_calculations.removeAll(line);
-                                         m_model.refresh();
-                                         return QString();
-                                     },
-                                 .after = After::Stay}});
-        row.kind = isPinned ? tr("Pinned") : QString();
+    if (!query.isEmpty()) {
+        result = answers(query);
+        result.removeIf([](const PaletteItem& row) { return row.asked.isEmpty(); });
+    }
+    const QDate today = QDate::currentDate();
+    for (Calculation& entry : m_calculations.entries()) {
+        if (!entry.question.contains(query, Qt::CaseInsensitive) &&
+            !entry.answer.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        if (entry.copy.isEmpty()) { // From before the answers were kept in both forms.
+            entry.copy = core::ungrouped(entry.answer, preferences::calculatorComma());
+        }
+        QString icon = u"icon:calculator"_s;
+        if (entry.question.contains(time)) {
+            icon = u"icon:timer"_s;
+        } else if (entry.question.contains(converts)) {
+            icon = u"icon:swap"_s;
+        }
+        QList<PaletteAction> actions = calculationActions(entry);
+        actions.append({.title = tr("Put the question in the search bar"),
+                        .icon = u"search"_s,
+                        .run =
+                            [this, typed = entry.question] {
+                                m_palette.search(typed);
+                                return QString();
+                            },
+                        .after = After::Stay});
+        actions.append({.title = entry.pinned ? tr("Unpin") : tr("Pin"),
+                        .icon = u"star"_s,
+                        .run =
+                            [this, entry] {
+                                m_calculations.setPinned(entry, !entry.pinned);
+                                m_model.refresh();
+                                return QString();
+                            },
+                        .after = After::Stay,
+                        .keys = u"Ctrl+."_s});
+        actions.append({.title = tr("Remove from the history"),
+                        .icon = u"trash"_s,
+                        .run =
+                            [this, entry] {
+                                m_calculations.remove(entry);
+                                m_model.refresh();
+                                return QString();
+                            },
+                        .after = After::Stay,
+                        .keys = u"Ctrl+X"_s});
+        actions.append({.title = tr("Clear the history, with pinned answers"),
+                        .icon = u"trash"_s,
+                        .run =
+                            [this] {
+                                clearCalculations();
+                                return QString();
+                            },
+                        .after = After::Delete,
+                        .keys = u"Ctrl+Shift+X"_s});
+        PaletteItem row = item({}, entry.question, icon, actions);
+        row.kind = entry.answer;
+        row.text = entry.question + u" = "_s + entry.answer;
+        row.section = entry.section(today);
+        row.key = entry.question + u'\n' + entry.answer;
         result.append(row);
+    }
+    if (result.isEmpty()) {
+        result.append(item({},
+                           query.isEmpty()
+                               ? tr("Answers you copy or paste are kept here.")
+                               : tr("Nothing works out to that, and no past answer has it."),
+                           u"icon:info"_s, {}));
     }
     return result;
 }
@@ -873,26 +1021,83 @@ QString Launcher::fileTypeName(core::FileType type) {
     return {};
 }
 
+QList<PaletteItem> Launcher::fileRows(const QString& query) {
+    m_browsing = query.startsWith(u'/') || query == u"~" || query.startsWith(u"~/");
+    QList<PaletteItem> result;
+    QString heading;
+    if (m_browsing) {
+        const QString path = query == u"~" ? u"~/"_s : query;
+        result = browseRows(path);
+        heading = path.first(path.lastIndexOf(u'/') + 1);
+    } else if (query.isEmpty()) {
+        result = withApps(sources::recentFiles());
+        result.removeIf([this](const PaletteItem& row) {
+            return !row.file.isEmpty() &&
+                   !core::hasType(m_fileType, row.title, QFileInfo(row.file).isDir());
+        });
+        heading = tr("Recently used");
+    } else {
+        result = files(query, m_fileType);
+        heading = tr("Found by name");
+    }
+    QSet<QString> shown;
+    for (PaletteItem& row : result) {
+        row.section = heading;
+        shown.insert(row.file);
+    }
+    if (!m_browsing && !query.isEmpty() && preferences::filesInside() && m_content.isAvailable()) {
+        for (PaletteItem& row : contentRows(query)) {
+            if (!shown.contains(row.file) && core::hasType(m_fileType, row.title, false)) {
+                row.section = tr("With these words inside");
+                result.append(row);
+            }
+        }
+    }
+    return result;
+}
+
 PalettePage Launcher::fileSearchPage() {
+    QList<std::pair<QString, QString>> types;
+    for (int type = 0; type < core::kFileTypes; ++type) {
+        types.emplace_back(fileTypeName(static_cast<core::FileType>(type)), QString::number(type));
+    }
     return {.title = tr("Search files"),
-            .placeholder =
-                tr("Type part of a name; .pdf or ext:pdf for one kind; Ctrl+P for a type"),
-            .items = [this](const QString& query) { return files(query, m_fileType); },
+            .placeholder = tr("Search files by name, or type ~/ or / to browse"),
+            .items = [this](const QString& query) { return fileRows(query); },
             .filtered = false,
-            .onKeys = [this](const QString& keys) -> std::optional<QString> {
-                if (keys != u"Ctrl+P" && keys != u"Ctrl+Shift+P") {
-                    return std::nullopt;
-                }
-                const int step = keys == u"Ctrl+P" ? 1 : -1;
-                const int next =
-                    (static_cast<int>(m_fileType) + step + core::kFileTypes) % core::kFileTypes;
-                m_fileType = static_cast<core::FileType>(next);
-                return tr("Showing: %1. Ctrl+P for the next type.").arg(fileTypeName(m_fileType));
-            }};
+            .preview = true,
+            .filter =
+                [this] {
+                    return m_browsing ? preferences::filesSort()
+                                      : QString::number(static_cast<int>(m_fileType));
+                },
+            .setFilter =
+                [this](const QString& value) {
+                    if (m_browsing) {
+                        setPreference(u"filesSort"_s, value);
+                    } else {
+                        m_fileType = static_cast<core::FileType>(value.toInt());
+                    }
+                },
+            .filtersNow =
+                [this, types] {
+                    return m_browsing
+                               ? QList<std::pair<QString, QString>>{{tr("Sort by name"), u"name"_s},
+                                                                    {tr("Sort by date changed"),
+                                                                     u"modified"_s},
+                                                                    {tr("Sort by date created"),
+                                                                     u"created"_s}}
+                               : types;
+                },
+            .paths = true};
 }
 
 PaletteAction Launcher::openWithAction(const QUrl& url) {
-    return {.title = tr("Open with..."), .icon = u"grid"_s, .run = {}, .submenu = [url] {
+    return {.title = tr("Open with..."),
+            .icon = u"grid"_s,
+            .run = {},
+            .keys = u"Ctrl+O"_s,
+            .submenu = [url] {
                 QList<PaletteAction> apps;
                 for (const PaletteItem& app : sources::openWith(url)) {
                     PaletteAction open = app.actions.constFirst();
@@ -923,7 +1128,7 @@ void Launcher::watchSnippets() {
     // From QML, which writes its settings a moment later.
     const QString when = m_preferences->property("snippetExpand").toString();
     Companion::Expansion wanted;
-    if (when != u"off" && on(u"emoji"_s)) {
+    if (when != u"off" && on(u"snippets"_s)) {
         for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
             if (!snippet.keyword.isEmpty()) {
                 wanted.keywords.append(snippet.keyword);
@@ -932,7 +1137,8 @@ void Launcher::watchSnippets() {
         wanted.apps = m_preferences->property("snippetIgnoredApps")
                           .toString()
                           .split(u'\n', Qt::SkipEmptyParts);
-        wanted.afterSpace = when == u"space";
+        wanted.afterSpace = when != u"now";
+        wanted.dropEnd = when == u"discard";
         wanted.insideWords = m_preferences->property("snippetInWords").toBool();
     }
     if (wanted == m_watched || (!m_watched && wanted.keywords.isEmpty())) {
@@ -984,7 +1190,8 @@ QList<PaletteItem> Launcher::browseRows(const QString& typed) {
                      m_model.refresh();
                      return QString();
                  },
-             .after = After::Stay});
+             .after = After::Stay,
+             .keys = u"Ctrl+Shift+."_s});
     }
     return rows;
 }
@@ -1032,11 +1239,14 @@ QList<PaletteItem> Launcher::withApps(QList<PaletteItem> items) {
             file.actions.insert(kAt, openWithAction(QUrl::fromLocalFile(file.file)));
             file.actions.append({.title = tr("Save as a quick link..."),
                                  .icon = u"link"_s,
-                                 .run = [this, path = file.file] {
-                                     editLink({}, {.name = QFileInfo(path).fileName(),
+                                 .run =
+                                     [this, path = file.file] {
+                                         editLink({},
+                                                  {.name = QFileInfo(path).fileName(),
                                                    .value = QUrl::fromLocalFile(path).toString()});
-                                     return QString();
-                                 }});
+                                         return QString();
+                                     },
+                                 .keys = u"Ctrl+S"_s});
             file.actions.insert(kAt, {.title = tr("File tools..."),
                                       .icon = u"sliders"_s,
                                       .run =
@@ -1104,13 +1314,16 @@ PaletteItem Launcher::linkSearch(const core::PaletteStore::Entry& link, const QS
 
 QList<PaletteItem> Launcher::otherUses(const QString& query) {
     QList<PaletteItem> rows;
-    const QStringList& off = m_store.fallbacksOff();
     for (const Use& use : usesInOrder()) {
         if (use.key == u"ai" && query.startsWith(u"ask ", Qt::CaseInsensitive)) {
             continue; // It is asked already.
         }
-        if (use.script ? m_store.fallbacks().contains(use.key) : !off.contains(use.key)) {
-            rows += use.rows(query);
+        if (isOffered(use)) {
+            QList<PaletteItem> found = use.rows(query);
+            if (found.size() == 1 && use.key != u"ai") {
+                found.first().title = use.title; // The heading has the words.
+            }
+            rows += found;
         }
     }
     for (PaletteItem& row : rows) {
@@ -1134,7 +1347,7 @@ QList<Launcher::Use> Launcher::usesInOrder() {
             {.key = script.id,
              .title = script.title,
              .icon = script.icon,
-             .script = true,
+             .chosen = true,
              .rows = [script](const QString& query) {
                  PaletteAction run = script.actions.constFirst();
                  run.run = [script, typed = query.trimmed()] { return script.runWith(typed); };
@@ -1156,7 +1369,7 @@ QList<Launcher::Use> Launcher::usesInOrder() {
                      .icon = u"icon:emoji"_s,
                      .rows = [this](const QString& query) { return askRows(query); }});
     }
-    if (on(u"web"_s)) {
+    if (on(u"links"_s)) {
         for (const core::PaletteStore::Entry& link : m_store.links()) {
             if (!core::linkFields(link.value).isEmpty()) {
                 uses.append({.key = u"link:"_s + link.name,
@@ -1168,6 +1381,54 @@ QList<Launcher::Use> Launcher::usesInOrder() {
             }
         }
     }
+    // Words typed for one of the palette's own searches.
+    const auto typedFor = [this](const QString& key, const QString& title, const QString& icon,
+                                 const QString& before, bool chosen) {
+        return Use{.key = key,
+                   .title = title,
+                   .icon = icon,
+                   .chosen = chosen,
+                   .rows = [this, title, icon, before](const QString& query) {
+                       return QList<PaletteItem>{
+                           item({}, title, icon,
+                                {{.title = tr("Open"),
+                                  .icon = u"search"_s,
+                                  .run =
+                                      [this, typed = before + query.trimmed()] {
+                                          m_palette.search(typed);
+                                          return QString();
+                                      },
+                                  .after = After::Stay}})};
+                   }};
+    };
+    if (on(u"files"_s)) {
+        uses.append({.key = u"files"_s,
+                     .title = tr("Search files"),
+                     .icon = u"icon:folder"_s,
+                     .rows = [this](const QString& query) {
+                         return QList<PaletteItem>{item({}, tr("Search files"), u"icon:folder"_s,
+                                                        {{.title = tr("Open"),
+                                                          .icon = u"search"_s,
+                                                          .run =
+                                                              [this, typed = query.trimmed()] {
+                                                                  m_model.pushPage(
+                                                                      fileSearchPage());
+                                                                  m_palette.search(typed);
+                                                                  return QString();
+                                                              },
+                                                          .after = After::Stay}})};
+                     }});
+    }
+    if (on(u"translate"_s)) {
+        uses.append(
+            typedFor(u"translate"_s, tr("Translate"), u"icon:text"_s, u"translate "_s, false));
+    }
+    if (on(u"web"_s)) {
+        uses.append(typedFor(u"define"_s, tr("Define a word"), u"icon:text"_s, u"define "_s, true));
+    }
+    if (on(u"emoji"_s)) {
+        uses.append(typedFor(u"emoji"_s, tr("Search emoji"), u"icon:emoji"_s, u":"_s, true));
+    }
     const QStringList& order = m_store.fallbackOrder();
     std::ranges::stable_sort(uses, {}, [&order](const Use& use) {
         const qsizetype at = order.indexOf(use.key);
@@ -1176,9 +1437,52 @@ QList<Launcher::Use> Launcher::usesInOrder() {
     return uses;
 }
 
+bool Launcher::isOffered(const Use& use) const {
+    return use.chosen ? m_store.fallbacks().contains(use.key)
+                      : !m_store.fallbacksOff().contains(use.key);
+}
+
+QVariantList Launcher::fallbackUses() {
+    QVariantList list;
+    for (const Use& use : usesInOrder()) {
+        list.append(QVariantMap{{u"key"_s, use.key},
+                                {u"title"_s, use.title},
+                                {u"icon"_s, use.icon},
+                                {u"offered"_s, isOffered(use)}});
+    }
+    return list;
+}
+
+void Launcher::offerUse(const QString& key, bool offer) {
+    const QList<Use> uses = usesInOrder();
+    const auto use = std::ranges::find(uses, key, &Use::key);
+    if (use == uses.end()) {
+        return;
+    }
+    if (use->chosen) {
+        m_store.setFallback(key, offer);
+        // A script's own action says the opposite now.
+        QMetaObject::invokeMethod(this, &Launcher::loadScripts, Qt::QueuedConnection);
+    } else {
+        m_store.setFallbackOff(key, !offer);
+    }
+}
+
+void Launcher::moveUse(const QString& key, const QString& to) {
+    QStringList order;
+    for (const Use& use : usesInOrder()) {
+        order.append(use.key);
+    }
+    const qsizetype from = order.indexOf(key);
+    const qsizetype at = order.indexOf(to);
+    if (from >= 0 && at >= 0) {
+        order.move(from, at);
+        m_store.setFallbackOrder(order);
+    }
+}
+
 PaletteItem Launcher::useRow(const Use& use, const QStringList& keys, qsizetype i) {
-    const bool offered = use.script ? m_store.fallbacks().contains(use.key)
-                                    : !m_store.fallbacksOff().contains(use.key);
+    const bool offered = isOffered(use);
     const auto move = [this, keys, i](const QString& title, const QString& icon,
                                       const QString& shortcut, qsizetype step) {
         return PaletteAction{.title = title,
@@ -1203,15 +1507,8 @@ PaletteItem Launcher::useRow(const Use& use, const QStringList& keys, qsizetype 
                            {{.title = offered ? tr("Do not offer it") : tr("Offer it"),
                              .icon = offered ? u"close"_s : u"check"_s,
                              .run =
-                                 [this, use, offered] {
-                                     if (use.script) {
-                                         m_store.setFallback(use.key, !offered);
-                                         // Its own action says the opposite now.
-                                         QMetaObject::invokeMethod(this, &Launcher::loadScripts,
-                                                                   Qt::QueuedConnection);
-                                     } else {
-                                         m_store.setFallbackOff(use.key, offered);
-                                     }
+                                 [this, key = use.key, offered] {
+                                     offerUse(key, !offered);
                                      m_model.refresh();
                                      return QString();
                                  },

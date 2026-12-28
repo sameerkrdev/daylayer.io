@@ -756,7 +756,9 @@ QString AiTools::serverProblem(const core::McpServer& server) const {
             return tr("The address must start with https://, or be on this computer, and have no "
                       "question mark.");
         }
-        return server.header.isEmpty() || kHeader.match(server.header).hasMatch()
+        return std::ranges::all_of(
+                   server.headers(),
+                   [](const QString& name) { return kHeader.match(name).hasMatch(); })
                    ? QString()
                    : tr("That is not the name of a header.");
     }
@@ -786,7 +788,7 @@ QString AiTools::saveServer(core::McpServer server, const QHash<QString, QString
                        old->program == server.program;
     QStringList names = server.variables;
     if (!server.header.isEmpty()) {
-        names = QStringList{server.header};
+        names = server.headers();
     }
     if (old != m_settings.servers().end() && old->signedIn && !server.signedIn) {
         secrets::remove(McpConnection::grantName(server.id), this,
@@ -851,7 +853,7 @@ QString AiTools::saveServer(const QVariantMap& entry) {
         secrets.insert(it.key(), it.value().toString());
     }
     if (server.isHttp()) {
-        server.header = entry.value(u"header"_s).toString().trimmed();
+        server.header = entry.value(u"header"_s).toString().simplified();
         server.clientId = entry.value(u"clientId"_s).toString().trimmed();
     } else {
         server.program = entry.value(u"program"_s).toString().trimmed();
@@ -1005,8 +1007,8 @@ void AiTools::readImport(const QString& json) {
 QVariantList AiTools::importRows() const {
     QVariantList rows;
     for (const core::McpImport& entry : m_imports) {
-        const QStringList names = entry.server.header.isEmpty() ? entry.server.variables
-                                                                : QStringList{entry.server.header};
+        const QStringList names =
+            entry.server.header.isEmpty() ? entry.server.variables : entry.server.headers();
         rows.append(QVariantMap{
             {u"name"_s, core::visibleText(entry.server.name)},
             {u"what"_s, whatOf(entry.server)},

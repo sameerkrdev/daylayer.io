@@ -3,10 +3,12 @@
 
 #include <QTest>
 
+using daylayer::core::isHalf;
 using daylayer::core::movedFrame;
 using daylayer::core::resizedFrame;
 using daylayer::core::twoNumbers;
 using daylayer::core::windowFrame;
+using daylayer::core::windowPart;
 using daylayer::core::zoneFrame;
 
 using namespace Qt::StringLiterals;
@@ -41,6 +43,9 @@ private slots:
         QCOMPARE(place(u"right-three-fourths"_s), QRect(480, 40, 1440, 1040));
         QCOMPARE(place(u"bottom-center-sixth"_s), QRect(640, 560, 640, 520));
         QCOMPARE(place(u"reasonable"_s), QRect(384, 248, 1152, 624));
+        QCOMPARE(place(u"center-half"_s), QRect(480, 40, 960, 1040));
+        QCOMPARE(place(u"almost-maximize"_s), QRect(96, 92, 1728, 936));
+        QCOMPARE(place(u"bottom-two-thirds"_s), QRect(0, 387, 1920, 693));
     }
 
     // Running a half again makes it two thirds, then one third, then a half again.
@@ -74,12 +79,13 @@ private slots:
     // As zoneRect() in the companion's tiling.js, which was checked in a running GNOME Shell.
     static void zonesAndGapsAtTheEdges() {
         const QRect area(0, 32, 1600, 868);
-        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, true), QRect(8, 40, 788, 852));
-        QCOMPARE(zoneFrame({0.5, 0.5, 0.5, 0.5}, area, 8, true), QRect(804, 470, 788, 422));
-        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, false), QRect(0, 32, 796, 868));
-        QCOMPARE(windowFrame(u"left"_s, kWindow, area, 8, false, false), QRect(0, 32, 796, 868));
-        QCOMPARE(windowFrame(u"move-left"_s, kWindow, area, 8, false, false),
-                 QRect(0, 200, 800, 600));
+        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, 8), QRect(8, 40, 788, 852));
+        QCOMPARE(zoneFrame({0.5, 0.5, 0.5, 0.5}, area, 8, 8), QRect(804, 470, 788, 422));
+        QCOMPARE(zoneFrame({0, 0, 0.5, 1}, area, 8, 0), QRect(0, 32, 796, 868));
+        QCOMPARE(windowFrame(u"left"_s, kWindow, area, 8, false, 0), QRect(0, 32, 796, 868));
+        QCOMPARE(windowFrame(u"move-left"_s, kWindow, area, 8, false, 0), QRect(0, 200, 800, 600));
+        // A gap of its own at the edges.
+        QCOMPARE(windowFrame(u"left"_s, kWindow, area, 8, false, 20), QRect(20, 52, 776, 828));
     }
 
     static void largerAndSmaller() {
@@ -99,6 +105,14 @@ private slots:
         QCOMPARE(place(u"move-down"_s), QRect(300, 480, 800, 600));
         QCOMPARE(place(u"move-center"_s), QRect(560, 260, 800, 600));
         QCOMPARE(place(u"move-right"_s, kWindow, 8), QRect(1112, 200, 800, 600));
+    }
+
+    static void partsForPictures() {
+        QCOMPARE(windowPart(u"right"_s), QRectF(0.5, 0, 0.5, 1));
+        QCOMPARE(windowPart(u"top-right"_s), QRectF(0.5, 0, 0.5, 0.5));
+        QVERIFY(!windowPart(u"larger"_s));
+        QVERIFY(isHalf(u"top"_s));
+        QVERIFY(!isHalf(u"center-half"_s));
     }
 
     static void unknownName() { QVERIFY(!windowFrame(u"sideways"_s, kWindow, kArea, 0, true)); }

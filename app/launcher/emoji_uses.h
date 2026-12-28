@@ -5,6 +5,7 @@
 #include <QHash>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 namespace daylayer::app {
 
@@ -14,6 +15,9 @@ namespace daylayer::app {
 // `emoji` with skin tone `tone`, 1 (light) to 5 (dark), or as it is for 0. Only for an emoji that
 // takes a tone.
 [[nodiscard]] QString withTone(const QString& emoji, int tone);
+// Emoji for a word after ":", as [{text, name}] (NOT-072): names that start with it, then others
+// with a word that does. `lines` are those of emoji.tsv; "_" stands for a space.
+[[nodiscard]] QVariantList emojiFor(const QStringList& lines, const QString& word, int most);
 // A text's Unicode code points, such as "U+1F44B U+1F3FB".
 [[nodiscard]] QString codePoints(const QString& text);
 

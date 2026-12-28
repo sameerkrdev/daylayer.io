@@ -101,7 +101,6 @@ Card {
             }
         }
         SettingRow {
-            icon: "search"
             title: qsTr("How the site takes your words")
             description: card.kind === "parameter" ? qsTr("The address, then ?%1=your words").arg(parameterBox.text || "q") : card.kind === "path" ? qsTr("The address, then /your words") : qsTr("For sites without a search: your search engine looks only there")
 
@@ -117,7 +116,8 @@ Card {
                     label: qsTr("Name")
                     text: "q"
                 }
-                Segmented {
+                PickList {
+                    title: qsTr("How the site takes your words")
                     anchors.verticalCenter: parent.verticalCenter
                     width: 280
                     options: [

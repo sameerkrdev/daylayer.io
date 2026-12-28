@@ -80,11 +80,14 @@ public:
 
     // NOLINTNEXTLINE(readability-redundant-access-specifiers): these are slots.
 public slots:
+    // Asks a linked browser for the tab in front, whose title is not shown; tested() follows.
+    void test();
     // Reads the settings again.
     void update();
 
 signals:
     void changed();
+    void tested(bool ok, const QString& message);
     // The user pressed the extension's button on this page.
     void pageGiven(const core::BrowserPage& page);
 

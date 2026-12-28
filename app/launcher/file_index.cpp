@@ -48,37 +48,6 @@ constexpr qsizetype kDepthPenalty = 400;
 
 constexpr qsizetype kHiddenPenalty = 2000;
 
-// What people rarely look for by name: build output and caches of programming tools, programs'
-// own data, system folders of Windows and macOS drives, and files no one opens by hand. One per
-// line, as in the setting: a name, a path, or a name ending after "*".
-const QStringList& usuallyLeftOut() {
-    static const QStringList list{
-        // Programming: packages, build output, caches, version control.
-        u"node_modules"_s, u"bower_components"_s, u"jspm_packages"_s, u"__pycache__"_s,
-        u".pytest_cache"_s, u".mypy_cache"_s, u".ruff_cache"_s, u".tox"_s, u".nox"_s, u"venv"_s,
-        u".venv"_s, u"site-packages"_s, u".eggs"_s, u"target"_s, u"build"_s, u"dist"_s, u"obj"_s,
-        u"CMakeFiles"_s, u".next"_s, u".nuxt"_s, u".svelte-kit"_s, u".turbo"_s, u".parcel-cache"_s,
-        u".angular"_s, u".expo"_s, u".dart_tool"_s, u".gradle"_s, u".m2"_s, u".cargo"_s,
-        u".rustup"_s, u".npm"_s, u".pnpm-store"_s, u".yarn"_s, u".nvm"_s, u".pyenv"_s, u".conda"_s,
-        u".pub-cache"_s, u".ccache"_s, u"Pods"_s, u"DerivedData"_s, u".terraform"_s, u".git"_s,
-        u".svn"_s, u".hg"_s, u".idea"_s, u".vscode-server"_s, u"~/go/pkg"_s, u"~/Android/Sdk"_s,
-        u"~/.android"_s,
-        // Programs' own data: caches, sandboxes, games, the trash.
-        u".cache"_s, u"Cache"_s, u"Code Cache"_s, u"GPUCache"_s, u"CachedData"_s, u"DawnCache"_s,
-        u"GrShaderCache"_s, u"ShaderCache"_s, u"Service Worker"_s, u"IndexedDB"_s,
-        u"blob_storage"_s, u"Crashpad"_s, u"~/.local/share/Trash"_s, u"~/.local/share/flatpak"_s,
-        u"~/.local/share/containers"_s, u"~/.local/share/Steam"_s, u"~/.local/lib"_s, u"~/.var"_s,
-        u"~/snap"_s, u"~/.wine"_s, u"~/.mozilla"_s, u"~/.steam"_s, u"~/.docker"_s, u"~/.vscode"_s,
-        // Drives of other systems.
-        u"$Recycle.Bin"_s, u"System Volume Information"_s, u"Windows"_s, u"Program Files"_s,
-        u"Program Files (x86)"_s, u"ProgramData"_s, u"AppData"_s, u"Recovery"_s, u"PerfLogs"_s,
-        u"$WinREAgent"_s, u".Trashes"_s, u".Spotlight-V100"_s, u".fseventsd"_s, u"lost+found"_s,
-        // Files.
-        u"*.pyc"_s, u"*.o"_s, u"*.class"_s, u"*.swp"_s, u"*~"_s, u".DS_Store"_s, u"Thumbs.db"_s,
-        u"desktop.ini"_s, u"pagefile.sys"_s, u"hiberfil.sys"_s, u"swapfile.sys"_s};
-    return list;
-}
-
 // What the search leaves out, files and folders: names anywhere ("node_modules"), whole paths
 // ("~/Videos") and name endings ("*.pyc"). Under /, the kernel's own folders always are; /run
 // only holds the drives, which are places of their own.
@@ -266,6 +235,37 @@ QList<FileHit> hitsIn(const FileNames& names, const QString& wanted) {
 }
 
 } // namespace
+
+// What people rarely look for by name: build output and caches of programming tools, programs'
+// own data, system folders of Windows and macOS drives, and files no one opens by hand. One per
+// line, as in the setting: a name, a path, or a name ending after "*".
+const QStringList& FileIndex::usuallyLeftOut() {
+    static const QStringList list{
+        // Programming: packages, build output, caches, version control.
+        u"node_modules"_s, u"bower_components"_s, u"jspm_packages"_s, u"__pycache__"_s,
+        u".pytest_cache"_s, u".mypy_cache"_s, u".ruff_cache"_s, u".tox"_s, u".nox"_s, u"venv"_s,
+        u".venv"_s, u"site-packages"_s, u".eggs"_s, u"target"_s, u"build"_s, u"dist"_s, u"obj"_s,
+        u"CMakeFiles"_s, u".next"_s, u".nuxt"_s, u".svelte-kit"_s, u".turbo"_s, u".parcel-cache"_s,
+        u".angular"_s, u".expo"_s, u".dart_tool"_s, u".gradle"_s, u".m2"_s, u".cargo"_s,
+        u".rustup"_s, u".npm"_s, u".pnpm-store"_s, u".yarn"_s, u".nvm"_s, u".pyenv"_s, u".conda"_s,
+        u".pub-cache"_s, u".ccache"_s, u"Pods"_s, u"DerivedData"_s, u".terraform"_s, u".git"_s,
+        u".svn"_s, u".hg"_s, u".idea"_s, u".vscode-server"_s, u"~/go/pkg"_s, u"~/Android/Sdk"_s,
+        u"~/.android"_s,
+        // Programs' own data: caches, sandboxes, games, the trash.
+        u".cache"_s, u"Cache"_s, u"Code Cache"_s, u"GPUCache"_s, u"CachedData"_s, u"DawnCache"_s,
+        u"GrShaderCache"_s, u"ShaderCache"_s, u"Service Worker"_s, u"IndexedDB"_s,
+        u"blob_storage"_s, u"Crashpad"_s, u"~/.local/share/Trash"_s, u"~/.local/share/flatpak"_s,
+        u"~/.local/share/containers"_s, u"~/.local/share/Steam"_s, u"~/.local/lib"_s, u"~/.var"_s,
+        u"~/snap"_s, u"~/.wine"_s, u"~/.mozilla"_s, u"~/.steam"_s, u"~/.docker"_s, u"~/.vscode"_s,
+        // Drives of other systems.
+        u"$Recycle.Bin"_s, u"System Volume Information"_s, u"Windows"_s, u"Program Files"_s,
+        u"Program Files (x86)"_s, u"ProgramData"_s, u"AppData"_s, u"Recovery"_s, u"PerfLogs"_s,
+        u"$WinREAgent"_s, u".Trashes"_s, u".Spotlight-V100"_s, u".fseventsd"_s, u"lost+found"_s,
+        // Files.
+        u"*.pyc"_s, u"*.o"_s, u"*.class"_s, u"*.swp"_s, u"*~"_s, u".DS_Store"_s, u"Thumbs.db"_s,
+        u"desktop.ini"_s, u"pagefile.sys"_s, u"hiberfil.sys"_s, u"swapfile.sys"_s};
+    return list;
+}
 
 FileIndex::FileIndex(QObject* parent) : QObject(parent) {
     m_threads.setMaxThreadCount(2);

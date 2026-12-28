@@ -18,6 +18,7 @@ Row {
     signal submitted
     signal leaving
     signal moved(int key) // Up or Down, for the list.
+    signal edited
 
     function update() {
         const next = root.row?.fields ?? [];
@@ -29,6 +30,7 @@ Row {
         root.fields = next;
         if (had)
             root.leaving();
+        root.edited();
     }
 
     function clear() {
@@ -75,6 +77,7 @@ Row {
 
             field: modelData
             onTypingChanged: root.typing = typing
+            onValueChanged: root.edited()
             onNext: root.focusAt(index + 1)
             onPrevious: root.focusAt(index - 1)
             onSubmitted: root.submitted()

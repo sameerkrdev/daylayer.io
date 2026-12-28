@@ -70,7 +70,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: "daylayer.blur/strength"
-                icon: "blur"
                 title: qsTr("Strength")
                 from: 5
                 to: 100
@@ -79,7 +78,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: "daylayer.blur/tint"
-                icon: "fill"
                 title: qsTr("Tint")
                 description: qsTr("How much of the theme's own colour stays over the blur. More makes text easier to read.")
                 stepSize: 5

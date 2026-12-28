@@ -81,6 +81,11 @@ if(LINUX)
     daylayer_add_test(test_encryption)
     target_sources(test_encryption PRIVATE ${PROJECT_SOURCE_DIR}/app/encryption.cpp)
 
+    daylayer_add_test(test_calculator_history)
+    target_sources(test_calculator_history
+        PRIVATE ${PROJECT_SOURCE_DIR}/app/launcher/calculator_history.cpp
+                ${PROJECT_SOURCE_DIR}/app/launcher/calculator_history.h)
+
     daylayer_add_test(test_emoji_uses)
     target_sources(test_emoji_uses PRIVATE ${PROJECT_SOURCE_DIR}/app/launcher/emoji_uses.cpp
         ${PROJECT_SOURCE_DIR}/app/launcher/emoji_uses.h)

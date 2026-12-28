@@ -38,7 +38,7 @@ A code is read in the same places. Daylayer shows what it says, and you choose *
 
 ## Find pictures by their text
 
-Turn on **Find pictures by their text**. Daylayer then reads your newest 1,000 screenshots and the pictures in the clipboard history, one after the other. Type a word to find them, or `text:invoice` to look at the text alone.
+Turn on **Text recognition** in **Settings**, **Screenshots** or **Clipboard history**. Daylayer then reads your newest 1,000 screenshots and the pictures in the clipboard history, one after the other. Type a word to find them, or `text:invoice` to look at the text alone.
 
 The text is kept in a file only you can read. **Delete the text** or turning the switch off removes it.
 

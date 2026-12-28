@@ -152,6 +152,8 @@ add_library(daylayer_core STATIC
     notes/note_text.h
     notes/text_file.cpp
     notes/text_file.h
+    palette/card_row.cpp
+    palette/card_row.h
     palette/desktop_entry.cpp
     palette/desktop_entry.h
     palette/fuzzy.cpp

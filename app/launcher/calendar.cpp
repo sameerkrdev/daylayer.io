@@ -36,7 +36,6 @@ constexpr auto kFresh = 1min;
 constexpr auto kReadAgain = 5min; // While there are reminders.
 constexpr int kTimeoutMs = 8000;
 constexpr qint64 kMinute = 60;
-constexpr qint64 kStillSoon = 10 * kMinute; // After a meeting has started.
 constexpr qint64 kMaxFile = 20'000'000;
 
 const QString kSources = u"org.gnome.evolution.dataserver.Sources5"_s;
@@ -271,10 +270,10 @@ QList<core::CalendarEvent> Calendar::upcoming() const {
 QList<core::CalendarEvent> Calendar::soon() const {
     const QDateTime now = QDateTime::currentDateTime();
     const qint64 before = preferences::calendarBefore() * kMinute;
+    const qint64 after = preferences::calendarAfter() * kMinute;
     QList<core::CalendarEvent> result = upcoming();
-    result.removeIf([&now, before](const core::CalendarEvent& event) {
-        return before <= 0 || now.secsTo(event.start) > before ||
-               event.start.secsTo(now) > kStillSoon;
+    result.removeIf([&now, before, after](const core::CalendarEvent& event) {
+        return before <= 0 || now.secsTo(event.start) > before || event.start.secsTo(now) > after;
     });
     return result;
 }

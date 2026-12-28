@@ -40,8 +40,6 @@ constexpr qint64 kMaxFile = qint64{128} << 20;
 constexpr qsizetype kSafetyCopies = 5;
 constexpr qsizetype kChangesShown = 12;
 
-const QString kCalculator = u"calculator/pinned"_s;
-
 // Sections that are fields of the palette's file, under the same name.
 const QStringList& storeSections() {
     static const QStringList sections{
@@ -173,7 +171,7 @@ bool Backup::canEncrypt() {
 QVariantList Backup::parts() {
     const QHash<QString, std::pair<QString, QString>> texts{
         {u"settings"_s, {tr("Settings"), tr("Everything in this window, extensions included")}},
-        {u"names"_s, {tr("Short names"), {}}},
+        {u"names"_s, {tr("Aliases"), {}}},
         {u"keys"_s, {tr("Keys"), tr("Of Daylayer and of commands")}},
         {u"favorites"_s,
          {tr("Favourites and groups"),
@@ -263,7 +261,7 @@ QJsonObject Backup::collect(const QString& part) const {
         sections.insert(u"clips"_s, clips);
     } else if (part == u"personal") {
         sections.insert(u"calculator"_s,
-                        QJsonArray::fromStringList(settings.value(kCalculator).toStringList()));
+                        QJsonArray::fromStringList(m_launcher.calculations().pinnedLines()));
         sections.insert(
             u"emoji"_s,
             QJsonObject{{u"uses"_s, settings.value(u"emoji/uses"_s).toString()},
@@ -351,6 +349,17 @@ void Backup::apply(const QString& part, const QJsonObject& sections) {
                 values.insert(feature, values.value(u"everydayEnabled"));
             }
         }
+        // And from before translation was.
+        if (values.contains(u"webEnabled") && !values.contains(u"translateEnabled")) {
+            values.insert(u"translateEnabled"_s, values.value(u"webEnabled"));
+        }
+        // And from before snippets and quick links were.
+        for (const auto& [feature, was] : {std::pair(u"snippetsEnabled"_s, u"emojiEnabled"_s),
+                                           std::pair(u"linksEnabled"_s, u"webEnabled"_s)}) {
+            if (values.contains(was) && !values.contains(feature)) {
+                values.insert(feature, values.value(was));
+            }
+        }
         setPreferences(values);
     } else if (part == u"keys") {
         const QJsonObject keys = sections.value(u"builtIn"_s).toObject();
@@ -366,7 +375,9 @@ void Backup::apply(const QString& part, const QJsonObject& sections) {
     } else if (part == u"clipboard") {
         m_launcher.history().merge(clipsFrom(sections.value(u"clips"_s).toArray()));
     } else if (part == u"personal") {
-        settings.setValue(kCalculator, sections.value(u"calculator"_s).toVariant().toStringList());
+        m_launcher.calculations().pinLines(
+            sections.value(u"calculator"_s).toVariant().toStringList(),
+            QDateTime::currentDateTime());
         const QJsonObject emoji = sections.value(u"emoji"_s).toObject();
         settings.setValue(u"emoji/uses"_s, emoji.value(u"uses"_s).toString());
         settings.setValue(u"emoji/words"_s, emoji.value(u"words"_s).toString());
@@ -557,8 +568,9 @@ void Backup::runSchedule(bool now) {
     const auto last = [](const QDateTime& when) {
         return tr("Last backup: %1").arg(QLocale().toString(when, QLocale::ShortFormat));
     };
-    const int days = every == u"daily" ? 1 : 7;
-    if (!now && newest.isValid() && newest <= time && newest.addDays(days) > time) {
+    const QDateTime due =
+        every == u"monthly" ? newest.addMonths(1) : newest.addDays(every == u"daily" ? 1 : 7);
+    if (!now && newest.isValid() && newest <= time && due > time) {
         setStatus(last(newest));
         return;
     }

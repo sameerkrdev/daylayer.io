@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Things to fill in, one under the other: the form of an extension, or its preferences. `fields`
-// is [{name, title, description, type: "text", "lines", "password", "choice" or "switch",
+// is [{name, title, description, type: "text", "lines", "password", "choice", "switch" or "apps",
 // choices: [{value, label}], value, required, problem}]; `values` has what is in them by name.
 // Their texts come from others, so all of them show as plain text.
 pragma ComponentBehavior: Bound
@@ -44,6 +44,8 @@ Column {
             readonly property string type: modelData.type
             readonly property string label: modelData.title + (modelData.required ? " *" : "")
 
+            // `when` names a field and the value it must have for this one to show.
+            visible: (modelData.when ?? []).length < 2 || list.values[modelData.when[0]] === modelData.when[1]
             width: list.width
             spacing: Tokens.space
 
@@ -97,6 +99,18 @@ Column {
                 options: field.modelData.choices
                 current: list.values[field.modelData.name] ?? ""
                 onChosen: value => list.set(field.modelData.name, value)
+            }
+            // One per line; `choices` are more to choose from than the apps.
+            Loader {
+                visible: active
+                active: field.type === "apps"
+                width: parent.width
+                sourceComponent: AppField {
+                    label: field.label
+                    groups: field.modelData.choices ?? []
+                    text: list.values[field.modelData.name] ?? ""
+                    onEdited: text => list.set(field.modelData.name, text)
+                }
             }
             Toggle {
                 visible: field.type === "switch"

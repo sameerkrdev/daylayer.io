@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Snippets and quick links in the palette: making, editing, importing and exporting them (CLP,
-// CMD-018). The picker lists and types snippets; EntryForm is where
-// they are written.
+// CMD-018), and the page of quick links. snippets_page.cpp has the page of snippets, EntryForm is
+// where they are written.
 #include "core/palette/quick_link.h"
 #include "core/palette/snippet_files.h"
 #include "core/palette/snippet_library.h"
@@ -10,6 +10,7 @@
 #include "output_files.h"
 #include "palette.h"
 #include "palette_model.h"
+#include "preferences.h"
 #include "sources.h"
 #include "web.h"
 
@@ -43,15 +44,6 @@ QStringList tagWords(const QStringList& tags) {
         words.append(u'#' + tag);
     }
     return words;
-}
-
-QString freeName(const QList<Entry>& entries, const QString& name) {
-    QString result = sources::tr("%1 copy").arg(name);
-    for (int number = 2; std::ranges::find(entries, result, &Entry::name) != entries.end();
-         ++number) {
-        result = sources::tr("%1 copy %2").arg(name).arg(number);
-    }
-    return result;
 }
 
 // Writes a private file into Downloads, as snippets may be private.
@@ -90,6 +82,9 @@ QStringList importFiles(QString typed) {
 
 // Selected text, else copied text: what fills a quick link that is opened without words.
 QString autofill() {
+    if (!preferences::linkSelection()) {
+        return {};
+    }
     const QClipboard* clipboard = QGuiApplication::clipboard();
     QString text;
     if (clipboard->supportsSelection()) {
@@ -102,6 +97,19 @@ QString autofill() {
 }
 
 } // namespace
+
+QString Launcher::freeName(const QList<Entry>& entries, const QString& name) {
+    QString result = tr("%1 copy").arg(name);
+    for (int number = 2; std::ranges::find(entries, result, &Entry::name) != entries.end();
+         ++number) {
+        result = tr("%1 copy %2").arg(name).arg(number);
+    }
+    return result;
+}
+
+QString Launcher::rowIcon(const QString& icon) {
+    return icon.startsWith(u"icon:") ? icon : u"text:"_s + icon;
+}
 
 void Launcher::ask(const QString& title, const QString& prompt,
                    const std::function<QString(const QString&)>& next,
@@ -271,7 +279,8 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
              [this, name = link.name] {
                  editLink(name);
                  return QString();
-             }},
+             },
+         .keys = u"Ctrl+E"_s},
         {.title =
              link.pinned ? tr("Unpin on the Quick links page") : tr("Pin on the Quick links page"),
          .icon = u"star"_s,
@@ -280,7 +289,8 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
                  changeLink(name, [](Entry& entry) { entry.pinned = !entry.pinned; });
                  return QString();
              },
-         .after = After::Stay},
+         .after = After::Stay,
+         .keys = u"Ctrl+."_s},
         {.title = tr("Duplicate"),
          .icon = u"duplicate"_s,
          .run =
@@ -292,7 +302,8 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
                  m_model.refresh();
                  return QString();
              },
-         .after = After::Stay},
+         .after = After::Stay,
+         .keys = u"Ctrl+D"_s},
         {.title = tr("Open it with an app..."),
          .icon = u"grid"_s,
          .run =
@@ -316,9 +327,10 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
                  m_store.removeLink(name);
                  loadLinks();
                  m_model.refresh();
-                 return QString();
+                 return tr("Deleted “%1”").arg(name);
              },
-         .after = After::Delete},
+         .after = After::Delete,
+         .keys = u"Ctrl+X"_s},
     };
     if (fields) {
         // First where there is something to choose from.
@@ -339,22 +351,23 @@ QList<PaletteAction> Launcher::linkActions(const Entry& link) {
 PaletteItem Launcher::linkItem(const Entry& link) {
     PaletteItem entry =
         item(u"link:"_s + link.name, link.name,
-             link.icon.isEmpty() ? u"site:"_s + QUrl(link.value).host() : u"text:"_s + link.icon,
+             link.icon.isEmpty() ? u"site:"_s + QUrl(link.value).host() : rowIcon(link.icon),
              linkActions(link));
     if (!link.value.contains(u'{')) { // Nothing left to fill in.
         entry.link = QUrl(link.value).toString();
     }
     entry.subtitle = link.value;
-    entry.text = ([&link] {
-        QStringList lines{link.value, {}};
-        for (const core::SnippetArgument& field : core::snippetArguments(link.value, true)) {
-            lines.append(tr("Asks for: %1").arg(field.name) +
-                         (field.options.isEmpty() ? QString()
-                                                  : u" ("_s + field.options.join(u", "_s) + u')'));
-        }
-        lines.append(tagWords(link.tags).join(u"  "_s));
-        return lines.join(u'\n').trimmed();
-    })();
+    entry.text = link.value;
+    const auto fact = [](const QString& label, const QString& value) {
+        return QVariantMap{{u"label"_s, label}, {u"value"_s, value}};
+    };
+    entry.facts = {fact(tr("Name"), link.name), fact(tr("Link"), link.value)};
+    if (!link.tags.isEmpty()) {
+        entry.facts << fact(tr("Tags"), link.tags.join(u", "_s));
+    }
+    if (!link.app.isEmpty()) {
+        entry.facts << fact(tr("Opens with"), link.app.section(u".desktop"_s, 0, 0));
+    }
     entry.keywords = tagWords(link.tags);
     entry.kind = tr("Quick link");
     const QList<core::SnippetArgument> arguments = core::snippetArguments(link.value, true);
@@ -408,6 +421,16 @@ void Launcher::importInto(bool snippets) {
             }
             if (found.isEmpty()) {
                 return tr("Found nothing to import there.");
+            }
+            // A keyword finds one snippet: one that is taken is left out.
+            for (qsizetype i = 0; snippets && i < found.size(); ++i) {
+                const auto same = [&](const Entry& other) {
+                    return other.keyword == found.at(i).keyword;
+                };
+                if (std::ranges::any_of(m_store.snippets(), same) ||
+                    std::ranges::any_of(found.first(i), same)) {
+                    found[i].keyword.clear();
+                }
             }
             const qsizetype added =
                 snippets ? m_store.importSnippets(found) : m_store.importLinks(found);
@@ -470,6 +493,70 @@ QList<PaletteItem> Launcher::libraryRows() {
     return result;
 }
 
+PalettePage Launcher::linkPage() {
+    m_linkTag.clear();
+    return {.title = tr("Quick links"),
+            .placeholder = tr("Search quick links"),
+            .items = [this](const QString& query) { return linkRows(query); },
+            .filtered = false,
+            .preview = true,
+            .filters = tagFilters(m_store.links()),
+            .filter = [this] { return m_linkTag; },
+            .setFilter = [this](const QString& value) { m_linkTag = value; },
+            .id = u"links"_s};
+}
+
+QList<PaletteItem> Launcher::linkRows(const QString& query) {
+    const QStringList words = query.split(u' ', Qt::SkipEmptyParts);
+    QList<Entry> links = m_store.links();
+    links.removeIf([&](const Entry& link) {
+        const QString all = link.name + u' ' + link.value + u' ' + tagWords(link.tags).join(u' ');
+        return (!m_linkTag.isEmpty() && !link.tags.contains(m_linkTag)) ||
+               !std::ranges::all_of(words, [&all](const QString& word) {
+                   return all.contains(word, Qt::CaseInsensitive);
+               });
+    });
+    std::ranges::stable_sort(links, std::ranges::greater(), &Entry::pinned);
+    QList<PaletteItem> rows;
+    for (const Entry& link : std::as_const(links)) {
+        PaletteItem row = linkItem(link);
+        row.key = row.id;
+        row.section = link.pinned ? tr("Pinned") : tr("Quick links");
+        rows << row;
+    }
+    if (rows.isEmpty() && query.isEmpty()) {
+        rows << item({}, tr("New quick link"), u"icon:plus"_s,
+                     {{.title = tr("Write one"), .icon = u"plus"_s, .run = [this] {
+                           editLink({});
+                           return QString();
+                       }}});
+    }
+    return rows;
+}
+
+void Launcher::changeLinkAs(const QString& commandId, const QString& action) {
+    const QList<Entry>& links = m_store.links();
+    const auto found = std::ranges::find(links, commandId.section(u':', 1), &Entry::name);
+    if (found == links.end()) {
+        return;
+    }
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): the store changes below.
+    const Entry link = *found;
+    if (action == u"edit") {
+        editLink(link.name);
+    } else if (action == u"copy") {
+        launch::copy(link.value);
+    } else if (action == u"duplicate") {
+        Entry copy = link;
+        copy.name = freeName(links, link.name);
+        m_store.importLinks({copy});
+        loadLinks();
+    } else if (action == u"delete") {
+        m_store.removeLink(link.name);
+        loadLinks();
+    }
+}
+
 QList<PaletteItem> Launcher::snippetCommands() {
     const auto command = [](const QString& id, const QString& title, const QString& icon,
                             const QString& keywords, const std::function<QString()>& run,
@@ -506,20 +593,6 @@ QList<PaletteItem> Launcher::snippetCommands() {
                     {.title = tr("Snippet library"),
                      .placeholder = tr("Search ready snippets; Enter adds one to yours"),
                      .items = [this](const QString&) { return libraryRows(); }}),
-        pageCommand(u"links"_s, u"link"_s, {u"quicklinks bookmarks search all hidden"_s},
-                    {.title = tr("Quick links"),
-                     .placeholder = tr("Search quick links, or #tag"),
-                     .items =
-                         [this](const QString&) {
-                             QList<PaletteItem> result;
-                             QList<Entry> links = m_store.links();
-                             std::ranges::stable_sort(links, std::ranges::greater(),
-                                                      &Entry::pinned);
-                             for (const Entry& link : std::as_const(links)) {
-                                 result.append(linkItem(link));
-                             }
-                             return result;
-                         }}),
         command(
             u"page.new-link"_s, tr("New quick link"), u"plus"_s, u"add bookmark url web"_s,
             [this] {

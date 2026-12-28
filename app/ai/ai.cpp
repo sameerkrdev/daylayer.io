@@ -9,6 +9,7 @@
 #include "core/ai/chat_context.h"
 #include "core/ai/private_file.h"
 #include "core/ai/word_diff.h"
+#include "launcher/clipboard_history.h"
 #include "launcher/companion.h"
 #include "launcher/launch.h"
 #include "output_files.h"
@@ -184,7 +185,8 @@ std::optional<Ai::Choice> Ai::choose(QString model) const {
     const QList<core::AiProvider> providers = allProviders();
     if (model == u"auto") {
         // What is installed, then what the user added with a model to use.
-        if (!QStandardPaths::findExecutable(kOllamaId).isEmpty()) {
+        // Ollama in a container has no program here, but it told its models.
+        if (!m_ollamaModels.isEmpty() || !QStandardPaths::findExecutable(kOllamaId).isEmpty()) {
             return Choice{.provider = providers.at(0), .model = {}};
         }
         if (!AiNetwork::claude().isEmpty()) {
@@ -257,10 +259,18 @@ bool Ai::isLocal(const Choice& choice) {
 
 QVariantList Ai::models() const {
     QVariantList result;
-    const auto add = [this, &result](const QString& ref, const QString& label,
-                                     const QString& where) {
+    const auto add = [this, &result](const QString& ref, const QString& label, const QString& where,
+                                     const core::AiProvider& provider, const QString& model) {
         if (!m_library.hidden().contains(ref)) {
-            result.append(QVariantMap{{u"ref"_s, ref}, {u"label"_s, label}, {u"where"_s, where}});
+            result.append(QVariantMap{{u"ref"_s, ref},
+                                      {u"label"_s, label},
+                                      {u"where"_s, where},
+                                      {u"provider"_s, provider.name},
+                                      {u"model"_s, model.isEmpty() ? tr("Its own choice") : model},
+                                      {u"icon"_s, provider.api == core::AiApi::Claude ||
+                                                          !core::isLoopback(QUrl(provider.address))
+                                                      ? u"link"_s
+                                                      : u"monitor"_s}});
         }
     };
     for (const core::AiProvider& provider : allProviders()) {
@@ -270,11 +280,12 @@ QVariantList Ai::models() const {
         const bool own = provider.api == core::AiApi::Claude ||
                          core::isLoopback(QUrl(provider.address)); // It can choose one itself.
         if (own) {
-            add(provider.id, provider.name, whereOf({.provider = provider, .model = {}}));
+            add(provider.id, provider.name, whereOf({.provider = provider, .model = {}}), provider,
+                {});
         }
         for (const QString& model : provider.models) {
             add(provider.id + u'/' + model, provider.name + u" · "_s + model,
-                whereOf({.provider = provider, .model = model}));
+                whereOf({.provider = provider, .model = model}), provider, model);
         }
     }
     return result;
@@ -578,12 +589,15 @@ QVariantList Ai::findChats(const QString& query, const QString& shelf, const QSt
         return std::pair(chat->pinned, chat->updated);
     });
     QVariantList result;
+    const QDateTime now = QDateTime::currentDateTime();
     for (const core::Chat* chat : std::as_const(found)) {
-        result.append(QVariantMap{{u"id"_s, chat->id},
-                                  {u"title"_s, chat->title},
-                                  {u"pinned"_s, chat->pinned},
-                                  {u"unread"_s, chat->unread},
-                                  {u"busy"_s, m_answers.contains(chat->id)}});
+        result.append(
+            QVariantMap{{u"id"_s, chat->id},
+                        {u"title"_s, chat->title},
+                        {u"section"_s, chat->pinned ? tr("Pinned") : dayGroup(chat->updated, now)},
+                        {u"pinned"_s, chat->pinned},
+                        {u"unread"_s, chat->unread},
+                        {u"busy"_s, m_answers.contains(chat->id)}});
     }
     return result;
 }
@@ -645,6 +659,7 @@ QVariantList Ai::turns(const QString& id) const {
             attachments.append(QVariantMap{{u"title"_s, item.title},
                                            {u"icon"_s, attachmentIcon(item.kind)},
                                            {u"details"_s, QString()},
+                                           {u"picture"_s, attachmentPicture(item.picture)},
                                            {u"text"_s, item.text.left(kShownText)}});
         }
         result.append(QVariantMap{{u"role"_s, turn.role},
@@ -725,6 +740,17 @@ QString Ai::ask(const QString& title, const QString& question, const QString& mo
     }
     (void)send(id, question);
     return id;
+}
+
+QString Ai::sendQuick(const QString& id, const QString& text) {
+    const bool window = m_tools.isMentioned(text);
+    if (window) {
+        continueInWindow(id);
+    }
+    if (!send(id, text)) {
+        return {};
+    }
+    return window ? u"window"_s : u"sent"_s;
 }
 
 QObject* Ai::askOnce(const QString& question, const QString& model,
@@ -1079,7 +1105,7 @@ void Ai::summarise(const QString& id) {
 
 // The screen stays on while a chat waits for its answer.
 void Ai::stayAwake() {
-    const bool wanted = !m_answers.isEmpty();
+    const bool wanted = !m_answers.isEmpty() && preferences::aiStayAwake();
     if (wanted == m_awake.has_value()) {
         return;
     }
@@ -1141,11 +1167,11 @@ void Ai::answered(const QString& id, const QString& name, const QString& problem
     change();
     const QString title = chat->title;
     emit finished(id, problem.isEmpty()); // Whoever shows the chat calls seen().
-    if (automated) {
+    if (automated) {                      // Nobody looks at it otherwise.
         launch::notify(problem.isEmpty() ? tr("An automation is ready")
                                          : tr("An automation failed"),
                        tr("Open AI chat to read “%1”.").arg(title));
-    } else if (m_chats.value(id).unread) {
+    } else if (m_chats.value(id).unread && preferences::aiNotify()) {
         launch::notify(tr("The AI has answered"), tr("Open AI chat to read it."));
     }
     if (problem.isEmpty() || steered) {
@@ -1525,7 +1551,9 @@ void Ai::test(const QString& id, const QString& model) {
                 return;
             }
             keepModels(provider, models);
-            const QString count = tr("%1 models. ").arg(models.names.size());
+            const QString count = models.names.size() == 1
+                                      ? tr("1 model. ")
+                                      : tr("%1 models. ").arg(models.names.size());
             if (model.isEmpty() && !core::isLoopback(QUrl(provider.address))) {
                 emit tested(provider.id, true,
                             count + tr("Choose one under Answer with, then test again to check "

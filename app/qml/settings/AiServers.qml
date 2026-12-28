@@ -37,12 +37,19 @@ Card {
             id: server.id ?? "",
             http: (server.address ?? "") !== ""
         };
+        nameBox.startEditing();
     }
 
     function names() {
         if (form?.http)
-            return headerBox.text.trim() === "" ? [] : [headerBox.text.trim()];
+            return headerBox.text.split(/\s+/).filter(name => name !== "");
         return variablesBox.text.split(/\s+/).filter(name => name !== "");
+    }
+
+    function close() {
+        values = {};
+        problem = "";
+        form = null;
     }
 
     function save() {
@@ -60,10 +67,8 @@ Card {
             instructions: instructionsBox.text,
             secrets: secrets
         });
-        if (problem === "") {
-            form = null;
-            values = {};
-        }
+        if (problem === "")
+            close();
     }
 
     Column {
@@ -71,7 +76,6 @@ Card {
         spacing: Tokens.padSmall
 
         SettingRow {
-            icon: "layers"
             title: qsTr("MCP servers")
             description: qsTr("Programs and services that give the AI more tools. A program runs with your rights and can do all that you can: add only what you trust. Its tools are off at first, and each call asks.")
 
@@ -95,6 +99,10 @@ Card {
                     onClicked: card.pasting = !card.pasting
                 }
             }
+        }
+
+        AiNotice {
+            source: card.tools
         }
 
         // An import, one by one.
@@ -136,7 +144,6 @@ Card {
                 required property var modelData
                 required property int index
 
-                icon: "code"
                 title: modelData.name
                 description: [modelData.what, modelData.variables === "" ? "" : qsTr("Values for: %1").arg(modelData.variables), modelData.note].filter(line => line !== "").join("\n")
 
@@ -155,131 +162,8 @@ Card {
         }
 
         // One server.
-        Column {
-            visible: card.form !== null
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            TextArea {
-                id: nameBox
-
-                width: parent.width
-                singleLine: true
-                label: qsTr("Name")
-            }
-            Segmented {
-                options: [
-                    {
-                        value: "program",
-                        label: qsTr("A program")
-                    },
-                    {
-                        value: "http",
-                        label: qsTr("An address")
-                    }
-                ]
-                current: card.form?.http ? "http" : "program"
-                onChosen: value => card.form = {
-                        id: card.form.id,
-                        http: value === "http"
-                    }
-            }
-            TextArea {
-                id: programBox
-
-                visible: !card.form?.http
-                width: parent.width
-                singleLine: true
-                label: qsTr("The program, such as npx or /usr/bin/uvx")
-            }
-            TextArea {
-                id: argumentsBox
-
-                visible: !card.form?.http
-                width: parent.width
-                implicitHeight: 90
-                label: qsTr("Its arguments, one a line. Other programs can see them: no keys here")
-            }
-            TextArea {
-                id: variablesBox
-
-                visible: !card.form?.http
-                width: parent.width
-                singleLine: true
-                label: qsTr("Names of environment variables it needs, such as GITHUB_TOKEN")
-            }
-            TextArea {
-                id: addressBox
-
-                visible: card.form?.http === true
-                width: parent.width
-                singleLine: true
-                label: qsTr("Address, such as https://example.com/mcp")
-            }
-            TextArea {
-                id: headerBox
-
-                visible: card.form?.http === true
-                width: parent.width
-                singleLine: true
-                label: qsTr("A header for the key, such as Authorization; nothing for a sign-in in the browser")
-            }
-            TextArea {
-                id: clientBox
-
-                visible: card.form?.http === true && headerBox.text.trim() === ""
-                width: parent.width
-                singleLine: true
-                label: qsTr("Client ID, only if the sign-in asks for one")
-            }
-            Repeater {
-                // By text, so that the boxes stay while other things change.
-                model: card.form === null ? [] : card.names()
-
-                PassphraseField {
-                    required property string modelData
-
-                    width: parent.width
-                    label: card.form?.id ? qsTr("%1: empty keeps what there is").arg(modelData) : (card.form?.http ? qsTr("%1, such as: Bearer abc").arg(modelData) : modelData)
-                    onTextChanged: card.values[modelData] = text
-                }
-            }
-            Text {
-                visible: card.names().length > 0
-                width: parent.width
-                text: qsTr("Values are kept in the keyring. The program gets these and a few common ones such as PATH and HOME, nothing else of your environment.")
-                wrapMode: Text.WordWrap
-                color: Tokens.muted
-                font.pointSize: Tokens.textHint
-            }
-            TextArea {
-                id: instructionsBox
-
-                width: parent.width
-                implicitHeight: 80
-                wraps: true
-                label: qsTr("Your instructions for its tools, such as: Only look at my own projects")
-            }
-            Row {
-                spacing: Tokens.padSmall
-
-                TextButton {
-                    primary: true
-                    text: qsTr("Save")
-                    onClicked: card.save()
-                }
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: {
-                        card.values = {};
-                        card.form = null;
-                        card.problem = "";
-                    }
-                }
-            }
-        }
         Text {
-            visible: card.problem !== ""
+            visible: card.form === null && card.problem !== "" // Of an import.
             width: parent.width
             text: card.problem
             textFormat: Text.PlainText
@@ -303,7 +187,6 @@ Card {
                 spacing: Tokens.padSmall
 
                 SettingRow {
-                    icon: entry.modelData.address === "" ? "code" : "link"
                     title: entry.modelData.name
                     description: entry.modelData.what + "\n" + (entry.modelData.on ? card.states[entry.modelData.state] : qsTr("Off.")) + (entry.modelData.problem === "" ? "" : " " + entry.modelData.problem)
 
@@ -383,6 +266,127 @@ Card {
                         font.pointSize: Tokens.textHint
                     }
                 }
+            }
+        }
+    }
+
+    Sheet {
+        parent: card.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: card.form !== null
+        title: card.form?.id ? qsTr("Edit MCP server") : qsTr("New MCP server")
+        icon: "layers"
+        cardWidth: 640
+        onClosed: card.close()
+        onSubmitted: card.save()
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padSmall
+
+            TextArea {
+                id: nameBox
+
+                width: parent.width
+                singleLine: true
+                label: qsTr("Name")
+            }
+            Segmented {
+                options: [
+                    {
+                        value: "program",
+                        label: qsTr("A program")
+                    },
+                    {
+                        value: "http",
+                        label: qsTr("An address")
+                    }
+                ]
+                current: card.form?.http ? "http" : "program"
+                onChosen: value => card.form = {
+                        id: card.form.id,
+                        http: value === "http"
+                    }
+            }
+            TextArea {
+                id: programBox
+
+                visible: !card.form?.http
+                width: parent.width
+                singleLine: true
+                label: qsTr("The program, such as npx or /usr/bin/uvx")
+            }
+            TextArea {
+                id: argumentsBox
+
+                visible: !card.form?.http
+                width: parent.width
+                implicitHeight: 90
+                label: qsTr("Its arguments, one a line. Other programs can see them: no keys here")
+            }
+            TextArea {
+                id: variablesBox
+
+                visible: !card.form?.http
+                width: parent.width
+                singleLine: true
+                label: qsTr("Names of environment variables it needs, such as GITHUB_TOKEN")
+            }
+            TextArea {
+                id: addressBox
+
+                visible: card.form?.http === true
+                width: parent.width
+                singleLine: true
+                label: qsTr("Address, such as https://example.com/mcp")
+            }
+            TextArea {
+                id: headerBox
+
+                visible: card.form?.http === true
+                width: parent.width
+                singleLine: true
+                label: qsTr("Headers for keys, such as Authorization X-Team; nothing for a sign-in in the browser")
+            }
+            TextArea {
+                id: clientBox
+
+                visible: card.form?.http === true && headerBox.text.trim() === ""
+                width: parent.width
+                singleLine: true
+                label: qsTr("Client ID, only if the sign-in asks for one")
+            }
+            Repeater {
+                // By text, so that the boxes stay while other things change.
+                model: card.form === null ? [] : card.names()
+
+                PassphraseField {
+                    required property string modelData
+
+                    width: parent.width
+                    label: card.form?.id ? qsTr("%1: empty keeps what there is").arg(modelData) : (card.form?.http ? qsTr("%1, such as: Bearer abc").arg(modelData) : modelData)
+                    onTextChanged: card.values[modelData] = text
+                }
+            }
+            Text {
+                visible: card.names().length > 0
+                width: parent.width
+                text: qsTr("Values are kept in the keyring. The program gets these and a few common ones such as PATH and HOME, nothing else of your environment.")
+                wrapMode: Text.WordWrap
+                color: Tokens.muted
+                font.pointSize: Tokens.textHint
+            }
+            TextArea {
+                id: instructionsBox
+
+                width: parent.width
+                implicitHeight: 80
+                wraps: true
+                label: qsTr("Your instructions for its tools, such as: Only look at my own projects")
+            }
+            FormButtons {
+                problem: card.problem
+                onSaved: card.save()
+                onCancelled: card.close()
             }
         }
     }

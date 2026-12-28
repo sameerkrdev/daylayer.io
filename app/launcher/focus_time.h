@@ -68,6 +68,16 @@ private:
     [[nodiscard]] QList<PaletteItem> rows(const QString& query);
     [[nodiscard]] QList<PaletteItem> sessionRows();
     [[nodiscard]] QList<PaletteItem> snoozeRows();
+    // The form to start a session, or to change the one that runs.
+    [[nodiscard]] PalettePage sessionForm();
+    QString submitSession(const QVariantMap& values);
+    // The form for one of the user's own categories, `before`; for a new one when that is empty.
+    [[nodiscard]] PalettePage categoryForm(const core::FocusCategory& before);
+    QString submitCategory(const QString& before, const QVariantMap& values);
+    [[nodiscard]] QList<PaletteItem> categoryRows();
+    void deleteCategory(const QString& name);
+    // Puts `now` where the lists of apps name the category `before`.
+    void renameInLists(const QString& before, const QString& now) const;
 
     ToolHost m_host;
     core::FocusClock m_clock;

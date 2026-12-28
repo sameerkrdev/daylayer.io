@@ -7,11 +7,13 @@ icon: sliders
 
 ## Commands
 
-Lock, sleep, hibernate, restart, shut down, log out, volume up or down, set the volume to 0, 25, 50, 75 or 100 % (or **Set the volume...** to type a number), mute the sound or the microphone, dark mode, night light, Wi-Fi, Bluetooth and airplane mode on or off, camera off or on, power mode, show or hide hidden files in Files, open or empty the trash. The ones you cannot take back ask first.
+Lock, sleep, hibernate, restart, shut down, log out, volume up or down, set the volume to 0, 25, 50, 75 or 100 % (or **Set the volume...** to type a number), power mode, open or empty the trash. **Toggle...** switches the sound, the microphone, dark mode, Do not disturb, Night light, Wi-Fi, Bluetooth, airplane mode, the camera and hidden files in Files, and says how it is now. Aliases and hotkeys of the older on and off commands still work. The ones you cannot take back ask first.
 
 Turning off the camera uses GNOME's privacy switch: apps that ask for the camera through the desktop are refused, apps that open the device themselves are not.
 
-With the [GNOME extension](../get-started/gnome-extension.md): **Show the desktop**, **Dismiss all notifications**, **Quit all apps** and **Quit all other apps** (both ask first).
+With the [GNOME extension](../get-started/gnome-extension.md): **Show the desktop**, **Dismiss all notifications**, **Quit all apps** and **Quit all other apps** (both ask first). The settings can leave some apps open, and stop asking.
+
+**Volume of apps** lists what plays: **Left** and **Right** change the volume, **Ctrl+M** mutes.
 
 ## Apps
 
@@ -23,13 +25,13 @@ See [Timers, focus, to-do and notes](time.md#focus-time).
 
 ## Quit unused apps
 
-List apps in the Apps settings, or use Ctrl+K on an app, **Quit by itself when unused**. Daylayer asks them to close after three minutes without the keyboard, or the time you set: `Slack = 10`. This is the same as their close button, so an app with unsaved work asks you.
+Add apps on the **Apps** page in **Settings**, each with its own time, or use Ctrl+K on an app. Daylayer asks them to close after that time without the keyboard, three minutes at first. This is the same as their close button, so an app with unsaved work asks you.
 
 An app is left alone while it plays or records sound, while it has a dialog open, or while its title marks unsaved work. It needs the GNOME extension and the program `pw-dump`, which comes with PipeWire. Without them nothing is quit.
 
 ## Caps Lock as the Hyper key
 
-A switch in the settings, Shortcuts, turns Caps Lock into Hyper: an extra key for shortcuts such as Hyper+E, which no app uses. It changes GNOME's own keyboard option (`caps:hyper`). Turn it off, or run **Give Caps Lock its job back**, to put back what was there. Keys with Hyper need the GNOME extension.
+**Hyper key** in **Settings**, **Keyboard** turns Caps Lock into Hyper: an extra key for shortcuts such as Hyper+E, which no app uses. It changes GNOME's own keyboard option (`caps:hyper`). Turn it off, or run **Give Caps Lock its job back**, to put back what was there. Keys with Hyper need the GNOME extension.
 
 ## Dark mode by itself
 

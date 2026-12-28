@@ -45,6 +45,30 @@ QString withTone(const QString& emoji, int tone) {
     return emoji.left(first) + modifier + emoji.mid(first + selector);
 }
 
+QVariantList emojiFor(const QStringList& lines, const QString& word, int most) {
+    QVariantList first;
+    QVariantList others;
+    const QString start = QString(word).replace(u'_', u' ');
+    for (const QString& line : lines) {
+        const QStringList fields = line.split(u'\t');
+        if (fields.size() < 3 || fields.at(2) == u"symbol") {
+            continue;
+        }
+        const QVariantMap one{{u"text"_s, fields.at(0)}, {u"name"_s, fields.at(1)}};
+        if (fields.at(1).startsWith(start, Qt::CaseInsensitive)) {
+            first.append(one);
+        } else if ((u' ' + fields.at(1) + u' ' + fields.at(2))
+                       .contains(u' ' + start, Qt::CaseInsensitive)) {
+            others.append(one);
+        }
+        if (first.size() >= most) {
+            break;
+        }
+    }
+    first << others;
+    return first.first(std::min<qsizetype>(first.size(), most));
+}
+
 QString codePoints(const QString& text) {
     QStringList result;
     for (const char32_t point : text.toUcs4()) {

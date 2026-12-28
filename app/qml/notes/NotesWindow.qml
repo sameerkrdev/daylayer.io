@@ -506,7 +506,7 @@ Window {
                 keys: ""
             }
         ];
-        openMenu(none.concat(backend.emoji(word, 2000).map(emoji => ({
+        openMenu(none.concat(DesktopExtras.emoji(word, 2000).map(emoji => ({
                     id: emoji.text,
                     title: emoji.text + "  " + emoji.name,
                     icon: "emoji",
@@ -623,7 +623,9 @@ Window {
         if (event.key === Qt.Key_Escape) {
             if (finder.visible)
                 finder.closed();
-            else
+            else if (Preferences.notesEscapeLeaves && editor.text.activeFocus)
+                everything.forceActiveFocus();
+            else if (Preferences.settingsEscapeCloses)
                 backend.hide();
             return true;
         }
@@ -708,7 +710,7 @@ Window {
         let found = [];
         if (slashSign === ":") {
             // Two letters, so that ":D" and a list after a colon stay as they are.
-            found = slashWord.length < 2 ? [] : backend.emoji(slashWord).map(emoji => ({
+            found = slashWord.length < 2 ? [] : DesktopExtras.emoji(slashWord).map(emoji => ({
                         id: emoji.text,
                         title: emoji.text + "  " + emoji.name,
                         icon: "emoji",

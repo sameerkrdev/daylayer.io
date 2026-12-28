@@ -40,8 +40,8 @@ Type the name of a feature in the palette, such as `screenshot`, and press **Ent
 
 ## Settings
 
-Type `settings` in the palette, or open Daylayer from your apps. The first time, a short tour lets you turn on the features used most; **Take the tour** on **Home** shows it again.
+Type `settings` in the palette, or open Daylayer from your apps. The first time, a short tour lets you turn on the features used most; **Take the tour** on the **About** page shows it again.
 
-<figure><img src="../.gitbook/assets/settings-home.png" alt="The Daylayer settings window: Home, General, Shortcuts and Guide on the left, then one page per feature"><figcaption><p>Home, with every feature and its switch.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/settings-home.png" alt="The Daylayer settings window: the general pages on the left, then one page per feature"><figcaption><p>General, and one page for each feature.</p></figcaption></figure>
 
-Turn on **Run at login** in **General**, or press **Start at login** on **Home**, so the shortcuts work as soon as you log in. **General** also has the palette's own settings, and **Tips**, which shows one tip at the foot of the empty palette each time it opens until you have seen them all.
+Turn on **Open at login** in **General**, so the shortcuts work as soon as you log in. **Launcher** has the palette's own settings, and **Tips**, which shows one tip at the foot of the empty palette each time it opens until you have seen them all.

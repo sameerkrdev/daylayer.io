@@ -22,9 +22,12 @@ class PaletteModel : public QAbstractListModel {
     QML_ELEMENT
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(bool onPage READ onPage NOTIFY pageChanged)
-    Q_PROPERTY(bool takesKeys READ takesKeys NOTIFY pageChanged)
+    Q_PROPERTY(QVariantList filters READ filters NOTIFY pageChanged)
+    Q_PROPERTY(QString filter READ filter WRITE setFilter NOTIFY pageChanged)
     Q_PROPERTY(bool takesSecret READ takesSecret NOTIFY pageChanged)
     Q_PROPERTY(bool grid READ isGrid NOTIFY pageChanged)
+    Q_PROPERTY(bool previews READ previews NOTIFY pageChanged)
+    Q_PROPERTY(bool tiles READ tiles NOTIFY pageChanged)
     Q_PROPERTY(QString pageTitle READ pageTitle NOTIFY pageChanged)
     Q_PROPERTY(QString placeholder READ placeholder NOTIFY pageChanged)
     Q_PROPERTY(QVariantMap cover READ cover NOTIFY pageChanged)
@@ -42,6 +45,9 @@ public:
     static constexpr int kKeysRole = Qt::UserRole + 8;   // Its shortcut, "Ctrl+Alt+E".
     // What to type beside the search: [{name, choices: [{label, value}], secret, optional}].
     static constexpr int kFieldsRole = Qt::UserRole + 9;
+    static constexpr int kAskedRole = Qt::UserRole + 10;
+    static constexpr int kOwnerRole = Qt::UserRole + 11;
+    static constexpr int kRunningRole = Qt::UserRole + 12;
 
     enum class Home : std::uint8_t { Listed, SearchOnly };
     enum class Place : std::uint8_t {
@@ -60,9 +66,14 @@ public:
     [[nodiscard]] QHash<int, QByteArray> roleNames() const override;
 
     [[nodiscard]] bool onPage() const { return !m_pages.empty(); }
-    [[nodiscard]] bool takesKeys() const { return onPage() && m_pages.back().page.keys; }
+    // The page's list to narrow it with: [{value, label}]; empty when it has none.
+    [[nodiscard]] QVariantList filters() const;
+    [[nodiscard]] QString filter() const;
+    void setFilter(const QString& value);
     [[nodiscard]] bool takesSecret() const { return onPage() && m_pages.back().page.secret; }
     [[nodiscard]] bool isGrid() const { return onPage() && m_pages.back().page.grid; }
+    [[nodiscard]] bool previews() const { return onPage() && m_pages.back().page.preview; }
+    [[nodiscard]] bool tiles() const { return onPage() && m_pages.back().page.tiles; }
     [[nodiscard]] QString pageTitle() const { return onPage() ? m_pages.back().page.title : ""; }
     [[nodiscard]] QString placeholder() const;
     [[nodiscard]] QVariantMap cover() const {
@@ -75,20 +86,29 @@ public:
     // Leaves all pages and starts an empty search; for when the palette opens.
     Q_INVOKABLE void reset();
     Q_INVOKABLE void popPage();
-    // The actions of a row: [{title, icon, confirm, deletes, keys, section, more}]. The row's own
-    // come first. `more`: it has actions of its own, subActions().
+    // The rows as lines of tiles, a heading before each section: [{heading, count}] and [{first,
+    // icons, titles}], `first` being the row of the first one.
+    [[nodiscard]] Q_INVOKABLE QVariantList tileLines(int columns) const;
+    // The actions of a row: [{title, icon, confirm, deletes, keys, section, more, input, prompt,
+    // typed, fills}]. The row's own come first. `more`: it has actions of its own, subActions().
+    // `fills`: it uses the row's fields, runFields().
     [[nodiscard]] Q_INVOKABLE QVariantList actions(int row);
     [[nodiscard]] Q_INVOKABLE QVariantList subActions(int row, int action);
     // Runs one of those, as run() does.
     Q_INVOKABLE QVariantMap runSub(int row, int action, int sub);
     // Runs one of them. {message: text for the user, hide: the palette should close}.
     Q_INVOKABLE QVariantMap run(int row, int action);
-    // Runs the first one with what was typed into the row's fields.
-    Q_INVOKABLE QVariantMap runFields(int row, const QStringList& values);
+    // Runs one with what was typed into the row's fields.
+    Q_INVOKABLE QVariantMap runFields(int row, const QStringList& values, int action = 0);
+    // Runs one that asks for a text.
+    Q_INVOKABLE QVariantMap runTyped(int row, int action, const QString& text);
     // The same for a card of `widgets`.
     [[nodiscard]] Q_INVOKABLE QVariantList widgetActions(int widget) const;
     Q_INVOKABLE QVariantMap runWidget(int widget, int action);
     Q_INVOKABLE void toggleFavorite(int row);
+    // Another subtitle for a command, such as "On", without making its row anew.
+    void setSubtitle(const QString& id, const QString& subtitle);
+    [[nodiscard]] QStringList shownIds() const;
     Q_INVOKABLE void forgetLearned() { m_store.forgetLearned(); }
     Q_INVOKABLE void runCommand(const QString& id) { runById(id); }
     Q_INVOKABLE static void copy(const QString& text);
@@ -104,6 +124,12 @@ public:
     [[nodiscard]] bool recordingKeys() const { return m_recordingKeys; }
     // Runs the command that has these keys. {found, hide, message}.
     Q_INVOKABLE QVariantMap runKeys(int key, int modifiers);
+    // The command in a row, and its alias and keys.
+    [[nodiscard]] Q_INVOKABLE QString idOf(int row) const;
+    [[nodiscard]] Q_INVOKABLE QString aliasOf(const QString& id) const { return m_store.alias(id); }
+    [[nodiscard]] Q_INVOKABLE QString keysOf(const QString& id) const;
+    // Why `id` cannot simply have these keys, as SettingsWindow::keyClash().
+    [[nodiscard]] Q_INVOKABLE QVariantMap keyClash(const QString& id, const QString& keys) const;
     Q_INVOKABLE void setKeys(const QString& id, const QString& keys);
     Q_INVOKABLE void setAlias(const QString& id, const QString& alias);
     // Commands that fit `query`, those with keys or an alias first:
@@ -128,8 +154,8 @@ public:
     [[nodiscard]] Q_INVOKABLE QVariantList favorites() const;
     // The name of a command, or nothing when there is none with this id.
     [[nodiscard]] QString titleOf(const QString& id) const;
-    // A look at a row, for PalettePreview.qml.
-    [[nodiscard]] Q_INVOKABLE QVariantMap preview(int row) const;
+    // A look at a row, for PalettePreview.qml, with what is in its fields.
+    [[nodiscard]] Q_INVOKABLE QVariantMap preview(int row, const QStringList& values = {}) const;
 
     // Runs the first action of the item `id` as Enter would. False when there is no such item or
     // it wants to be confirmed.
@@ -140,14 +166,20 @@ public:
     QString runWith(const QString& id, const QMap<QString, QString>& arguments,
                     const std::function<void()>& show);
 
+    // The apps with a window, as ids of commands: their rows have a dot.
+    void setRunning(const QSet<QString>& ids);
     // Items found by search, as a group with a heading on the home list. Replaces the group.
+    // Gives the feature a command belongs to, an ExtensionCatalog.qml id, to show beside it.
+    void setOwners(std::function<QString(const QString& id)> ownerOf) {
+        m_ownerOf = std::move(ownerOf);
+    }
     void setGroup(const QString& heading, const QList<PaletteItem>& items, Home home);
     // Items worked out from the query: before the results (answers) or after (files).
     void addSource(const QString& heading, Place place, const Source& source);
     // Where the cards come from; their id is their kind, such as "clock".
     void setWidgets(const std::function<QList<PaletteItem>()>& source) { m_widgetSource = source; }
     [[nodiscard]] QVariantList widgets() const { return m_widgetList; }
-    void refreshWidgets();
+    Q_INVOKABLE void refreshWidgets();
     // Queries that start with `prefix` go to `source` alone, without the prefix.
     void addPrefix(const QString& prefix, const QString& heading, const Source& source);
     void pushPage(const PalettePage& page);
@@ -178,6 +210,8 @@ signals:
     void shortcutsChanged();
 
 private:
+    std::function<QString(const QString& id)> m_ownerOf;
+    QSet<QString> m_running;
     struct Row {
         PaletteItem item;
         QString section;
@@ -200,6 +234,8 @@ private:
     };
 
     void rebuild();
+    // Chooses the row of a page that an action was for again, or the one that took its place.
+    void stayAt(const PaletteItem& item, int row);
     [[nodiscard]] std::vector<Row> homeRows() const;
     [[nodiscard]] std::vector<Row> resultRows() const;
     [[nodiscard]] std::vector<Row> pageRows() const;
@@ -214,10 +250,8 @@ private:
     [[nodiscard]] QList<PaletteAction> moveActions(const QString& id);
     // Hiding a command, opening its settings.
     [[nodiscard]] QList<PaletteAction> manageActions(const QString& id);
-    [[nodiscard]] PaletteAction aliasAction(const QString& id, const QString& title);
-    [[nodiscard]] PaletteAction keysAction(const QString& id, const QString& title);
-    // What is under it: free keys to take at once, typing others, and taking them away.
-    [[nodiscard]] QList<PaletteAction> keysActions(const QString& id, const QString& title);
+    // Alias, shortcut and group, under one action.
+    [[nodiscard]] PaletteAction configureAction(const QString& id, const QString& title);
     [[nodiscard]] PaletteAction groupAction(const QString& id, const QString& title);
     void addToGroup(const QString& name, const QString& id);
 

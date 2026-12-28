@@ -236,13 +236,25 @@ void PaletteStore::setHidden(const QString& id, bool hidden) {
     save();
 }
 
+QString PaletteStore::alias(const QString& id) const {
+    if (const auto own = m_aliases.constFind(id); own != m_aliases.cend()) {
+        return *own;
+    }
+    const QString ready = m_readyAliases.value(id);
+    const bool taken = !ready.isEmpty() && std::ranges::any_of(m_aliases, [&](const QString& own) {
+        return own.compare(ready, Qt::CaseInsensitive) == 0;
+    });
+    return taken ? QString() : ready;
+}
+
 void PaletteStore::setAlias(const QString& id, const QString& typed) {
     // Compared with a search that is simplified too, so "git  Hub" is found as "git hub".
     const QString alias = typed.simplified();
     m_aliases.removeIf([&](const auto& it) {
-        return it.key() == id || it.value().compare(alias, Qt::CaseInsensitive) == 0;
+        return it.key() == id ||
+               (!alias.isEmpty() && it.value().compare(alias, Qt::CaseInsensitive) == 0);
     });
-    if (!alias.isEmpty()) {
+    if (!alias.isEmpty() || m_readyAliases.contains(id)) {
         m_aliases.insert(id, alias);
     }
     save();

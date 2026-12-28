@@ -35,7 +35,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "image"
                 title: qsTr("Change it for")
                 description: qsTr("GNOME keeps one wallpaper for light mode and one for dark mode.")
 
@@ -132,7 +131,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "folder"
                 title: qsTr("Your own picture")
                 description: qsTr("It is used from where it is, so keep it there. Pictures in ~/.local/share/backgrounds are in the list above.")
 
@@ -145,7 +143,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: page.schema + "picture-options"
-                icon: "fullscreen"
                 title: qsTr("Fit")
                 options: [
                     {
@@ -183,7 +180,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "film"
             title: qsTr("A folder's pictures in turn")
             description: qsTr("GNOME changes them by itself, also while Daylayer is off. After adding pictures, choose the folder again.")
 
@@ -258,7 +254,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "accent"
                 title: qsTr("Your own colours")
                 description: qsTr("Such as #2E3440. The same twice gives one plain colour. They are the same in light and dark mode.")
 

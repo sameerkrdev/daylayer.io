@@ -17,7 +17,6 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "monitor"
             title: qsTr("The monitor")
             description: qsTr("What the computer does now and did in the last hour, and every program that runs.")
 
@@ -42,7 +41,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "power"
                 title: qsTr("Numbers in the top bar")
                 description: page.monitor.barProblem !== "" ? page.monitor.barProblem : qsTr("Needs Daylayer's GNOME extension. They are read every three seconds, and a click on them opens the monitor.")
             }
@@ -71,7 +69,6 @@ Column {
 
                     required property var modelData
 
-                    icon: ""
                     title: modelData.name
 
                     Toggle {
@@ -91,7 +88,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "bell"
                 title: qsTr("Tell me when it is too much")
                 description: qsTr("A notification when a number stays above its limit for a minute. 0 is off. While one is on, Daylayer looks every ten seconds.")
             }
@@ -122,7 +118,6 @@ Column {
 
                     required property var modelData
 
-                    icon: ""
                     title: modelData.name
 
                     Stepper {

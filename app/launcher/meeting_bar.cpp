@@ -28,12 +28,12 @@ MeetingBar::MeetingBar(Calendar& calendar, Companion& companion)
 }
 
 QString MeetingBar::words() const {
-    constexpr qint64 kBefore = 8LL * 60 * 60;
+    const qint64 before = preferences::calendarBarBefore() * 60LL;
     constexpr qint64 kAfter = 10LL * 60; // Then the one after it is of more use.
     const QDateTime now = QDateTime::currentDateTime();
     for (const core::CalendarEvent& event : m_calendar.upcoming()) {
         const qint64 left = now.secsTo(event.start);
-        if (left < kBefore && left > -kAfter) {
+        if (left <= before && left > -kAfter) {
             const bool named = preferences::calendarInBarTitle() && !event.summary.isEmpty();
             return core::meetingWords(named ? event.summary : tr("Meeting"), event.start, now);
         }

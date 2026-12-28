@@ -42,7 +42,7 @@ Open `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on** an
 
 {% endtabs %}
 
-The page in Settings then says **Connected now**. After an update of Daylayer, load the extension again.
+The dot on the page in Settings then shows that a browser is connected, and **Test** asks it for an answer. After an update of Daylayer, load the extension again.
 
 A browser from Flatpak or Snap is kept apart from the programs of your computer. It may not let the extension reach Daylayer.
 
@@ -89,6 +89,8 @@ You need [AI answers](ai.md).
 If you selected text in the page, only that is taken.
 
 For the first three, the browser wants your permission. Press Daylayer's button once, then **Let Daylayer's palette ask too**. The browser asks for access to all websites, because it cannot know which page you will ask about. You can take it away in the same place. The button works without it.
+
+In **Settings**, **Browser tabs** you can list websites that the AI may not read, such as your bank. Daylayer then does not ask the browser for their text.
 
 A page is text that others wrote. The AI is told to treat it as such, but it can still be misled by it. Do not trust an answer about a page more than the page.
 

@@ -115,6 +115,7 @@ QVariantMap of(const PaletteItem& item) {
     if (!item.text.isEmpty()) {
         return {{u"title"_s, item.title},
                 {u"text"_s, item.text.left(kMaxText)},
+                {u"metadata"_s, item.facts},
                 {u"link"_s, item.link}};
     }
     return {{u"title"_s, item.title}, {u"text"_s, item.subtitle}};

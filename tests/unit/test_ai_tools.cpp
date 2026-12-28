@@ -36,7 +36,8 @@ constexpr auto kServers =
     "{\"mcpServers\":{"
     "\"git\":{\"command\":\"npx\",\"args\":[\"-y\",\"x; rm -rf "
     "~\"],\"env\":{\"TOKEN\":\"secret\"}},"
-    "\"web\":{\"url\":\"https://example.com/mcp\",\"headers\":{\"Authorization\":\"Bearer s\"}},"
+    "\"web\":{\"url\":\"https://example.com/mcp\",\"headers\":{\"Authorization\":\"Bearer s\","
+    "\"X-Team\":\"t\"}},"
     "\"bad\":{\"url\":\"http://example.com/mcp\"},"
     "\"none\":{}}}";
 
@@ -486,6 +487,10 @@ private slots:
                 QCOMPARE(entry.server.arguments, QStringList({u"-y"_s, u"x; rm -rf ~"_s}));
                 QCOMPARE(entry.server.variables, QStringList{u"TOKEN"_s});
                 QCOMPARE(entry.secrets.value(u"TOKEN"_s), u"secret"_s);
+            }
+            if (entry.server.name == u"web") {
+                QCOMPARE(entry.server.headers(), QStringList({u"Authorization"_s, u"X-Team"_s}));
+                QCOMPARE(entry.secrets.value(u"X-Team"_s), u"t"_s);
             }
         }
         QVERIFY(mcpServersIn("nonsense").isEmpty());

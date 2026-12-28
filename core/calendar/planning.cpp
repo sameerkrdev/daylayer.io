@@ -130,6 +130,25 @@ std::optional<NewEvent> parseWhen(const QString& text, const QDateTime& now) {
 
 } // namespace
 
+std::optional<NewEvent> eventBetween(const QString& start, const QString& end,
+                                     const QDateTime& now) {
+    // Read as an event with a title of one letter, which must be all that is left.
+    const auto read = [](const QString& text, const QDateTime& from) {
+        std::optional<NewEvent> found = parseWhen(u"x "_s + text, from);
+        return found && found->title == u"x" ? found : std::nullopt;
+    };
+    std::optional<NewEvent> event = read(start, now);
+    if (!event || end.trimmed().isEmpty()) {
+        return event;
+    }
+    const std::optional<NewEvent> until = read(end, event->start);
+    if (!until || until->allDay != event->allDay) {
+        return std::nullopt;
+    }
+    event->end = event->allDay ? until->end : until->start;
+    return event->end > event->start ? event : std::nullopt;
+}
+
 std::optional<NewEvent> parseNewEvent(const QString& text, const QDateTime& now) {
     static const QRegularExpression address(
         u"^[^\\s@,;:<>\"]+@[^\\s@,;:<>\"]+\\.[^\\s@,;:<>\"]+$"_s);

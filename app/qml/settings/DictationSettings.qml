@@ -20,6 +20,53 @@ Column {
     // In the order in which they are looked for.
     readonly property var microphones: (Preferences.dictationMicrophones || Preferences.dictationMicrophone).split("\n").filter(name => name !== "")
 
+    readonly property var words: Preferences.dictationVocabulary.split("\n").map(word => word.trim()).filter(word => word !== "")
+    // "App: how to write there", one per line.
+    readonly property var styles: Preferences.dictationStyles.split("\n").filter(line => line.trim() !== "")
+    readonly property var apps: DesktopExtras.apps()
+    property int editing: -2 // The style in the dialog; -1 is a new one, -2 none.
+    property string problem
+    property bool allModels: false
+
+    function addWords(typed: string): void {
+        const added = typed.split(/[\n,]/).map(word => word.trim()).filter((word, at, all) => word !== "" && !words.includes(word) && all.indexOf(word) === at);
+        if (added.length > 0)
+            Preferences.dictationVocabulary = words.concat(added).join("\n");
+        wordBox.text = "";
+    }
+    function appOf(line: string): string {
+        return line.split(":")[0].trim();
+    }
+    function styleOf(line: string): string {
+        return line.split(":").slice(1).join(":").trim();
+    }
+    function editStyle(index: int): void {
+        const line = index < 0 ? "" : styles[index];
+        appBox.text = appOf(line);
+        styleBox.text = styleOf(line);
+        problem = "";
+        editing = index;
+        if (index < 0)
+            appBox.startEditing();
+        else
+            styleBox.startEditing();
+    }
+    function saveStyle(): void {
+        const app = appBox.text.trim();
+        const style = styleBox.text.replace(/\s+/g, " ").trim();
+        if (app === "" || style === "")
+            problem = qsTr("It needs an app and how to write there.");
+        else if (app.includes(":"))
+            problem = qsTr("The app's name cannot have a colon.");
+        else if (styles.some((line, at) => at !== editing && appOf(line).toLowerCase() === app.toLowerCase()))
+            problem = qsTr("%1 has a style already.").arg(app);
+        else {
+            const line = app + ": " + style;
+            Preferences.dictationStyles = (editing < 0 ? styles.concat([line]) : styles.map((old, at) => at === editing ? line : old)).join("\n");
+            editing = -2;
+        }
+    }
+
     function setMicrophones(names: var): void {
         Preferences.dictationMicrophones = names.join("\n");
         Preferences.dictationMicrophone = "";
@@ -43,12 +90,10 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: SpeechModels.program !== "" ? "check" : "sliders"
                 title: qsTr("1. Install Whisper")
                 description: SpeechModels.program !== "" ? qsTr("Done.") : qsTr("The command is below. Whisper writes down what you say, on this computer.")
             }
             SettingRow {
-                icon: steps.ready ? "check" : "download"
                 title: qsTr("2. Download a speech model")
                 description: steps.ready ? qsTr("Done.") : qsTr("“base” is a good start. Others are below.")
 
@@ -64,7 +109,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "microphone"
                 title: qsTr("3. Try it")
                 description: qsTr("Press the shortcut above, speak, and press it again.")
             }
@@ -102,7 +146,8 @@ Column {
                 font.pointSize: Tokens.textHint
             }
             Repeater {
-                model: SpeechModels.models
+                // Those that are here, until the others are asked for.
+                model: SpeechModels.models.filter(model => page.allModels || !steps.ready || model.there || model.id === SpeechModels.downloading)
 
                 SettingRow {
                     id: model
@@ -111,7 +156,6 @@ Column {
                     readonly property bool current: Preferences.dictationModel === modelData.id
                     readonly property bool coming: SpeechModels.downloading === modelData.id
 
-                    icon: current && modelData.there ? "check" : "layers"
                     title: modelData.id + "  ·  " + modelData.size
                     description: page.modelNotes[modelData.id] ?? ""
 
@@ -155,6 +199,11 @@ Column {
                     }
                 }
             }
+            TextButton {
+                visible: steps.ready && SpeechModels.models.some(model => !model.there)
+                text: page.allModels ? qsTr("Show fewer models") : qsTr("Show all models")
+                onClicked: page.allModels = !page.allModels
+            }
             Text {
                 visible: SpeechModels.problem !== ""
                 width: parent.width
@@ -180,7 +229,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "microphone"
                 title: qsTr("Microphones")
                 description: page.microphones.length === 0 ? qsTr("The desktop's own. Add yours to choose, such as a headset first and the built-in one after it.") : qsTr("The first one that is connected is used, and the desktop's own when none is.")
 
@@ -234,13 +282,36 @@ Column {
                     }
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "pause"
+                title: qsTr("Keys while it listens")
+                description: Preferences.dictationKeys === "none" ? qsTr("Only the shortcut that started it finishes it.") : qsTr("The first finishes, the second cancels. Daylayer's GNOME extension takes them from the app in front only while it listens. The shortcut that started it finishes it too.")
+
+                PickList {
+                    title: qsTr("Keys while it listens")
+                    options: [
+                        {
+                            value: "enter",
+                            label: qsTr("Enter and Esc")
+                        },
+                        {
+                            value: "control",
+                            label: qsTr("Ctrl+Enter and Ctrl+Esc")
+                        },
+                        {
+                            value: "none",
+                            label: qsTr("None")
+                        }
+                    ]
+                    current: Preferences.dictationKeys
+                    onChosen: value => Preferences.dictationKeys = value
+                }
+            }
+            SettingRow {
                 title: qsTr("Music and videos")
                 description: qsTr("While it listens. Lower turns them down to a fifth, and back up afterwards; it needs pw-dump and wpctl, which come with PipeWire and WirePlumber.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Music and videos")
                     options: [
                         {
                             value: "",
@@ -255,16 +326,14 @@ Column {
                             label: qsTr("Pause")
                         }
                     ]
-                    current: Preferences.dictationPauseMedia ? "pause" : (Preferences.dictationLowerMedia ? "lower" : "")
+                    current: Preferences.dictationLowerMedia ? "lower" : (Preferences.dictationPauseMedia ? "pause" : "")
                     onChosen: value => {
                         Preferences.dictationPauseMedia = value === "pause";
                         Preferences.dictationLowerMedia = value === "lower";
                     }
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "sound"
                 title: qsTr("Sounds")
                 description: qsTr("A soft one when it begins to listen, and one when it stops.")
 
@@ -274,9 +343,7 @@ Column {
                     onToggled: value => Preferences.dictationSounds = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "text"
                 title: qsTr("Language")
                 description: qsTr("Any lets Whisper find out. Choosing yours is faster and makes fewer mistakes.")
 
@@ -287,18 +354,76 @@ Column {
                     onChosen: value => Preferences.dictationLanguage = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "pen"
                 title: qsTr("Your own words")
-                description: qsTr("Names and terms that Whisper may not know, one per line, spelled as you want them.")
+                description: qsTr("Names and terms that Whisper may not know, spelled as you want them. Several at once with commas.")
+
+                Row {
+                    spacing: Tokens.padSmall
+
+                    TextArea {
+                        id: wordBox
+
+                        implicitWidth: 200
+                        singleLine: true
+                        label: qsTr("A name or term")
+                        onAccepted: page.addWords(text)
+                    }
+                    TextButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "plus"
+                        text: qsTr("Add")
+                        label: qsTr("Add to your own words")
+                        enabled: wordBox.text.trim() !== ""
+                        onClicked: page.addWords(wordBox.text)
+                    }
+                }
             }
-            TextArea {
+            Flow {
+                visible: page.words.length > 0
                 width: parent.width
-                implicitHeight: 100
-                label: qsTr("Your own words")
-                text: Preferences.dictationVocabulary
-                onEdited: text => Preferences.dictationVocabulary = text
+                spacing: Tokens.padSmall
+
+                Repeater {
+                    model: page.words
+
+                    Rectangle {
+                        id: chip
+
+                        required property string modelData
+                        required property int index
+
+                        width: chipText.width + chipClose.width + Tokens.padSmall + 2 * Tokens.space
+                        height: 30
+                        radius: Tokens.radiusControl
+                        color: Tokens.fill
+
+                        Text {
+                            id: chipText
+
+                            x: Tokens.padSmall
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, 320)
+                            text: chip.modelData
+                            textFormat: Text.PlainText
+                            elide: Text.ElideRight
+                            color: Tokens.text
+                            font.pointSize: Tokens.textBody
+                        }
+                        IconButton {
+                            id: chipClose
+
+                            anchors.right: parent.right
+                            anchors.rightMargin: Tokens.space
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24
+                            height: 24
+                            icon: "close"
+                            label: qsTr("Remove %1").arg(chip.modelData)
+                            onActivated: Preferences.dictationVocabulary = page.words.filter((word, at) => at !== chip.index).join("\n")
+                        }
+                    }
+                }
             }
         }
     }
@@ -314,7 +439,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "microphone"
                 title: qsTr("Practise here")
                 description: qsTr("Say something, then press the button again. It goes into the field below only.")
 
@@ -357,11 +481,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "callout"
                 title: qsTr("Rewrite what I dictate")
                 description: rewriting.where === "" ? qsTr("Off, or nobody can answer: turn on AI answers first.") : qsTr("Light corrects grammar and slips; Strong also shortens and orders it. The dictated text, your own words and the instructions below are sent to the model. %1. Your voice never is.").arg(rewriting.where)
 
-                Segmented {
+                PickList {
+                    title: qsTr("Rewrite what I dictate")
                     options: [
                         {
                             value: "none",
@@ -386,7 +510,6 @@ Column {
                 spacing: Tokens.padMedium
 
                 SettingRow {
-                    icon: "layers"
                     title: qsTr("Model")
 
                     PickList {
@@ -405,7 +528,6 @@ Column {
                     }
                 }
                 SettingRow {
-                    icon: "pen"
                     title: qsTr("Your instructions")
                     description: qsTr("For everything you dictate, such as: British spelling, no exclamation marks.")
                 }
@@ -418,16 +540,60 @@ Column {
                     onEdited: text => Preferences.dictationInstructions = text
                 }
                 SettingRow {
-                    icon: "grid"
                     title: qsTr("A style for an app")
-                    description: qsTr("One app per line, its name and how to write there. Needs Daylayer's GNOME extension, which says which app is in front.")
+                    description: qsTr("How to write in one app, or on one website in the browser. Needs Daylayer's GNOME extension, which says which app is in front.")
+
+                    TextButton {
+                        icon: "plus"
+                        text: qsTr("Add…")
+                        label: qsTr("Add a style for an app")
+                        onClicked: page.editStyle(-1)
+                    }
                 }
-                TextArea {
-                    width: parent.width
-                    implicitHeight: 90
-                    label: qsTr("Slack: short and friendly")
-                    text: Preferences.dictationStyles
-                    onEdited: text => Preferences.dictationStyles = text
+                Repeater {
+                    model: page.styles
+
+                    Item {
+                        id: style
+
+                        required property string modelData
+                        required property int index
+                        readonly property string app: page.appOf(modelData)
+
+                        width: parent?.width ?? 0
+                        height: Math.max(styleRow.height, 24)
+
+                        PaletteIcon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 24
+                            height: 24
+                            source: page.apps.find(app => app.value.toLowerCase() === style.app.toLowerCase())?.icon ?? "icon:monitor"
+                            iconColor: Tokens.text
+                        }
+                        SettingRow {
+                            id: styleRow
+
+                            x: 24 + Tokens.padMedium
+                            width: parent.width - x
+                            title: style.app
+                            description: page.styleOf(style.modelData)
+
+                            Row {
+                                spacing: 2
+
+                                IconButton {
+                                    icon: "pen"
+                                    label: qsTr("Edit the style for %1").arg(style.app)
+                                    onActivated: page.editStyle(style.index)
+                                }
+                                IconButton {
+                                    icon: "trash"
+                                    label: qsTr("Remove the style for %1").arg(style.app)
+                                    onActivated: Preferences.dictationStyles = page.styles.filter((line, at) => at !== style.index).join("\n")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -444,11 +610,11 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "keyboard"
                 title: qsTr("When it is written down")
                 description: qsTr("Type puts it into the app you were in, with Daylayer's GNOME extension. Without that, and with Show, it comes up in the palette, where Enter copies it.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("When it is written down")
                     options: [
                         {
                             value: "type",
@@ -463,9 +629,7 @@ Column {
                     onChosen: value => Preferences.dictationOutput = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "check"
                 title: qsTr("Tidy it up")
                 description: qsTr("Leaves out “um” and “uh”, and puts spaces, capitals and your own words right. With the language Any, “um” stays, because it is a word in German.")
 
@@ -475,9 +639,7 @@ Column {
                     onToggled: value => Preferences.dictationTidy = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "clipboard"
                 title: qsTr("Keep a history")
                 description: qsTr("The last 200 texts, in a file only you can read, under Past dictations in the palette. The sound is always deleted once it is written down. Turning it off deletes the history.")
 
@@ -493,7 +655,6 @@ Column {
             }
             SettingRow {
                 visible: Preferences.dictationHistory
-                icon: "layers"
                 title: LocalTools.dictations === 1 ? qsTr("1 text") : qsTr("%1 texts").arg(LocalTools.dictations)
                 description: LocalTools.dictationStatistics
 
@@ -503,6 +664,57 @@ Column {
                     enabled: LocalTools.dictations > 0
                     onClicked: LocalTools.forgetDictations()
                 }
+            }
+        }
+    }
+
+    Sheet {
+        parent: page.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: page.editing > -2
+        title: page.editing < 0 ? qsTr("New style") : qsTr("Edit style")
+        icon: "microphone"
+        onClosed: page.editing = -2
+        onSubmitted: page.saveStyle()
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padSmall
+
+            Row {
+                width: parent.width
+                spacing: Tokens.padSmall
+
+                TextArea {
+                    id: appBox
+
+                    width: parent.width - appPick.width - parent.spacing
+                    singleLine: true
+                    tabMoves: true
+                    label: qsTr("An app, or a website such as mail.google.com")
+                }
+                PickList {
+                    id: appPick
+
+                    anchors.verticalCenter: parent.verticalCenter
+                    title: qsTr("Choose an app")
+                    text: qsTr("Choose an app")
+                    options: page.apps
+                    onChosen: value => appBox.text = value
+                }
+            }
+            TextArea {
+                id: styleBox
+
+                width: parent.width
+                implicitHeight: 110
+                wraps: true
+                tabMoves: true
+                label: qsTr("How to write there, such as: short and friendly")
+            }
+            FormButtons {
+                problem: page.problem
+                onSaved: page.saveStyle()
+                onCancelled: page.editing = -2
             }
         }
     }

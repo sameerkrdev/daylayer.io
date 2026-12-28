@@ -51,6 +51,8 @@ class SettingsWindow : public QObject {
     Q_PROPERTY(daylayer::app::PaletteModel* palette READ palette CONSTANT)
     Q_PROPERTY(daylayer::app::Calendar* calendar READ calendar CONSTANT)
     Q_PROPERTY(daylayer::app::Ai* ai READ ai CONSTANT)
+    // For the fallback commands.
+    Q_PROPERTY(QObject* launcher READ launcher CONSTANT)
     Q_PROPERTY(daylayer::app::Tiling* tiling READ tiling CONSTANT)
     Q_PROPERTY(daylayer::app::Customiser* look READ look CONSTANT)
     Q_PROPERTY(daylayer::app::DesktopParts* desktopParts READ desktopParts CONSTANT)
@@ -89,11 +91,15 @@ public:
 
     // The palette's commands of one feature, as PaletteModel::commands() gives them.
     [[nodiscard]] Q_INVOKABLE QVariantList commandsOf(const QString& feature) const;
+    // The apps on this computer by name, as commands() gives them.
+    [[nodiscard]] Q_INVOKABLE QVariantList installedApps() const;
+    // What Files leaves out by itself.
+    [[nodiscard]] Q_INVOKABLE static QStringList usuallyLeftOut();
     // Every command, but no app or script, to give to a gesture or a corner: [{value, label}].
     [[nodiscard]] Q_INVOKABLE QVariantList commandActions() const;
 
     // The same for the shortcuts page: those that fit `query`, of one feature (empty for all),
-    // and `show`: "all", "keys" (that have some) or "none".
+    // and `show`: "all", "keys" or "alias" (that have some), "on" or "off".
     [[nodiscard]] Q_INVOKABLE QVariantList shortcutCommands(const QString& query,
                                                             const QString& feature,
                                                             const QString& show) const;
@@ -139,6 +145,8 @@ public:
     [[nodiscard]] PaletteModel* palette() const { return &m_palette; }
     [[nodiscard]] Calendar* calendar() const { return &m_calendar; }
     // Before the window is first shown.
+    void setLauncher(QObject* launcher) { m_launcher = launcher; }
+    [[nodiscard]] QObject* launcher() const { return m_launcher; }
     void setAi(Ai* ai) { m_ai = ai; }
     [[nodiscard]] Ai* ai() const { return m_ai; }
     void setTiling(Tiling* tiling) { m_tiling = tiling; }
@@ -185,6 +193,7 @@ private:
     QString m_appId;
     PaletteModel& m_palette;
     Calendar& m_calendar;
+    QObject* m_launcher = nullptr;
     Ai* m_ai = nullptr;
     Tiling* m_tiling = nullptr;
     Customiser* m_look = nullptr;

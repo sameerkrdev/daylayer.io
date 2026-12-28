@@ -238,13 +238,13 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                       QStringLiteral("grid"), {QStringLiteral("enable extensions disable")},
                       [&palette, &settings] {
                           palette.hide();
-                          settings.show({}, QStringLiteral("home"));
+                          settings.show({}, QStringLiteral("shortcuts"));
                       });
-    result << command(QStringLiteral("app.widgets"), QStringLiteral("Choose the palette's cards"),
+    result << command(QStringLiteral("app.widgets"), QStringLiteral("Manage the palette's cards"),
                       QStringLiteral("grid"), {QStringLiteral("widgets manage cards row")},
                       [&palette, &settings] {
                           palette.hide();
-                          settings.show({}, QStringLiteral("widgets"));
+                          settings.show({}, QStringLiteral("manage-cards"));
                       });
     result << command(QStringLiteral("app.store"), QStringLiteral("Extension store"),
                       QStringLiteral("grid"), {QStringLiteral("add-ons plugins install develop")},
@@ -254,8 +254,8 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                       });
     // Settings pages of their own.
     for (const auto& [page, title, icon, keywords] :
-         {std::tuple{QStringLiteral("themes"), QStringLiteral("Themes"), QStringLiteral("theme"),
-                     QStringLiteral("colours colors editor appearance")},
+         {std::tuple{QStringLiteral("themes"), QStringLiteral("Theme studio"),
+                     QStringLiteral("theme"), QStringLiteral("colours colors editor appearance")},
           std::tuple{QStringLiteral("gallery"), QStringLiteral("Theme gallery"),
                      QStringLiteral("theme"), QStringLiteral("ready themes colours colors look")},
           std::tuple{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"),
@@ -263,6 +263,8 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                      QStringLiteral("version portal session bug report support")},
           std::tuple{QStringLiteral("shortcuts"), QStringLiteral("Keyboard shortcuts"),
                      QStringLiteral("keyboard"), QStringLiteral("keys hotkeys alias short names")},
+          std::tuple{QStringLiteral("launcher"), QStringLiteral("Launcher settings"),
+                     QStringLiteral("sliders"), QStringLiteral("palette search fallback commands")},
           std::tuple{QStringLiteral("guide"), QStringLiteral("Guide"), QStringLiteral("info"),
                      QStringLiteral("help examples what can daylayer do")},
           std::tuple{QStringLiteral("backup"), QStringLiteral("Back up or restore"),
@@ -619,6 +621,8 @@ int main(int argc, char* argv[]) {
 #ifdef Q_OS_LINUX
     daylayer::app::preferences::joinClipboardSwitches(); // Before QML reads them.
     daylayer::app::preferences::splitEveryday();
+    daylayer::app::preferences::splitTranslate();
+    daylayer::app::preferences::splitSnippets();
     // Not for users: the resident process starts this one (see recording_toolbar.h).
     if (args.size() == 2 && std::string_view(args[1]) == "recording-toolbar") {
         QGuiApplication::setQuitOnLastWindowClosed(true);
@@ -665,6 +669,17 @@ int main(int argc, char* argv[]) {
     daylayer::core::PaletteStore store(
         QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) +
         QStringLiteral("/daylayer/palette.json"));
+    // Two letters that start few names, so that they get in the way of nothing.
+    store.setReadyAliases({{QStringLiteral("page.clipboard"), QStringLiteral("cb")},
+                           {QStringLiteral("capture.screenshot"), QStringLiteral("ss")},
+                           {QStringLiteral("capture.record"), QStringLiteral("sr")},
+                           {QStringLiteral("palette.pick-color"), QStringLiteral("cp")},
+                           {QStringLiteral("page.files"), QStringLiteral("fs")},
+                           {QStringLiteral("page.focus"), QStringLiteral("ft")},
+                           {QStringLiteral("page.links"), QStringLiteral("ql")},
+                           {QStringLiteral("page.processes"), QStringLiteral("ps")},
+                           {QStringLiteral("notes.new"), QStringLiteral("nn")},
+                           {QStringLiteral("app.shortcuts"), QStringLiteral("ks")}});
     daylayer::app::Palette palette(store);
     if (!palette.load()) {
         QTextStream(stderr) << "Could not load the palette window.\n";
@@ -710,6 +725,7 @@ int main(int argc, char* argv[]) {
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
                             launcher.calendar(), store, backup);
     settings.setAi(&launcher.ai());
+    settings.setLauncher(&launcher);
     settings.setTiling(&launcher.tiling());
     settings.setLook(&launcher.look());
     settings.setDesktopParts(&launcher.desktopParts());
@@ -733,6 +749,7 @@ int main(int argc, char* argv[]) {
                          const QString feature = daylayer::app::Launcher::featureOf(id);
                          settings.showFeature(feature);
                      });
+    palette.model().setOwners(&daylayer::app::Launcher::featureOf);
     const auto listCommands = [&] {
         palette.model().setGroup(QStringLiteral("Daylayer"),
                                  moduleCommands(palette, capture, studio, media, tools, settings),

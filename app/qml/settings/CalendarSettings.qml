@@ -11,6 +11,14 @@ Column {
     required property SettingsBackend backend
     readonly property var off: Preferences.calendarsOff.split("\n").filter(id => id !== "")
 
+    // The minutes to choose from, with the user's own where it is another one.
+    function minutes(all: var, own: int, text: string): var {
+        return (all.includes(own) ? all : all.concat([own]).sort((a, b) => a - b)).filter(count => count > 0).map(count => ({
+                    value: String(count),
+                    label: count % 60 !== 0 ? text.arg(qsTr("%1 minutes").arg(count)) : text.arg(count === 60 ? qsTr("1 hour") : qsTr("%1 hours").arg(count / 60))
+                }));
+    }
+
     spacing: Tokens.padMedium
 
     Connections {
@@ -30,6 +38,9 @@ Column {
             readAgain.restart();
         }
         function onCalendarInBarChanged() {
+            readAgain.restart();
+        }
+        function onCalendarBarBeforeChanged() {
             readAgain.restart();
         }
         function onCalendarInBarTitleChanged() {
@@ -54,7 +65,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "calendar"
                 title: qsTr("Calendars")
                 description: !Preferences.calendarEnabled ? qsTr("Turn the feature on to see GNOME's calendars here.") : (page.backend.calendar.calendars.length > 0 ? qsTr("The calendars you show in GNOME, from this computer and your online accounts.") : qsTr("GNOME has no calendars yet. Add an account in GNOME Settings, Online Accounts."))
             }
@@ -102,20 +112,13 @@ Column {
                 }
             }
             SettingRow {
-                icon: "folder"
                 title: qsTr("Calendar files")
-                description: qsTr("Files that end in .ics, one per line. Daylayer reads them and never changes them.")
-
-                TextButton {
-                    icon: "plus"
-                    text: qsTr("Add a file…")
-                    onClicked: page.backend.addFile("calendarFiles", Preferences.calendarFiles)
-                }
+                description: qsTr("Files that end in .ics. Daylayer reads them and never changes them.")
             }
-            TextArea {
+            LineList {
                 width: parent.width
-                implicitHeight: 70
-                monospace: true
+                backend: page.backend
+                files: true
                 label: qsTr("Calendar files")
                 text: Preferences.calendarFiles
                 onEdited: text => Preferences.calendarFiles = text
@@ -130,50 +133,75 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "timer"
-                title: qsTr("Minutes on top of the palette")
-                description: qsTr("How long before it starts a meeting shows at the top of the empty palette. It stays there until ten minutes after the start. 0 for never.")
+                title: qsTr("Show a meeting on top of the palette")
+                description: qsTr("While nothing is typed, with a Join button.")
 
-                Stepper {
-                    bordered: true
-                    editable: true
-                    value: Preferences.calendarBefore
-                    from: 0
-                    to: 120
-                    stepSize: 5
-                    label: qsTr("Minutes on top of the palette")
-                    onMoved: value => Preferences.calendarBefore = value
+                PickList {
+                    title: qsTr("Show a meeting on top of the palette")
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("Never")
+                        }
+                    ].concat(page.minutes([2, 5, 10, 15, 30], Preferences.calendarBefore, qsTr("%1 before")))
+                    current: String(Preferences.calendarBefore)
+                    onChosen: value => Preferences.calendarBefore = Number(value)
                 }
             }
             SettingRow {
-                icon: "bell"
-                title: qsTr("Remind me, minutes before")
-                description: qsTr("A notification with a Join button before each meeting. 0 for none. GNOME may already remind you of its own.")
+                visible: Preferences.calendarBefore > 0
+                title: qsTr("Keep it there")
+                description: qsTr("Once the meeting has started.")
 
-                Stepper {
-                    bordered: true
-                    editable: true
-                    value: Preferences.calendarRemind
-                    from: 0
-                    to: 60
-                    label: qsTr("Remind me, minutes before")
-                    onMoved: value => Preferences.calendarRemind = value
+                PickList {
+                    title: qsTr("Keep it there")
+                    options: page.minutes([2, 5, 10, 15, 30], Preferences.calendarAfter, qsTr("%1 after"))
+                    current: String(Preferences.calendarAfter)
+                    onChosen: value => Preferences.calendarAfter = Number(value)
                 }
             }
             SettingRow {
-                icon: "horizontal"
+                title: qsTr("Remind me")
+                description: qsTr("A notification with a Join button before each meeting. GNOME may already remind you of its own.")
+
+                PickList {
+                    title: qsTr("Remind me")
+                    options: [
+                        {
+                            value: "0",
+                            label: qsTr("Never")
+                        }
+                    ].concat(page.minutes([1, 2, 5, 10, 15, 30], Preferences.calendarRemind, qsTr("%1 before")))
+                    current: String(Preferences.calendarRemind)
+                    onChosen: value => Preferences.calendarRemind = Number(value)
+                }
+            }
+            SettingRow {
                 title: qsTr("Next meeting in GNOME's top bar")
-                description: page.backend.calendar.barProblem !== "" ? page.backend.calendar.barProblem : qsTr("From eight hours before it starts. A click opens My schedule. Everyone who sees your screen can read it. Needs Daylayer's GNOME extension.")
+                description: page.backend.calendar.barProblem !== "" ? page.backend.calendar.barProblem : qsTr("A click opens My schedule. Everyone who sees your screen can read it. Needs Daylayer's GNOME extension.")
 
-                Toggle {
-                    checked: Preferences.calendarInBar
-                    label: qsTr("Next meeting in GNOME's top bar")
-                    onToggled: value => Preferences.calendarInBar = value
+                PickList {
+                    title: qsTr("Next meeting in GNOME's top bar")
+                    options: [
+                        {
+                            value: "",
+                            label: qsTr("Never")
+                        },
+                        {
+                            value: "0",
+                            label: qsTr("When it starts")
+                        }
+                    ].concat(page.minutes([2, 5, 10, 15, 30, 60, 480, 1440], Preferences.calendarBarBefore, qsTr("%1 before")))
+                    current: Preferences.calendarInBar ? String(Preferences.calendarBarBefore) : ""
+                    onChosen: value => {
+                        if (value !== "")
+                            Preferences.calendarBarBefore = Number(value);
+                        Preferences.calendarInBar = value !== "";
+                    }
                 }
             }
             SettingRow {
                 visible: Preferences.calendarInBar
-                icon: "text"
                 title: qsTr("Show its title there")
                 description: qsTr("Off: only when it starts.")
 
@@ -184,7 +212,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "webcam"
                 title: qsTr("Only meetings with a call")
                 description: qsTr("On top of the palette, on the card and in reminders. My schedule lists them all.")
 
@@ -195,7 +222,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "calendar"
                 title: qsTr("Whole-day events")
                 description: qsTr("List holidays, birthdays and the like in My schedule.")
 

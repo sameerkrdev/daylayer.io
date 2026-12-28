@@ -42,7 +42,6 @@ Column {
     spacing: Tokens.padSmall
 
     SettingRow {
-        icon: "layers"
         title: qsTr("Pictures on the video")
         description: list.layers.length === 0 ? qsTr("Add a logo or any picture. Drag it on the capture screen, and its corners resize it.") : qsTr("The top one covers the others. Click one to size it.")
 

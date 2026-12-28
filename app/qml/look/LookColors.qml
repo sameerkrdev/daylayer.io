@@ -45,7 +45,6 @@ Column {
             LookPicks {
                 backend: page.backend
                 key: "org.gnome.desktop.interface/color-scheme"
-                icon: "theme"
                 title: qsTr("Mode")
                 options: [
                     {
@@ -61,13 +60,11 @@ Column {
             DarkTimes {
                 width: parent.width
             }
-            Divider {}
             LookRow {
                 id: accents
 
                 backend: page.backend
                 key: "org.gnome.desktop.interface/accent-color"
-                icon: "accent"
                 title: qsTr("Accent colour")
 
                 Row {
@@ -113,7 +110,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "image"
                 title: qsTr("Accent from the wallpaper")
                 description: page.suggested === "" ? qsTr("Looks at the picture on this computer and suggests one.") : qsTr("The nearest accent is %1.").arg(page.names[page.suggested])
 
@@ -145,7 +141,6 @@ Column {
                 ]
             }
             SettingRow {
-                icon: "swap"
                 title: qsTr("Daylayer goes along")
                 description: qsTr("Daylayer's windows take the nearest accent and the desktop's mode when you change them here.")
 
@@ -181,7 +176,6 @@ Column {
             LookSlider {
                 backend: page.backend
                 key: page.night + "night-light-temperature"
-                icon: "accent"
                 title: qsTr("Colour temperature")
                 description: qsTr("In kelvin. Lower is warmer.")
                 from: 1700
@@ -195,7 +189,6 @@ Column {
 
                 backend: page.backend
                 key: page.night + "night-light-schedule-automatic"
-                icon: "timer"
                 title: qsTr("When")
                 description: qsTr("From sunset to sunrise, GNOME asks its own location service.")
                 kind: "flag"
@@ -216,7 +209,6 @@ Column {
                 backend: page.backend
                 key: page.night + "night-light-schedule-from"
                 visible: value !== undefined && when.automatic === false
-                icon: "timer"
                 title: qsTr("From and until")
 
                 Row {

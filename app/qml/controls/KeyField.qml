@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A box showing one key, or a shortcut. Click it and press a letter or digit to change it, Backspace
 // for none. For a shortcut (INP-121) press a single key such as F5, keys together, or with `pairs`
-// two of those one after the other; it shows the keys held so far as caps (CMD-138).
+// two of those one after the other; a popover shows the keys held so far as caps (CMD-138).
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Daylayer
 
@@ -17,8 +19,10 @@ Rectangle {
     property bool quiet: false
     readonly property bool lit: !quiet || activeFocus || mouse.containsMouse
     property var paletteModel: null // Writes keys as text; for a shortcut it is needed.
+    property bool popover: true
+    readonly property alias shownKeys: caps.trigger
     property string first // The first step, while the second is waited for.
-    property string message // Why a key was not taken, or what comes next; the owner shows it.
+    property string message // Why a key was not taken, or what comes next; the popover shows it.
     signal recorded(string keys)
     // Qt has no modifier for Hyper (Caps Lock, if the user made it that): Qt.GroupSwitchModifier
     // stands for it here and in PaletteModel::stepText().
@@ -116,6 +120,18 @@ Rectangle {
         focus = false;
     }
 
+    Loader {
+        active: field.combination && field.popover && field.activeFocus
+        sourceComponent: KeyPopover {
+            parent: field.Window.contentItem ?? field
+            z: 1000
+            field: field
+            keys: caps.trigger
+            message: field.message
+            canClear: field.key !== ""
+            Component.onCompleted: place()
+        }
+    }
     Timer {
         id: later
 
@@ -128,7 +144,7 @@ Rectangle {
         x: field.quiet ? Tokens.padSmall : (parent.width - width) / 2
         anchors.verticalCenter: parent.verticalCenter
         visible: !caps.visible
-        text: field.activeFocus ? qsTr("Press a key") : (field.key || (field.quiet ? qsTr("Add keys") : qsTr("None")))
+        text: field.activeFocus ? qsTr("Press a key") : (field.key || (field.quiet ? qsTr("Record hotkey") : qsTr("None")))
         color: field.activeFocus || field.key === "" ? Tokens.muted : Tokens.text
         font.pointSize: Tokens.textHint
     }

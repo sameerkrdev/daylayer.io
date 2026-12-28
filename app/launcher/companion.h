@@ -36,6 +36,8 @@ public:
     void refresh();
     // Open windows as of the last refresh(), last used first.
     [[nodiscard]] QList<PaletteItem> windows() const { return m_windows; }
+    // The desktop file ids of the apps they belong to.
+    [[nodiscard]] QSet<QString> openApps() const { return m_openApps; }
     // What can be done with the window used last: left half, next workspace and so on. `ask`
     // asks for a size or place on a page of its own.
     using Ask = std::function<void(const QString& title, const QString& prompt,
@@ -90,6 +92,7 @@ public:
     // `method` is "SetDesktops" or "SetGestures". `done` tells whether the extension knows how.
     void setPart(const QString& method, const QJsonObject& config,
                  const std::function<void(bool)>& done);
+    QString quitApps(bool others);
     // One of act()'s for the window used last, and says so when nothing could be done.
     QString doOrSay(const QString& what);
     // Turns off another GNOME extension, which the user asked for; `done` gets whether it did.
@@ -132,9 +135,12 @@ public:
     // Lets the extension take these keys in place of the ones so far (ADR 0014); keysGrabbed()
     // follows.
     void grabKeys(const QList<core::PaletteStore::Shortcut>& shortcuts);
-    // Places the next Daylayer window at the text cursor of the app that had the keyboard when
-    // the last shortcut was pressed, or at the pointer. Whether type() can type into that app.
-    [[nodiscard]] static bool placeAtCursor();
+    // While a dictation listens: Enter finishes and Escape cancels it in any app, as keyPressed()
+    // "dictate-finish" and "dictate-cancel". `keys` is as preferences::dictationKeys(); empty gives
+    // them back (ADR 0045).
+    static void listening(const QString& keys);
+    // canType(), waiting for the answer for a moment.
+    [[nodiscard]] static bool canTypeNow();
     // Whether paste() has a window to go to.
     [[nodiscard]] static bool canPaste();
     // Presses Ctrl+V in the window that had the keyboard when the shortcut was pressed, for what
@@ -161,6 +167,7 @@ public:
         QStringList keywords;
         QStringList apps;
         bool afterSpace = false;  // Only once a space or a punctuation mark follows.
+        bool dropEnd = false;     // What followed the keyword is left out.
         bool insideWords = false; // Also at the end of a longer word.
 
         bool operator==(const Expansion&) const = default;
@@ -254,6 +261,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void askYesNo(const QDBusMessage& call, const std::function<void(bool)>& done);
 
     QList<PaletteItem> m_windows;
+    QSet<QString> m_openApps;
     int m_grabs = 0; // Counts grabKeys(): only the answer to the last one matters.
     // Where the next copy came from: ClipboardFrom comes just before each copy.
     QString m_app;

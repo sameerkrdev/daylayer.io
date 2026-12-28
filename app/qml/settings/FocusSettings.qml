@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Focus time's settings: which apps rest during a session, breaks, snoozing and the timer bar.
+// Focus time's settings: snoozing, what happens afterwards, the timer bar and breaks. What rests
+// is chosen in the palette's form, when a session starts.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -8,12 +9,7 @@ import Daylayer
 Column {
     id: page
 
-    readonly property bool allow: Preferences.focusMode === "allow"
-
-    readonly property var categories: [["@social", qsTr("Social")], ["@email", qsTr("Email")], ["@games", qsTr("Games")], ["@media", qsTr("Music and video")], ["@news", qsTr("News")], ["@browsers", qsTr("Browsers")]].map(([value, label]) => ({
-                value: value,
-                label: label
-            }))
+    readonly property var snoozes: [1, 3, 5, 10].concat([0, 1, 3, 5, 10].includes(Preferences.focusSnoozeMinutes) ? [] : [Preferences.focusSnoozeMinutes]).sort((a, b) => a - b)
 
     spacing: Tokens.padMedium
 
@@ -28,84 +24,39 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "timer"
-                title: qsTr("Apps during focus time")
-                description: qsTr("Focus time quits the apps that may not run, with the GNOME extension, and the palette does not start them until it is over. They are asked to close, so unsaved work is safe.")
+                title: qsTr("Apps, categories and websites")
+                description: qsTr("You choose them in the palette: search for “Start focus session”. Your own categories are under “Search focus categories”.")
+            }
+            SettingRow {
+                title: qsTr("Snooze a blocked app for")
+                description: qsTr("How long an app or website may run when you snooze it.")
 
-                Segmented {
-                    options: [
+                PickList {
+                    title: qsTr("Snooze a blocked app for")
+                    options: page.snoozes.map(minutes => ({
+                                value: String(minutes),
+                                label: minutes === 1 ? qsTr("1 minute") : qsTr("%1 minutes").arg(minutes)
+                            })).concat([
                         {
-                            value: "block",
-                            label: qsTr("Block some")
-                        },
-                        {
-                            value: "allow",
-                            label: qsTr("Allow only some")
+                            value: "0",
+                            label: qsTr("No snooze")
                         }
-                    ]
-                    current: Preferences.focusMode
-                    onChosen: value => Preferences.focusMode = value
+                    ])
+                    current: String(Preferences.focusSnoozeMinutes)
+                    onChosen: value => Preferences.focusSnoozeMinutes = Number(value)
                 }
             }
             SettingRow {
-                icon: page.allow ? "check" : "close"
-                title: page.allow ? qsTr("Apps allowed") : qsTr("Apps blocked")
-                description: qsTr("Apps, or whole kinds of apps such as Social and Games.")
-            }
-            AppField {
-                visible: !page.allow
-                width: parent.width
-                label: qsTr("Apps blocked during focus time")
-                groups: page.categories
-                text: Preferences.focusBlockedApps
-                onEdited: text => Preferences.focusBlockedApps = text
-            }
-            AppField {
-                visible: page.allow
-                width: parent.width
-                label: qsTr("Apps allowed during focus time")
-                groups: page.categories
-                text: Preferences.focusAllowedApps
-                onEdited: text => Preferences.focusAllowedApps = text
-            }
-            Text {
-                visible: page.allow
-                width: parent.width
-                text: qsTr("Daylayer, Files and the desktop's settings are always allowed.")
-                color: Tokens.muted
-                wrapMode: Text.WordWrap
-                font.pointSize: Tokens.textHint
-            }
-            Divider {}
-            SettingRow {
-                icon: "layers"
-                title: qsTr("Your own categories")
-                description: qsTr("One per line: a name, a colon and its apps. Work: Firefox, Files. Use it above as @Work.")
-            }
-            TextArea {
-                width: parent.width
-                implicitHeight: 80
-                label: qsTr("Your own categories")
-                text: Preferences.focusOwnCategories
-                onEdited: text => Preferences.focusOwnCategories = text
-            }
-            Divider {}
-            SettingRow {
-                icon: "link"
-                title: qsTr("Websites")
-                description: qsTr("Under Browser, with Daylayer's browser extension.")
-            }
-        }
-    }
-    Card {
-        width: parent.width
+                title: qsTr("Start the apps again afterwards")
+                description: qsTr("Those that were open when focus time began and that it quit.")
 
-        Column {
-            width: parent.width
-            spacing: Tokens.padMedium
-
+                Toggle {
+                    checked: Preferences.focusRestoreApps
+                    label: qsTr("Start the apps again afterwards")
+                    onToggled: value => Preferences.focusRestoreApps = value
+                }
+            }
             SettingRow {
-                icon: "minus"
                 title: qsTr("Floating timer bar")
                 description: qsTr("A small bar with your goal, the time left, pause and finish. Drag it where you like. When off, a notification tells about a blocked app.")
 
@@ -115,9 +66,7 @@ Column {
                     onToggled: value => Preferences.focusBar = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "pause"
                 title: qsTr("Break between rounds")
                 description: qsTr("For 4x25, when you do not type a break such as 4x25/10.")
 
@@ -130,35 +79,6 @@ Column {
                     suffix: " min"
                     label: qsTr("Break between rounds")
                     onMoved: value => Preferences.focusBreakMinutes = value
-                }
-            }
-            Divider {}
-            SettingRow {
-                icon: "bell"
-                title: qsTr("Snooze a blocked app for")
-                description: qsTr("How long it may run when you snooze it. 0 turns snoozing off.")
-
-                Stepper {
-                    bordered: true
-                    editable: true
-                    value: Preferences.focusSnoozeMinutes
-                    from: 0
-                    to: 30
-                    suffix: " min"
-                    label: qsTr("Snooze a blocked app for")
-                    onMoved: value => Preferences.focusSnoozeMinutes = value
-                }
-            }
-            Divider {}
-            SettingRow {
-                icon: "play"
-                title: qsTr("Start the apps again afterwards")
-                description: qsTr("Those that were open when focus time began and that it quit.")
-
-                Toggle {
-                    checked: Preferences.focusRestoreApps
-                    label: qsTr("Start the apps again afterwards")
-                    onToggled: value => Preferences.focusRestoreApps = value
                 }
             }
         }

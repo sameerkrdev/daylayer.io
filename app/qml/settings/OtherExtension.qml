@@ -16,7 +16,6 @@ Card {
     Component.onCompleted: widgets.look()
 
     SettingRow {
-        icon: "info"
         title: card.other !== "" ? qsTr("%1 is on too").arg(card.other) : card.said
         description: card.other === "" ? "" : (card.said !== "" ? card.said : qsTr("It is another extension that does the same. You can keep both. If you turn it off, you can turn it on again in the Extensions app."))
 

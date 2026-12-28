@@ -141,7 +141,6 @@ Rectangle {
 
                         required property var modelData
 
-                        icon: modelData.icon
                         title: modelData.name
 
                         Toggle {
@@ -151,9 +150,7 @@ Rectangle {
                         }
                     }
                 }
-                Divider {}
                 SettingRow {
-                    icon: "power"
                     title: qsTr("Start Daylayer when I log in")
 
                     Toggle {

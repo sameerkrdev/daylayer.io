@@ -202,7 +202,7 @@ QList<PaletteItem> Launcher::askServerRows() {
 
 bool Launcher::openOwnWindow(const QString& id, const QString& activationToken) {
     if (id == u"page.emoji" || id == u"page.clipboard" || id == u"page.snippets") {
-        openPicker(id.sliced(5), activationToken); // From when it was a page of the palette.
+        openPicker(id.sliced(5), activationToken);
         return true;
     }
     if (id == u"look.open" && preferences::extensionOn(u"look"_s)) {
@@ -238,6 +238,32 @@ bool Launcher::openChat(const QString& id, const QString& activationToken) {
     m_ai.openWindow({}, id.startsWith(preset) ? id.sliced(preset.size()) : QString(),
                     activationToken);
     return true;
+}
+
+// "@" and a tool, server or skill, then the question. Without tools it is a plain question.
+QList<PaletteItem> Launcher::mentionRows(const QString& typed) {
+    const QVariantList names = m_ai.tools()->mentions(typed);
+    if (names.isEmpty()) {
+        const QList<PaletteItem> rows =
+            askRows(m_ai.tools()->isMentioned(u'@' + typed) ? u'@' + typed : typed);
+        return rows.isEmpty() ? QList<PaletteItem>{item({}, tr("Type a question for the AI"),
+                                                        u"icon:info"_s, {})}
+                              : rows;
+    }
+    QList<PaletteItem> rows;
+    for (const QVariant& name : names) {
+        const QString mention = u'@' + name.toString();
+        rows << item({}, mention, u"icon:grid"_s,
+                     {{.title = tr("Use it"),
+                       .icon = u"check"_s,
+                       .run =
+                           [this, mention] {
+                               m_palette.search(mention + u' ');
+                               return QString();
+                           },
+                       .after = After::Stay}});
+    }
+    return rows;
 }
 
 QList<PaletteItem> Launcher::askRows(const QString& query) {

@@ -24,7 +24,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "clipboard"
                 title: qsTr("Copy to the clipboard")
                 description: qsTr("Paste the screenshot straight into another app.")
 
@@ -35,9 +34,7 @@ Column {
                     onToggled: value => Preferences.screenshotCopy = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "folder"
                 title: qsTr("Save to a folder")
                 description: qsTr("Saved as PNG. At least one of copy and save stays on.")
 
@@ -57,7 +54,6 @@ Column {
             }
             SettingRow {
                 visible: Preferences.screenshotSave
-                icon: "image"
                 title: qsTr("Show it afterwards")
                 description: qsTr("A small card in the corner for a few seconds, to copy, edit or delete the screenshot.")
 
@@ -69,11 +65,11 @@ Column {
             }
             SettingRow {
                 visible: Preferences.screenshotSave
-                icon: "trash"
                 title: qsTr("Move old screenshots to the trash")
                 description: Preferences.screenshotTidyDays > 0 ? qsTr("Only screenshots Daylayer saves from now on, and only while the file is as it was saved. Keep one for good with Ctrl+K, Keep it, in Screenshots and recordings.") : qsTr("Off. When it is on, Daylayer writes down which screenshots it saved, on this computer only, and tidies no other file.")
 
-                Segmented {
+                PickList {
+                    title: qsTr("Move old screenshots to the trash")
                     options: [
                         {
                             value: "0",
@@ -97,17 +93,64 @@ Column {
                 }
             }
             SettingRow {
-                icon: "folder"
                 title: qsTr("Also list pictures and videos from")
-                description: qsTr("For Screenshots and recordings in the palette. More folders, one per line, such as ~/Pictures/Phone.")
+                description: qsTr("For Screenshots and recordings in the palette. More folders, such as one your phone sends to.")
             }
-            TextArea {
+            LineList {
                 width: parent.width
-                implicitHeight: 60
-                monospace: true
+                backend: page.backend
                 label: qsTr("Also list pictures and videos from")
                 text: Preferences.capturesAlsoIn
                 onEdited: text => Preferences.capturesAlsoIn = text
+            }
+        }
+    }
+
+    SectionHeader {
+        text: qsTr("Screenshots and recordings in the palette")
+    }
+    Card {
+        width: parent.width
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Columns")
+                description: qsTr("Of every page with pictures. Ctrl++ and Ctrl+- change it there too.")
+            }
+            Row {
+                spacing: Tokens.padMedium
+
+                Repeater {
+                    model: [3, 4, 5, 6]
+
+                    ColumnsPicture {
+                        required property int modelData
+
+                        columns: modelData
+                        checked: Preferences.paletteGridColumns === modelData
+                        onChosen: Preferences.paletteGridColumns = modelData
+                    }
+                }
+            }
+            SettingRow {
+                title: qsTr("Text recognition")
+                description: Preferences.readerEnabled ? qsTr("Find screenshots by the words in them. Reads your screenshots and copied pictures on this computer, and keeps the text in a file only you can read. Turning it off deletes the file.") : qsTr("Turn on the feature Read text and codes first.")
+
+                Toggle {
+                    enabled: Preferences.readerEnabled
+                    checked: Preferences.readerIndex && enabled
+                    label: qsTr("Text recognition")
+                    onToggled: value => {
+                        Preferences.readerIndex = value;
+                        if (value)
+                            LocalTools.readPictures();
+                        else
+                            LocalTools.forgetPictures();
+                    }
+                }
             }
         }
     }
@@ -123,7 +166,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "select"
                 title: qsTr("Mouse pointer")
                 description: qsTr("Drawn as an arrow where the pointer was.")
 
@@ -133,9 +175,7 @@ Column {
                     onToggled: value => Preferences.screenshotCursor = value
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "horizontal"
                 title: qsTr("Daylayer's toolbars")
                 description: qsTr("The capture toolbars, where they are over the selected area.")
 
@@ -155,11 +195,11 @@ Column {
         width: parent.width
 
         SettingRow {
-            icon: "pen"
             title: qsTr("Start with this tool")
             description: qsTr("The markup tool selected when the editor opens.")
 
-            Segmented {
+            PickList {
+                title: qsTr("Start with this tool")
                 options: [
                     {
                         value: "",
@@ -199,7 +239,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "keyboard"
                 title: qsTr("Choose a tool with one key")
                 description: qsTr("Works while you draw on a screenshot, in the image editor or on a recording, and never while you type. Click a box and press a letter or number, or Backspace for none. A key another tool has moves to this one.")
 

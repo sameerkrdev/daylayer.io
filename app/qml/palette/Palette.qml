@@ -5,6 +5,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
+import "../controls/pointer.js" as Pointer
 
 Window {
     id: root
@@ -21,11 +22,12 @@ Window {
     property int subOf: -1 // The action whose own actions are listed (CMD-151), or -1.
     // Compact, as Raycast's: only the search bar until something is typed or Down is pressed.
     property bool expanded: false
-    readonly property bool answering: !paletteModel.onPage && input.text !== ""
     readonly property bool compact: Preferences.paletteCompact && !expanded && input.text === "" && !paletteModel.onPage && !preview.covers && !answer.shown && statusText === "" && confirming < 0 && !panel.visible
     property bool previewing: false
-    readonly property int current: paletteModel.grid ? grid.currentIndex : list.currentIndex
-    readonly property var currentRow: paletteModel.grid ? grid.currentItem : list.currentItem
+    // A page may have its preview at the side always.
+    readonly property bool sided: previewing || paletteModel.previews
+    readonly property int current: paletteModel.tiles ? tiles.currentTile : paletteModel.grid ? grid.currentIndex : list.currentIndex
+    readonly property var currentRow: paletteModel.tiles ? tiles.chosen : paletteModel.grid ? grid.currentItem : list.currentItem
     // What the actions belong to: a card of the widget row while one is chosen, or the row.
     readonly property bool onWidget: widgetRow.current >= 0
     readonly property string chosenTitle: onWidget ? (widgetRow.chosen?.title ?? "") : (currentRow?.title ?? "")
@@ -57,8 +59,8 @@ Window {
             text: qsTr("Ctrl+Space shows a preview of the chosen file or clip")
         },
         {
-            text: qsTr("Type ~/ to go through your folders"),
-            example: "~/"
+            text: qsTr("> runs a command, : finds emoji, @ asks the AI. ? lists all of them"),
+            example: "?"
         },
         {
             text: qsTr("Select text in another app, then Ctrl+T to change it")
@@ -114,10 +116,28 @@ Window {
         answer.close();
         input.clear();
         root.paletteModel.setQuery("");
+        input.forceActiveFocus();
+    }
+
+    // Whose a command is, unless it has the same name.
+    function ownerName(feature: string, title: string): string {
+        const name = ExtensionCatalog.find(feature)?.name ?? qsTr("Daylayer");
+        return name === title ? "" : name;
+    }
+
+    // Opens the row of the page that has fields and starts typing in the first one, for C++.
+    function fillIn(query: string): void {
+        input.text = query;
+        Qt.callLater(() => {
+            argumentFields.update();
+            argumentFields.focusAt(0);
+        });
     }
 
     function select(index) {
-        if (root.paletteModel.grid)
+        if (root.paletteModel.tiles)
+            tiles.currentTile = index;
+        else if (root.paletteModel.grid)
             grid.currentIndex = index;
         else
             list.currentIndex = index;
@@ -135,11 +155,20 @@ Window {
         const sub = root.subOf;
         if (action < 0 || action >= all.length)
             return;
+        if (all[action].input === "text") {
+            panel.askText(action, all[action]);
+            return;
+        }
+        if (all[action].input) {
+            panel.ask(all[action].input, root.paletteModel.idOf(root.current), root.chosenTitle);
+            return;
+        }
         if (all[action].more) {
             root.openSub(action, all[action].title);
             return;
         }
-        if (sub < 0 && action === 0 && argumentFields.visible && argumentFields.focusMissing()) {
+        const filled = sub < 0 && (action === 0 || all[action].fills) && argumentFields.visible;
+        if (filled && argumentFields.focusMissing()) {
             panel.visible = false;
             return; // The row needs what goes in there.
         }
@@ -154,13 +183,18 @@ Window {
         panel.visible = false;
         if (!root.paletteModel.onPage && input.text.trim() !== "")
             root.searches = [input.text].concat(root.searches.filter(text => text !== input.text)).slice(0, 20);
-        const filled = sub < 0 && action === 0 && argumentFields.visible;
-        const result = sub >= 0 ? root.paletteModel.runSub(root.current, sub, action) : root.onWidget ? root.paletteModel.runWidget(widgetRow.current, action) : (filled ? root.paletteModel.runFields(root.current, argumentFields.values()) : root.paletteModel.run(root.current, action));
+        const result = sub >= 0 ? root.paletteModel.runSub(root.current, sub, action) : root.onWidget ? root.paletteModel.runWidget(widgetRow.current, action) : (filled ? root.paletteModel.runFields(root.current, argumentFields.values(), action) : root.paletteModel.run(root.current, action));
         argumentFields.clear();
         input.forceActiveFocus();
         root.statusText = result.message || "";
         if (result.hide)
             root.hide();
+    }
+
+    // The second and third action, if they are the row's own and not the palette's.
+    function runOwn(action) {
+        if (!root.chosenActions()[action]?.section)
+            root.run(action);
     }
 
     function forget() {
@@ -172,26 +206,30 @@ Window {
 
     // The row's preview at the side, for as long as it is switched on.
     function updatePreview() {
-        if (root.previewing && !preview.covers)
-            preview.info = root.paletteModel.preview(root.current);
+        if (root.sided && !preview.covers)
+            preview.info = root.paletteModel.preview(root.current, argumentFields.visible ? argumentFields.values() : []);
     }
 
     // Runs the action of the chosen row that has these keys. False when there is none.
     function runByKeys(keys) {
         root.subOf = -1;
-        const index = keys === "" ? -1 : root.paletteModel.actions(root.current).findIndex(action => action.keys === keys);
+        const index = keys === "" ? -1 : root.chosenActions().findIndex(action => action.keys === keys);
         if (index >= 0)
             root.run(index);
         return index >= 0;
     }
 
     function page(step) {
+        if (root.paletteModel.tiles) {
+            tiles.moveLines(step * 5);
+            return;
+        }
         const count = root.paletteModel.grid ? grid.count : list.count;
         const rows = root.paletteModel.grid ? grid.columns * Math.max(1, Math.floor(grid.height / grid.cellHeight)) : Preferences.paletteRows;
         root.select(Math.max(0, Math.min(count - 1, root.current + step * rows)));
     }
 
-    // A space after a short name goes on to what its command asks for.
+    // A space after an alias goes on to what its command asks for.
     function goToFields() {
         argumentFields.update();
         const alias = root.currentRow?.alias ?? "";
@@ -226,7 +264,9 @@ Window {
     }
 
     function move(key) {
-        if (root.paletteModel.grid) {
+        if (root.paletteModel.tiles) {
+            tiles.move(key);
+        } else if (root.paletteModel.grid) {
             if (key === Qt.Key_Up)
                 grid.moveCurrentIndexUp();
             else if (key === Qt.Key_Down)
@@ -257,7 +297,17 @@ Window {
 
     // The keys as an action has them: with Shift some keyboards give "<" for the comma.
     function actionKeysOf(event, keys) {
+        // Alone they move the text cursor, unless the row has them, as the volume of an app does.
+        if (event.modifiers === Qt.NoModifier || event.modifiers === Qt.KeypadModifier) {
+            if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+                return event.key === Qt.Key_Left ? "Left" : "Right";
+        }
+        // "+" needs Shift on most keyboards.
+        if (root.onWidget && event.modifiers & Qt.ControlModifier && event.key === Qt.Key_Plus)
+            return "Ctrl+=";
         const shifted = event.modifiers === (Qt.ControlModifier | Qt.ShiftModifier);
+        if (shifted && [Qt.Key_Period, Qt.Key_Greater, Qt.Key_Colon].includes(event.key))
+            return "Ctrl+Shift+.";
         return shifted && [Qt.Key_Comma, Qt.Key_Less, Qt.Key_Semicolon].includes(event.key) ? "Ctrl+Shift+," : keys;
     }
 
@@ -273,9 +323,18 @@ Window {
             root.paletteModel.runCommand("app.guide");
             return true;
         }
+        if (root.paletteModel.tiles && [Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus, Qt.Key_0].includes(event.key)) {
+            const change = event.key === Qt.Key_Minus ? 1 : -1;
+            Preferences.emojiColumns = event.key === Qt.Key_0 ? 8 : Math.max(6, Math.min(10, tiles.columns + change));
+            return true;
+        }
         if (root.paletteModel.grid && [Qt.Key_Plus, Qt.Key_Equal, Qt.Key_Minus].includes(event.key)) {
             const step = event.key === Qt.Key_Minus ? 1 : -1; // Fewer columns are larger pictures.
             Preferences.paletteGridColumns = Math.max(3, Math.min(6, grid.columns + step));
+            return true;
+        }
+        if (root.paletteModel.grid && event.key === Qt.Key_0) {
+            Preferences.paletteGridColumns = 4;
             return true;
         }
         if (Preferences.palettePageKeys === "brackets" && !shift && (event.key === Qt.Key_BracketLeft || event.key === Qt.Key_BracketRight)) {
@@ -291,6 +350,7 @@ Window {
                 root.paletteModel.toggleFavorite(root.current);
             return true;
         case Qt.Key_Space:
+        case Qt.Key_Y:
             root.previewing = !root.previewing;
             return true;
         case Qt.Key_T:
@@ -298,7 +358,7 @@ Window {
             return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
-            root.run(1);
+            root.runOwn(1);
             return true;
         case Qt.Key_Up:
         case Qt.Key_Down:
@@ -321,9 +381,8 @@ Window {
         return false;
     }
 
-    // Tab, as in Raycast: the search becomes a question for the AI; Enter asks it. An empty search
-    // opens an empty question, and a setting has both go to the chat window. Without AI it opens
-    // the actions.
+    // Tab: asks the AI what is typed, at once. An empty search opens an empty question, and a
+    // setting has both go to the chat window. Without AI it opens the actions.
     function askAi() {
         const empty = input.text.trim() === "";
         const inWindow = Preferences.aiTab === "chat";
@@ -334,8 +393,13 @@ Window {
             root.hide();
         } else if (empty) {
             root.showAnswer(root.ai.openQuick(), "show");
+        } else if (!root.ai.available()) {
+            input.text = "ask " + input.text; // Its row says how to set it up.
         } else {
-            input.text = "ask " + input.text;
+            const question = input.text;
+            root.showAnswer(root.ai.newQuickChat(), "show");
+            answer.write(question);
+            answer.ask(false);
         }
     }
 
@@ -366,66 +430,6 @@ Window {
         return true;
     }
 
-    // Sends a question or a follow-up to the chat that shows.
-    function askMore() {
-        if (root.ai.send(answer.chatId, input.text))
-            input.clear();
-    }
-
-    // While an AI's answer covers the results. The rest goes into the search field: a follow-up.
-    function handleAnswerKey(event) {
-        const control = (event.modifiers & Qt.ControlModifier) !== 0;
-        const scrolls = {
-            [Qt.Key_Up]: -0.2,
-            [Qt.Key_Down]: 0.2,
-            [Qt.Key_PageUp]: -0.9,
-            [Qt.Key_PageDown]: 0.9
-        };
-        if (event.key in scrolls) {
-            answer.scroll(scrolls[event.key]);
-        } else if (event.key === Qt.Key_Escape) {
-            if (answer.busy)
-                root.ai.stop(answer.chatId);
-            else
-                root.closeAnswer();
-        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-            if (input.text.trim() !== "" && control && event.modifiers & Qt.ShiftModifier) {
-                if (root.ai.steer(answer.chatId, input.text))
-                    input.clear();
-            } else if (input.text.trim() !== "") {
-                root.askMore();
-            } else if (input.text.trim() === "" && answer.take()) {
-                root.hide();
-            }
-        } else if (control && event.key === Qt.Key_V) {
-            return root.ai.attachCopiedPicture(answer.chatId); // Text goes into the field.
-        } else if (control && event.key === Qt.Key_U) {
-            answer.attach();
-        } else if (control && event.key === Qt.Key_J) {
-            answer.goOn();
-            root.hide();
-        } else if (control && event.modifiers & Qt.ShiftModifier && (event.key === Qt.Key_M || event.key === Qt.Key_R)) {
-            if (event.key === Qt.Key_M || !answer.busy)
-                answer.chooseModel(event.key === Qt.Key_R);
-        } else if (control && event.key === Qt.Key_M) {
-            if (Preferences.dictationEnabled)
-                root.ai.dictate(answer.chatId);
-        } else if (control && (event.key === Qt.Key_BracketLeft || event.key === Qt.Key_BracketRight)) {
-            answer.step(event.key === Qt.Key_BracketLeft ? 1 : -1);
-        } else if (control && event.key === Qt.Key_R) {
-            root.ai.regenerate(answer.chatId);
-        } else if (control && event.key === Qt.Key_N) {
-            root.closeAnswer();
-            input.text = "ask ";
-        } else if (control && event.key === Qt.Key_C && input.selectedText === "") {
-            root.ai.copy(answer.lastAnswer());
-            root.statusText = qsTr("Copied");
-        } else {
-            return event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab;
-        }
-        return true;
-    }
-
     function handleKey(event) {
         if (root.confirming >= 0) {
             if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
@@ -436,20 +440,19 @@ Window {
         }
         if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
             root.forget();
-        if (answer.shown)
-            return root.handleAnswerKey(event);
         if (preview.covers)
             return root.handlePreviewKey(event);
         const keys = root.paletteModel.keysText(event.key, event.modifiers);
-        if (root.paletteModel.takesKeys && keys !== "") {
-            input.text = keys;
-            saveKeys.restart();
-            return true;
-        }
+        if (menu.visible)
+            return menu.handleKey(event, "");
         if (panel.visible)
             return panel.handleKey(event, root.actionKeysOf(event, keys));
         if (cover.shown && cover.handleKey(event))
             return true;
+        if (filters.visible && (keys === "Ctrl+P" || keys === "Ctrl+Shift+P")) {
+            filters.open = true;
+            return true;
+        }
         const result = keys === "" ? {} : root.paletteModel.runKeys(event.key, event.modifiers);
         if (result.found) {
             root.statusText = result.message || "";
@@ -458,12 +461,13 @@ Window {
             return true;
         }
         // After the user's own keys, which come first.
-        if (root.runByKeys(root.actionKeysOf(event, keys)))
+        const copiesText = input.selectedText !== "" && ["Ctrl+C", "Ctrl+X"].includes(keys);
+        if (!copiesText && root.runByKeys(root.actionKeysOf(event, keys)))
             return true;
         if (event.modifiers & Qt.ControlModifier)
             return root.handleControlKey(event);
         if (event.modifiers & Qt.AltModifier && (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
-            root.run(2);
+            root.runOwn(2);
             return true;
         }
         if (event.modifiers & Qt.AltModifier && event.key >= Qt.Key_1 && event.key <= Qt.Key_9) {
@@ -484,7 +488,7 @@ Window {
             return true;
         case Qt.Key_Left:
         case Qt.Key_Right:
-            if (!root.paletteModel.grid)
+            if (!root.paletteModel.grid && (!root.paletteModel.tiles || (input.text !== "" && tiles.currentTile <= 0 && event.key === Qt.Key_Left)))
                 return false;
             root.move(event.key);
             return true;
@@ -496,13 +500,19 @@ Window {
             return true;
         case Qt.Key_Return:
         case Qt.Key_Enter:
+            // Shift takes several, one after another, where the page can.
+            if (event.modifiers & Qt.ShiftModifier && root.runByKeys("Shift+Return")) {
+                if (!root.paletteModel.tiles)
+                    root.move(Qt.Key_Down);
+                return true;
+            }
             root.run(0);
             return true;
         case Qt.Key_Tab:
         case Qt.Key_Backtab:
             {
-                // In a typed path, Tab goes into the chosen folder and Shift+Tab up.
-                const path = root.paletteModel.pathStep(list.currentIndex, event.key === Qt.Key_Backtab);
+                // Tab goes into the chosen folder and Shift+Tab up from a typed path.
+                const path = root.onWidget ? "" : root.paletteModel.pathStep(list.currentIndex, event.key === Qt.Key_Backtab);
                 if (path !== "")
                     input.text = path;
                 else if (event.key === Qt.Key_Tab && argumentFields.visible)
@@ -525,7 +535,8 @@ Window {
         case Qt.Key_Backspace:
             if (input.text !== "" || !root.paletteModel.onPage)
                 return false;
-            root.paletteModel.popPage();
+            if (!root.runByKeys("Backspace"))
+                root.paletteModel.popPage();
             return true;
         }
         return false;
@@ -554,6 +565,7 @@ Window {
             return;
         }
         panel.visible = false;
+        menu.visible = false;
         previewing = false;
         expanded = false;
         widgetRow.current = -1;
@@ -569,6 +581,7 @@ Window {
         }
         list.currentIndex = 0;
         list.positionViewAtBeginning();
+        Pointer.forget();
         input.forceActiveFocus();
         tip = Preferences.paletteTips && Preferences.paletteTip < tips.length ? tips[Preferences.paletteTip] : null;
         if (tip)
@@ -580,16 +593,7 @@ Window {
         }
     }
 
-    // Keys pressed for a command are saved after a short pause, as with Enter (CMD-138).
-    Timer {
-        id: saveKeys
-
-        interval: 1500
-        onTriggered: if (root.visible && root.paletteModel.takesKeys && input.text !== "" && !panel.visible)
-            root.run(0)
-    }
-
-    onPreviewingChanged: updatePreview()
+    onSidedChanged: updatePreview()
     onCurrentChanged: updatePreview()
 
     Connections {
@@ -667,6 +671,7 @@ Window {
         Item {
             id: header
 
+            visible: !answer.shown
             width: parent.width
             height: root.headerHeight
 
@@ -712,7 +717,7 @@ Window {
                 verticalAlignment: TextInput.AlignVCenter
                 clip: true
                 Accessible.role: Accessible.EditableText
-                Accessible.name: answer.shown ? (answer.empty ? qsTr("Ask about it") : qsTr("Ask a follow-up")) : root.paletteModel.placeholder
+                Accessible.name: root.paletteModel.placeholder
                 Accessible.description: qsTr("Up and Down choose a result, Enter runs it, %1 shows more actions, Tab goes to what the result asks for or asks the AI, Escape clears the search and then closes.").arg(root.actionKeys)
 
                 onTextChanged: {
@@ -749,8 +754,9 @@ Window {
                 anchors.right: pageName.left
                 anchors.rightMargin: Tokens.padMedium
                 anchors.verticalCenter: parent.verticalCenter
-                visible: fields.length > 0 && input.text !== "" && !root.onWidget && !answer.shown && !preview.covers
-                row: root.paletteModel.grid ? null : root.currentRow
+                visible: fields.length > 0 && (input.text !== "" || root.paletteModel.onPage) && !root.onWidget && !answer.shown && !preview.covers
+                row: root.paletteModel.grid || root.paletteModel.tiles ? null : root.currentRow
+                onEdited: root.updatePreview()
                 onSubmitted: root.run(0)
                 onLeaving: {
                     root.forget();
@@ -814,21 +820,36 @@ Window {
                 id: pageName
 
                 readonly property bool asks: root.canAsk && !root.compact && Preferences.aiTabHint
+                // Tab goes into the chosen folder. The row itself is read to follow the results.
+                readonly property bool browses: !root.compact && !root.onWidget && list.currentItem !== null && root.paletteModel.pathStep(list.currentIndex, false) !== ""
 
                 anchors.right: parent.right
                 anchors.rightMargin: Tokens.padLarge
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Tokens.padSmall
 
-                Text {
+                PickList {
+                    id: filters
+
+                    visible: options.length > 0
                     anchors.verticalCenter: parent.verticalCenter
-                    text: pageName.asks ? qsTr("Ask AI") : root.paletteModel.pageTitle
+                    title: qsTr("Show (Ctrl+P)")
+                    options: root.paletteModel.filters
+                    current: root.paletteModel.filter
+                    onChosen: value => root.paletteModel.filter = value
+                    onOpenChanged: if (!open)
+                        input.forceActiveFocus()
+                }
+                Text {
+                    visible: !filters.visible || pageName.browses
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: pageName.browses ? qsTr("Browse") : pageName.asks ? qsTr("Ask AI") : root.paletteModel.pageTitle
                     textFormat: Text.PlainText
                     color: Tokens.muted
                     font.pointSize: Tokens.textHint
                 }
                 KeyCombo {
-                    visible: pageName.asks
+                    visible: pageName.browses || pageName.asks
                     anchors.verticalCenter: parent.verticalCenter
                     trigger: "Tab"
                     capHeight: 18
@@ -845,6 +866,7 @@ Window {
             width: parent.width - 2 * x
             cards: root.paletteModel.widgets
             onActivated: root.run(0)
+            onKeysWanted: keys => root.runByKeys(keys)
             onMenuWanted: root.openActions()
         }
 
@@ -854,7 +876,7 @@ Window {
             visible: !root.compact
 
             y: root.headerHeight + (widgetRow.visible ? widgetRow.height + Tokens.space : 0)
-            width: root.previewing && !cover.shown ? Math.round(parent.width * 0.38) : parent.width
+            width: root.sided && !cover.shown ? Math.round(parent.width * 0.38) : parent.width
             height: parent.height - y - root.footerHeight
 
             ListView {
@@ -865,7 +887,7 @@ Window {
                 anchors.rightMargin: Tokens.padSmall
                 anchors.topMargin: Tokens.space
                 anchors.bottomMargin: Tokens.space
-                visible: !root.paletteModel.grid
+                visible: !root.paletteModel.grid && !root.paletteModel.tiles
                 clip: true
                 model: root.paletteModel
                 keyNavigationWraps: true
@@ -876,8 +898,27 @@ Window {
 
                 section.property: "section"
                 section.delegate: Text {
+                    id: heading
+
                     required property string section
 
+                    // Over what takes the typed words, a way to choose what is there.
+                    IconButton {
+                        visible: heading.section === qsTr("Use “%1” with…").arg(input.text.trim().replace(/\s+/g, " "))
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        width: 26
+                        height: 26
+                        icon: "sliders"
+                        iconColor: Tokens.muted
+                        label: qsTr("Choose what is listed here")
+                        onActivated: {
+                            root.hide();
+                            root.paletteModel.runCommand("app.launcher");
+                        }
+                    }
+
+                    width: ListView.view?.width ?? 0
                     leftPadding: Tokens.padSmall
                     height: section === "" ? 0 : 28
                     verticalAlignment: Text.AlignBottom
@@ -903,23 +944,34 @@ Window {
                     required property string enterText
                     required property string keys
                     required property var fields
+                    required property string asked
+                    required property string owner
+                    required property bool running
 
                     readonly property bool chosen: ListView.isCurrentItem && !root.onWidget
-                    // The calculator's first answer is large, with the question below.
-                    readonly property bool large: index === 0 && icon === "icon:calculator" && enterText !== "" && root.answering
+                    // The first answer is a card: the question, an arrow and the answer.
+                    readonly property bool large: index === 0 && asked !== "" && !root.sided
 
                     width: ListView.view.width
-                    height: large ? 2 * Tokens.paletteRowHeight : Tokens.paletteRowHeight
+                    height: large ? Math.round(3.2 * Tokens.paletteRowHeight) : Tokens.paletteRowHeight
                     radius: Tokens.radiusControl
                     color: chosen ? Tokens.selected : "transparent"
                     Accessible.role: Accessible.ListItem
                     Accessible.name: row.title
-                    Accessible.description: row.subtitle
+                    Accessible.description: row.running ? qsTr("%1, running").arg(row.subtitle) : row.subtitle
                     Accessible.selected: row.chosen
 
+                    AnswerCard {
+                        visible: row.large
+                        anchors.fill: parent
+                        asked: row.asked
+                        answer: row.title
+                        about: row.subtitle
+                    }
                     PaletteIcon {
                         id: rowIcon
 
+                        visible: !row.large
                         x: Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
                         source: row.icon
@@ -927,71 +979,88 @@ Window {
                         height: 22
                         iconColor: row.chosen ? Tokens.text : Tokens.muted
                     }
-                    Text {
-                        id: titleText
-
+                    // The app has a window.
+                    Rectangle {
+                        visible: row.running && !row.large
+                        anchors.horizontalCenter: rowIcon.horizontalCenter
+                        anchors.top: rowIcon.bottom
+                        anchors.topMargin: 2
+                        width: 4
+                        height: 4
+                        radius: 2
+                        color: Tokens.muted
+                    }
+                    // Its name, whose it is, its alias and its keys; what it is at the right.
+                    Row {
+                        visible: !row.large
                         anchors.left: rowIcon.right
                         anchors.leftMargin: Tokens.padMedium
-                        y: row.large ? parent.height / 2 - height + 8 : (parent.height - height) / 2
-                        width: Math.min(implicitWidth, right.x - x - Tokens.padMedium)
-                        text: row.title
-                        textFormat: Text.PlainText
-                        color: Tokens.text
-                        elide: Text.ElideRight
-                        font.pointSize: row.large ? Tokens.textBody * 1.9 : Tokens.textBody
-                        font.weight: Font.Medium
+                        height: parent.height
+                        spacing: Tokens.padSmall
+
+                        Text {
+                            id: titleText
+
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, kindText.x - rowIcon.x - rowIcon.width - 2 * Tokens.padMedium - marks.width - Tokens.padSmall)
+                            text: row.title
+                            textFormat: Text.PlainText
+                            color: Tokens.text
+                            elide: Text.ElideRight
+                            font.pointSize: Tokens.textBody
+                            font.weight: Font.Medium
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(0, Math.min(implicitWidth, kindText.x - rowIcon.x - rowIcon.width - 2 * Tokens.padMedium - titleText.width - marks.width - 2 * Tokens.padSmall))
+                            text: row.subtitle || (row.kind === qsTr("Command") ? root.ownerName(row.owner, row.title) : "")
+                            textFormat: Text.PlainText
+                            color: Tokens.muted
+                            elide: Text.ElideMiddle
+                            font.pointSize: Tokens.textBody
+                        }
+                        Row {
+                            id: marks
+
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Tokens.padSmall
+
+                            Rectangle {
+                                visible: row.alias !== "" && !root.sided
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: aliasText.implicitWidth + 2 * Tokens.space + 4
+                                height: 20
+                                radius: 5
+                                color: Tokens.fill
+
+                                Text {
+                                    id: aliasText
+
+                                    anchors.centerIn: parent
+                                    text: row.alias
+                                    textFormat: Text.PlainText
+                                    color: Tokens.muted
+                                    font.pointSize: Tokens.textHint
+                                }
+                            }
+                            KeyCombo {
+                                visible: row.keys !== "" && !root.sided
+                                anchors.verticalCenter: parent.verticalCenter
+                                trigger: row.keys
+                                capHeight: 18
+                            }
+                        }
                     }
                     Text {
-                        x: row.large ? titleText.x : titleText.x + titleText.width + Tokens.padMedium
-                        y: row.large ? titleText.y + titleText.height : (parent.height - height) / 2
-                        width: Math.max(0, right.x - x - Tokens.padMedium)
-                        text: row.subtitle
-                        textFormat: Text.PlainText
-                        color: Tokens.muted
-                        elide: Text.ElideMiddle
-                        font.pointSize: Tokens.textBody
-                    }
-                    Row {
-                        id: right
+                        id: kindText
 
                         anchors.right: parent.right
                         anchors.rightMargin: Tokens.padSmall
                         anchors.verticalCenter: parent.verticalCenter
-                        spacing: Tokens.padSmall
-
-                        Rectangle {
-                            visible: row.alias !== "" && !root.previewing
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: aliasText.implicitWidth + Tokens.padSmall
-                            height: aliasText.implicitHeight + 2
-                            radius: 4
-                            color: "transparent"
-                            border.color: Tokens.border
-
-                            Text {
-                                id: aliasText
-
-                                anchors.centerIn: parent
-                                text: row.alias
-                                textFormat: Text.PlainText
-                                color: Tokens.muted
-                                font.pointSize: Tokens.textHint
-                            }
-                        }
-                        KeyCombo {
-                            visible: row.keys !== "" && !root.previewing
-                            anchors.verticalCenter: parent.verticalCenter
-                            trigger: row.keys
-                            capHeight: 18
-                        }
-                        Text {
-                            visible: !root.previewing
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: row.kind
-                            textFormat: Text.PlainText
-                            color: Tokens.muted
-                            font.pointSize: Tokens.textBody
-                        }
+                        text: root.sided || row.large ? "" : row.kind
+                        textFormat: Text.PlainText
+                        color: Tokens.muted
+                        font.pointSize: Tokens.textBody
                     }
                     MouseArea {
                         anchors.fill: parent
@@ -1000,8 +1069,8 @@ Window {
                         cursorShape: Qt.PointingHandCursor
                         // Only when the mouse moves: results that change under it stay unchosen.
                         // Nor while something is typed for the chosen one.
-                        onPositionChanged: {
-                            if (argumentFields.typing)
+                        onPositionChanged: mouse => {
+                            if (!Pointer.moved(this, mouse) || argumentFields.typing)
                                 return;
                             widgetRow.current = -1;
                             list.currentIndex = row.index;
@@ -1081,7 +1150,10 @@ Window {
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
                         cursorShape: Qt.PointingHandCursor
-                        onPositionChanged: grid.currentIndex = cell.index
+                        onPositionChanged: mouse => {
+                            if (Pointer.moved(this, mouse))
+                                grid.currentIndex = cell.index;
+                        }
                         onClicked: mouse => {
                             grid.currentIndex = cell.index;
                             if (mouse.button === Qt.RightButton)
@@ -1091,6 +1163,18 @@ Window {
                         }
                     }
                 }
+            }
+
+            TileGrid {
+                id: tiles
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padSmall
+                visible: root.paletteModel.tiles
+                paletteModel: root.paletteModel
+                columns: Math.max(6, Math.min(10, Preferences.emojiColumns))
+                onActivated: root.run(0)
+                onMenuWanted: root.openActions()
             }
 
             // Nothing to list: what was searched, and what to try instead.
@@ -1183,7 +1267,7 @@ Window {
         PalettePreview {
             id: preview
 
-            visible: covers || (root.previewing && !cover.shown)
+            visible: covers || (root.sided && !cover.shown)
             x: covers ? 0 : results.width
             y: results.y
             width: parent.width - x
@@ -1194,18 +1278,21 @@ Window {
             id: answer
 
             visible: shown
-            y: root.headerHeight
-            width: parent.width
-            height: results.height
+            z: 1 // Over the foot.
+            anchors.fill: parent
             backend: root.ai
-            onCopied: root.statusText = qsTr("Copied")
-            onSaid: text => root.statusText = text
-            onAttached: input.forceActiveFocus()
+            paletteModel: root.paletteModel
+            listKeys: root.listKeys
+            actionKeys: root.actionKeys
+            onCloseWanted: root.closeAnswer()
+            onHideWanted: root.hide()
         }
         Connections {
             // Into the search when the question was closed meanwhile.
             function onDictated(id, text, window) {
-                if (!window)
+                if (!window && answer.shown)
+                    answer.write(text);
+                else if (!window)
                     input.insert(input.length, (/\S$/.test(input.text) ? " " : "") + text.replace(/\s+/g, " "));
             }
 
@@ -1217,7 +1304,7 @@ Window {
         Item {
             id: footer
 
-            visible: !root.compact
+            visible: !root.compact && !answer.shown
 
             anchors.bottom: parent.bottom
             width: parent.width
@@ -1228,16 +1315,17 @@ Window {
 
                 x: Tokens.padSmall
                 anchors.verticalCenter: parent.verticalCenter
-                width: leftRow.implicitWidth + 2 * Tokens.padMedium
-                Accessible.role: root.tip?.example && tipRow.visible ? Accessible.Button : Accessible.StaticText
-                Accessible.name: leftText.text
-                Accessible.onPressAction: if (tipRow.visible && root.tip?.example)
-                    root.search(root.tip.example)
+                readonly property bool isMenu: !footer.shortStatus && !tipRow.visible && !root.paletteModel.onPage
+
+                width: isMenu ? height : leftRow.implicitWidth + 2 * Tokens.padMedium
+                Accessible.role: isMenu || (root.tip?.example && tipRow.visible) ? Accessible.Button : Accessible.StaticText
+                Accessible.name: isMenu ? qsTr("Menu") : leftText.text
+                Accessible.onPressAction: tipMouse.press()
 
                 Row {
                     id: leftRow
 
-                    x: Tokens.padMedium
+                    x: leftPill.isMenu ? (leftPill.width - width) / 2 : Tokens.padMedium
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Tokens.padSmall
 
@@ -1268,10 +1356,11 @@ Window {
                     Text {
                         id: leftText
 
+                        visible: !leftPill.isMenu
                         // Up to the right pill: both margins, both pads, the icon and its gap.
                         width: Math.min(implicitWidth, keys.x - 3 * Tokens.padSmall - 2 * Tokens.padMedium - 16)
                         anchors.verticalCenter: parent.verticalCenter
-                        text: footer.shortStatus ? root.statusText : answer.shown ? answer.where : (tipRow.visible ? root.tip.text : (root.paletteModel.grid && root.currentRow ? root.currentRow.title : (root.paletteModel.onPage ? root.paletteModel.pageTitle : qsTr("Daylayer"))))
+                        text: footer.shortStatus ? root.statusText : (tipRow.visible ? root.tip.text : ((root.paletteModel.grid || root.paletteModel.tiles) && root.currentRow ? root.currentRow.title : (root.paletteModel.onPage ? root.paletteModel.pageTitle : qsTr("Daylayer"))))
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
                         color: footer.shortStatus || tipMouse.containsMouse ? Tokens.text : Tokens.muted
@@ -1284,13 +1373,18 @@ Window {
                     id: tipMouse
 
                     anchors.fill: parent
-                    enabled: tipRow.visible && root.tip?.example !== undefined
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        root.search(root.tip.example);
+                    function press(): void {
+                        if (leftPill.isMenu)
+                            menu.start();
+                        else if (enabled)
+                            root.search(root.tip.example);
                         input.forceActiveFocus();
                     }
+
+                    enabled: leftPill.isMenu || (tipRow.visible && root.tip?.example !== undefined)
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: press()
                 }
             }
             // A one-line message shows in the left pill; a longer one above the footer.
@@ -1299,7 +1393,7 @@ Window {
             Item {
                 id: tipRow
 
-                visible: root.tip !== null && input.text === "" && !answer.shown && !root.paletteModel.onPage && !footer.shortStatus
+                visible: root.tip !== null && input.text === "" && !root.paletteModel.onPage && !footer.shortStatus
             }
 
             Pill {
@@ -1317,61 +1411,12 @@ Window {
                     spacing: Tokens.space
 
                     FooterAction {
-                        visible: answer.shown && !answer.empty && (answer.busy || input.text === "")
-                        text: answer.busy ? qsTr("Stop") : (answer.enter === "chat" ? qsTr("Continue in chat") : (answer.types ? qsTr("Paste") : qsTr("Copy")))
-                        keys: answer.busy ? "Esc" : "↵"
-                        onActivated: {
-                            if (answer.busy)
-                                root.ai.stop(answer.chatId);
-                            else if (answer.take())
-                                root.hide();
-                        }
-                    }
-                    FooterAction {
-                        visible: answer.shown && input.text !== ""
-                        text: qsTr("Ask")
-                        keys: "↵"
-                        onActivated: root.askMore()
-                    }
-                    FooterAction {
-                        visible: answer.shown
-                        text: qsTr("Attach")
-                        quiet: true
-                        keys: "Ctrl+U"
-                        onActivated: answer.attach()
-                    }
-                    FooterAction {
-                        visible: answer.shown && !answer.busy && !answer.empty
-                        text: qsTr("Again")
-                        quiet: true
-                        keys: "Ctrl+R"
-                        onActivated: root.ai.regenerate(answer.chatId)
-                    }
-                    FooterAction {
-                        visible: answer.empty
-                        text: qsTr("Model")
-                        quiet: true
-                        keys: "Ctrl+Shift+M"
-                        onActivated: answer.chooseModel(false)
-                    }
-                    FooterAction {
-                        visible: answer.shown && !(answer.enter === "chat" && !answer.busy && input.text === "")
-                        text: qsTr("Continue in chat")
-                        quiet: true
-                        keys: "Ctrl+J"
-                        onActivated: {
-                            answer.goOn();
-                            root.hide();
-                        }
-                    }
-                    FooterAction {
-                        visible: !answer.shown && root.enterText !== ""
+                        visible: root.enterText !== ""
                         text: root.enterText
                         keys: "↵"
                         onActivated: root.run(0)
                     }
                     FooterAction {
-                        visible: !answer.shown
                         text: qsTr("Actions")
                         quiet: true
                         keys: root.actionKeys
@@ -1381,11 +1426,58 @@ Window {
             }
         }
 
+        // Under the round button at the foot.
+        PaletteActions {
+            id: menu
+
+            readonly property var ids: ["app.settings", "app.guide", "app.about", "app.report", "app.quit"]
+
+            function start(): void {
+                open([
+                    {
+                        title: qsTr("Settings"),
+                        icon: "sliders",
+                        keys: "Ctrl+,"
+                    },
+                    {
+                        title: qsTr("Guide"),
+                        icon: "info",
+                        keys: "Ctrl+?"
+                    },
+                    {
+                        title: qsTr("What is new"),
+                        icon: "bell"
+                    },
+                    {
+                        title: qsTr("Report a problem"),
+                        icon: "pen"
+                    },
+                    {
+                        title: qsTr("Quit Daylayer"),
+                        icon: "power"
+                    }
+                ], "");
+            }
+
+            searchable: false
+            ownKeys: true
+            listKeys: root.listKeys
+            transformOrigin: Item.BottomLeft
+            anchors.left: parent.left
+            anchors.leftMargin: Tokens.padSmall
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Tokens.padSmall
+            onChosen: index => {
+                visible = false;
+                root.paletteModel.runCommand(ids[index]);
+            }
+        }
         PaletteActions {
             id: panel
 
             listKeys: root.listKeys
-            mostHeight: body.height - Tokens.padSmall
+            paletteModel: root.paletteModel
+            mostHeight: Math.min(body.height - Tokens.padSmall, 8 * Tokens.paletteRowHeight)
             anchors.right: parent.right
             anchors.rightMargin: Tokens.padSmall
             anchors.bottom: parent.bottom
@@ -1393,6 +1485,15 @@ Window {
             onChosen: index => root.run(index)
             onKeysPressed: keys => root.run(root.chosenActions().findIndex(action => action.keys === keys))
             onWentBack: root.closeSub()
+            onTyped: (action, text) => {
+                root.statusText = root.paletteModel.runTyped(root.current, action, text).message ?? "";
+            }
+            onAsked: {
+                root.subOf = -1;
+                visible = false;
+                input.forceActiveFocus();
+                input.selectAll();
+            }
             onVisibleChanged: if (!visible && root.confirming < 0)
                 root.subOf = -1
         }

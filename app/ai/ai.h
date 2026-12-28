@@ -41,7 +41,8 @@ class Ai : public QObject {
     QML_UNCREATABLE("Created in C++")
     // Goes up when chats, commands, presets or providers changed.
     Q_PROPERTY(int revision READ revision NOTIFY changed)
-    // Every model there is to choose: [{ref, label, where}].
+    // Every model there is to choose: [{ref, label, where, provider, model, icon}], those of one
+    // provider together.
     Q_PROPERTY(QVariantList models READ models NOTIFY changed)
     // [{id, name, address, keyVariable, hasKey, own, installed, models, where, keyPage}];
     // `own` ones the user added.
@@ -97,7 +98,10 @@ public:
     QObject* askOnce(const QString& question, const QString& model,
                      const std::function<void(const QString& text, const QString& problem)>& done);
     // An empty chat for the palette, to attach something to before the question.
-    [[nodiscard]] QString newQuickChat();
+    Q_INVOKABLE [[nodiscard]] QString newQuickChat();
+    // As send(), for the palette: a message that names a tool goes on in the window, where tools
+    // can be used and ask first. "sent", "window", or nothing when it was not taken.
+    Q_INVOKABLE QString sendQuick(const QString& id, const QString& text);
     // The chat for the palette to open with: the last one while it is in use, or an empty one
     // (AI-160).
     Q_INVOKABLE [[nodiscard]] QString openQuick();
@@ -161,9 +165,9 @@ public:
     void setMemoryModel(const QString& model) { setLearner({}, model); }
     [[nodiscard]] bool learning() const { return !m_learning.isNull(); }
 
-    // Chats with every word of `query`, pinned ones first, then the latest: [{id, title, pinned,
-    // busy, unread}]. `shelf` is "archived" or "deleted" for those, which are not in the others.
-    // With a `project`, only its own.
+    // Chats with every word of `query`, pinned ones first, then the latest: [{id, title, section,
+    // pinned, busy, unread}]. `shelf` is "archived" or "deleted" for those, which are not in the
+    // others. With a `project`, only its own.
     Q_INVOKABLE [[nodiscard]] QVariantList
     findChats(const QString& query, const QString& shelf = {}, const QString& project = {});
     // {title, pinned, model, modelLabel, where, preset, presetName, busy, started, archived,
@@ -245,7 +249,8 @@ public:
     // Adds a line to what is remembered, on the user's word only.
     Q_INVOKABLE void remember(const QString& text);
 
-    // What goes along with the next message (AI-080, AI-081): [{title, icon, details, text}].
+    // What goes along with the next message (AI-080, AI-081): [{title, icon, details, picture,
+    // text}].
     Q_INVOKABLE [[nodiscard]] QVariantList attached(const QString& id) const;
     Q_INVOKABLE void detach(const QString& id, int index);
     // Opens the file chooser.

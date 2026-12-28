@@ -90,6 +90,43 @@ core::Zones zonesOf(const QVariantList& list) {
     return result;
 }
 
+// Windows of a workspace for the settings, and back.
+QVariantList mapsOf(const QList<core::WorkspaceWindow>& windows) {
+    const QList<sources::InstalledEntry> apps = sources::desktopEntries();
+    QVariantList result;
+    for (const core::WorkspaceWindow& window : windows) {
+        const auto app = std::ranges::find(apps, window.app, &sources::InstalledEntry::id);
+        QVariantMap map = mapOf(window.place);
+        map.insert(u"app"_s, window.app);
+        map.insert(u"name"_s, app == apps.end() ? window.app : app->entry.name);
+        map.insert(u"icon"_s, app == apps.end() ? QString() : app->entry.icon);
+        map.insert(u"argument"_s, window.argument);
+        map.insert(u"screen"_s, window.screen);
+        map.insert(u"maximized"_s, window.maximized);
+        map.insert(u"desktop"_s, window.desktop);
+        result.append(map);
+    }
+    return result;
+}
+
+QList<core::WorkspaceWindow> windowsOf(const QVariantList& maps) {
+    QList<core::WorkspaceWindow> result;
+    for (const QVariant& window : maps) {
+        const QVariantMap map = window.toMap();
+        result.append({.app = map.value(u"app"_s).toString(),
+                       .argument = map.value(u"argument"_s).toString().trimmed(),
+                       .screen = map.value(u"screen"_s).toString(),
+                       .place = rectOf(map),
+                       .maximized = map.value(u"maximized"_s).toBool(),
+                       .desktop = map.value(u"desktop"_s).toInt()});
+    }
+    return result;
+}
+
+QVariantMap lengthOf(const core::Length& length) {
+    return {{u"value"_s, length.value}, {u"percent"_s, length.percent}};
+}
+
 core::ZoneLine lineOf(const QVariantMap& map) {
     return {.vertical = map.value(u"vertical"_s).toBool(),
             .at = map.value(u"at"_s).toDouble(),
@@ -183,10 +220,10 @@ struct Command {
 const QList<Command>& table() {
     // NOLINTBEGIN(modernize-use-designated-initializers): a table.
     static const QList<Command> list{
-        {"zone-left", "To the place on the left", u"zone layout move"},
-        {"zone-right", "To the place on the right", u"zone layout move"},
-        {"zone-up", "To the place above", u"zone layout move"},
-        {"zone-down", "To the place below", u"zone layout move"},
+        {"zone-left", "Move to the place on the left", u"zone layout move"},
+        {"zone-right", "Move to the place on the right", u"zone layout move"},
+        {"zone-up", "Move to the place above", u"zone layout move"},
+        {"zone-down", "Move to the place below", u"zone layout move"},
         {"zone-next", "Next window in this place", u"zone layout cycle"},
         {"zone-previous", "Previous window in this place", u"zone layout cycle"},
         {"focus-left", "Go to the window on the left", u"focus switch direction"},
@@ -197,13 +234,13 @@ const QList<Command>& table() {
         {"swap-right", "Swap with the window on the right", u"exchange direction"},
         {"swap-up", "Swap with the window above", u"exchange direction"},
         {"swap-down", "Swap with the window below", u"exchange direction"},
-        {"place-best", "To the best free place", u"zone empty largest"},
-        {"place-left", "To the leftmost place", u"zone layout"},
-        {"place-right", "To the rightmost place", u"zone layout"},
-        {"join-left", "Also over the place on the left", u"zone join merge wider span"},
-        {"join-right", "Also over the place on the right", u"zone join merge wider span"},
-        {"join-up", "Also over the place above", u"zone join merge taller span"},
-        {"join-down", "Also over the place below", u"zone join merge taller span"},
+        {"place-best", "Move to the best free place", u"zone empty largest"},
+        {"place-left", "Move to the leftmost place", u"zone layout"},
+        {"place-right", "Move to the rightmost place", u"zone layout"},
+        {"join-left", "Stretch over the place on the left", u"zone join merge wider span"},
+        {"join-right", "Stretch over the place on the right", u"zone join merge wider span"},
+        {"join-up", "Stretch over the place above", u"zone join merge taller span"},
+        {"join-down", "Stretch over the place below", u"zone join merge taller span"},
         {"layout-next", "Next layout on this screen", u"zone switch"},
         {"layout-previous", "Previous layout on this screen", u"zone switch"},
         {"new-layout", "New layout", u"zone editor create"},
@@ -215,6 +252,35 @@ const QList<Command>& table() {
     };
     // NOLINTEND(modernize-use-designated-initializers)
     return list;
+}
+
+// An Icon.qml name for one of those commands.
+QString iconOf(const QString& what) {
+    static const QHash<QString, QString> own{{u"place-best"_s, u"star"_s},
+                                             {u"place-left"_s, u"place:0,0,0.33,1"_s},
+                                             {u"place-right"_s, u"place:0.67,0,0.33,1"_s},
+                                             {u"zone-next"_s, u"redo"_s},
+                                             {u"zone-previous"_s, u"undo"_s},
+                                             {u"layout-next"_s, u"redo"_s},
+                                             {u"layout-previous"_s, u"undo"_s},
+                                             {u"new-layout"_s, u"plus"_s},
+                                             {u"edit-layout"_s, u"pen"_s},
+                                             {u"draw-place"_s, u"select"_s},
+                                             {u"keyboard-mode"_s, u"keyboard"_s},
+                                             {u"last-session"_s, u"undo"_s},
+                                             {u"focus-left"_s, u"back"_s},
+                                             {u"focus-right"_s, u"chevron"_s},
+                                             {u"focus-up"_s, u"forward"_s},
+                                             {u"focus-down"_s, u"backward"_s},
+                                             {u"zone-left"_s, u"place:0,0.25,0.45,0.5"_s},
+                                             {u"zone-right"_s, u"place:0.55,0.25,0.45,0.5"_s},
+                                             {u"zone-up"_s, u"place:0.25,0,0.5,0.45"_s},
+                                             {u"zone-down"_s, u"place:0.25,0.55,0.5,0.45"_s},
+                                             {u"join-left"_s, u"place:0,0.25,0.75,0.5"_s},
+                                             {u"join-right"_s, u"place:0.25,0.25,0.75,0.5"_s},
+                                             {u"join-up"_s, u"place:0.25,0,0.5,0.75"_s},
+                                             {u"join-down"_s, u"place:0.25,0.25,0.5,0.75"_s}};
+    return own.value(what, what.startsWith(u"swap-") ? u"swap"_s : u"grid"_s);
 }
 
 // The keys of the keyboard mode, and the one row that explains each group.
@@ -286,7 +352,8 @@ Tiling::Tiling(QQmlEngine& engine, ToolHost host, WindowTools& tools)
               SIGNAL(windowsHoldKeyChanged()),      SIGNAL(windowsTitleMenuChanged()),
               SIGNAL(windowsTopBarChanged()),       SIGNAL(windowsArrowsChanged()),
               SIGNAL(windowsPerDesktopChanged()),   SIGNAL(windowsBorderWidthChanged()),
-              SIGNAL(windowsBorderRadiusChanged()), SIGNAL(windowsBorderColorChanged())}) {
+              SIGNAL(windowsBorderRadiusChanged()), SIGNAL(windowsBorderColorChanged()),
+              SIGNAL(windowsScreenGapChanged())}) {
             connect(m_preferences, signal, this, SLOT(push()));
         }
     }
@@ -294,6 +361,21 @@ Tiling::Tiling(QQmlEngine& engine, ToolHost host, WindowTools& tools)
         connect(tokens, SIGNAL(colorsChanged()), this, SLOT(push()), Qt::QueuedConnection);
     }
     connect(&m_tools, &WindowTools::changed, this, &Tiling::push);
+    connect(&m_tools, &WindowTools::commandWanted, this,
+            [this](const QString& old, const core::WindowBook::Command& start) {
+                want({{u"kind"_s, u"command"_s},
+                      {u"old"_s, old},
+                      {u"name"_s, start.name},
+                      {u"place"_s, start.place}});
+            });
+    connect(&m_tools, &WindowTools::workspaceWanted, this,
+            [this](const QString& old, const core::Workspace& start) {
+                want({{u"kind"_s, u"layout"_s},
+                      {u"old"_s, old},
+                      {u"name"_s, start.name},
+                      {u"others"_s, start.others},
+                      {u"windows"_s, mapsOf(core::windowsFor(start, screenKeys()))}});
+            });
     connect(m_host.model, &PaletteModel::shortcutsChanged, this, &Tiling::changed);
     const Companion& companion = *m_host.companion;
     connect(&companion, &Companion::came, this, &Tiling::push);
@@ -351,6 +433,14 @@ QVariant Tiling::setting(const char* name) const {
 
 // What the settings page and the editor show.
 
+int Tiling::screenGap() const {
+    const int own = setting("windowsScreenGap").toInt();
+    if (own >= 0) {
+        return own;
+    }
+    return on("windowsGapEdges") ? gap() : 0;
+}
+
 QString Tiling::missing() const {
     if (!Companion::isRunning()) {
         return tr("Daylayer needs its GNOME extension to move windows. It can still open your "
@@ -385,7 +475,7 @@ core::ZoneLayout Tiling::layoutOf(const Companion::Screen& screen, int desktop) 
 QList<QRect> Tiling::placesOf(const Companion::Screen& screen) const {
     QList<QRect> result;
     for (const QRectF& zone : layoutOf(screen).zones) {
-        result.append(core::zoneFrame(zone, screen.area, gap(), on("windowsGapEdges")));
+        result.append(core::zoneFrame(zone, screen.area, gap(), screenGap()));
     }
     return result;
 }
@@ -418,32 +508,18 @@ QVariantList Tiling::screens() const {
 }
 
 QVariantList Tiling::workspaces() const {
-    const QList<sources::InstalledEntry> apps = sources::desktopEntries();
     QStringList monitors;
     for (const Companion::Screen& screen : m_screens) {
         monitors.append(screen.key);
     }
     QVariantList result;
     for (const core::Workspace& workspace : m_tools.book().workspaces) {
-        QVariantList windows;
-        for (const core::WorkspaceWindow& window : core::windowsFor(workspace, monitors)) {
-            const auto app = std::ranges::find(apps, window.app, &sources::InstalledEntry::id);
-            QVariantMap map = mapOf(window.place);
-            map.insert(u"app"_s, window.app);
-            map.insert(u"name"_s, app == apps.end() ? window.app : app->entry.name);
-            map.insert(u"icon"_s, app == apps.end() ? QString() : app->entry.icon);
-            map.insert(u"argument"_s, window.argument);
-            map.insert(u"screen"_s, window.screen);
-            map.insert(u"maximized"_s, window.maximized);
-            map.insert(u"desktop"_s, window.desktop);
-            windows.append(map);
-        }
         const QString id = u"window.layout:"_s + workspace.name;
         result.append(QVariantMap{{u"name"_s, workspace.name},
                                   {u"id"_s, id},
                                   {u"keys"_s, m_host.store->keysOf(id)},
                                   {u"others"_s, workspace.others},
-                                  {u"windows"_s, windows}});
+                                  {u"windows"_s, mapsOf(core::windowsFor(workspace, monitors))}});
     }
     return result;
 }
@@ -497,6 +573,16 @@ QString Tiling::setDefaultKeys(bool on) {
     return message;
 }
 
+QStringList Tiling::presets() {
+    return WindowTools::presetNames();
+}
+
+QString Tiling::setPreset(int preset) {
+    const QString message = m_tools.setPreset(preset);
+    emit changed();
+    return message;
+}
+
 QString Tiling::resetKeys() {
     const QString message = m_tools.resetKeys();
     emit changed();
@@ -532,31 +618,13 @@ QString Tiling::openWorkspace(const QString& name) {
 }
 
 QString Tiling::deleteWorkspace(const QString& name) {
-    m_host.store->setShortcut({.id = u"window.layout:"_s + name, .title = {}, .keys = {}});
-    emit m_host.model->shortcutsChanged();
-    return m_tools.changeBook([&name](core::WindowBook& book) {
-        book.workspaces.removeIf(
-            [&name](const core::Workspace& workspace) { return workspace.name == name; });
-    });
+    return m_tools.deleteWorkspace(name);
 }
 
 QString Tiling::changeWorkspace(const QString& name, const QVariantList& windows,
                                 const QString& others) {
-    QList<core::WorkspaceWindow> list;
-    for (const QVariant& window : windows) {
-        const QVariantMap map = window.toMap();
-        list.append({.app = map.value(u"app"_s).toString(),
-                     .argument = map.value(u"argument"_s).toString().trimmed(),
-                     .screen = map.value(u"screen"_s).toString(),
-                     .place = rectOf(map),
-                     .maximized = map.value(u"maximized"_s).toBool(),
-                     .desktop = map.value(u"desktop"_s).toInt()});
-    }
-    QStringList monitors;
-    for (const Companion::Screen& screen : std::as_const(m_screens)) {
-        monitors.append(screen.key);
-    }
-    monitors.sort();
+    const QList<core::WorkspaceWindow> list = windowsOf(windows);
+    const QStringList monitors = screenKeys();
     return m_tools.changeBook([&](core::WindowBook& book) {
         const auto found = std::ranges::find(book.workspaces, name, &core::Workspace::name);
         if (found == book.workspaces.end()) {
@@ -572,6 +640,112 @@ QString Tiling::changeWorkspace(const QString& name, const QVariantList& windows
             found->windows = list;
         }
     });
+}
+
+QString Tiling::saveWorkspace(const QString& old, const QString& name, const QVariantList& windows,
+                              const QString& others) {
+    if (windows.isEmpty()) {
+        return tr("Add an app first.");
+    }
+    if (old.isEmpty()) {
+        return m_tools.addWorkspace({.name = name,
+                                     .others = others,
+                                     .windows = windowsOf(windows),
+                                     .monitors = screenKeys(),
+                                     .variants = {}});
+    }
+    const QString problem = m_tools.renameWorkspace(old, name);
+    return problem.isEmpty() ? changeWorkspace(name.simplified(), windows, others) : problem;
+}
+
+QStringList Tiling::screenKeys() const {
+    QStringList keys;
+    for (const Companion::Screen& screen : m_screens) {
+        keys.append(screen.key);
+    }
+    keys.sort();
+    return keys;
+}
+
+// The user's own commands, and the dialogs that make them.
+
+QVariantList Tiling::ownCommands() const {
+    QVariantList result;
+    for (const core::WindowBook::Command& command : m_tools.book().commands) {
+        const QString id = u"window.own:"_s + command.name;
+        result.append(QVariantMap{{u"name"_s, command.name},
+                                  {u"place"_s, command.place},
+                                  {u"id"_s, id},
+                                  {u"keys"_s, m_host.store->keysOf(id)}});
+    }
+    return result;
+}
+
+QString Tiling::saveCommand(const QString& old, const QString& name, const QString& place) {
+    return m_tools.saveCommand(old, {.name = name, .place = place});
+}
+
+QString Tiling::deleteCommand(const QString& name) {
+    return m_tools.deleteCommand(name);
+}
+
+QVariantMap Tiling::placeValues(const QString& place) {
+    const auto parsed = core::parsePlace(place);
+    if (!parsed) {
+        return {};
+    }
+    return {{u"width"_s, parsed->width ? lengthOf(*parsed->width) : QVariantMap()},
+            {u"height"_s, parsed->height ? lengthOf(*parsed->height) : QVariantMap()},
+            {u"anchor"_s, parsed->anchor},
+            {u"x"_s, lengthOf(parsed->x)},
+            {u"y"_s, lengthOf(parsed->y)},
+            {u"screen"_s, parsed->screen}};
+}
+
+QVariantMap Tiling::placed(const QString& place, int width, int height) {
+    const auto parsed = core::parsePlace(place);
+    const QRect area(0, 0, std::max(width, 1), std::max(height, 1));
+    // A window of the usual size in the middle.
+    const QRect window(area.width() / 4, area.height() / 4, area.width() / 2, area.height() / 2);
+    return parsed ? mapOf(core::partOf(core::placedFrame(*parsed, window, area), area))
+                  : QVariantMap();
+}
+
+QVariantList Tiling::apps() {
+    QVariantList result;
+    for (const sources::InstalledEntry& app : sources::desktopEntries()) {
+        if (!app.entry.noDisplay) {
+            result.append(QVariantMap{{u"value"_s, app.id},
+                                      {u"label"_s, app.entry.name},
+                                      {u"icon"_s, QString(u"app:"_s + app.entry.icon)}});
+        }
+    }
+    std::ranges::sort(result, [](const QVariant& a, const QVariant& b) {
+        return a.toMap()
+                   .value(u"label"_s)
+                   .toString()
+                   .localeAwareCompare(b.toMap().value(u"label"_s).toString()) < 0;
+    });
+    return result;
+}
+
+void Tiling::readOpenWindows() {
+    const QString problem = withWindows([this](const Windows& windows, const Screens& screens) {
+        emit openWindowsRead(mapsOf(WindowTools::openWindows(windows, screens, false)));
+    });
+    if (!problem.isEmpty()) {
+        emit openWindowsRead({});
+    }
+}
+
+void Tiling::want(const QVariantMap& dialog) {
+    m_wanted.clear();
+    emit wantedChanged(); // One that is open starts anew.
+    if (!dialog.isEmpty()) {
+        m_wanted = dialog;
+        emit wantedChanged();
+        emit settingsWanted(u"windows"_s);
+    }
 }
 
 // The layout editor.
@@ -775,7 +949,8 @@ QJsonObject Tiling::config() const {
             {u"events"_s, on("windowsAutomatic") || on("windowsReturn") || on("windowsSession") ||
                               !core::appRules(text("windowsRules")).isEmpty()},
             {u"gap"_s, gap()},
-            {u"gapAtEdges"_s, on("windowsGapEdges")},
+            {u"gapAtEdges"_s, screenGap() > 0}, // For an extension from before 2026-12-28.
+            {u"edgeGap"_s, screenGap()},
             {u"leftAlone"_s, QJsonArray::fromStringList(appIds(text("windowsLeftAlone")))},
             {u"layouts"_s, layouts},
             {u"screens"_s, screens},
@@ -819,14 +994,13 @@ void Tiling::push() {
 QList<PaletteItem> Tiling::commands() {
     QList<PaletteItem> result;
     const auto add = [&](const QString& what, const QString& title, const QString& keywords) {
-        PaletteItem command =
-            sources::item(u"window."_s + what, tr("Window: %1").arg(title), u"icon:grid"_s,
-                          {{.title = tr("Run"),
-                            .icon = u"play"_s,
-                            .run = [this, what] { return run(what); },
-                            .after = After::Hide}});
+        PaletteItem command = sources::item(u"window."_s + what, title, u"icon:"_s + iconOf(what),
+                                            {{.title = tr("Run"),
+                                              .icon = u"play"_s,
+                                              .run = [this, what] { return run(what); },
+                                              .after = After::Hide}});
         command.kind = tr("Window");
-        command.keywords = keywords.split(u' ');
+        command.keywords = (keywords + u" window"_s).split(u' ');
         result.append(command);
     };
     for (const Command& command : table()) {
@@ -834,7 +1008,7 @@ QList<PaletteItem> Tiling::commands() {
             QString::fromUtf16(command.keywords));
     }
     for (int i = 1; i <= kMostPlaces; ++i) {
-        add(u"zone-%1"_s.arg(i), tr("To place %1").arg(i), u"zone layout number"_s);
+        add(u"zone-%1"_s.arg(i), tr("Move to place %1").arg(i), u"zone layout number"_s);
     }
     if (m_session) {
         add(u"last-session"_s, tr("Open the windows from before the last login"),
@@ -1143,7 +1317,7 @@ void Tiling::tile(Windows& windows, const QRect& area, uint front) {
     });
     QList<QRect> places;
     for (const QRectF& zone : core::tiles(static_cast<int>(windows.size()))) {
-        places.append(core::zoneFrame(zone, area, gap(), on("windowsGapEdges")));
+        places.append(core::zoneFrame(zone, area, gap(), screenGap()));
     }
     const auto dragged = std::ranges::find(windows, front, &Companion::Window::id);
     if (dragged != windows.end()) {

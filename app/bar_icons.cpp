@@ -2,12 +2,12 @@
 #include "bar_icons.h"
 
 #include "core/ai/chat_habits.h"
+#include "launcher/clip_data.h"
 #include "launcher/launch.h"
 #include "launcher/launcher.h"
 #include "preferences.h"
 
 #include <QDateTime>
-#include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QLocale>
@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <utility>
 
 namespace daylayer::app {
@@ -156,24 +157,12 @@ QList<TrayIcon::Entry> BarIcons::clipboard() {
 
 // The menu belongs to the panel: Daylayer has no window then, so the companion copies.
 void BarIcons::paste(const Clip& clip) {
-    QString type = u"text/plain;charset=utf-8"_s;
-    QByteArray data = clip.text.toUtf8();
-    if (!clip.image.isEmpty()) {
-        QFile file(clip.image);
-        if (!file.open(QIODevice::ReadOnly)) {
-            launch::notify(tr("It could not be copied"), tr("The picture is gone."), true);
-            return;
-        }
-        type = u"image/png"_s;
-        data = file.readAll();
-    } else if (clip.files) {
-        type = u"text/uri-list"_s;
-        data.clear();
-        for (const QString& path : clip.text.split(u'\n')) {
-            data += QUrl::fromLocalFile(path).toEncoded() + "\r\n";
-        }
+    const std::optional<ClipData> data = clipData(clip);
+    if (!data) {
+        launch::notify(tr("It could not be copied"), tr("The picture is gone."), true);
+        return;
     }
-    m_launcher.companion().pasteThis(type, data, [this] { m_run(u"clipboard"_s, {}); });
+    m_launcher.companion().pasteThis(data->type, data->data, [this] { m_run(u"clipboard"_s, {}); });
 }
 
 QList<TrayIcon::Entry> BarIcons::notes() {

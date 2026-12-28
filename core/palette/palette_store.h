@@ -71,7 +71,12 @@ public:
     [[nodiscard]] const QList<Shortcut>& shortcuts() const { return m_shortcuts; }
     [[nodiscard]] QString keysOf(const QString& id) const;
     void setShortcut(const Shortcut& shortcut);
-    [[nodiscard]] QString alias(const QString& id) const { return m_aliases.value(id); }
+    [[nodiscard]] QString alias(const QString& id) const;
+    [[nodiscard]] bool hasOwnAlias(const QString& id) const {
+        return !m_aliases.value(id).isEmpty();
+    }
+    // Aliases by command that hold until the user changes them, or gives one to another command.
+    void setReadyAliases(const QHash<QString, QString>& aliases) { m_readyAliases = aliases; }
     // An alias belongs to one command; an empty one removes it. It may have several words, with one
     // space between them (CMD-137).
     void setAlias(const QString& id, const QString& typed);
@@ -137,7 +142,8 @@ private:
     QStringList m_fallbackOrder;
     QStringList m_fallbacksOff;
     QHash<QString, QHash<QString, int>> m_learned; // Counts by word, then by command.
-    QHash<QString, QString> m_aliases;
+    QHash<QString, QString> m_aliases; // An empty one: the user took the ready one away.
+    QHash<QString, QString> m_readyAliases;
     QList<Entry> m_links;
     QList<Entry> m_snippets;
     QList<Entry> m_reminders;

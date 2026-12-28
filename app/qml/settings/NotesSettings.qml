@@ -20,7 +20,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "folder"
                 title: qsTr("Notes folder")
                 description: qsTr("Every text file in it is a page: Markdown, plain text, code and JSON, in folders too. Another folder shows its own notes; the ones you have stay where they are.")
             }
@@ -41,7 +40,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "layers"
                 title: qsTr("Keep the window over the others")
                 description: qsTr("Also while you work in another window. On GNOME it needs Daylayer's extension.")
 
@@ -52,7 +50,30 @@ Column {
                 }
             }
             SettingRow {
-                icon: "heading"
+                title: qsTr("Escape leaves the text")
+                description: qsTr("The first Escape takes the cursor out of the text, the next one closes the window.")
+
+                Toggle {
+                    checked: Preferences.notesEscapeLeaves
+                    label: qsTr("Escape leaves the text")
+                    onToggled: value => Preferences.notesEscapeLeaves = value
+                }
+            }
+            SettingRow {
+                title: qsTr("Zoom")
+                description: qsTr("The size of the text, in %. Ctrl and + or - change it in the window.")
+
+                Stepper {
+                    bordered: true
+                    editable: true
+                    value: Preferences.notesZoom
+                    from: 60
+                    to: 300
+                    label: qsTr("Zoom")
+                    onMoved: value => Preferences.notesZoom = value
+                }
+            }
+            SettingRow {
                 title: qsTr("Show the Markdown signs")
                 description: qsTr("Such as ** and #. Off shows them only in the line with the cursor.")
 
@@ -63,7 +84,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "tasks"
                 title: qsTr("Ticked tasks go down")
                 description: qsTr("A ticked task moves below the open ones of its list.")
 
@@ -74,7 +94,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "text"
                 title: qsTr("Wrap long lines in text and code")
                 description: qsTr("Off lets them go on to the right. Pages always wrap.")
 
@@ -85,7 +104,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "code"
                 title: qsTr("Width of a tab")
                 description: qsTr("How many spaces wide a tab is, and how far Tab moves lines of code.")
 

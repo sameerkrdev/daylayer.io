@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Settings look and work like Raycast's**, in Daylayer's own theme: a search in the sidebar, back and forward, one page for each feature with its settings and then its commands, each with an alias, a hotkey and a box to turn it off. **General**, **Launcher**, **Keyboard** and **Advanced** take the place of Home and the long General page.
+- The palette: answers show as a card of two halves; **Configure...** in the actions sets an alias or a hotkey in place; pages such as **Search files** have a list at the right (Ctrl+P) that narrows them; **Use “…” with** sends your words elsewhere, in an order you choose.
+- The AI: **Tab** asks what you typed at once, the answer has actions (Ctrl+K), a box for the next question, and `@` and `/`. The chat list has projects, pinned chats and dates, and the settings of a chat are in a panel at the right (Ctrl+.). AI settings are split into pages. MCP servers can have several headers. New settings: what Enter does while an answer comes, notifications, and the screen staying on.
+- Dictation: a smaller pill, **Enter** finishes and **Esc** cancels while it listens (GNOME extension), own words as chips, styles with a list of apps, and past dictations by day with a preview.
+- Windows: a size for the gap at the screen's edges, cycling across screens, new places (almost maximise, centre half, thirds by height), own commands and sets of apps with a live picture, and keys in **Switch windows** to minimise, close, hide and fill the screen.
+- Theme studio with colour pickers, two-colour surfaces and undo.
+- Palette cards can be made wider, moved, removed and hidden from the palette.
+- System: one **Toggle...** command for each state, which says how it is now; the volume of apps by arrow keys; apps that **Quit all apps** leaves open.
+- Browser: a test of the connection, and websites that the AI may not read.
+- Calculator history is kept for three months, by day, and can be cleared. **Search files** shows recent files and a preview, browses folders and can look inside files. Focus sessions, focus categories and calendar events have forms. **Apps** lists every app with its alias, hotkey and time to quit when unused.
+- **Clipboard history, emoji, snippets and quick links are pages of the palette** now, with a preview and details at the side, a list of types or tags (Ctrl+P), and their actions in Ctrl+K. Snippets and Quick links are features with a page of their own in Settings; both stay on for who had them. The forms have tags, icons and a list of placeholders for `{`.
+- **Paste one after another**: a hotkey pastes the newest clip, and each next press the one before it. Needs the GNOME extension.
+- Signs at the start of a search: `>` runs a command, `:` finds emoji, `@` asks the AI, `??` and `!` search the web, `/` and `~/` browse files, `?` lists them all.
+- Ready-made aliases such as `cb`, `ss` and `ql`. Your own come first.
+- **Translator** is a feature of its own, with its own page. Its window has the text over the translation, with Ctrl+S, Ctrl+P and Ctrl+K. Who had Web search on keeps it.
+- Notes: a setting for the zoom, and one that lets Escape leave the text first. Backups can be monthly.
+- Installed extensions have their own page in the sidebar; a right click disables or uninstalls them.
 - Settings: **Home** starts Daylayer at login with one click, and says when no shortcut works yet. New features carry a **New** label.
 - Fields for apps now have a list with icons to choose from, in focus time, Windows, snippets, the clipboard and **Quit unused apps**. **Edit as text** is still there.
 - Monitor: the overview lists the five busiest apps.
@@ -175,7 +192,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - Scrolling screenshots: press Scroll under the area, or drag the area to the bottom of the screen and hold it, and Daylayer scrolls down and joins everything into one tall picture until you press Stop or the page ends. Or scroll yourself with the mouse button next to it. The desktop asks for permission first. Checked in a headless GNOME 50; not tested by hand.
 - Shortcuts are set in Daylayer: with the GNOME extension on, the extension takes the keys, so they work everywhere without GNOME asking, the keys for the palette, screenshots and recording can be changed on their Settings pages, and keys that something else already uses are shown in red. Without the extension, nothing changes. Not tested by hand ([ADR 0014](doc/adr/0014-shortcuts-through-the-companion.md)).
 - The Extensions page is a store: a search, On and Off filters, best match or name order, and a page for each extension with pictures, what to type, what it needs, whether it goes online, and its settings explained. Community extensions are not there yet. Checked offscreen; not tested by hand.
-- File search finds hidden files and folders, and files on mounted drives. It leaves out system and build files you rarely look for: packages and build output, caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as *.pyc. In Settings, Command palette, you can turn that off, leave out more by name, path or ending, or search the whole computer. Unit tested; not tested by hand.
+- File search finds files on mounted drives, and hidden files and folders if you turn that on. It leaves out system and build files you rarely look for: packages and build output, caches, programs' own data, the trash, Windows and macOS system folders on drives, and files such as *.pyc. In Settings, Command palette, you can turn that off, leave out more by name, path or ending, or search the whole computer. Unit tested; not tested by hand.
 - Emoji over any app: Ctrl+Alt+E opens the emoji and symbols page, and Enter copies. It's part of Everyday tools, and its keys are set on that extension's page. Not tested by hand.
 - Clipboard history keeps pictures too, pins clips, pauses, and keeps 100 clips for 30 days (both can be changed). It can be saved to be there after a restart, in a folder only you can read. Ctrl+Alt+V shows it over any app. Unit tested; pictures through the GNOME extension and the rest by hand not tested.
 - With the GNOME extension, the emoji picker and the clipboard history open at the text cursor (else at the pointer), and Enter types the emoji or text clip into the box you were typing in, through GNOME's input method, without the clipboard ([ADR 0015](doc/adr/0015-typing-through-the-input-method.md)). Not tested on a real desktop.
@@ -188,6 +205,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- File search leaves out hidden files and folders at first, unless you turned **Hidden files** on or off yourself.
+- **Escape** closes the settings, Notes and the AI chat, once nothing in them is open. **Escape closes windows** in Settings, Keyboard turns that off.
+- Short names are called aliases, and keys hotkeys.
+- **Enter** on an AI answer types it into the app you were in, where the GNOME extension can, and other sound pauses while you dictate. Both can be changed back in Settings; what you had chosen yourself stays.
+- Window commands have shorter names, without "Window:".
+- A clip you use goes to the top of the history. **Update history after action** in its settings turns that off.
 - **Emoji and snippets**, **Focus time**, and **Timers, reminders and to-dos** are three features now, each with its own switch. All three stay on for who had them on.
 - With **Notes** on, `todo` and `note` write to its pages **To-do** and **Quick notes**. Old tasks move there; `Daylayer notes.md` is copied once and stays.
 - Settings: one search instead of two, fewer groups, and **General**, **Windows**, **AI** and long feature pages show the main settings first. The currency moved to the calculator's page, the weather units to web search.
@@ -218,6 +241,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The palette no longer chooses a row because results moved under a mouse that lies still.
+- Ollama that runs in a container is used once **Test** has found its models; before, Daylayer looked only for the installed program.
 - Shortcuts: each command has the same keys on every page. The Shortcuts page did not show the keys that Daylayer comes with, such as those for a screenshot, and offered new ones for them.
 - Settings follow changes made elsewhere: keys, short names, search sites and what the AI remembers. Turning a feature on or off, on any page or by restoring a backup, reaches its top bar icon, commands and keys at once.
 - Clipboard history: it goes on after the lock screen and starts when it is turned on. Clearing works while the saved history is locked.

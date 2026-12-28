@@ -18,7 +18,6 @@ Card {
     onActiveChanged: missing = !LocalTools.has(program)
 
     SettingRow {
-        icon: "info"
         title: qsTr("%1 is not installed").arg(card.program)
         description: card.purpose + " " + (card.command !== "" ? qsTr("Install it in a terminal with: %1").arg(card.command) : qsTr("Install it with your package manager."))
 

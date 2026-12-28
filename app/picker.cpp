@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "picker.h"
 
-#include "core/palette/palette_store.h"
 #include "core/palette/snippet.h"
-#include "launcher/clipboard_history.h"
+#include "launcher/clip_data.h"
 #include "launcher/companion.h"
 #include "preferences.h"
 
@@ -14,15 +13,14 @@
 #include <QImage>
 #include <QLocale>
 #include <QMimeData>
-#include <QQmlComponent>
-#include <QQmlEngine>
-#include <QQuickWindow>
 #include <QRegularExpression>
 #include <QUrl>
 
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <optional>
+#include <tuple>
 #include <utility>
 
 namespace daylayer::app {
@@ -54,6 +52,7 @@ const std::array kGroups{
 constexpr int kCharacters = static_cast<int>(kGroups.size()) - 1;
 
 constexpr qsizetype kFrequent = 32; // Emoji in the "Frequently used" group.
+constexpr int kUsed = -1;           // That group.
 
 QString kindOf(const Clip& clip, const QString& colour) {
     if (!clip.image.isEmpty()) {
@@ -78,68 +77,56 @@ bool hasEvery(const QStringList& terms, const QString& text) {
 
 } // namespace
 
-Picker::Picker(QQmlEngine& engine, ClipboardHistory& history, Companion& companion,
-               core::PaletteStore& store, QObject* parent)
-    : QObject(parent), m_engine(engine), m_history(history), m_companion(companion),
-      m_store(store) {}
+Picker::Picker(ClipboardHistory& history, Companion& companion, core::PaletteStore& store,
+               std::function<void()> hide, QObject* parent)
+    : QObject(parent), m_history(history), m_companion(companion), m_store(store),
+      m_hide(std::move(hide)) {}
+
+void Picker::begin() {
+    m_replacing = false;
+    m_gathered.clear();
+    m_history.update();
+    m_canType = Companion::canTypeNow();
+    m_canPaste = Companion::canPaste();
+}
+
+void Picker::leaveOutLast() {
+    if (!m_gathered.isEmpty()) {
+        m_gathered.removeLast();
+    }
+}
 
 void Picker::readAgain() {
     m_uses = EmojiUses();
     refresh();
 }
 
-void Picker::show(const QString& tab, const QString& activationToken) {
-    if (m_emoji.isEmpty()) {
-        QFile file(u":/daylayer/emoji.tsv"_s);
-        if (file.open(QIODevice::ReadOnly)) {
-            int group = 0;
-            for (const QString& line : QString::fromUtf8(file.readAll()).split(u'\n')) {
-                const QStringList fields = line.split(u'\t');
-                if (fields.size() < 3) {
-                    continue;
-                }
-                const auto* const next = std::ranges::find(kGroups, fields.at(0), &Group::first);
-                if (fields.at(2) == u"symbol") {
-                    group = kCharacters;
-                } else if (next != kGroups.end()) {
-                    group = static_cast<int>(next - kGroups.begin());
-                }
-                m_emoji.append({.text = fields.at(0),
-                                .name = fields.at(1),
-                                .words = (fields.at(1) + u' ' + fields.at(2)).toLower(),
-                                .group = group,
-                                .tone = fields.value(3) == u"tone"});
+void Picker::loadEmoji() {
+    if (!m_emoji.isEmpty()) {
+        return;
+    }
+    QFile file(u":/daylayer/emoji.tsv"_s);
+    if (file.open(QIODevice::ReadOnly)) {
+        int group = 0;
+        for (const QString& line : QString::fromUtf8(file.readAll()).split(u'\n')) {
+            const QStringList fields = line.split(u'\t');
+            if (fields.size() < 3) {
+                continue;
             }
-        }
-        addEmojiWords();
-    }
-    m_replacing = false;
-    if (m_window.isNull()) {
-        QQmlComponent component(&m_engine, "Daylayer", "PickerWindow");
-        QObject* object =
-            component.createWithInitialProperties({{u"backend"_s, QVariant::fromValue(this)}});
-        m_window = qobject_cast<QQuickWindow*>(object);
-        if (m_window.isNull()) {
-            qWarning().noquote() << "Could not load the picker:" << component.errorString();
-            delete object;
-            return;
+            const auto* const next = std::ranges::find(kGroups, fields.at(0), &Group::first);
+            if (fields.at(2) == u"symbol") {
+                group = kCharacters;
+            } else if (next != kGroups.end()) {
+                group = static_cast<int>(next - kGroups.begin());
+            }
+            m_emoji.append({.text = fields.at(0),
+                            .name = fields.at(1),
+                            .words = (fields.at(1) + u' ' + fields.at(2)).toLower(),
+                            .group = group,
+                            .tone = fields.value(3) == u"tone"});
         }
     }
-    m_history.update();
-    Companion::watchClipboard(preferences::paletteClipboard());
-    refresh();
-    m_window->setProperty("tab", tab);
-    if (!activationToken.isEmpty()) {
-        // Qt's Wayland plugin consumes and clears this variable in requestActivate().
-        qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
-    }
-    m_window->show();
-    m_window->raise();
-    m_window->requestActivate();
-    // After show(): the companion places the window when it takes the keyboard.
-    m_canType = Companion::placeAtCursor();
-    m_canPaste = Companion::canPaste();
-    emit canTypeChanged();
+    addEmojiWords();
 }
 
 void Picker::addEmojiWords() {
@@ -157,7 +144,7 @@ void Picker::addEmojiWords() {
             }
         }
     }
-    for (Emoji& emoji : m_emoji) {
+    for (Known& emoji : m_emoji) {
         emoji.words += words.value(emoji.text).toLower();
     }
 }
@@ -172,129 +159,82 @@ void Picker::expand(const QString& keyword) {
         m_companion.replaceKeyword(fillSnippet(snippet->name, {}, false));
         return;
     }
-    show(u"snippets"_s, {});
-    if (!m_window.isNull()) {
-        m_replacing = true;
-        m_canType = true;
-        emit canTypeChanged();
-        QMetaObject::invokeMethod(m_window, "askSnippet", Q_ARG(QVariant, QVariant(snippet->name)));
-    }
+    emit argumentsWanted(keyword); // Opens the page, which begins anew.
+    m_replacing = true;
+    m_canType = true;
 }
 
-void Picker::refresh() {
-    ++m_revision;
-    emit clipsChanged();
-}
-
-QVariantList Picker::groups() {
-    QVariantList result;
+QStringList Picker::emojiGroups() {
+    QStringList result;
     for (const Group& group : kGroups) {
-        result.append(
-            QVariantMap{{u"name"_s, tr(group.name)}, {u"icon"_s, group.first.toString()}});
+        result.append(tr(group.name));
     }
     return result;
 }
 
-bool Picker::historyOn() {
-    return preferences::paletteClipboard();
-}
-
-bool Picker::paused() const {
-    return m_history.paused();
-}
-
-bool Picker::hasFrequent() const {
-    return !m_uses.frequent(QDateTime::currentDateTime(), 1).isEmpty();
-}
-
-QVariantList Picker::findEmoji(const QString& query, int group, int tone) const {
+QList<Picker::Emoji> Picker::findEmoji(const QString& query, int group, int tone) {
+    loadEmoji();
     const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
     const QDateTime now = QDateTime::currentDateTime();
-    QList<const Emoji*> found;
-    if (group < 0 && terms.isEmpty()) {
+    QList<const Known*> found;
+    if (group == kUsed && terms.isEmpty()) {
         for (const QString& text : m_uses.frequent(now, kFrequent)) {
-            const auto emoji = std::ranges::find(m_emoji, text, &Emoji::text);
+            const auto emoji = std::ranges::find(m_emoji, text, &Known::text);
             if (emoji != m_emoji.end()) {
                 found.append(&*emoji);
             }
         }
     } else {
-        for (const Emoji& emoji : m_emoji) {
-            if (terms.isEmpty() ? emoji.group == group
-                                : hasEvery(terms, emoji.words + u' ' + m_uses.words(emoji.text))) {
+        for (const Known& emoji : std::as_const(m_emoji)) {
+            const bool inGroup = group < 0 || emoji.group == group;
+            if (inGroup && hasEvery(terms, emoji.words + u' ' + m_uses.words(emoji.text))) {
                 found.append(&emoji);
             }
         }
         if (!terms.isEmpty()) {
-            // Pinned, then the most used; the rest keep Unicode's order.
-            const auto rank = [this, &now](const Emoji* emoji) {
-                return std::pair(m_uses.pinned(emoji->text), m_uses.score(emoji->text, now));
+            // Pinned, the most used, names that start with it; the rest keep Unicode's order.
+            const auto rank = [this, &now, &query](const Known* emoji) {
+                return std::tuple(m_uses.pinned(emoji->text), m_uses.score(emoji->text, now),
+                                  emoji->name.startsWith(query, Qt::CaseInsensitive));
             };
             std::ranges::stable_sort(found, std::ranges::greater{}, rank);
         }
     }
-    QVariantList result;
-    for (const Emoji* emoji : found) {
-        result.append(
-            QVariantMap{{u"text"_s, emoji->tone ? withTone(emoji->text, tone) : emoji->text},
-                        {u"base"_s, emoji->text},
-                        {u"name"_s, emoji->name},
-                        {u"tone"_s, emoji->tone},
-                        {u"pinned"_s, m_uses.pinned(emoji->text)},
-                        {u"words"_s, m_uses.words(emoji->text)}});
+    QList<Emoji> result;
+    for (const Known* emoji : found) {
+        result.append({.text = emoji->tone ? withTone(emoji->text, tone) : emoji->text,
+                       .base = emoji->text,
+                       .name = emoji->name,
+                       .group = emoji->group,
+                       .tone = emoji->tone,
+                       .pinned = m_uses.pinned(emoji->text),
+                       .words = m_uses.words(emoji->text)});
     }
     return result;
 }
 
-QStringList Picker::tones(const QString& base) {
-    QStringList result;
-    constexpr int kTones = 5;
-    for (int tone = 0; tone <= kTones; ++tone) {
-        result.append(withTone(base, tone));
-    }
-    return result;
+QList<Picker::Emoji> Picker::suggest(const QString& query, int tone) {
+    const bool none = m_uses.frequent(QDateTime::currentDateTime(), 1).isEmpty();
+    return findEmoji(query, query.trimmed().isEmpty() && none ? 0 : kUsed, tone);
 }
 
-void Picker::pickEmoji(const QString& base, const QString& text, bool copy) {
-    m_uses.use(base, QDateTime::currentDateTime());
-    refresh();
-    if (copy) {
-        this->copy(text);
-    } else {
-        pick(text);
-    }
-}
-
-void Picker::pickAllEmoji(const QStringList& bases, const QString& text, bool copy) {
+void Picker::countEmoji(const QStringList& bases) {
     for (const QString& base : bases) {
         m_uses.use(base, QDateTime::currentDateTime());
-    }
-    refresh();
-    if (copy) {
-        this->copy(text);
-    } else {
-        pick(text);
     }
 }
 
 void Picker::pinEmoji(const QString& base, bool pinned) {
     m_uses.setPinned(base, pinned);
-    refresh();
 }
 
 void Picker::setEmojiWords(const QString& base, const QString& words) {
     m_uses.setWords(base, words);
-    refresh();
 }
 
-QString Picker::codePoints(const QString& text) {
-    return app::codePoints(text);
-}
-
-QVariantList Picker::findClips(const QString& query, const QString& kind) const {
+QList<Picker::FoundClip> Picker::findClips(const QString& query, const QString& kind) const {
     const QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
-    const QDateTime now = QDateTime::currentDateTime();
-    QVariantList result;
+    QList<FoundClip> result;
     for (const Clip& clip : m_history.clips()) {
         const QString page = m_pageTitles.value(clip.text.trimmed());
         if (!terms.isEmpty()) {
@@ -314,39 +254,28 @@ QVariantList Picker::findClips(const QString& query, const QString& kind) const 
         }
         const QString colour = colourOf(clip.text);
         const QString clipKind = kindOf(clip, colour);
-        if (!kind.isEmpty() && kind != clipKind && (kind != u"link" || clipKind != u"email")) {
-            continue;
+        if (kind.isEmpty() || kind == clipKind) {
+            result.append({.clip = clip, .kind = clipKind, .colour = colour, .page = page});
         }
-        QStringList details{agoText(clip.copied, now), sizeText(clip)};
-        if (!clip.source.isEmpty()) {
-            details.append(clip.source);
-        }
-        result.append(QVariantMap{{u"key"_s, clip.key()},
-                                  {u"text"_s, clip.text},
-                                  {u"image"_s, clip.image.isEmpty()
-                                                   ? QString()
-                                                   : QUrl::fromLocalFile(clip.image).toString()},
-                                  {u"pinned"_s, clip.pinned},
-                                  {u"kind"_s, clipKind},
-                                  {u"colour"_s, colour},
-                                  {u"title"_s, clip.title},
-                                  {u"page"_s, page},
-                                  {u"html"_s, !clip.html.isEmpty()},
-                                  {u"details"_s, details.join(u"  ·  "_s)}});
     }
     return result;
 }
 
-QVariantList Picker::findSnippets(const QString& query) const {
+QList<core::PaletteStore::Entry> Picker::findSnippets(const QString& query,
+                                                      const QString& tag) const {
     QStringList terms = query.split(u' ', Qt::SkipEmptyParts);
-    const QStringList tags = terms.filter(QRegularExpression(u"^#."_s));
-    for (const QString& tag : tags) {
-        terms.removeOne(tag);
+    QStringList tags = terms.filter(QRegularExpression(u"^#."_s));
+    for (QString& one : tags) {
+        terms.removeOne(one);
+        one = one.sliced(1);
+    }
+    if (!tag.isEmpty()) {
+        tags.append(tag);
     }
     QList<core::PaletteStore::Entry> found;
     for (const core::PaletteStore::Entry& snippet : m_store.snippets()) {
-        const bool tagged = std::ranges::all_of(tags, [&snippet](const QString& tag) {
-            return snippet.tags.contains(tag.sliced(1), Qt::CaseInsensitive);
+        const bool tagged = std::ranges::all_of(tags, [&snippet](const QString& one) {
+            return snippet.tags.contains(one, Qt::CaseInsensitive);
         });
         if (tagged && hasEvery(terms, snippet.name + u' ' + snippet.keyword + u' ' +
                                           snippet.tags.join(u' ') + u' ' + snippet.value)) {
@@ -355,37 +284,25 @@ QVariantList Picker::findSnippets(const QString& query) const {
     }
     const QString typed = query.trimmed();
     std::ranges::stable_sort(found, std::greater(), [&typed](const core::PaletteStore::Entry& s) {
-        return std::pair(s.pinned, !s.keyword.isEmpty() &&
-                                       s.keyword.compare(typed, Qt::CaseInsensitive) == 0);
+        return std::pair(!s.keyword.isEmpty() && s.keyword.compare(typed, Qt::CaseInsensitive) == 0,
+                         s.pinned);
     });
-    QVariantList result;
-    for (const core::PaletteStore::Entry& snippet : std::as_const(found)) {
-        QVariantList arguments;
-        for (const core::SnippetArgument& argument : core::snippetArguments(snippet.value)) {
-            arguments.append(QVariantMap{{u"name"_s, argument.name},
-                                         {u"fallback"_s, argument.fallback},
-                                         {u"options"_s, argument.options}});
-        }
-        result.append(QVariantMap{{u"name"_s, snippet.name},
-                                  {u"text"_s, snippet.value},
-                                  {u"keyword"_s, snippet.keyword},
-                                  {u"tags"_s, snippet.tags},
-                                  {u"pinned"_s, snippet.pinned},
-                                  {u"arguments"_s, arguments}});
-    }
-    return result;
+    return found;
 }
 
-void Picker::pick(const QString& text) {
-    if (m_canType) {
+void Picker::use(const QString& text, bool copy) {
+    if (!copy && m_canType) {
         m_canType = false; // The companion types once per shortcut.
         m_canPaste = false;
-        hide();
+        m_hide();
         m_companion.type(text);
         return;
     }
-    copy(text);
-    paste();
+    QGuiApplication::clipboard()->setText(text); // While the palette has the keyboard.
+    m_hide();
+    if (!copy) {
+        paste();
+    }
 }
 
 void Picker::paste() {
@@ -394,12 +311,7 @@ void Picker::paste() {
     }
 }
 
-void Picker::copy(const QString& text) {
-    QGuiApplication::clipboard()->setText(text); // While this window has the keyboard.
-    hide();
-}
-
-void Picker::pickClip(const QString& key, bool other) {
+void Picker::useClip(const QString& key, bool copy, bool plain) {
     const QList<Clip> clips = m_history.clips();
     const auto clip = std::ranges::find(clips, key, &Clip::key);
     if (clip == clips.end()) {
@@ -407,25 +319,32 @@ void Picker::pickClip(const QString& key, bool other) {
     }
     if (m_sequence.value(0) == key) {
         m_sequence.removeFirst();
+        m_lastPaste = QDateTime::currentDateTime();
     } else {
         m_sequence.clear(); // Another clip ends pasting one after another.
     }
+    // It is no new copy, and stays where it is unless the user wants it at the top.
+    // shortcut: a picture is reported back packed in another way and goes to the top in any case;
+    // compare what it shows if someone minds.
+    setOwn(clip->text.toUtf8());
     if (preferences::clipboardToTop() && m_sequence.isEmpty()) {
         m_history.moveToTop(key);
     }
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization): refresh() makes the list anew.
+    const Clip chosen = *clip;
     refresh();
-    const bool copy = (preferences::clipboardPrimary() == u"copy") != other;
-    if (clip->image.isEmpty() && !clip->files && !copy) {
-        pick(clip->text);
+    if (chosen.image.isEmpty() && (plain || (!chosen.files && !copy && m_canType))) {
+        use(chosen.text, copy);
         return;
     }
-    copyClip(*clip);
+    copyClip(chosen);
+    m_hide();
     if (!copy) {
         paste();
     }
 }
 
-void Picker::pickJoined(const QStringList& keys, bool copy) {
+void Picker::useJoined(const QStringList& keys, bool copy) {
     const QList<Clip> clips = m_history.clips();
     QStringList texts;
     for (const QString& key : keys) {
@@ -434,21 +353,8 @@ void Picker::pickJoined(const QStringList& keys, bool copy) {
             texts.append(clip->text);
         }
     }
-    if (texts.isEmpty()) {
-        return;
-    }
-    if (copy) {
-        this->copy(texts.join(u'\n'));
-    } else {
-        pick(texts.join(u'\n'));
-    }
-}
-
-void Picker::copyHtml(const QString& key) {
-    const QList<Clip> clips = m_history.clips();
-    const auto clip = std::ranges::find(clips, key, &Clip::key);
-    if (clip != clips.end()) {
-        copy(clip->html);
+    if (!texts.isEmpty()) {
+        use(texts.join(u'\n'), copy);
     }
 }
 
@@ -457,81 +363,116 @@ void Picker::readText(const QString& key) {
         return;
     }
     m_reading = true;
-    refresh();
     // A picture clip's key is its file.
     readPictureFile(key, this, [this](const Reading& reading) {
         m_reading = false;
-        refresh();
-        if (m_window.isNull() || !m_window->isVisible()) {
-            return; // Closed meanwhile.
-        }
-        if (reading.onlyText()) {
-            copy(reading.text);
-            return;
-        }
-        hide();
         emit pictureRead(reading);
     });
 }
 
 void Picker::copyClip(const Clip& clip) {
-    const QString& text = clip.text;
     if (!clip.image.isEmpty()) {
         QGuiApplication::clipboard()->setImage(QImage(clip.image));
-    } else if (clip.files) {
-        auto* data = new QMimeData; // The clipboard owns it.
+        return;
+    }
+    auto* data = new QMimeData; // The clipboard owns it.
+    if (clip.files) {
         QList<QUrl> urls;
         QStringList uris;
-        for (const QString& path : text.split(u'\n')) {
+        for (const QString& path : clip.text.split(u'\n')) {
             urls.append(QUrl::fromLocalFile(path));
             uris.append(urls.last().toString(QUrl::FullyEncoded));
         }
         data->setUrls(urls);
         // What GNOME Files pastes as files.
         data->setData(u"x-special/gnome-copied-files"_s, (u"copy\n"_s + uris.join(u'\n')).toUtf8());
-        data->setText(text);
-        QGuiApplication::clipboard()->setMimeData(data);
-    } else {
-        auto* data = new QMimeData; // With the formatting it was copied with (CLP-061).
-        data->setText(text);
+    } else { // With the formatting it was copied with (CLP-061).
         if (!clip.html.isEmpty()) {
             data->setHtml(clip.html);
         }
         if (!clip.rtf.isEmpty()) {
             data->setData(u"text/rtf"_s, clip.rtf.toUtf8());
         }
-        QGuiApplication::clipboard()->setMimeData(data);
     }
-    hide();
+    data->setText(clip.text);
+    QGuiApplication::clipboard()->setMimeData(data);
+}
+
+void Picker::setOwn(const QByteArray& copied) {
+    m_own = copied;
+    m_ownSince.start();
+}
+
+bool Picker::isOwn(const QByteArray& copied, bool justNow) const {
+    constexpr int kMs = 2000; // For it to come back from the desktop.
+    return !m_own.isEmpty() && m_own == copied && !(justNow && m_ownSince.hasExpired(kMs));
 }
 
 void Picker::startSequence(const QStringList& keys) {
-    m_sequence = keys;
     if (!keys.isEmpty()) {
-        pickClip(keys.first(), false);
+        m_sequence = keys;
+        m_chosenOrder = true;
+        useClip(keys.first(), false, preferences::clipboardPlain());
     }
 }
 
-void Picker::renameClip(const QString& key, const QString& title) {
-    m_history.setTitle(key, title);
-    refresh();
+void Picker::resetSequence() {
+    m_sequence.clear();
+    m_lastPaste = {};
+    m_chosenOrder = false;
 }
 
-void Picker::saveSnippet(const QString& key, const QString& name) {
-    const QList<Clip> clips = m_history.clips();
-    const auto clip = std::ranges::find(clips, key, &Clip::key);
-    if (clip != clips.end() && clip->image.isEmpty() && !name.trimmed().isEmpty()) {
-        m_store.addSnippet({.name = name.trimmed(), .value = clip->text});
-        refresh();
+QString Picker::pasteNext(bool inPalette) {
+    if (!Companion::isRunning()) {
+        return tr("This needs Daylayer's GNOME extension.");
     }
+    QList<Clip> clips = m_history.clips();
+    std::ranges::stable_sort(clips, std::greater(), &Clip::copied);
+    if (clips.isEmpty()) {
+        return tr("The clipboard history is empty.");
+    }
+    const QDateTime now = QDateTime::currentDateTime();
+    const bool running = m_chosenOrder && !m_sequence.isEmpty();
+    if (!running && sequenceRestarts(m_lastPaste, clips.constFirst().copied, now,
+                                     preferences::sequenceSeconds())) {
+        resetSequence();
+        for (const Clip& clip : std::as_const(clips)) {
+            m_sequence.append(clip.key());
+        }
+    }
+    auto clip = clips.cend();
+    while (clip == clips.cend() && !m_sequence.isEmpty()) { // Some may be deleted since.
+        clip = std::ranges::find(std::as_const(clips), m_sequence.takeFirst(), &Clip::key);
+    }
+    m_lastPaste = now;
+    if (clip == clips.cend()) {
+        return tr("That was the oldest clip.");
+    }
+    std::optional<ClipData> data = clipData(*clip);
+    if (!data) {
+        return tr("The picture is gone.");
+    }
+    const bool isText = clip->image.isEmpty() && !clip->files;
+    if (isText && preferences::sequenceNewLine()) {
+        data->data += '\n';
+    }
+    setOwn(clip->files ? clip->text.toUtf8() : data->data);
+    if (!inPalette) {
+        m_companion.pasteThis(data->type, data->data, [] {});
+        return {};
+    }
+    if (isText) {
+        use(QString::fromUtf8(data->data), false);
+        return {};
+    }
+    copyClip(*clip);
+    m_hide();
+    paste();
+    return {};
 }
 
-void Picker::removeRecent(int minutes) {
-    m_history.removeSince(QDateTime::currentDateTime().addSecs(-qint64{minutes} * 60));
-    refresh();
-}
-
-QString Picker::fillSnippet(const QString& name, const QVariantMap& arguments, bool focused) const {
+QString Picker::fillSnippet(const QString& name, const QHash<QString, QString>& arguments,
+                            bool focused) const {
     const QList<core::PaletteStore::Entry>& snippets = m_store.snippets();
     const auto find = [&snippets](const QString& wanted) {
         auto at = std::ranges::find(snippets, wanted, &core::PaletteStore::Entry::name);
@@ -565,94 +506,20 @@ QString Picker::fillSnippet(const QString& name, const QVariantMap& arguments, b
                                      const auto at = find(other);
                                      return at == snippets.end() ? QString() : at->value;
                                  }};
-    for (auto it = arguments.cbegin(); it != arguments.cend(); ++it) {
-        context.arguments.insert(it.key(), it.value().toString());
-    }
+    context.arguments = arguments;
     return core::expandSnippet(snippet->value, context);
 }
 
-void Picker::pickSnippet(const QString& name, const QVariantMap& arguments, bool copy) {
-    const QString text = fillSnippet(name, arguments, true);
+void Picker::useSnippet(const QString& name, const QHash<QString, QString>& arguments, bool copy) {
+    const QString text = fillSnippet(name, arguments);
     if (text.isEmpty()) {
         return;
     }
-    if (copy) {
-        this->copy(text);
-    } else if (std::exchange(m_replacing, false)) {
-        hide();
+    if (!copy && std::exchange(m_replacing, false)) {
+        m_hide();
         m_companion.replaceKeyword(text);
     } else {
-        pick(text);
-    }
-}
-
-void Picker::removeSnippet(const QString& name) {
-    m_store.removeSnippet(name);
-    refresh();
-}
-
-void Picker::pinSnippet(const QString& name, bool pinned) {
-    const QList<core::PaletteStore::Entry>& snippets = m_store.snippets();
-    const auto at = std::ranges::find(snippets, name, &core::PaletteStore::Entry::name);
-    if (at != snippets.end()) {
-        core::PaletteStore::Entry changed = *at;
-        changed.pinned = pinned;
-        m_store.replaceSnippet(name, changed);
-        refresh();
-    }
-}
-
-void Picker::duplicateSnippet(const QString& name) {
-    const QList<core::PaletteStore::Entry>& snippets = m_store.snippets();
-    const auto at = std::ranges::find(snippets, name, &core::PaletteStore::Entry::name);
-    if (at == snippets.end()) {
-        return;
-    }
-    core::PaletteStore::Entry copy = *at;
-    copy.keyword.clear(); // A keyword finds one snippet.
-    copy.name = tr("%1 copy").arg(name);
-    for (int number = 2;
-         std::ranges::find(snippets, copy.name, &core::PaletteStore::Entry::name) != snippets.end();
-         ++number) {
-        copy.name = tr("%1 copy %2").arg(name).arg(number);
-    }
-    m_store.importSnippets({copy});
-    refresh();
-}
-
-void Picker::editSnippet(const QString& name) {
-    hide();
-    emit editWanted(name);
-}
-
-void Picker::pin(const QString& key, bool pinned) {
-    m_history.setPinned(key, pinned);
-    refresh();
-}
-
-void Picker::remove(const QString& key) {
-    m_history.remove(key);
-    refresh();
-}
-
-void Picker::clear() {
-    m_history.clear();
-    refresh();
-}
-
-void Picker::setPaused(bool paused) {
-    m_history.setPaused(paused);
-    refresh();
-}
-
-void Picker::runCommand(const QString& id) {
-    hide();
-    emit commandWanted(id);
-}
-
-void Picker::hide() {
-    if (!m_window.isNull()) {
-        m_window->hide();
+        use(text, copy);
     }
 }
 

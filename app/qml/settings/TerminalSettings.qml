@@ -13,7 +13,6 @@ Card {
         spacing: Tokens.padMedium
 
         SettingRow {
-            icon: "pen"
             title: qsTr("Your own scripts")
             description: qsTr("A script that you make here starts from a template that shows how to give it a title, an icon, a folder to run in and arguments.")
 
@@ -22,19 +21,19 @@ Card {
                 onClicked: card.backend.tryInPalette("New script")
             }
         }
-        Divider {}
         SettingRow {
-            icon: "folder"
             title: qsTr("Also look for scripts in")
-            description: qsTr("More folders, one per line, next to ~/.local/share/daylayer/scripts. Every file in them that may be run is listed in the palette, so add only folders you trust.")
+            description: qsTr("Folders beside ~/.local/share/daylayer/scripts. Every file in them that may be run is listed in the palette, so add only folders you trust.")
         }
-        TextArea {
+        LineList {
             width: parent.width
-            implicitHeight: 80
-            monospace: true
+            backend: card.backend
             label: qsTr("Also look for scripts in")
             text: Preferences.scriptsAlsoIn
-            onEdited: text => Preferences.scriptsAlsoIn = text
+            onEdited: text => {
+                Preferences.scriptsAlsoIn = text;
+                DesktopExtras.changed();
+            }
         }
     }
 }

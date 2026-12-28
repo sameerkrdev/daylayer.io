@@ -1,139 +1,108 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Finds one setting on any page. `entries` is a list of {page, title, description, place}, where
-// `place` says in words where it is. It lies over the window that has it, which sets its size.
+// What the search in the sidebar finds, in place of the list of pages: each page with its settings
+// under it. `entries` is a list of {page, title, description, icon, tint, own}, where `own` is the
+// page itself, and pages come before their settings.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
 
-MouseArea {
+ListView {
     id: finder
 
     property var entries: []
-    readonly property var words: field.text.trim().toLowerCase().split(/\s+/).filter(word => word !== "")
-    // Every word has to be there; those with all of them in the title come first.
+    property string typed
+    readonly property var words: typed.trim().toLowerCase().split(/\s+/).filter(word => word !== "")
+    // Every word has to be there. A page shows when it fits or when something on it does.
     readonly property var found: {
         if (words.length === 0)
             return [];
         const has = text => words.every(word => text.toLowerCase().includes(word));
-        const all = entries.filter(entry => has([entry.title, entry.description, entry.place].join(" ")));
-        return [...all.filter(entry => has(entry.title)), ...all.filter(entry => !has(entry.title))].slice(0, 60);
+        const result = [];
+        for (const page of entries.filter(entry => entry.own)) {
+            const on = entries.filter(entry => !entry.own && entry.page === page.page);
+            const named = on.filter(entry => has(entry.title));
+            const about = on.filter(entry => !has(entry.title) && has([page.title, entry.title, entry.description].join(" ")));
+            if (has(page.title + " " + page.description) || named.length + about.length > 0)
+                result.push({
+                    page: page,
+                    rank: has(page.title) ? 0 : (named.length > 0 ? 1 : 2),
+                    rows: [page, ...named, ...(named.length > 0 ? [] : about)].slice(0, 8)
+                });
+        }
+        return [0, 1, 2].reduce((all, rank) => all.concat(...result.filter(group => group.rank === rank).map(group => group.rows)), []).slice(0, 60);
     }
     signal chosen(var entry, var words)
 
-    function start(): void {
-        visible = true;
-        field.edit();
-    }
     function take(): void {
-        const entry = found[list.currentIndex];
-        if (!entry)
-            return;
-        visible = false;
-        chosen(entry, words);
+        const entry = found[currentIndex];
+        if (entry)
+            chosen(entry, words);
     }
 
-    visible: false
-    onPressed: visible = false
-    onWheel: wheel => wheel.accepted = true
-    onFoundChanged: list.currentIndex = 0
+    clip: true
+    spacing: 2
+    model: found
+    highlightMoveDuration: 0
+    boundsBehavior: Flickable.StopAtBounds
+    onFoundChanged: currentIndex = 0
+    Accessible.role: Accessible.List
+    Accessible.name: qsTr("Settings that match")
 
-    Rectangle {
-        anchors.right: parent.right
-        anchors.rightMargin: Tokens.padLarge
+    Text {
+        visible: finder.words.length > 0 && finder.count === 0
+        x: Tokens.padSmall
         y: Tokens.padSmall
-        width: Math.min(460, parent.width - 2 * Tokens.padLarge)
-        height: list.y + (list.visible ? list.height + Tokens.padSmall : 0)
-        radius: Tokens.radiusCard
-        color: Tokens.surface
-        border.color: Tokens.border
-        Keys.onEscapePressed: finder.visible = false
-        Keys.onUpPressed: list.decrementCurrentIndex()
-        Keys.onDownPressed: list.incrementCurrentIndex()
+        text: qsTr("Nothing matches")
+        color: Tokens.muted
+        font.pointSize: Tokens.textBody
+    }
 
+    delegate: Rectangle {
+        id: result
+
+        required property var modelData
+        required property int index
+
+        width: ListView.view.width
+        height: 32
+        radius: Tokens.radiusControl
+        color: ListView.isCurrentItem ? Tokens.selected : (resultMouse.containsMouse ? Tokens.elevated : "transparent")
+        Accessible.role: Accessible.ListItem
+        Accessible.name: name.plain
+        Accessible.selected: ListView.isCurrentItem
+        Accessible.onPressAction: finder.chosen(modelData, finder.words)
+
+        IconTile {
+            visible: result.modelData.own === true
+            x: 6
+            anchors.verticalCenter: parent.verticalCenter
+            icon: result.modelData.icon ?? ""
+            tint: result.modelData.tint ?? "#8E8E93"
+        }
+        MarkedText {
+            id: name
+
+            x: 6 + 22 + Tokens.padSmall
+            width: parent.width - x - Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            plain: result.modelData.title.replace(/%\d/g, "…")
+            marks: finder.words
+            color: result.modelData.own ? Tokens.text : Tokens.muted
+            font.pointSize: Tokens.textBody
+            font.weight: result.modelData.own ? Font.Medium : Font.Normal
+        }
         MouseArea {
-            anchors.fill: parent // Clicks here do not close it.
-        }
-        TextArea {
-            id: field
+            id: resultMouse
 
-            x: Tokens.padSmall
-            y: Tokens.padSmall
-            width: parent.width - 2 * x
-            singleLine: true
-            label: qsTr("Search all settings")
-            onAccepted: finder.take()
-        }
-        Text {
-            id: nothing
-
-            visible: finder.words.length > 0 && finder.found.length === 0
-            x: Tokens.padMedium
-            y: field.y + field.height + Tokens.padSmall
-            text: qsTr("Nothing matches")
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-        }
-        ListView {
-            id: list
-
-            visible: count > 0
-            x: Tokens.padSmall
-            y: field.y + field.height + Tokens.padSmall + (nothing.visible ? nothing.implicitHeight + Tokens.padSmall : 0)
-            width: parent.width - 2 * x
-            height: Math.min(contentHeight, finder.height - y - 3 * Tokens.padLarge)
-            clip: true
-            model: finder.found
-            highlightMoveDuration: 0
-            boundsBehavior: Flickable.StopAtBounds
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Settings that match")
-
-            delegate: Rectangle {
-                id: result
-
-                required property var modelData
-                required property int index
-
-                width: ListView.view.width
-                height: texts.implicitHeight + 2 * Tokens.space
-                radius: Tokens.radiusControl
-                color: ListView.isCurrentItem ? Tokens.selected : "transparent"
-                clip: true
-                Accessible.role: Accessible.ListItem
-                Accessible.name: modelData.title + ", " + modelData.place
-                Accessible.selected: ListView.isCurrentItem
-
-                Column {
-                    id: texts
-
-                    x: Tokens.padSmall
-                    y: Tokens.space
-                    width: parent.width - 2 * x
-
-                    MarkedText {
-                        plain: result.modelData.title.replace(/%\d/g, "…")
-                        marks: finder.words
-                        color: Tokens.text
-                        font.pointSize: Tokens.textBody
-                    }
-                    MarkedText {
-                        plain: result.modelData.place
-                        marks: finder.words
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onPositionChanged: list.currentIndex = result.index
-                    onClicked: {
-                        list.currentIndex = result.index;
-                        finder.take();
-                    }
-                }
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                finder.currentIndex = result.index;
+                finder.take();
             }
         }
     }

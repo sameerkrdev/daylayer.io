@@ -1,33 +1,35 @@
 ---
-description: Give any command, app or script its own keys or a short name.
+description: Give any command, app or script its own hotkey or alias.
 icon: keyboard
 ---
 
-# Shortcuts and short names
+# Hotkeys and aliases
 
-## Set a shortcut
+A hotkey runs a command from anywhere. An alias is a short word that finds it in the palette, such as `ss` for **Take a screenshot**.
+
+## Set them
 
 {% tabs %}
 
 {% tab title="In the palette" %}
 
 1. Find the command, app or script.
-2. Press **Ctrl+K** and choose **Set a keyboard shortcut...**
-3. Press the keys together, for example **Ctrl+Alt+E**. They are saved after a moment.
+2. Press **Ctrl+K**, choose **Configure...**, then **Set a hotkey...** or **Set an alias...**
+3. Press the keys together, for example **Ctrl+Alt+E**, or type the alias and press **Enter**. An empty alias takes it away.
 
 {% endtab %}
 
 {% tab title="In Settings" %}
 
-1. Open **Settings**, then **Shortcuts**.
-2. Search for the command, app or script.
-3. Click its **Keys** box and press the keys together. **Backspace** removes them.
+1. Open **Settings**, then **Shortcuts**, and open the group of the feature. The page of each feature has the same list under **Commands**.
+2. Click **Add alias** or **Record hotkey** in the row of the command. **Backspace** removes a hotkey.
+3. The box at the end of the row takes the command out of the palette, and brings it back.
 
 {% endtab %}
 
 {% endtabs %}
 
-<figure><img src="../.gitbook/assets/settings-shortcuts.png" alt="The Shortcuts page with a short name and keys for each command"><figcaption><p>Every command in one list.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/settings-shortcuts.png" alt="The Shortcuts page with the commands grouped by feature"><figcaption><p>Open a feature to give its commands an alias or a hotkey.</p></figcaption></figure>
 
 The keys work at once while the palette is open. To make them work everywhere, GNOME shows a window and asks you to allow them.
 
@@ -39,17 +41,32 @@ Two commands cannot share the same keys. Settings asks before it takes keys from
 
 {% endhint %}
 
-**Shortcuts** can show only the commands with keys, only those without, or those of one feature. When you use a command often and it has no keys, Daylayer suggests some at the top of the page. **Add** uses them, **Dismiss** does not ask again.
+The list at the top right of **Shortcuts** shows only the commands with a hotkey, with an alias, or those that are on or off. When you use a command often and it has no keys, Daylayer suggests some at the top of the page. **Add** uses them, **Dismiss** does not ask again.
 
-The keys of an app start it, bring it to the front, and hide it when it is in front already. Hiding needs the GNOME extension, and you can turn it off in **General**.
+The keys of an app start it, bring it to the front, and hide it when it is in front already. Hiding needs the GNOME extension, and you can turn it off on the **Apps** page.
 
-## Set a short name
+## Ready-made aliases
 
-A short name is a word you type in the palette, such as `sc` for **Take a screenshot**. It can have several words. Set it in the same two places.
+These work until you choose others, or give the same letters to something else:
+
+| Alias | Command |
+|---|---|
+| `cb` | Clipboard history |
+| `ss` | Take a screenshot |
+| `sr` | Record the screen |
+| `cp` | Pick a colour |
+| `fs` | Search files |
+| `ft` | Focus time |
+| `ql` | Quick links |
+| `ps` | Running programs |
+| `nn` | New page in Notes |
+| `ks` | Shortcuts |
+
+An alias can have several words.
 
 ## Two steps
 
-With the [GNOME extension](gnome-extension.md), a shortcut can be two steps: press **Super+W**, let go, then press **T**. After the first step a small list shows what you can press next. **Esc**, a click or waiting closes it. **Wait for the second keys** on the Shortcuts page says for how long.
+With the [GNOME extension](gnome-extension.md), a shortcut can be two steps: press **Super+W**, let go, then press **T**. After the first step a small list shows what you can press next. **Esc**, a click or waiting closes it. **Wait for the second keys** on the Keyboard page says for how long.
 
 In Settings, click the box with the keys and press what you want:
 

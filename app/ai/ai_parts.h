@@ -16,6 +16,8 @@ inline constexpr qsizetype kShownText = 2000; // Of an attachment, for the user 
 [[nodiscard]] core::AiProvider ollamaProvider();
 // The Icon.qml name for an AiAttachment's kind.
 [[nodiscard]] QString attachmentIcon(const QString& kind);
+// As an address that QML shows; empty without a picture, as for one of a saved chat.
+[[nodiscard]] QString attachmentPicture(const QByteArray& picture);
 // Selected text of any app, or else copied text, as far as it fits a question.
 [[nodiscard]] QString textToWorkOn();
 

@@ -32,6 +32,9 @@ public:
     // Types `query` into the open palette.
     void search(const QString& query);
 
+    // Types `query` and goes to what its first result asks for.
+    void fillIn(const QString& query);
+
     // For PaletteAnswer.qml.
     void setAi(QObject* ai);
     // Shows the AI's answer in this chat as it arrives. `output` is an AiCommand's: what Enter

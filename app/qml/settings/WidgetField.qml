@@ -79,7 +79,6 @@ Column {
             required property string modelData
             readonly property bool folder: modelData.startsWith("folder:")
 
-            icon: folder ? "folder" : "grid"
             title: folder ? modelData.slice(7) : (root.choices.find(choice => choice.value === modelData)?.label ?? modelData.slice(4))
 
             TextButton {

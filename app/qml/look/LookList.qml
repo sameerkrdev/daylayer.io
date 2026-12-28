@@ -108,7 +108,6 @@ Column {
             spacing: Tokens.padMedium
 
             SettingRow {
-                icon: "duplicate"
                 title: qsTr("Save this look")
                 description: qsTr("As the desktop is now, to come back to. The same name replaces it.")
 
@@ -131,7 +130,6 @@ Column {
                 }
             }
             SettingRow {
-                icon: "link"
                 title: qsTr("Share looks as files")
                 description: qsTr("A file names settings, themes and pictures. It cannot start anything, and one you add is used only when you press it.")
 
@@ -150,9 +148,7 @@ Column {
                     }
                 }
             }
-            Divider {}
             SettingRow {
-                icon: "undo"
                 title: qsTr("Put everything back")
                 description: qsTr("Every setting as it was before Daylayer first changed it. A schedule for dark mode stays as you set it.")
 

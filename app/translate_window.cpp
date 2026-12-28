@@ -44,7 +44,7 @@ void TranslateWindow::open(const QString& text, const QString& from, const QStri
     delete m_window;
     stop();
     m_text = text;
-    m_from = from.isEmpty() ? u"auto"_s : from;
+    m_from = from.isEmpty() ? preferences::translateFrom() : from;
     m_to = to.isEmpty() ? preferences::translateTo() : to;
     m_result.clear();
     m_guessed.clear();
@@ -63,7 +63,7 @@ void TranslateWindow::open(const QString& text, const QString& from, const QStri
         delete object;
         return;
     }
-    if (m_text.isEmpty()) {
+    if (m_text.isEmpty() && preferences::translateSelection()) {
         // Opened by its own shortcut: the selection arrives once the window has the keyboard.
         const QClipboard* clipboard = QGuiApplication::clipboard();
         connect(
@@ -244,8 +244,12 @@ void TranslateWindow::copy(const QString& text) {
 }
 
 QString TranslateWindow::languageOf(const QString& text) {
-    const QString guess = core::guessLanguage(text);
-    return guess.isEmpty() ? preferences::translateFrom() : guess;
+    QString guess = core::guessLanguage(text);
+    if (!guess.isEmpty()) {
+        return guess;
+    }
+    const QString usual = preferences::translateFrom();
+    return usual == u"auto" ? u"en"_s : usual;
 }
 
 bool TranslateWindow::hasPair(const QString& from, const QString& to) {

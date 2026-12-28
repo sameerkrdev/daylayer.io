@@ -35,7 +35,6 @@ Card {
         spacing: Tokens.padSmall
 
         SettingRow {
-            icon: "keyboard"
             title: qsTr("Suggested keys")
             description: qsTr("You use these often. The keys are free in Daylayer; another app may use them.")
 

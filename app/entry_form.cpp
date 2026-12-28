@@ -3,13 +3,16 @@
 
 #include "core/palette/quick_link.h"
 #include "core/palette/snippet.h"
+#include "launcher/sources.h"
 #include "launcher/web.h"
+#include "platform/linux/portal.h"
 
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
 
 #include <algorithm>
+#include <utility>
 
 namespace daylayer::app {
 
@@ -39,11 +42,43 @@ void EntryForm::open(bool link, const QString& old, const Entry& entry) {
 }
 
 QVariantMap EntryForm::entry() const {
-    return {{u"name"_s, m_entry.name},
-            {u"value"_s, m_entry.value},
-            {u"keyword"_s, m_entry.keyword},
-            {u"tags"_s, m_entry.tags.join(u", "_s)},
-            {u"icon"_s, m_entry.icon}};
+    return {{u"name"_s, m_entry.name}, {u"value"_s, m_entry.value}, {u"keyword"_s, m_entry.keyword},
+            {u"tags"_s, m_entry.tags}, {u"icon"_s, m_entry.icon},   {u"app"_s, m_entry.app}};
+}
+
+QStringList EntryForm::tags() const {
+    QStringList result;
+    for (const Entry& entry : m_store.snippets() + m_store.links()) {
+        result += entry.tags;
+    }
+    result.removeDuplicates();
+    result.sort(Qt::CaseInsensitive);
+    return result;
+}
+
+QVariantList EntryForm::apps() {
+    QList<sources::InstalledEntry> entries = sources::desktopEntries();
+    entries.removeIf([](const sources::InstalledEntry& app) { return app.entry.noDisplay; });
+    std::ranges::sort(entries, [](const auto& one, const auto& other) {
+        return one.entry.name.localeAwareCompare(other.entry.name) < 0;
+    });
+    QVariantList result{QVariantMap{{u"value"_s, QString()}, {u"label"_s, tr("Default")}}};
+    for (const sources::InstalledEntry& app : std::as_const(entries)) {
+        result.append(QVariantMap{{u"value"_s, app.id},
+                                  {u"label"_s, app.entry.name},
+                                  {u"icon"_s, u"app:"_s + app.entry.icon}});
+    }
+    return result;
+}
+
+void EntryForm::chooseFolder() {
+    platform::chooseFile(
+        this, tr("Choose a folder"), true, [this](const QUrl& url) { emit folderChosen(url); },
+        [this] {
+            if (!m_window.isNull()) {
+                m_window->requestActivate();
+            }
+        });
 }
 
 // Why another entry is in the way of this one; empty if none is.
@@ -70,8 +105,10 @@ QString EntryForm::save(const QVariantMap& fields) {
     entry.value = text(u"value"_s);
     entry.keyword = text(u"keyword"_s).trimmed();
     entry.icon = text(u"icon"_s).trimmed();
+    entry.app = text(u"app"_s);
     entry.tags.clear();
-    for (const QString& tag : text(u"tags"_s).split(u',')) {
+    const QStringList tags = fields.value(u"tags"_s).toStringList();
+    for (const QString& tag : tags) {
         if (const QString clean = tag.trimmed().remove(u'#'); !clean.isEmpty()) {
             entry.tags.append(clean);
         }

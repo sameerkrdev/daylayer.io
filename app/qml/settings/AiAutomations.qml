@@ -79,6 +79,7 @@ Card {
             tools: Array.from(entry.tools ?? []),
             chat: entry.chat ?? ""
         };
+        nameBox.startEditing();
     }
 
     function change(values) {
@@ -107,7 +108,6 @@ Card {
         spacing: Tokens.padSmall
 
         SettingRow {
-            icon: "timer"
             title: qsTr("Automations")
             description: qsTr("Prompts that run at set times while Daylayer runs. What was missed runs once when Daylayer is back. The answer is a new chat or goes on in one that you choose, and a notification tells you.")
 
@@ -118,8 +118,56 @@ Card {
                 onClicked: card.edit({})
             }
         }
+        Repeater {
+            model: card.automations.entries
+
+            SettingRow {
+                id: entry
+
+                required property var modelData
+
+                title: modelData.name
+                description: modelData.next + "  ·  " + modelData.where
+
+                Row {
+                    spacing: 2
+
+                    IconButton {
+                        icon: "play"
+                        label: qsTr("Run %1 now").arg(entry.modelData.name)
+                        onActivated: card.automations.runNow(entry.modelData.id)
+                    }
+                    IconButton {
+                        icon: "pen"
+                        label: qsTr("Edit %1").arg(entry.modelData.name)
+                        onActivated: card.edit(entry.modelData)
+                    }
+                    IconButton {
+                        icon: "trash"
+                        label: qsTr("Delete %1").arg(entry.modelData.name)
+                        onActivated: card.automations.remove(entry.modelData.id)
+                    }
+                    Toggle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        checked: entry.modelData.on
+                        label: entry.modelData.name
+                        onToggled: value => card.automations.setOn(entry.modelData.id, value)
+                    }
+                }
+            }
+        }
+    }
+
+    Sheet {
+        parent: card.Window.contentItem ?? null // Out of the page, which scrolls.
+        visible: card.form !== null
+        title: card.form?.id ? qsTr("Edit automation") : qsTr("New automation")
+        icon: "timer"
+        cardWidth: 720
+        onClosed: card.form = null
+        onSubmitted: card.save()
+
         Column {
-            visible: card.form !== null
             width: parent.width
             spacing: Tokens.padSmall
 
@@ -163,7 +211,6 @@ Card {
                 label: qsTr("Prompt, such as: List my meetings today and what to prepare")
             }
             SettingRow {
-                icon: "callout"
                 title: qsTr("The answer")
                 description: (card.form?.chat ?? "") === "" ? qsTr("In a new chat each time.") : qsTr("At the end of this chat, with its model and all that is in it. While it is busy, the automation waits.")
 
@@ -188,13 +235,12 @@ Card {
                 }
             }
             SettingRow {
-                icon: "layers"
                 title: qsTr("Model")
                 description: card.backend.revision >= 0 && card.form ? qsTr("%1, each time it runs, with what its tools read.").arg(card.automations.whereFor(card.form.model, card.form.chat)) : ""
 
                 TextButton {
                     visible: (card.form?.chat ?? "") === ""
-                    text: card.form?.model ? card.form.model : qsTr("As above")
+                    text: card.form?.model ? card.form.model : qsTr("The default")
                     label: qsTr("Model: %1. Change it").arg(text)
                     onClicked: card.choosing = !card.choosing
                 }
@@ -207,7 +253,7 @@ Card {
                 extra: [
                     {
                         ref: "",
-                        label: qsTr("As above, under Answer with"),
+                        label: qsTr("The default, on the page AI"),
                         where: card.backend.revision >= 0 ? card.backend.whereOf("") : ""
                     }
                 ]
@@ -220,10 +266,10 @@ Card {
                 }
             }
             SettingRow {
-                icon: "calendar"
                 title: qsTr("When")
 
-                Segmented {
+                PickList {
+                    title: qsTr("When")
                     options: [
                         {
                             value: "daily",
@@ -330,7 +376,6 @@ Card {
             }
             SettingRow {
                 visible: card.stronger.length > 0
-                icon: "grid"
                 title: qsTr("Tools that do more than read")
                 description: qsTr("It has the reading tools that are on. Any of these that you add still asks in the chat before each use, unless you always allow it, and waits an hour at most.")
             }
@@ -356,66 +401,10 @@ Card {
                     }
                 }
             }
-            Text {
-                visible: card.problem !== ""
-                width: parent.width
-                text: card.problem
-                wrapMode: Text.WordWrap
-                color: Tokens.error
-                font.pointSize: Tokens.textHint
-                Accessible.role: Accessible.AlertMessage
-                Accessible.name: text
-            }
-            Row {
-                spacing: Tokens.padSmall
-
-                TextButton {
-                    primary: true
-                    text: qsTr("Save")
-                    onClicked: card.save()
-                }
-                TextButton {
-                    text: qsTr("Cancel")
-                    onClicked: card.form = null
-                }
-            }
-        }
-        Repeater {
-            model: card.automations.entries
-
-            SettingRow {
-                id: entry
-
-                required property var modelData
-
-                title: modelData.name
-                description: modelData.next + "  ·  " + modelData.where
-
-                Row {
-                    spacing: 2
-
-                    IconButton {
-                        icon: "play"
-                        label: qsTr("Run %1 now").arg(entry.modelData.name)
-                        onActivated: card.automations.runNow(entry.modelData.id)
-                    }
-                    IconButton {
-                        icon: "pen"
-                        label: qsTr("Edit %1").arg(entry.modelData.name)
-                        onActivated: card.edit(entry.modelData)
-                    }
-                    IconButton {
-                        icon: "trash"
-                        label: qsTr("Delete %1").arg(entry.modelData.name)
-                        onActivated: card.automations.remove(entry.modelData.id)
-                    }
-                    Toggle {
-                        anchors.verticalCenter: parent.verticalCenter
-                        checked: entry.modelData.on
-                        label: entry.modelData.name
-                        onToggled: value => card.automations.setOn(entry.modelData.id, value)
-                    }
-                }
+            FormButtons {
+                problem: card.problem
+                onSaved: card.save()
+                onCancelled: card.form = null
             }
         }
     }
