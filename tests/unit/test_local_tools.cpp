@@ -126,13 +126,32 @@ private slots:
         QCOMPARE(python.first(), what.sound);
         QVERIFY(!python.contains(u"--language"_s));
         QCOMPARE(python.last(), u"--initial_prompt=Daylayer, QML"_s);
+        const QStringList tiny = speechArguments(SpeechProgram::TinyAsr, {.model = u"/m/a.gz"_s,
+                                                                          .finder = u"/m/v.gz"_s,
+                                                                          .sound = what.sound,
+                                                                          .folder = {},
+                                                                          .language = u"zh"_s,
+                                                                          .words = what.words});
+        QCOMPARE(tiny.first(2), QStringList({u"transcribe"_s, what.sound}));
+        QVERIFY(tiny.contains(u"--offline"_s)); // It never downloads one by itself.
+        QCOMPARE(tiny.at(tiny.indexOf(u"--vad"_s) + 1), u"/m/v.gz"_s);
+        QCOMPARE(tiny.at(tiny.indexOf(u"--language"_s) + 1), u"zh-Hans"_s);
     }
     void models() {
         for (const SpeechModel& model : speechModels()) {
             QVERIFY(model.url.startsWith(u"https://"));
             QCOMPARE(model.sha256.size(), 64);
             QVERIFY(model.size > 0);
+            for (const QString& language : model.languages) {
+                QVERIFY2(speechLanguages().contains(language), qPrintable(language));
+            }
         }
+        QVERIFY(speechFinder().url.endsWith(u"/silero_vad.onnx.gz"));
+        SpeechModel hindi;
+        hindi.languages = QStringList{u"hi"_s, u"mr"_s};
+        QCOMPARE(speechLanguage(hindi, u"mr"_s), u"mr"_s);
+        QCOMPARE(speechLanguage(hindi, u"auto"_s), u"hi"_s);
+        QCOMPARE(speechLanguage({}, u"auto"_s), u"auto"_s);
     }
     void level() {
         const auto loud = [](qint16 value) {

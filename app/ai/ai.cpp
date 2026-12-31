@@ -776,6 +776,12 @@ void Ai::askInWindow(const QString& question) {
     }
 }
 
+void Ai::openWithFile(const QString& path) {
+    const QString id = newChat({});
+    openWindow(id, {}, {});
+    attachPath(id, path);
+}
+
 QString Ai::chatFor(const core::Automation& automation) {
     loadChats();
     const auto chat = m_chats.constFind(automation.chat);

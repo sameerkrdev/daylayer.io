@@ -90,6 +90,8 @@ public:
     Q_INVOKABLE [[nodiscard]] static QStringList wallpapers();
     // `where`: "both", "light" or "dark".
     Q_INVOKABLE void setPicture(const QString& url, const QString& where);
+    // For both, also while the window is closed and GNOME's settings are not known.
+    void useAsWallpaper(const QString& path);
     Q_INVOKABLE void choosePicture(const QString& where);
     Q_INVOKABLE void chooseSlideshow(int minutes);
     // The accent nearest to the wallpaper; empty when it cannot tell.

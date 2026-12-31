@@ -11,8 +11,8 @@
 
 namespace daylayer::app {
 
-// Where a file can go next: the places behind the "Use in…" button of every window. Each tool
-// says once what it takes, in main.cpp, and all windows then offer it.
+// Where a file or a text can go next: the places behind the "Use in…" button of every window. Each
+// tool says once what it takes, in main.cpp, and all windows then offer it.
 class UseIn : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -21,13 +21,14 @@ class UseIn : public QObject {
 public:
     struct Place {
         QString id;
-        QStringList kinds; // As Media::kindOf() gives them.
+        QStringList kinds; // As Media::kindOf() gives them, "folder" or "text".
         QString icon;
         QString tint;
         QString name;
         QString detail;
+        bool inPalette = false;   // It goes on in the palette, which has to stay open.
         std::function<bool()> on; // Whether its feature is turned on.
-        std::function<void(const QString& path)> run;
+        std::function<void(const QString& what)> run; // The path of the file, or the text.
     };
 
     // The one that main() made.
@@ -35,10 +36,10 @@ public:
     static UseIn& instance();
 
     void add(const Place& place) { m_places << place; }
-    // {id, icon, tint, name, detail} of those that take such a file, but not `without`.
+    // {id, icon, tint, name, detail, inPalette} of those that take such a file, but not `without`.
     Q_INVOKABLE [[nodiscard]] QVariantList places(const QString& kind,
                                                   const QString& without) const;
-    Q_INVOKABLE void send(const QString& id, const QString& path) const;
+    Q_INVOKABLE void send(const QString& id, const QString& what) const;
 
 private:
     UseIn() = default;

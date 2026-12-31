@@ -21,7 +21,7 @@ Option B.
 - `core/media/` makes the arguments and the filter graph. It runs nothing and is tested against the real FFmpeg.
 - FFmpeg, yt-dlp, Poppler and Ghostscript are optional programs found in the path. Daylayer does not bring or install them; a tool says what is missing.
 - Programs get an argument list. Files are given as `file:...` or full paths. The text of a video is given in a file, not in the graph.
-- yt-dlp runs with `--ignore-config`, for one `http` or `https` address, only when the user presses Download. No sign-in and no cookies.
+- yt-dlp runs with `--ignore-config`, for one `http` or `https` address, only when the user presses Download. No sign-in and no cookies. (Changed by [ADR 0048](0048-downloading-everything-on-a-page.md): lists, pictures, and the sign-in of a browser that the user chooses.)
 - The preview is small (432 lines, 25 pictures a second). FFmpeg sends pictures through a local socket and the sound to the sound server.
 - Results are new files. A job deletes its unfinished file only if that file was not there before.
 - The image editor keeps its window, with the same tabs.

@@ -492,7 +492,17 @@ Window {
     }
     function openFileMenu(place: point): void {
         const ids = ["new", "newType", "open", "save", "saveAs", "close", "reopen"];
-        openMenu(actions.filter(action => ids.includes(action.id)), qsTr("File"), id => run(id), place);
+        // The other tools take the chosen words, or the whole page.
+        const words = editor.text.selectedText || editor.text.text;
+        const uses = words.trim() === "" ? [] : UseIn.places("text", "note-text").map(use => ({
+                    id: "use:" + use.id,
+                    title: use.name,
+                    details: use.detail,
+                    icon: use.icon,
+                    section: qsTr("Use in…"),
+                    keys: ""
+                }));
+        openMenu(actions.filter(action => ids.includes(action.id)).concat(uses), qsTr("File"), id => id.startsWith("use:") ? UseIn.send(id.slice(4), words) : run(id), place);
     }
     function openTurnInto(): void {
         openMenu(backend.types().filter(type => !type.id.startsWith("template-") && !type.id.startsWith("note-")), qsTr("Turn into"), type => backend.turnInto(type));

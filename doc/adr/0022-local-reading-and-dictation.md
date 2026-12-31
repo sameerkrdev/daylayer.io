@@ -48,3 +48,12 @@ Rule 2 gets one more exception, for typing dictated text:
 - Package names differ between systems. Those for Ubuntu were checked with `apt-cache`; those for Fedora and Arch were not.
 - None of the recognition programs has been run with Daylayer yet, only stand-ins in the unit tests.
 - Since 2027-01-01 the unfinished words may show in the text box too, see [ADR 0047](0047-unfinished-dictation-in-the-text-box.md).
+
+## Later — 2027-01-01
+
+The maintainer asked for a choice between speech models, since better ones keep coming.
+
+- The settings list every model of every program Daylayer can run, and the user picks one. `SpeechProgram`, `speechModels()` and `speechArguments()` in `core/dictation/` are the three places a new one is added.
+- New: Whisper `medium` and `large`, and Telegram's TinyASR, with one model of about 35 MB for each few languages. TinyASR is a library. The program that runs it, `tinyasr`, is made by someone else and found on PyPI. It is optional, and runs with `--offline`, so it never downloads by itself.
+- **Your own Whisper model** is any file whisper.cpp can read, chosen by the user. Daylayer checks only how the file starts.
+- **Not tested:** the real `tinyasr` program. Its arguments are from its source code, version 0.3.0; the tests use a stand-in.

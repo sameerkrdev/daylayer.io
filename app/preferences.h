@@ -56,6 +56,10 @@ inline bool screenshotToolbar() {
 inline bool recordingCursor() {
     return value("recordingCursor", true).toBool();
 }
+// Whose sign-in the downloader uses, such as "firefox"; empty for none.
+inline QString downloadBrowser() {
+    return value("downloadBrowser", QString()).toString();
+}
 inline bool paletteFiles() {
     return value("paletteFiles", true).toBool();
 }

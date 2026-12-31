@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "core/media/downloads.h"
 #include "media/clip_previews.h"
 #include "media/file_preview.h"
 #include "media/media_jobs.h"
@@ -10,6 +11,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPointer>
+#include <QStandardPaths>
 #include <QUrl>
 #include <QVariantList>
 #include <QtQmlIntegration>
@@ -46,6 +48,8 @@ class Media : public QObject {
     Q_PROPERTY(QString missing READ missing NOTIFY toolChanged)
     Q_PROPERTY(QString downloaderMissing READ downloaderMissing NOTIFY foundChanged)
     // The last downloads whose files are still there: {path, title, details, picture, seconds}.
+    // Whether gallery-dl is there, for posts with pictures.
+    Q_PROPERTY(bool picturesToo READ picturesToo NOTIFY foundChanged)
     Q_PROPERTY(QVariantList saved READ saved NOTIFY savedChanged)
     // What is behind the web address, once lookUp() found it: {link, title, who, site, seconds,
     // height, picture, subtitles, videos, silent, sounds, pictures}, each choice as {name, kind,
@@ -77,6 +81,9 @@ public:
     [[nodiscard]] static QString downloaderMissing() {
         return missingFor(QStringLiteral("download"));
     }
+    [[nodiscard]] static bool picturesToo() {
+        return !QStandardPaths::findExecutable(QStringLiteral("gallery-dl")).isEmpty();
+    }
     [[nodiscard]] QVariantList saved() const;
     [[nodiscard]] QVariantMap found() const { return m_found; }
     [[nodiscard]] bool looking() const { return m_lookUp != nullptr; }
@@ -91,8 +98,17 @@ public:
     // The web address in the clipboard, if there is nothing else. Only read when the user opens
     // or comes back to the downloader, and never looked up by itself.
     Q_INVOKABLE [[nodiscard]] static QString copiedLink();
-    // Asks yt-dlp what there is at `link`. Goes online, so only when the user asks for it.
-    Q_INVOKABLE void lookUp(const QString& link);
+    // Asks yt-dlp what there is at `link`, then gallery-dl if it knows of nothing. Goes online, so
+    // only when the user asks for it. `how` is empty, "list" for the whole playlist that the
+    // address of a video names as well, or "pictures" for gallery-dl at once.
+    Q_INVOKABLE void lookUp(const QString& link, const QString& how = {});
+    // Saves those of `found.items` at these places, into a folder of their own. `what` is a
+    // height, "best" or "sound"; pictures come as they are.
+    Q_INVOKABLE QString downloadItems(const QList<int>& chosen, const QString& what);
+    // The small picture of one item as a data: address; empty until itemPictureReady().
+    Q_INVOKABLE QString itemPicture(int index);
+    // The browsers on this computer whose sign-in can be used, as {value, label}.
+    Q_INVOKABLE [[nodiscard]] static QVariantList browsers();
     // Saves one choice of `found`; a message for the user if it cannot. "sound" makes an MP3.
     // `name` is what the user chose, such as "1080p".
     Q_INVOKABLE QString download(const QString& format, bool subtitles, const QString& name);
@@ -118,6 +134,7 @@ signals:
     void filesChanged();
     void jobsChanged();
     void foundChanged();
+    void itemPictureReady(int index, const QString& picture);
 
 private:
     void add(const QString& path);
@@ -139,9 +156,14 @@ private:
     QQmlEngine& m_engine;
     // What yt-dlp may run YouTube's code with, as runtimeArguments() takes it; empty for none.
     [[nodiscard]] QString runtime() const;
+    void lookUpPictures(const QUrl& url, const QString& why);
+    // Shows what was found; false if that is nothing.
+    bool showFound(const QUrl& url, const core::DownloadInfo& info, bool gallery);
 
     QVariantMap m_found;
     QImage m_foundPicture;
+    QList<core::DownloadItem> m_items;  // Of m_found.
+    QHash<int, QString> m_itemPictures; // Empty while one is fetched, or if there is none.
     QVariantList m_saved;
     bool m_oldDownloader = false; // Its yt-dlp knows nothing of runtimes.
     QPointer<QProcess> m_lookUp;

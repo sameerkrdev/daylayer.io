@@ -141,6 +141,7 @@ daylayer_add_test(test_pictures)
         ${PROJECT_SOURCE_DIR}/app/dictation/dictation.h
         ${PROJECT_SOURCE_DIR}/app/dictation/dictation_history.cpp
         ${PROJECT_SOURCE_DIR}/app/speech_models.cpp
-        ${PROJECT_SOURCE_DIR}/app/speech_models.h)
-    target_link_libraries(test_dictation PRIVATE Qt6::Network Qt6::Qml)
+        ${PROJECT_SOURCE_DIR}/app/speech_models.h
+        ${PROJECT_SOURCE_DIR}/platform/linux/portal.cpp)
+    target_link_libraries(test_dictation PRIVATE Qt6::DBus Qt6::Network Qt6::Qml)
 endif()

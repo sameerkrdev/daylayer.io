@@ -8,13 +8,18 @@
 
 #include <cstdint>
 
-// Dictation (AI-007, AI-026): what Whisper is asked, the models it needs, and tidying its answer.
+// Dictation (AI-007, AI-026): what a speech program is asked, the models it needs, and tidying its
+// answer. For another program, add it to SpeechProgram, its models to speechModels() and its
+// arguments to speechArguments().
 namespace daylayer::core {
 
 enum class SpeechProgram : std::uint8_t {
     WhisperCpp, // whisper-cli, of whisper.cpp
     Whisper,    // whisper, OpenAI's own in Python
+    TinyAsr,    // tinyasr, which runs Telegram's TinyASR models
 };
+// The name of its program.
+[[nodiscard]] QString speechProgramName(SpeechProgram program);
 
 // A model file, with where its makers publish it.
 struct SpeechModel {
@@ -22,13 +27,19 @@ struct SpeechModel {
     SpeechProgram program = SpeechProgram::WhisperCpp;
     QString file; // Its name on this computer.
     QString url;
-    qint64 size = 0;   // Bytes.
-    QByteArray sha256; // In hexadecimal digits.
+    qint64 size = 0;         // Bytes.
+    QByteArray sha256;       // In hexadecimal digits.
+    QStringList languages{}; // The only ones it knows, as speechLanguages(); empty for all.
 };
 [[nodiscard]] const QList<SpeechModel>& speechModels();
+// What TinyASR finds speech with; all its models need it.
+[[nodiscard]] const SpeechModel& speechFinder();
+// The language to ask a model for, when the user has chosen `wanted` or "auto".
+[[nodiscard]] QString speechLanguage(const SpeechModel& model, const QString& wanted);
 
 struct Transcription {
     QString model;    // The model file's path.
+    QString finder{}; // The path of speechFinder(), for tinyasr.
     QString sound;    // The WAV file's path.
     QString folder;   // Where `whisper` may write its answer.
     QString language; // "en", or "auto".
@@ -36,8 +47,8 @@ struct Transcription {
     // A quick look at up to 15 seconds, while the user still speaks; whisper-cli only.
     bool live = false;
 };
-// Arguments for the program. whisper-cli answers on its standard output; whisper writes a .txt file
-// with the sound file's name into `folder`.
+// Arguments for the program. whisper-cli and tinyasr answer on their standard output; whisper
+// writes a .txt file with the sound file's name into `folder`.
 [[nodiscard]] QStringList speechArguments(SpeechProgram program, const Transcription& what);
 // The languages to choose from, as Whisper's codes.
 [[nodiscard]] QStringList speechLanguages();

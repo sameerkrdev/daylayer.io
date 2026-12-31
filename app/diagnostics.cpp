@@ -93,9 +93,9 @@ void Diagnostics::refresh() {
 
     const QString programs = tr("Optional programs");
     for (const QString& program :
-         {u"tesseract"_s, u"zbarimg"_s, u"whisper-cli"_s, u"ffmpeg"_s, u"pw-record"_s, u"sqlite3"_s,
-          u"argos-translate"_s, u"gpg"_s, u"wpctl"_s, u"nmcli"_s, u"bluetoothctl"_s, u"docker"_s,
-          u"kubectl"_s, u"mongosh"_s, u"ollama"_s}) {
+         {u"tesseract"_s, u"zbarimg"_s, u"whisper-cli"_s, u"tinyasr"_s, u"ffmpeg"_s, u"pw-record"_s,
+          u"sqlite3"_s, u"argos-translate"_s, u"gpg"_s, u"wpctl"_s, u"nmcli"_s, u"bluetoothctl"_s,
+          u"docker"_s, u"kubectl"_s, u"mongosh"_s, u"ollama"_s}) {
         add(programs, program,
             QStandardPaths::findExecutable(program).isEmpty() ? tr("not installed") : tr("there"));
     }

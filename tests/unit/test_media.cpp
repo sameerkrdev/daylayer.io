@@ -30,6 +30,9 @@ private slots:
     void refusesOddLinks();
     void refusesWhatCannotWork();
     void listsDownloads();
+    void listsPlaylists();
+    void listsPictures();
+    void downloadsSeveral();
     void readsProgress();
     void everyToolRuns_data();
     void everyToolRuns();
@@ -202,7 +205,94 @@ void TestMedia::listsDownloads() {
     QCOMPARE(command.arguments.at(command.arguments.indexOf(u"--format"_s) + 1), u"299+140"_s);
 }
 
+void TestMedia::listsPlaylists() {
+    const DownloadInfo info = downloadInfo(R"({"_type": "playlist", "title": "Lessons",
+        "uploader": "Someone", "extractor_key": "YoutubeTab", "entries": [
+        {"_type": "url", "id": "a", "title": "One", "duration": 61, "thumbnails": [
+            {"url": "https://example.org/s.jpg"}, {"url": "https://example.org/l.jpg"}]},
+        {"_type": "url", "id": "b", "title": null},
+        {"_type": "playlist", "title": "Shorts", "webpage_url": "https://example.org/shorts"}]})");
+    QCOMPARE(info.title, u"Lessons"_s);
+    QCOMPARE(info.site, u"Youtube"_s);
+    QCOMPARE(info.items.size(), 3);
+    QCOMPARE(info.items.at(0).seconds, 61);
+    QCOMPARE(info.items.at(0).picture, QUrl(u"https://example.org/l.jpg"_s));
+    QCOMPARE(info.items.at(1).name, u"b"_s); // Private: the site tells no title.
+    QVERIFY(info.items.at(1).list.isEmpty());
+    QCOMPARE(info.items.at(2).list, QUrl(u"https://example.org/shorts"_s));
+    QVERIFY(info.videos.isEmpty());
+
+    // A post with one video is that video.
+    const DownloadInfo post = downloadInfo(R"({"_type": "playlist", "title": "Post", "entries": [
+        {"title": "Clip", "formats": [{"format_id": "1", "ext": "mp4", "vcodec": "avc1",
+         "acodec": "mp4a", "height": 720}]}]})");
+    QVERIFY(post.items.isEmpty());
+    QCOMPARE(post.videos.size(), 1);
+}
+
+void TestMedia::listsPictures() {
+    const DownloadInfo info = galleryInfo(R"([[2, {"category": "site", "title": "A post"}],
+        [3, "https://example.org/a.jpg", {"extension": "jpg", "filename": "a", "width": 1920,
+         "height": 1080}],
+        [3, "https://example.org/b.mp4", {"extension": "mp4"}],
+        [6, "https://example.org/other", {}],
+        [6, "file:///etc/passwd", {}]])");
+    QCOMPARE(info.title, u"A post"_s);
+    QCOMPARE(info.items.size(), 3);
+    QCOMPARE(info.items.at(0).kind, u"JPG · 1920 × 1080"_s);
+    QCOMPARE(info.items.at(0).picture, QUrl(u"https://example.org/a.jpg"_s));
+    QCOMPARE(info.items.at(1).name, u"2"_s);
+    QVERIFY(info.items.at(1).picture.isEmpty()); // A video, which is no picture to show.
+    QCOMPARE(info.items.at(2).list, QUrl(u"https://example.org/other"_s));
+    // Several posts: no name of one of them for all.
+    QVERIFY(galleryInfo(R"([[2, {"title": "A"}], [2, {"title": "B"}]])").title.isEmpty());
+    QVERIFY(galleryInfo(R"([[-1, {"error": "HttpError"}]])").items.isEmpty());
+    QVERIFY(galleryInfo("").items.isEmpty());
+}
+
+void TestMedia::downloadsSeveral() {
+    QCOMPARE(itemRanges({7, 1, 3, 2}), u"1-3,7"_s);
+    QCOMPARE(itemRanges({5}), u"5"_s);
+    QVERIFY(isItemRanges(u"1-3,7"_s));
+    for (const QString& odd : {u""_s, u"1-"_s, u"-1"_s, u"1,--exec=x"_s, u"1\n"_s}) {
+        QVERIFY2(!isItemRanges(odd), qPrintable(odd));
+    }
+
+    QVariantMap options{{u"link"_s, u"https://example.org/list"_s},
+                        {u"items"_s, u"1-3"_s},
+                        {u"browser"_s, u"firefox"_s}};
+    const auto made = [&options] {
+        return mediaCommand(u"download"_s, {}, options, u"/tmp/100% mine/"_s);
+    };
+    const MediaCommand list = made();
+    QCOMPARE(list.program, u"yt-dlp"_s);
+    QVERIFY(list.arguments.contains(u"--yes-playlist"_s));
+    QVERIFY(list.arguments.contains(u"--ignore-config"_s));
+    QCOMPARE(list.arguments.at(list.arguments.indexOf(u"--playlist-items"_s) + 1), u"1-3"_s);
+    QCOMPARE(list.arguments.at(list.arguments.indexOf(u"--cookies-from-browser"_s) + 1),
+             u"firefox"_s);
+    QVERIFY(list.arguments.at(list.arguments.indexOf(u"--output"_s) + 1)
+                .startsWith(u"/tmp/100%% mine/%(playlist_index)"));
+
+    options[u"browser"_s] = u"firefox:/etc"_s;
+    options[u"gallery"_s] = true;
+    const MediaCommand pictures = made();
+    QCOMPARE(pictures.program, u"gallery-dl"_s);
+    QVERIFY(pictures.arguments.contains(u"--config-ignore"_s));
+    QVERIFY(!pictures.arguments.contains(u"--cookies-from-browser"_s)); // Not a known browser.
+    QCOMPARE(pictures.arguments.at(pictures.arguments.indexOf(u"--directory"_s) + 1),
+             u"/tmp/100% mine/"_s);
+
+    options[u"links"_s] = QStringList{u"https://example.org/a"_s, u"--exec=x"_s};
+    QCOMPARE(made().problem, u"link"_s);
+    options[u"links"_s] = QStringList{};
+    options[u"items"_s] = u"1 --exec=x"_s;
+    QCOMPARE(made().problem, u"link"_s);
+}
+
 void TestMedia::readsProgress() {
+    QCOMPARE(downloadPlace("[download] Downloading item 3 of 12\n"), std::pair(3, 12));
+    QCOMPARE(downloadPlace("[download]  42.0% of 10.00MiB").second, 0);
     QCOMPARE(progressSeconds("out_time_us=1500000\n"), 1.5);
     QVERIFY(progressSeconds("out_time_us=N/A") < 0);
     QVERIFY(progressSeconds("frame=3") < 0);

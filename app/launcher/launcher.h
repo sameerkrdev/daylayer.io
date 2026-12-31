@@ -120,6 +120,9 @@ public:
     // A page with what was read in a picture; the palette is open.
     void showReading(const QString& title, const Reading& reading);
 
+    // Tells UseIn which of the palette's features take a file or a text from the other tools.
+    void offerPlaces();
+
     // What can take any typed text, in its order, for the settings: [{key, title, icon, offered}].
     [[nodiscard]] Q_INVOKABLE QVariantList fallbackUses();
     Q_INVOKABLE void offerUse(const QString& key, bool offer);
@@ -360,6 +363,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void indexPictures();
     [[nodiscard]] static QList<PaletteItem> missingProgramRows(const QStringList& programs);
     [[nodiscard]] QString readInPalette(const QString& path);
+    void useInPalette(const PalettePage& page);
     [[nodiscard]] PaletteAction readAction(const QString& path);
     void showPill();
     void stopListening();

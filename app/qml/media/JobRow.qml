@@ -157,7 +157,7 @@ Item {
             width: Tokens.toolWidthSmall
             compact: true
             path: row.done ? row.job.path : ""
-            kind: row.kind
+            kind: row.job.folder ? "folder" : row.kind
             without: row.without
         }
     }

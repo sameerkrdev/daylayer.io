@@ -128,8 +128,7 @@ PaletteItem command(const QString& id, const QString& title, const QString& icon
 }
 
 // The tools pass files to each other.
-void connectMedia(daylayer::app::Media& media, Studio& studio,
-                  const daylayer::app::Launcher& launcher) {
+void connectMedia(daylayer::app::Media& media, Studio& studio, daylayer::app::Launcher& launcher) {
     namespace preferences = daylayer::app::preferences;
     using daylayer::app::UseIn;
     QObject::connect(media.editor(), &daylayer::app::VideoEditor::pictureTaken, &studio,
@@ -160,13 +159,14 @@ void connectMedia(daylayer::app::Media& media, Studio& studio,
                 .on = [] { return preferences::screenshotEnabled(); },
                 .run = [&studio](const QString& path) { studio.openPath(path); }});
     places.add({.id = QStringLiteral("file-tools"),
-                .kinds = {video, sound, image, QStringLiteral("pdf")},
+                .kinds = {video, sound, image, QStringLiteral("pdf"), QStringLiteral("folder")},
                 .icon = QStringLiteral("layers"),
                 .tint = QStringLiteral("#30B158"),
                 .name = UseIn::tr("File tools"),
                 .detail = UseIn::tr("Shrink, convert and more"),
                 .on = mediaOn,
                 .run = [&media](const QString& path) { media.toTools(path); }});
+    launcher.offerPlaces();
 }
 
 // What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
@@ -229,7 +229,8 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           open(QStringLiteral("editor")));
         result << command(QStringLiteral("media.download"), QStringLiteral("Video downloader"),
                           QStringLiteral("download"),
-                          {QStringLiteral("download a video youtube link mp3 save yt-dlp")},
+                          {QStringLiteral("download a video youtube link mp3 save yt-dlp playlist "
+                                          "channel post story pictures gallery instagram")},
                           open(QStringLiteral("download")));
     }
     const auto add = [&](const QString& page, const QString& title, const QString& icon,

@@ -10,7 +10,7 @@ Press **Ctrl+Alt+M** and speak. Press it again, and the text appears in the app 
 ## Set it up
 
 1. Open **Settings**, choose **Dictation** and turn it on.
-2. Install Whisper, which writes down what you say. If it is missing, the page shows the command to copy. Daylayer never installs anything itself.
+2. Install Whisper (or `tinyasr`, for the TinyASR models), which writes down what you say. If it is missing, the page shows the command to copy. Daylayer never installs anything itself.
 3. Under **Speech model**, press **Download** next to one. The button shows the size.
 4. To have the text typed into your apps, turn on the [GNOME extension](../get-started/gnome-extension.md). Without it the text comes up in the palette, and **Enter** copies it.
 
@@ -19,7 +19,12 @@ Press **Ctrl+Alt+M** and speak. Press it again, and the text appears in the app 
 | tiny | Slow computers; the most mistakes |
 | base | Clear speech; a good start |
 | small | Fewer mistakes, slower |
-| turbo | The fewest mistakes; needs a fast computer |
+| medium | Better still, and slow without a fast computer |
+| turbo | Nearly the best, and faster than the other large ones |
+| large | The fewest mistakes, and the slowest |
+| TinyASR | Small and quick, by Telegram. One model for each few languages; it does not use your own words |
+
+You can change the model at any time. **Show all models** also has **Your own Whisper model**, for any other model file made for whisper.cpp. The TinyASR models were not tested with the real `tinyasr` program yet.
 
 ## While you speak
 
@@ -36,7 +41,7 @@ Stay in the app until the text is there. If you switch to another one, the text 
 | **Your own words** | Names and terms, spelled your way |
 | **Tidy it up** | Leaves out "um" and "uh", and puts spaces and capitals right. With **Any** as the language "um" stays, because it is a word in German |
 | **Music and videos** | While it listens they pause, get quieter, or go on |
-| **Show the words while you speak** | In the text box, or in the pill. Needs `whisper-cli`, and uses more of the processor and battery. Larger models are further behind |
+| **Show the words while you speak** | In the text box, or in the pill. Needs `whisper-cli` or `tinyasr`, and uses more of the processor and battery. Larger models are further behind |
 | **Sounds** | A soft one when it begins to listen, and one when it stops. Off at first |
 | **Keep a history** | The last 200 texts, under **Past dictations**, by day and with a preview, where **Enter** types one again; and how many words a minute you speak. Off at first |
 

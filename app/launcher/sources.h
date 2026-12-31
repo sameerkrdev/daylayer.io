@@ -35,6 +35,9 @@ inline PaletteItem item(const QString& id, const QString& title, const QString& 
 
 // Puts the text on the clipboard and closes the palette.
 [[nodiscard]] PaletteAction copyAction(const QString& title, const QString& text);
+// "Use in…", with the tools that take a file of this kind, or a "text"; `what` is its path or the
+// text. Adds nothing when there are none.
+void addUseIn(QList<PaletteAction>& actions, const QString& kind, const QString& what);
 
 struct InstalledEntry {
     QString id; // The .desktop file's name.

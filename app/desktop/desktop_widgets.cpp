@@ -435,6 +435,19 @@ QString DesktopWidgets::add(const QString& kind) {
     return id.isEmpty() ? tr("The list of your widgets could not be saved.") : QString();
 }
 
+QString DesktopWidgets::addNote(const QString& text) {
+    if (const QString problem = add(u"note"_s); !problem.isEmpty()) {
+        return problem;
+    }
+    const core::DesktopWidget note = m_store.widgets().constLast();
+    saveNote(note, text, {});
+    if (const auto saved = m_store.find(note.id)) {
+        settleNote(*saved);
+    }
+    push();
+    return show(u"note"_s);
+}
+
 QString DesktopWidgets::remove(const QString& id) {
     const auto widget = m_store.find(id);
     const bool removed = m_store.remove(id);

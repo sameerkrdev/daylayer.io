@@ -2,6 +2,7 @@
 #include "media/media_jobs.h"
 
 #include <QCoreApplication>
+#include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
@@ -23,6 +24,22 @@ QString sizeText(qint64 bytes) {
                ? QString()
                : QLocale().formattedDataSize(bytes, bytes < kSmall || bytes >= kLarge ? 1 : 0,
                                              QLocale::DataSizeSIFormat);
+}
+
+QStringList filesIn(const QString& folder) {
+    QStringList files;
+    if (folder.isEmpty()) {
+        return files;
+    }
+    QDirIterator each(folder, QDir::Files, QDirIterator::Subdirectories);
+    while (each.hasNext()) {
+        const QString file = each.next();
+        if (!file.endsWith(u".part") && !file.endsWith(u".ytdl") && !file.endsWith(u".temp")) {
+            files << file;
+        }
+    }
+    files.sort();
+    return files;
 }
 
 MediaJobs::~MediaJobs() {
@@ -92,6 +109,7 @@ void MediaJobs::start(Entry& entry) {
     }
     entry.made = !entry.job.target.isEmpty();
     entry.runs.start();
+    entry.files = filesIn(entry.job.target).size();
     if (entry.job.work) {
         QThreadPool::globalInstance()->start([guard = QPointer(this), id, work = entry.job.work] {
             const QString problem = work();
@@ -178,7 +196,19 @@ void MediaJobs::read(int id, const QByteArray& line) {
         entry->made = false; // It may have been there from an earlier download.
         return;
     }
+    if (const auto place = core::downloadPlace(line); place.second > 0) {
+        entry->place = place;
+        return;
+    }
     double part = core::downloadPart(line);
+    if (part >= 0 && entry->place.second > 0) {
+        // The picture and the sound of a video come one after the other, each from 0.
+        part = std::max(entry->part, (entry->place.first - 1 + part) / entry->place.second);
+    }
+    if (entry->job.command.program == u"gallery-dl" && entry->job.command.count > 0) {
+        part =
+            static_cast<double>(++entry->place.first) / entry->job.command.count; // A file a line.
+    }
     if (part < 0 && entry->job.command.seconds > 0) {
         part = core::progressSeconds(line) / entry->job.command.seconds;
     }
@@ -196,18 +226,22 @@ void MediaJobs::finish(int id, bool ok, const QString& note) {
     const bool stopped = entry->state == u"stopped";
     // FFmpeg can say that all is well and have written nothing.
     const QFileInfo made(entry->job.target);
+    const bool some = made.isDir() && filesIn(entry->job.target).size() > entry->files;
     const bool there = made.isDir() || (made.isFile() && made.size() > 0);
     if (!stopped) {
         entry->state = ok && there ? u"done"_s : u"failed"_s;
         if (entry->state == u"failed") {
             entry->note = note.isEmpty() ? tr("Nothing was made.") : note;
+            if (some) {
+                entry->note = tr("Not everything was saved. %1").arg(entry->note);
+            }
         }
     }
     if (entry->state != u"done" && entry->made && made.isFile()) {
         QFile::remove(entry->job.target);
     }
     entry->job.keeps.reset();
-    const auto done = entry->state == u"done" ? entry->job.done : nullptr;
+    const auto done = entry->state == u"done" || some ? entry->job.done : nullptr;
     const QString path = entry->job.target;
     next();
     if (done) {
@@ -231,7 +265,8 @@ void MediaJobs::stop(int id) {
 }
 
 void MediaJobs::forget(int id) {
-    m_entries.removeIf([id](const Entry& entry) { return entry.id == id; });
+    m_entries.removeIf(
+        [id](const Entry& entry) { return entry.id == id && entry.state == u"done"; });
     emit changed();
 }
 

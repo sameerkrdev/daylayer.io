@@ -23,6 +23,18 @@ Now try this:
 
 Notes, Video Editor, Image Editor, Video Downloader, File Tools, AI Chat and System Monitor are in your app list, each with its own icon. Open them there like any other app. If the feature is off, you get the page where you turn it on.
 
+**Use in…** takes what is open in one tool to the next, without saving and searching for it. For a picture that is the image editor, the video editor, File Tools, the AI chat, a new note, your wallpaper, or its text. For a text it is a note, the translator, the AI chat, a sticky note or a reminder. In the palette, it is in the actions (**Ctrl+K**) of files, screenshots, copied things, notes and dictations.
+
+## Save videos, playlists and posts
+
+Open **Video Downloader** and paste an address: a video, a playlist, a channel, a post, a story or a gallery.
+
+- One video shows its qualities, its sound and its picture. If the address names a playlist too, press **The whole playlist**.
+- Several things show as a list. Untick what you do not want, choose a quality, and press **Download**. They go into a folder in Downloads. The same address later only fetches what is new.
+- For stories, and for what only you can see, choose the browser in which you are signed in. Daylayer does not read your sign-in; the download programs do, on this computer. A website may limit accounts that download a lot.
+
+Videos need `yt-dlp` and `ffmpeg`; pictures, posts and stories also need `gallery-dl`. The page of the feature in the settings has the commands to install them. You are responsible for what you save.
+
 ## Extensions
 
 At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers, emoji, timers and snippets.

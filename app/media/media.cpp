@@ -2,11 +2,11 @@
 #include "media/media.h"
 
 #include "app_identity.h"
-#include "core/media/downloads.h"
 #include "core/web/site_rules.h"
 #include "launcher/launch.h"
 #include "media/pictures.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
 #include "program_job.h"
 
 #include <QBuffer>
@@ -29,6 +29,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QUrlQuery>
 #include <QVersionNumber>
 
 #include <algorithm>
@@ -67,6 +68,24 @@ bool suits(const core::MediaTool& tool, const QString& path) {
     const QString kind = Media::kindOf(path);
     return kind == tool.takes || (tool.takes == u"sound" && kind == u"video") ||
            (tool.takes == u"image" && path.endsWith(u".gif", Qt::CaseInsensitive));
+}
+
+// What a website calls something, as the name of a file or folder.
+QString fileName(QString title) {
+    constexpr qsizetype kMost = 80; // A name may have 255 bytes, and a letter up to 3.
+    static const QRegularExpression odd(u"[/\\\\\\x00-\\x1f]"_s);
+    title = title.simplified().left(kMost).replace(odd, u"_"_s).trimmed();
+    while (title.startsWith(u'.')) { // Neither hidden nor "..".
+        title.removeFirst();
+    }
+    return title;
+}
+
+// What a program complained about last, without its colours.
+QString lastLine(const QByteArray& error) {
+    constexpr qsizetype kMost = 400;
+    static const QRegularExpression colours(u"\\x1b\\[[0-9;]*m"_s);
+    return QString::fromUtf8(error).remove(colours).trimmed().section(u'\n', -1).left(kMost);
 }
 
 QString savedFile() {
@@ -272,7 +291,15 @@ void Media::addFiles(const QList<QUrl>& urls) {
     }
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): a folder adds its files, which are never folders.
 void Media::add(const QString& path) {
+    if (QFileInfo(path).isDir()) { // Such as a playlist that was saved.
+        constexpr int kMost = 100;
+        for (const QString& file : filesIn(path).mid(0, kMost)) {
+            add(file);
+        }
+        return;
+    }
     const QString kind = kindOf(path);
     if (kind.isEmpty() ||
         std::ranges::find(m_files, path, &core::MediaFile::path) != m_files.end()) {
@@ -456,78 +483,185 @@ QString Media::runtime() const {
     return {};
 }
 
-void Media::lookUp(const QString& link) {
+void Media::lookUp(const QString& link, const QString& how) {
     if (m_lookUp != nullptr) { // The answer to an earlier one is not wanted any more.
         m_lookUp->disconnect(this);
         delete m_lookUp;
     }
     m_found.clear();
     m_foundPicture = {};
+    m_items.clear();
+    m_itemPictures.clear();
     const QUrl url = core::downloadLink(link);
     if (url.isEmpty()) {
         m_found = {{u"problem"_s, problemText(u"link"_s)}};
         emit foundChanged();
         return;
     }
+    if (how == u"pictures") {
+        lookUpPictures(url, {});
+        return;
+    }
+    const core::DownloadPage page{.link = url,
+                                  .runtime = runtime(),
+                                  .browser = preferences::downloadBrowser(),
+                                  .list = how == u"list"};
     m_lookUp = runProgram(
-        {.command = QStringList{u"yt-dlp"_s} + core::downloadInfoArguments(url, runtime()),
-         .input = {}},
-        this, [this, link = url.toString(QUrl::FullyEncoded)](const ProgramResult& result) {
+        {.command = QStringList{u"yt-dlp"_s} + core::downloadInfoArguments(page), .input = {}},
+        this, [this, url, how](const ProgramResult& result) {
             m_lookUp = nullptr;
             // One from before the end of 2025.
             if (!m_oldDownloader && result.error.contains("no such option")) {
                 m_oldDownloader = true;
-                lookUp(link);
+                lookUp(url.toString(QUrl::FullyEncoded), how);
                 return;
             }
-            const core::DownloadInfo info = core::downloadInfo(result.output);
-            if (info.videos.isEmpty() && info.silent.isEmpty() && info.sounds.isEmpty()) {
-                const QString why =
-                    QString::fromUtf8(result.error).trimmed().section(u'\n', -1).left(400);
-                m_found = {
-                    {u"problem"_s, why.isEmpty() ? tr("Found nothing to download there.") : why}};
-                emit foundChanged();
-                return;
+            if (!showFound(url, core::downloadInfo(result.output), false)) {
+                lookUpPictures(url, lastLine(result.error));
             }
-            const auto list = [](const QList<core::DownloadChoice>& choices) {
-                QVariantList rows;
-                for (const core::DownloadChoice& choice : choices) {
-                    rows << QVariantMap{{u"name"_s, choice.name},
-                                        {u"kind"_s, choice.kind},
-                                        {u"size"_s, sizeText(choice.bytes)},
-                                        {u"format"_s, choice.format},
-                                        {u"url"_s, choice.picture.toString()}};
-                }
-                return rows;
-            };
-            m_found = {{u"link"_s, link},
-                       {u"title"_s, info.title},
-                       {u"who"_s, info.who},
-                       {u"site"_s, info.site},
-                       {u"seconds"_s, info.seconds},
-                       {u"height"_s, info.height},
-                       {u"picture"_s, QString()},
-                       {u"subtitles"_s, info.subtitles},
-                       {u"videos"_s, list(info.videos)},
-                       {u"silent"_s, list(info.silent)},
-                       {u"sounds"_s, list(info.sounds)},
-                       {u"pictures"_s, list(info.pictures)}};
-            emit foundChanged();
-            fetchPicture(info.picture, [this, link](const QByteArray& bytes) {
-                if (m_found.value(u"link"_s) != link) {
-                    return;
-                }
-                const QImage image = QImage::fromData(bytes);
-                if (image.isNull()) {
-                    return;
-                }
-                constexpr int kWidth = 480;
-                m_foundPicture = image.scaledToWidth(kWidth, Qt::SmoothTransformation);
-                m_found[u"picture"_s] = dataAddress(m_foundPicture, "PNG", u"png"_s);
-                emit foundChanged();
-            });
         });
     emit foundChanged();
+}
+
+void Media::lookUpPictures(const QUrl& url, const QString& why) {
+    if (QStandardPaths::findExecutable(u"gallery-dl"_s).isEmpty()) {
+        m_found = {{u"problem"_s,
+                    QString(why + u'\n' +
+                            tr("Posts with pictures, stories and galleries need gallery-dl, which "
+                               "is not installed. Settings has the command for it."))
+                        .trimmed()}};
+        emit foundChanged();
+        return;
+    }
+    const core::DownloadPage page{
+        .link = url, .runtime = {}, .browser = preferences::downloadBrowser()};
+    m_lookUp = runProgram(
+        {.command = QStringList{u"gallery-dl"_s} + core::galleryInfoArguments(page),
+         .input = {},
+         .limit = std::chrono::minutes(3)},
+        this, [this, url, why](const ProgramResult& result) {
+            m_lookUp = nullptr;
+            if (showFound(url, core::galleryInfo(result.output), true)) {
+                return;
+            }
+            const QString other = lastLine(result.error);
+            QStringList says{why, other};
+            says.removeAll(QString());
+            m_found = {{u"problem"_s, says.isEmpty() ? tr("Found nothing to download there.")
+                                                     : says.join(u'\n')}};
+            emit foundChanged();
+        });
+    emit foundChanged();
+}
+
+bool Media::showFound(const QUrl& url, const core::DownloadInfo& info, bool gallery) {
+    if (info.videos.isEmpty() && info.silent.isEmpty() && info.sounds.isEmpty() &&
+        info.items.isEmpty()) {
+        return false;
+    }
+    const auto list = [](const QList<core::DownloadChoice>& choices) {
+        QVariantList rows;
+        for (const core::DownloadChoice& choice : choices) {
+            rows << QVariantMap{{u"name"_s, choice.name},
+                                {u"kind"_s, choice.kind},
+                                {u"size"_s, sizeText(choice.bytes)},
+                                {u"format"_s, choice.format},
+                                {u"url"_s, choice.picture.toString()}};
+        }
+        return rows;
+    };
+    QVariantList items;
+    for (const core::DownloadItem& item : info.items) {
+        items << QVariantMap{{u"name"_s, item.name},
+                             {u"kind"_s, item.kind},
+                             {u"seconds"_s, item.seconds},
+                             {u"list"_s, item.list.toString(QUrl::FullyEncoded)}};
+    }
+    m_items = info.items;
+    const QString link = url.toString(QUrl::FullyEncoded);
+    m_found = {{u"link"_s, link},
+               {u"title"_s, info.title.isEmpty() ? url.host() : info.title},
+               {u"who"_s, info.who},
+               {u"site"_s, info.site},
+               {u"seconds"_s, info.seconds},
+               {u"height"_s, info.height},
+               {u"picture"_s, QString()},
+               {u"subtitles"_s, info.subtitles},
+               {u"videos"_s, list(info.videos)},
+               {u"silent"_s, list(info.silent)},
+               {u"sounds"_s, list(info.sounds)},
+               {u"pictures"_s, list(info.pictures)},
+               {u"items"_s, items},
+               {u"gallery"_s, gallery},
+               {u"more"_s, items.size() >= (gallery ? core::kMostPictures : core::kMostItems)},
+               {u"inList"_s, items.isEmpty() && QUrlQuery(url).hasQueryItem(u"list"_s)}};
+    emit foundChanged();
+    fetchPicture(info.picture, [this, link](const QByteArray& bytes) {
+        if (m_found.value(u"link"_s) != link) {
+            return;
+        }
+        const QImage image = QImage::fromData(bytes);
+        if (image.isNull()) {
+            return;
+        }
+        constexpr int kWidth = 480;
+        m_foundPicture = image.scaledToWidth(kWidth, Qt::SmoothTransformation);
+        m_found[u"picture"_s] = dataAddress(m_foundPicture, "PNG", u"png"_s);
+        emit foundChanged();
+    });
+    return true;
+}
+
+QString Media::itemPicture(int index) {
+    if (index < 0 || index >= m_items.size() || m_itemPictures.contains(index)) {
+        return m_itemPictures.value(index);
+    }
+    m_itemPictures.insert(index, {});
+    const QUrl url = m_items.at(index).picture;
+    fetchPicture(url, [this, index, url](const QByteArray& bytes) {
+        const QImage image = QImage::fromData(bytes);
+        if (image.isNull() || index >= m_items.size() || m_items.at(index).picture != url) {
+            return;
+        }
+        constexpr QSize kSmall(192, 120);
+        m_itemPictures[index] = dataAddress(
+            image.scaled(kSmall, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation), "JPEG",
+            u"jpeg"_s);
+        emit itemPictureReady(index, m_itemPictures.value(index));
+    });
+    return {};
+}
+
+QVariantList Media::browsers() {
+    struct Browser {
+        QString id;
+        QString name;
+        QStringList folders;
+    };
+    static const QList<Browser> known{
+        {.id = u"firefox"_s,
+         .name = u"Firefox"_s,
+         .folders = {u".mozilla/firefox"_s, u".config/mozilla/firefox"_s,
+                     u"snap/firefox/common/.mozilla/firefox"_s}},
+        {.id = u"chrome"_s, .name = u"Google Chrome"_s, .folders = {u".config/google-chrome"_s}},
+        {.id = u"chromium"_s,
+         .name = u"Chromium"_s,
+         .folders = {u".config/chromium"_s, u"snap/chromium/common/chromium"_s}},
+        {.id = u"brave"_s,
+         .name = u"Brave"_s,
+         .folders = {u".config/BraveSoftware/Brave-Browser"_s}},
+        {.id = u"edge"_s, .name = u"Microsoft Edge"_s, .folders = {u".config/microsoft-edge"_s}},
+        {.id = u"vivaldi"_s, .name = u"Vivaldi"_s, .folders = {u".config/vivaldi"_s}},
+        {.id = u"opera"_s, .name = u"Opera"_s, .folders = {u".config/opera"_s}}};
+    QVariantList result;
+    const QDir home = QDir::home();
+    for (const Browser& browser : known) {
+        if (std::ranges::any_of(browser.folders,
+                                [&home](const QString& folder) { return home.exists(folder); })) {
+            result << QVariantMap{{u"value"_s, browser.id}, {u"label"_s, browser.name}};
+        }
+    }
+    return result;
 }
 
 void Media::fetchPicture(const QUrl& url, const std::function<void(const QByteArray&)>& done) {
@@ -563,7 +697,8 @@ QString Media::download(const QString& format, bool subtitles, const QString& na
     }
     QVariantMap options{{u"link"_s, m_found.value(u"link"_s)},
                         {u"subtitles"_s, subtitles},
-                        {u"runtime"_s, runtime()}};
+                        {u"runtime"_s, runtime()},
+                        {u"browser"_s, preferences::downloadBrowser()}};
     options.insert(format == u"sound" ? u"what"_s : u"format"_s, format);
     const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
     QDir().mkpath(folder);
@@ -577,6 +712,65 @@ QString Media::download(const QString& format, bool subtitles, const QString& na
         job.title = QUrl(m_found.value(u"link"_s).toString()).host();
     }
     addDownload(job, name);
+    return {};
+}
+
+QString Media::downloadItems(const QList<int>& chosen, const QString& what) {
+    if (const QString programs = downloaderMissing(); !programs.isEmpty()) {
+        return tr("Install %1 first.").arg(programs);
+    }
+    // Lists inside the list are asked for by their own address, all others by their place.
+    QList<int> places;
+    QStringList links;
+    int place = 0;
+    for (int i = 0; i < m_items.size(); ++i) {
+        const QUrl& list = m_items.at(i).list;
+        place += list.isEmpty() ? 1 : 0;
+        if (chosen.contains(i) && list.isEmpty()) {
+            places << place;
+        } else if (chosen.contains(i)) {
+            links << list.toString(QUrl::FullyEncoded);
+        }
+    }
+    const bool gallery = m_found.value(u"gallery"_s).toBool();
+    const QString page = m_found.value(u"link"_s).toString();
+    QVariantMap options{{u"link"_s, page},
+                        {u"what"_s, what},
+                        {u"gallery"_s, gallery},
+                        {u"runtime"_s, runtime()},
+                        {u"browser"_s, preferences::downloadBrowser()}};
+    QList<QVariantMap> parts;
+    if (chosen.size() == m_items.size() && m_found.value(u"more"_s).toBool()) {
+        options.insert(u"links"_s, QStringList{page}); // Also those that are not listed.
+        parts << options;
+    } else {
+        if (!places.isEmpty()) {
+            options.insert(u"items"_s, core::itemRanges(places));
+            options.insert(u"count"_s, places.size());
+            parts << options;
+        }
+        if (!links.isEmpty()) {
+            options.remove(u"items"_s);
+            options.remove(u"count"_s);
+            options.insert(u"links"_s, links);
+            parts << options;
+        }
+    }
+    const QString title = m_found.value(u"title"_s).toString();
+    // The same folder the next time: what is there already is not fetched again.
+    const QString name = fileName(title);
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation) +
+                           u'/' + (name.isEmpty() ? QUrl(page).host() : name);
+    for (const QVariantMap& part : std::as_const(parts)) {
+        MediaJobs::Job job;
+        job.command = core::mediaCommand(u"download"_s, {}, part, folder + u'/');
+        if (!job.command.problem.isEmpty()) {
+            return problemText(job.command.problem);
+        }
+        job.title = title;
+        job.target = folder;
+        addDownload(job, {});
+    }
     return {};
 }
 
@@ -629,8 +823,15 @@ QVariantList Media::saved() const {
     for (const QVariant& entry : m_saved) {
         QVariantMap map = entry.toMap();
         const QFileInfo file(map.value(u"path"_s).toString());
-        if (file.isFile()) {
-            QStringList details{map.value(u"name"_s).toString(), sizeText(file.size())};
+        if (file.exists()) {
+            QStringList details{map.value(u"name"_s).toString()};
+            if (file.isDir()) {
+                details << tr("%n file(s)", nullptr,
+                              static_cast<int>(filesIn(file.filePath()).size()));
+                map.insert(u"folder"_s, true);
+            } else {
+                details << sizeText(file.size());
+            }
             details.removeAll(QString());
             map.insert(u"details"_s, details.join(u", "_s));
             result << map;
@@ -669,12 +870,7 @@ void Media::savePictureFrom(const QString& url) {
         buffer.setData(bytes);
         buffer.open(QIODevice::ReadOnly);
         const QByteArray type = QImageReader::imageFormat(&buffer);
-        QString name = m_found.value(u"title"_s).toString().left(100);
-        static const QRegularExpression odd(u"[/\\\\\\x00-\\x1f]"_s);
-        name = name.replace(odd, u"_"_s).trimmed();
-        while (name.startsWith(u'.')) { // Neither hidden nor "..".
-            name.removeFirst();
-        }
+        const QString name = fileName(m_found.value(u"title"_s).toString());
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         QDir().mkpath(folder);
         const QString target =

@@ -33,7 +33,8 @@ public:
     ~Dictation() override;
     Q_DISABLE_COPY_MOVE(Dictation)
 
-    // What keeps it from working: "pw-record", "whisper-cli" or "model"; empty when nothing does.
+    // What keeps it from working: "pw-record", "whisper-cli", "tinyasr" or "model"; empty when
+    // nothing does.
     [[nodiscard]] static QString missing();
     void setRewriter(const Rewriter& rewriter) { m_rewriter = rewriter; }
 

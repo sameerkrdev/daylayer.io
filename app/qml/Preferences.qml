@@ -210,7 +210,7 @@ Settings {
     property bool readerIndex: false // Find screenshots and copied pictures by their text.
 
     // Dictation (settings/DictationSettings.qml).
-    property string dictationModel: "base" // An id of SpeechModels.
+    property string dictationModel: "base" // An id of SpeechModels, or the path of a file for whisper-cli.
     property string dictationLanguage: "auto" // A code of LocalTools.speechLanguages.
     property string dictationMicrophone: "" // The only one, from before there was a list.
     property string dictationMicrophones: "" // Device names in order, one per line.
@@ -398,6 +398,7 @@ Settings {
     property int studioShadow: 40
     property string studioRatio: "auto"
     property string studioFormat: "png"
+    property string downloadBrowser: "" // Whose sign-in the downloader uses; empty for none.
     property string videoQuality: "middle" // Of an export: small, middle or good.
     property string videoFormat: "mp4" // mp4, hevc, av1, webm, mov, gif or mp3.
     property int videoHeight: 0 // Of its shorter side; 0 for that of the project.

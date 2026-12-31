@@ -14,8 +14,23 @@ Column {
             tiny: qsTr("Fastest, with the most mistakes"),
             base: qsTr("Fast, good for clear speech"),
             small: qsTr("Slower, clearly better"),
-            turbo: qsTr("The best here; needs a fast computer")
+            medium: qsTr("Better still, and slow without a fast computer"),
+            turbo: qsTr("Nearly the best, and faster than the other large ones"),
+            large: qsTr("The fewest mistakes, and the slowest")
         })
+    // The user's own model file for whisper-cli.
+    readonly property string ownModel: Preferences.dictationModel.startsWith("/") ? Preferences.dictationModel : ""
+
+    function modelTitle(model: var): string {
+        if (model.program !== "tinyasr")
+            return "Whisper " + model.id + "  ·  " + model.size;
+        const names = model.languages.map(code => LocalTools.speechLanguages.find(language => language.value === code)?.label ?? code);
+        return qsTr("TinyASR %1").arg(names.join(", ")) + "  ·  " + model.size;
+    }
+    // TinyASR has a model for each few languages: only those for the chosen one.
+    function modelFits(model: var): bool {
+        return model.languages.length === 0 || model.there || Preferences.dictationLanguage === "auto" || model.languages.includes(Preferences.dictationLanguage);
+    }
 
     // In the order in which they are looked for.
     readonly property var microphones: (Preferences.dictationMicrophones || Preferences.dictationMicrophone).split("\n").filter(name => name !== "")
@@ -75,12 +90,19 @@ Column {
     spacing: Tokens.padMedium
     Component.onCompleted: RecordingDevices.refresh()
 
+    Connections {
+        target: SpeechModels
+        function onFileChosen(path: string): void {
+            Preferences.dictationModel = path;
+        }
+    }
+
     // Until the first model is there.
     Card {
         id: steps
 
-        readonly property var chosen: SpeechModels.models.find(model => model.id === "base") ?? null
-        readonly property bool ready: SpeechModels.models.some(model => model.there)
+        readonly property var chosen: SpeechModels.models.find(model => model.id === "base") ?? null // Whisper's; it knows all languages.
+        readonly property bool ready: SpeechModels.models.some(model => model.there) || page.ownModel !== ""
 
         visible: !ready || SpeechModels.program === ""
         width: parent.width
@@ -125,6 +147,13 @@ Column {
         visible: missing && SpeechModels.program === ""
         program: "whisper-cli"
         purpose: qsTr("It writes down what you say, on this computer.")
+        onMissingChanged: SpeechModels.refresh()
+    }
+    MissingProgram {
+        width: parent.width
+        visible: missing && Preferences.dictationModel.startsWith("tinyasr-")
+        program: "tinyasr"
+        purpose: qsTr("It runs the TinyASR model that you chose. It is made by others than Telegram, and needs Python 3.12.")
         onMissingChanged: SpeechModels.refresh()
     }
 
@@ -650,14 +679,14 @@ Column {
 
             Text {
                 width: parent.width
-                text: SpeechModels.program === "whisper" ? qsTr("Whisper needs a model file. It is downloaded once from OpenAI (openaipublic.azureedge.net), when you press Download, and checked. Your voice stays on this computer.") : qsTr("Whisper needs a model file. It is downloaded once from the makers of whisper.cpp (huggingface.co), when you press Download, and checked. Your voice stays on this computer.")
+                text: qsTr("Choose what writes down your words, and change it whenever you like. A model is downloaded once from its makers (%1), when you press Download, and checked. Your voice stays on this computer.").arg(SpeechModels.program === "whisper" ? "openaipublic.azureedge.net" : "huggingface.co")
                 color: Tokens.muted
                 wrapMode: Text.WordWrap
                 font.pointSize: Tokens.textHint
             }
             Repeater {
                 // Those that are here, until the others are asked for.
-                model: SpeechModels.models.filter(model => page.allModels || !steps.ready || model.there || model.id === SpeechModels.downloading)
+                model: SpeechModels.models.filter(model => page.modelFits(model) && (page.allModels || !steps.ready || model.there || model.id === SpeechModels.downloading))
 
                 SettingRow {
                     id: model
@@ -666,8 +695,8 @@ Column {
                     readonly property bool current: Preferences.dictationModel === modelData.id
                     readonly property bool coming: SpeechModels.downloading === modelData.id
 
-                    title: modelData.id + "  ·  " + modelData.size
-                    description: page.modelNotes[modelData.id] ?? ""
+                    title: page.modelTitle(modelData)
+                    description: modelData.program === "tinyasr" ? qsTr("By Telegram. Small and quick, for these languages only. It does not look at your own words.") : page.modelNotes[modelData.id] ?? ""
 
                     Row {
                         spacing: Tokens.padSmall
@@ -706,6 +735,25 @@ Column {
                             label: qsTr("Delete the model %1").arg(model.modelData.id)
                             onActivated: SpeechModels.remove(model.modelData.id)
                         }
+                    }
+                }
+            }
+            SettingRow {
+                visible: page.allModels || page.ownModel !== ""
+                title: qsTr("Your own Whisper model")
+                description: page.ownModel !== "" ? page.ownModel.split("/").pop() : qsTr("Any other model file for whisper.cpp (ggml, .bin), such as one made for your language")
+
+                Row {
+                    spacing: Tokens.padSmall
+
+                    TextButton {
+                        text: qsTr("Choose a file…")
+                        onClicked: SpeechModels.chooseFile()
+                    }
+                    TextButton {
+                        visible: page.ownModel !== ""
+                        enabled: false
+                        text: qsTr("In use")
                     }
                 }
             }

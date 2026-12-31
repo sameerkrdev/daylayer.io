@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "launch.h"
+#include "media/media.h"
 #include "preferences.h"
 #include "sources.h"
 
@@ -64,6 +65,7 @@ PaletteItem file(const QString& path, bool folder) {
                             return launch::inTerminal({}, false, inside);
                         },
                     .keys = u"Ctrl+Alt+Return"_s});
+    addUseIn(actions, folder ? u"folder"_s : Media::kindOf(path), path);
     actions.append({.title = tr("Move to the trash"),
                     .icon = u"trash"_s,
                     .run =

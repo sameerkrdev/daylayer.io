@@ -40,9 +40,14 @@ QString installCommand(const QString& program, const QString& osRelease) {
          {.debian = u"ghostscript"_s, .fedora = u"ghostscript"_s, .arch = u"ghostscript"_s}},
         {u"ffmpeg"_s, {.debian = u"ffmpeg"_s, .fedora = u"ffmpeg-free"_s, .arch = u"ffmpeg"_s}},
         {u"yt-dlp"_s, {.debian = u"yt-dlp"_s, .fedora = u"yt-dlp"_s, .arch = u"yt-dlp"_s}},
+        {u"gallery-dl"_s,
+         {.debian = u"gallery-dl"_s, .fedora = u"gallery-dl"_s, .arch = u"gallery-dl"_s}},
         {u"unzip"_s, {.debian = u"unzip"_s, .fedora = u"unzip"_s, .arch = u"unzip"_s}}};
     if (program == u"argos-translate") { // Of PyPI, in no distribution.
         return u"pipx install argostranslate"_s;
+    }
+    if (program == u"tinyasr") { // Needs Python 3.12.
+        return u"pipx install tinyasr"_s;
     }
     QStringList family;
     for (const QString& line : osRelease.split(u'\n')) {

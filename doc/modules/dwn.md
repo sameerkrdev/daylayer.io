@@ -1,6 +1,6 @@
 # DWN — Media downloader
 
-**Status:** On 2027-01-01 the downloader got a window and an app entry of its own, with the copied address, the qualities as a list and past downloads; tried with a stand-in for yt-dlp only. A first downloader (one address, as MP4 or MP3, with subtitles) was built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)). It first looks the address up and lists the qualities, the sound and the preview picture (DWN-002 to DWN-005). Tested once with a real website on 2026-12-23: one public video was looked up and saved. No sign-in. **References:** VideoSucks, yt-dlp, download/convert workflows. See [competitors](../03-competitors.md) for source links.
+**Status:** On 2027-01-01 it learned lists: playlists, channels, posts with several things and galleries, with pictures through gallery-dl and, if the user chooses a browser, its sign-in ([ADR 0048](../adr/0048-downloading-everything-on-a-page.md); DWN-015, DWN-017, DWN-020). See [what was tested](../09-progress.md). The same day the downloader got a window and an app entry of its own, with the copied address, the qualities as a list and past downloads; tried with a stand-in for yt-dlp only. A first downloader (one address, as MP4 or MP3, with subtitles) was built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)). It first looks the address up and lists the qualities, the sound and the preview picture (DWN-002 to DWN-005). Tested once with a real website on 2026-12-23: one public video was looked up and saved. **References:** VideoSucks, yt-dlp, download/convert workflows. See [competitors](../03-competitors.md) for source links.
 
 Local download of content users have permission to save, with immediate editing handoff.
 
@@ -27,10 +27,11 @@ Local download of content users have permission to save, with immediate editing 
 | DWN-017 | P2 | optional authentication only via user-provided supported method, never silent browser cookie extraction |
 | DWN-018 | P2 | schedule/manual clipboard link suggestions |
 | DWN-019 | P2 | update extractor independently via verified releases |
+| DWN-020 | P1 | Pictures, posts, stories and galleries |
 
 ## User experience and implementation
 
-yt-dlp subprocess with structured argv; FFmpeg post-process; sanitize URLs/filenames and prevent traversal; support YouTube, Instagram, TikTok, X, Reddit etc only when upstream works and authorized; site availability changes. No DRM or access-control bypass. Reject unapproved file URLs and unknown schemes; network action explicit, logs scrub tokens.
+yt-dlp subprocess with structured argv; FFmpeg post-process; sanitize URLs/filenames and prevent traversal; support YouTube, Instagram, TikTok, X, Reddit etc only when upstream works and authorized; site availability changes. No DRM bypass. What needs a sign-in uses that of the browser the user chose, never one by itself. Reject unapproved file URLs and unknown schemes; network action explicit, logs scrub tokens.
 
 Use the shared palette, keyboard bindings, jobs, artifacts and settings rather than duplicate infrastructure. Show unsupported/permission-required state before the action; the user can disable this module. Export user data in documented formats.
 

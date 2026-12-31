@@ -12,6 +12,8 @@ Item {
     required property MediaBackend backend
     readonly property var found: backend.found
     readonly property bool ready: found.title !== undefined
+    // A playlist, a channel, a post with several things or a gallery.
+    readonly property bool several: (found.items ?? []).length > 0
     readonly property bool busy: downloads.length > 0
     // The list beside the choices: what is going on, then what was saved.
     readonly property var downloads: backend.jobs.filter(job => job.download)
@@ -61,9 +63,9 @@ Item {
     function pickUsual(): void {
         picked = kind === "video" ? Math.max(0, rows.findIndex(row => parseInt(row.name) <= 1080)) : 0;
     }
-    function look(link: string): void {
+    function look(address: string, how: string): void {
         message = "";
-        backend.lookUp(link);
+        backend.lookUp(address, how);
     }
     function save(): void {
         if (kind === "pictures")
@@ -97,7 +99,7 @@ Item {
         y: Math.max(Tokens.padLarge, root.height * 0.08)
         width: parent.width
         horizontalAlignment: Text.AlignHCenter
-        text: qsTr("Save a video, a song or a picture")
+        text: qsTr("Save a video, a playlist, a post or a picture")
         color: Tokens.text
         font.pointSize: Tokens.textTitle + 4
         font.weight: Font.DemiBold
@@ -131,8 +133,8 @@ Item {
             tabMoves: true
             color: "transparent"
             border.width: 0
-            label: qsTr("Paste the address of a video, a song or a picture")
-            onAccepted: root.look(text)
+            label: qsTr("Paste the address of a video, playlist, story, post or picture")
+            onAccepted: root.look(text, "")
         }
         Row {
             id: buttons
@@ -154,7 +156,7 @@ Item {
                 icon: "search"
                 enabled: root.backend.downloaderMissing === "" && !root.backend.looking && link.text.trim() !== ""
                 text: root.backend.looking ? qsTr("Looking...") : qsTr("Look it up")
-                onClicked: root.look(link.text)
+                onClicked: root.look(link.text, "")
             }
         }
     }
@@ -206,7 +208,7 @@ Item {
                 text: qsTr("Use it")
                 onClicked: {
                     link.text = root.copied;
-                    root.look(root.copied);
+                    root.look(root.copied, "");
                 }
             }
         }
@@ -225,16 +227,48 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
-            text: qsTr("YouTube, TikTok, Instagram, Facebook, X, Vimeo and many more. Only save what you may. What needs you to be signed in does not work here.")
+            text: qsTr("YouTube, TikTok, Instagram, Facebook, X, Pinterest, Reddit and many more. You are responsible for what you save.")
             wrapMode: Text.Wrap
             color: Tokens.muted
             font.pointSize: Tokens.textHint
         }
     }
+    Row {
+        id: signIn
+
+        visible: !root.ready && browser.options.length > 1
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: start.y + start.height + Tokens.padMedium
+        height: visible ? implicitHeight : 0
+        spacing: Tokens.padMedium
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, bar.width - browser.width - Tokens.padMedium)
+            text: qsTr("For stories and what only you can see, use the sign-in of")
+            elide: Text.ElideRight
+            color: Tokens.text
+            font.pointSize: Tokens.textBody
+        }
+        PickList {
+            id: browser
+
+            anchors.verticalCenter: parent.verticalCenter
+            title: qsTr("Browser whose sign-in is used")
+            options: [
+                {
+                    value: "",
+                    label: qsTr("No browser")
+                }
+            ].concat(root.backend.browsers())
+            current: Preferences.downloadBrowser
+            onChosen: value => Preferences.downloadBrowser = value
+        }
+    }
     Flickable {
         visible: !root.ready && (root.backend.saved.length > 0 || root.busy)
         x: 3 * Tokens.padLarge
-        y: start.y + start.height + 2 * Tokens.padLarge
+        y: signIn.y + signIn.height + Tokens.padLarge
         width: parent.width - 2 * x
         height: parent.height - y
         contentHeight: shelf.implicitHeight + 2 * Tokens.padLarge
@@ -354,7 +388,7 @@ Item {
                             y: about.y
                             compact: true
                             path: card.modelData.path
-                            kind: root.backend.kindOf(path)
+                            kind: card.modelData.folder ? "folder" : root.backend.kindOf(path)
                         }
                     }
                 }
@@ -413,12 +447,47 @@ Item {
         Segmented {
             x: picture.x + picture.width + Tokens.padLarge
             y: picture.y + picture.height - height
+            visible: !root.several
             options: root.kinds
             current: root.kind
             onChosen: value => root.wanted = value
         }
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: picture.x
+            y: picture.y + picture.height - height
+            spacing: Tokens.padSmall
+
+            TextButton {
+                visible: root.found.inList === true
+                icon: "layers"
+                text: qsTr("The whole playlist")
+                onClicked: root.look(root.found.link, "list")
+            }
+            TextButton {
+                visible: root.found.gallery === false && root.backend.picturesToo
+                quiet: true
+                icon: "image"
+                text: qsTr("Pictures of the post")
+                onClicked: root.look(root.found.link, "pictures")
+            }
+        }
+        DownloadItems {
+            visible: root.several
+            x: picture.x
+            y: picture.y + picture.height + Tokens.padLarge
+            width: parent.width - 2 * x
+            height: parent.height - y - 2 * Tokens.padMedium
+            backend: root.backend
+            onInside: address => {
+                link.text = address;
+                root.look(address, "");
+            }
+        }
         ListView {
             id: list
+
+            visible: !root.several
 
             x: picture.x
             y: picture.y + picture.height + Tokens.padLarge
@@ -517,6 +586,7 @@ Item {
         Column {
             id: foot
 
+            visible: !root.several
             x: picture.x
             width: list.width
             anchors.bottom: parent.bottom

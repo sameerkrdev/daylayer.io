@@ -8,6 +8,8 @@
 #include <QStringList>
 #include <QVariantMap>
 
+#include <utility>
+
 namespace daylayer::core {
 
 // One of the media tools (MED, DWN): what it takes.
@@ -29,6 +31,7 @@ struct MediaCommand {
     QString program;
     QStringList arguments;
     double seconds = 0; // How long the result is, for the progress; 0 if nobody knows.
+    int count = 0;      // Of files it makes, for the progress; 0 for one, or if nobody knows.
     QString problem;    // Why there is no command: "time", "size", "sound", "subtitles" or "link".
 };
 
@@ -46,5 +49,7 @@ struct MediaCommand {
 [[nodiscard]] double progressSeconds(const QByteArray& line);
 // The same for yt-dlp's lines, from 0 to 1.
 [[nodiscard]] double downloadPart(const QByteArray& line);
+// Which one of a list yt-dlp has come to, from 1, and of how many; 0 in all other lines.
+[[nodiscard]] std::pair<int, int> downloadPlace(const QByteArray& line);
 
 } // namespace daylayer::core

@@ -23,20 +23,18 @@ QVariantList UseIn::places(const QString& kind, const QString& without) const {
     QVariantList result;
     for (const Place& place : m_places) {
         if (place.id != without && place.kinds.contains(kind) && place.on()) {
-            result << QVariantMap{{u"id"_s, place.id},
-                                  {u"icon"_s, place.icon},
-                                  {u"tint"_s, place.tint},
-                                  {u"name"_s, place.name},
-                                  {u"detail"_s, place.detail}};
+            result << QVariantMap{{u"id"_s, place.id},         {u"icon"_s, place.icon},
+                                  {u"tint"_s, place.tint},     {u"name"_s, place.name},
+                                  {u"detail"_s, place.detail}, {u"inPalette"_s, place.inPalette}};
         }
     }
     return result;
 }
 
-void UseIn::send(const QString& id, const QString& path) const {
+void UseIn::send(const QString& id, const QString& what) const {
     const auto found = std::ranges::find(m_places, id, &Place::id);
-    if (found != m_places.end() && !path.isEmpty()) {
-        found->run(path);
+    if (found != m_places.end() && !what.isEmpty()) {
+        found->run(what);
     }
 }
 

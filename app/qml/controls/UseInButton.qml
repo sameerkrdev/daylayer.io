@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// "Use in…": hands a file to another of Daylayer's tools, which opens with it. Hidden when no tool
-// takes such a file.
+// "Use in…": hands a file or a text to another of Daylayer's tools, which opens with it. Hidden when
+// no tool takes it.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -9,7 +9,7 @@ import Daylayer
 TextButton {
     id: button
 
-    property string path
+    property string path // Or the text, with the kind "text".
     property string kind // As MediaBackend.kindOf() gives it.
     property string without // The tool this window is.
     property bool compact: false // Only the arrow, in a list.

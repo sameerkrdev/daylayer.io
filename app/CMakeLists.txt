@@ -242,6 +242,7 @@ if(LINUX)
         qml/media/ClipSettings.qml
         qml/media/DownloadPage.qml
         qml/media/JobList.qml
+        qml/media/DownloadItems.qml
         qml/media/JobRow.qml
         qml/media/MediaTools.qml
         qml/media/MediaWindow.qml

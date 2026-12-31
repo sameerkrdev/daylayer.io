@@ -5,6 +5,7 @@
 #include "core/vision/picture_text.h"
 #include "launch.h"
 #include "launcher.h"
+#include "media/media.h"
 #include "output_files.h"
 #include "palette.h"
 #include "palette_model.h"
@@ -413,6 +414,12 @@ QList<PaletteAction> Launcher::clipActions(const Picker::FoundClip& found) {
             return QFile::copy(image, path) ? tr("Saved %1").arg(path)
                                             : tr("Could not write %1.").arg(path);
         });
+    }
+    if (isText) {
+        sources::addUseIn(actions, u"text"_s, clip.text);
+    } else if (picture || oneFile) {
+        const QString path = picture ? clip.image : clip.text;
+        sources::addUseIn(actions, Media::kindOf(path), path);
     }
     if (isText && preferences::extensionOn(u"snippets"_s)) {
         add(

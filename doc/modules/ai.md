@@ -137,6 +137,7 @@ Optional models that improve existing workflows without forcing a cloud account.
 | AI-222 | P1 | Summarise the page in the browser |
 | AI-223 | P2 | A dictation style by website, off at first |
 | AI-224 | P1 | The words in the text box while the user still speaks, or in the pill where the app cannot show them |
+| AI-225 | P1 | Choose the speech model: any of Whisper, TinyASR, or a whisper.cpp file of your own |
 | AI-190 | P1 | Signing in to MCP servers in the browser (OAuth 2.1 with PKCE), tokens in the keyring |
 | AI-191 | P2 | The user's instructions for each MCP server |
 | AI-192 | P1 | Which tools and servers one chat may use |

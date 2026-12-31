@@ -104,6 +104,7 @@ QList<PaletteItem> Launcher::noteRows(const QString& query) {
                        },
                    .after = After::Confirm,
                    .keys = u"Ctrl+X"_s}});
+        sources::addUseIn(row.actions, u"text"_s, found.note.text);
         row.subtitle = found.excerpt;
         row.kind = agoText(found.note.modified, now);
         row.text = found.note.text;

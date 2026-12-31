@@ -310,6 +310,14 @@ Column {
                 iconColor: Tokens.muted
                 onActivated: message.backend.copy(message.text)
             }
+            UseInButton {
+                height: Tokens.toolWidthSmall
+                width: Tokens.toolWidthSmall
+                compact: true
+                path: message.text
+                kind: message.text === "" ? "" : "text"
+                without: "ai-text"
+            }
             IconButton {
                 visible: message.mine
                 icon: "pen"

@@ -50,3 +50,4 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0045](0045-keys-while-dictating.md) | Enter and Escape while a dictation listens | Accepted |
 | [0046](0046-pasting-one-after-another.md) | Pasting one after another | Accepted |
 | [0047](0047-unfinished-dictation-in-the-text-box.md) | Unfinished dictated words in the text box | Proposed |
+| [0048](0048-downloading-everything-on-a-page.md) | Downloading everything on a page, with the browser's sign-in | Proposed |

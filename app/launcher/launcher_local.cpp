@@ -147,6 +147,7 @@ void Launcher::showReading(const QString& title, const Reading& reading) {
                        },
                    .after = After::Stay},
                   sources::copyAction(tr("Copy it as one line"), reading.text.simplified())});
+        sources::addUseIn(text.actions, u"text"_s, reading.text);
         text.subtitle = reading.text.simplified();
         text.kind = wordsText(reading.text);
         text.text = reading.text;
@@ -422,6 +423,7 @@ QList<PaletteItem> Launcher::dictationRows() {
                            return QString();
                        },
                    .after = After::Stay}});
+        sources::addUseIn(row.actions, u"text"_s, entry.text);
         row.kind = agoText(entry.when, now);
         row.section = dayGroup(entry.when, now);
         row.text = entry.text;

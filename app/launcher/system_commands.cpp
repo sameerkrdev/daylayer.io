@@ -2,6 +2,7 @@
 #include "app/preferences.h"
 #include "launch.h"
 #include "sources.h"
+#include "use_in.h"
 
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -166,6 +167,30 @@ QList<PaletteItem> players() {
         result.append(item({}, tr("Nothing is playing."), u"icon:info"_s, {}));
     }
     return result;
+}
+
+void addUseIn(QList<PaletteAction>& actions, const QString& kind, const QString& what) {
+    const auto places = [kind, what] {
+        QList<PaletteAction> result;
+        for (const QVariant& entry : UseIn::instance().places(kind, {})) {
+            const QVariantMap place = entry.toMap();
+            result.append({.title = place.value(u"name"_s).toString(),
+                           .icon = place.value(u"icon"_s).toString(),
+                           .run =
+                               [id = place.value(u"id"_s).toString(), what] {
+                                   UseIn::instance().send(id, what);
+                                   return QString();
+                               },
+                           .after = place.value(u"inPalette"_s).toBool()
+                                        ? PaletteAction::After::Stay
+                                        : PaletteAction::After::Hide});
+        }
+        return result;
+    };
+    if (!what.isEmpty() && !UseIn::instance().places(kind, {}).isEmpty()) {
+        actions.append(
+            {.title = tr("Use in..."), .icon = u"arrow"_s, .run = {}, .submenu = places});
+    }
 }
 
 PaletteAction copyAction(const QString& title, const QString& text) {

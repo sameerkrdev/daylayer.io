@@ -129,6 +129,8 @@ public:
 
     // Asks in a new chat of the window, where tools can be used (AI-117).
     void askInWindow(const QString& question);
+    // A new chat in the window with this file attached, for the user to ask about.
+    void openWithFile(const QString& path);
     // Opens the window with `text` in the message box; it is not sent.
     Q_INVOKABLE void writeInWindow(const QString& text);
     // For dictationWanted(): whether the chat shows in the window, and the text for its box.

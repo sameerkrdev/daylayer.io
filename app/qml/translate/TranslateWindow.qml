@@ -307,6 +307,11 @@ Window {
                 text: qsTr("Copy the command")
                 onClicked: root.backend.copy(root.backend.install)
             }
+            UseInButton {
+                path: root.backend.result
+                kind: root.done ? "text" : ""
+                without: "translate"
+            }
             TextButton {
                 quiet: true
                 text: qsTr("Actions") + "  Ctrl K"

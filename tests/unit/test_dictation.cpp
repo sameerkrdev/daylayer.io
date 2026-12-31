@@ -57,8 +57,10 @@ void set(const QString& key, const QVariant& value) {
 
 // A file of the model's size, without its content.
 void pretendModel(const QString& id) {
-    for (const SpeechModel& model : daylayer::core::speechModels()) {
-        if (model.id == id && model.program == SpeechProgram::WhisperCpp) {
+    QList<SpeechModel> all = daylayer::core::speechModels();
+    all << daylayer::core::speechFinder();
+    for (const SpeechModel& model : std::as_const(all)) {
+        if (model.id == id && model.program != SpeechProgram::Whisper) {
             QDir().mkpath(data(u"models"_s));
             QFile file(data(u"models/"_s + model.file));
             QVERIFY(file.open(QIODevice::WriteOnly));
@@ -148,9 +150,12 @@ private slots:
         fresh.add(u"pw-record"_s,
                   "for file; do :; done\nhead -c 512044 /dev/zero | tr '\\0' '\\100' > \"$file\"\n"
                   "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n");
-        fresh.add(u"whisper-cli"_s, "d=$XDG_RUNTIME_DIR/daylayer-dictation/count; n=$(cat \"$d\" "
-                                    "2>/dev/null || echo 0); n=$((n+1))\n"
-                                    "echo $n > \"$d\"; echo \"part$n\"\n");
+        // Next to the sound, wherever that is: the runtime folder is not always set.
+        fresh.add(u"whisper-cli"_s,
+                  "for a; do case \"$a\" in */live.wav) d=${a%/*}/count;; esac; done; "
+                  "n=$(cat \"$d\" "
+                  "2>/dev/null || echo 0); n=$((n+1))\n"
+                  "echo $n > \"$d\"; echo \"part$n\"\n");
         Dictation dictation;
         dictation.start([](const QString&) {});
         QTRY_VERIFY(dictation.liveText().startsWith(u"Part1 part2"_s));
@@ -258,6 +263,44 @@ private slots:
         QTRY_COMPARE(failed.size(), 1);
         QCOMPARE(dictation.state(), State::Idle);
         QSettings().remove(u"preferences/dictationMicrophones"_s);
+    }
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void usesTheChosenModel() {
+        const StubPrograms fresh;
+        fresh.add(u"pw-record"_s, kLoud);
+        fresh.add(u"whisper-cli"_s, "echo whisper with $2\n");
+        const auto put = [](const QString& id) { set(u"dictationModel"_s, id); };
+        put(u"tinyasr-hi-mr-ur"_s);
+        QCOMPARE(Dictation::missing(), u"tinyasr"_s);
+        fresh.add(u"tinyasr"_s, "[ \"$1\" = transcribe ] && echo tiny language ${9}\n");
+        QCOMPARE(Dictation::missing(), u"model"_s);
+        pretendModel(u"tinyasr-hi-mr-ur"_s);
+        QCOMPARE(Dictation::missing(), u"model"_s); // Not without what finds the speech.
+        pretendModel(u"tinyasr-silero_vad"_s);
+        QCOMPARE(Dictation::missing(), QString());
+        QCOMPARE(SpeechModels::program(), u"tinyasr"_s);
+
+        Dictation dictation;
+        QString text;
+        const auto said = [&] {
+            text.clear();
+            dictation.start([&](const QString& words) { text = words; });
+            (void)QTest::qWaitFor([&] { return dictation.level() > 0; }, 5000);
+            dictation.finish();
+            return QTest::qWaitFor([&] { return !text.isEmpty(); }, 5000);
+        };
+        QVERIFY(said());
+        QCOMPARE(text, u"Tiny language hi"_s);
+
+        const QString own = m_programs.path(u"own.bin"_s); // A file of the user's.
+        put(own);
+        QCOMPARE(Dictation::missing(), u"model"_s);
+        QFile file(own);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(Dictation::missing(), QString());
+        QVERIFY(said());
+        QVERIFY2(text.endsWith(u"own.bin"), qPrintable(text));
+        put(u"base"_s);
     }
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void microphoneFails() {

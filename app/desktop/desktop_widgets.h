@@ -89,6 +89,8 @@ public:
     Q_INVOKABLE QString turnOffOther(bool numbers);
     // These give a message, empty when it went well.
     Q_INVOKABLE QString add(const QString& kind);
+    // A sticky note with this text, shown above the windows.
+    QString addNote(const QString& text);
     Q_INVOKABLE QString remove(const QString& id);
     Q_INVOKABLE QString change(const QString& id, const QString& key, const QVariant& value);
     // "edit" and "peek" bring the widgets above the windows.

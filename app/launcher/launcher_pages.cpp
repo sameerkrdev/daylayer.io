@@ -242,6 +242,7 @@ QList<PaletteItem> Launcher::textRows(bool selected) {
     constexpr qsizetype kShown = 120;
     PaletteItem first = item({}, text.left(kShown).simplified(), u"icon:text"_s,
                              {sources::copyAction(tr("Copy as plain text"), text)});
+    sources::addUseIn(first.actions, u"text"_s, text);
     first.kind = copied ? tr("Copied") : tr("Selected");
     first.text = text;
     const auto present = [this](const QVariantMap& preview) { emit m_model.presented(preview); };

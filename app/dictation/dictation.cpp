@@ -92,12 +92,11 @@ QString Dictation::missing() {
     if (QStandardPaths::findExecutable(u"pw-record"_s).isEmpty()) {
         return u"pw-record"_s;
     }
-    const auto program = SpeechModels::found();
-    if (!program) {
-        return u"whisper-cli"_s;
+    const SpeechModels::Choice choice = SpeechModels::chosen();
+    if (!choice.runs) {
+        return core::speechProgramName(choice.model.program);
     }
-    return SpeechModels::pathOf(*program, preferences::dictationModel()).isEmpty() ? u"model"_s
-                                                                                   : QString();
+    return choice.path.isEmpty() ? u"model"_s : QString();
 }
 
 int Dictation::seconds() const {
@@ -221,13 +220,11 @@ void Dictation::preview() {
     m_liveEnd = end;
     m_liveLevel = 0;
     // OpenAI's `whisper` needs many seconds only to start.
-    const QString model =
-        SpeechModels::found() == core::SpeechProgram::WhisperCpp
-            ? SpeechModels::pathOf(core::SpeechProgram::WhisperCpp, preferences::dictationModel())
-            : QString();
+    const SpeechModels::Choice choice = SpeechModels::chosen();
+    const bool quick = choice.ready() && choice.model.program != core::SpeechProgram::Whisper;
     const QString part = folder() + u"/live.wav"_s;
     QFile file(part);
-    if (model.isEmpty() || !file.open(QIODevice::WriteOnly)) {
+    if (!quick || !file.open(QIODevice::WriteOnly)) {
         return;
     }
     sound.seek(m_liveFrom);
@@ -245,15 +242,19 @@ void Dictation::preview() {
     }
     file.write(core::waveFile(samples, kRate));
     file.close();
-    const core::Transcription what{.model = model,
-                                   .sound = part,
-                                   .folder = folder(),
-                                   .language = preferences::dictationLanguage(),
-                                   .words = preferences::dictationVocabulary(),
-                                   .live = true};
+    // shortcut: tinyasr could also listen all the time (`tinyasr stream`), which would show words
+    // sooner; when it has been tried with the real program.
+    const core::Transcription what{
+        .model = choice.path,
+        .finder = choice.finder,
+        .sound = part,
+        .folder = folder(),
+        .language = core::speechLanguage(choice.model, preferences::dictationLanguage()),
+        .words = preferences::dictationVocabulary(),
+        .live = true};
     m_live = runProgram(
-        {.command = QStringList{u"whisper-cli"_s} +
-                    core::speechArguments(core::SpeechProgram::WhisperCpp, what),
+        {.command = QStringList{core::speechProgramName(choice.model.program)} +
+                    core::speechArguments(choice.model.program, what),
          .input = {},
          .limit = kLiveTime},
         this, [this, settles, rest, length = samples.size()](const ProgramResult& result) {
@@ -294,40 +295,38 @@ void Dictation::finish() {
 }
 
 void Dictation::transcribe() {
-    const auto program = SpeechModels::found();
-    QString model;
-    if (program) {
-        model = SpeechModels::pathOf(*program, preferences::dictationModel());
-    }
-    if (!program || model.isEmpty()) {
-        fail(tr("Whisper or its model is gone. See Dictation in Daylayer's settings."));
+    const SpeechModels::Choice choice = SpeechModels::chosen();
+    if (!choice.ready()) {
+        fail(tr("The speech program or its model is gone. See Dictation in Daylayer's settings."));
         return;
     }
     if (m_loudest < kSilence) {
         fail(tr("Nothing was heard. Is the microphone muted?"));
         return;
     }
-    const bool cpp = *program == core::SpeechProgram::WhisperCpp;
-    const core::Transcription what{.model = model,
-                                   .sound = soundFile(),
-                                   .folder = folder(),
-                                   .language = preferences::dictationLanguage(),
-                                   .words = preferences::dictationVocabulary()};
+    const bool writes = choice.model.program == core::SpeechProgram::Whisper; // Into a file.
+    const core::Transcription what{
+        .model = choice.path,
+        .finder = choice.finder,
+        .sound = soundFile(),
+        .folder = folder(),
+        .language = core::speechLanguage(choice.model, preferences::dictationLanguage()),
+        .words = preferences::dictationVocabulary()};
     m_process =
-        runProgram({.command = QStringList{cpp ? u"whisper-cli"_s : u"whisper"_s} +
-                               core::speechArguments(*program, what),
+        runProgram({.command = QStringList{core::speechProgramName(choice.model.program)} +
+                               core::speechArguments(choice.model.program, what),
                     .input = {},
                     .limit = kWritingTime},
-                   this, [this, cpp](const ProgramResult& result) {
+                   this, [this, writes](const ProgramResult& result) {
                        m_process.clear();
                        QByteArray text = result.output;
-                       if (!cpp) {
+                       if (writes) {
                            QFile file(folder() + u"/speech.txt"_s);
                            text = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
                        }
                        QDir(folder()).removeRecursively(); // The sound is not needed any more.
                        if (!result.ok) {
-                           fail(tr("Whisper could not write it down."));
+                           fail(tr("The speech program could not write it down."));
                            return;
                        }
                        written(QString::fromUtf8(text));

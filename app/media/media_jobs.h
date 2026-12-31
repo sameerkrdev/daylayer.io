@@ -7,10 +7,12 @@
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QStringList>
 #include <QVariantList>
 
 #include <functional>
 #include <memory>
+#include <utility>
 
 class QProcess;
 
@@ -18,6 +20,8 @@ namespace daylayer::app {
 
 // "214 MB", "1.1 GB"; empty for 0.
 [[nodiscard]] QString sizeText(qint64 bytes);
+// The files in a folder and those inside it, by name, without unfinished downloads.
+[[nodiscard]] QStringList filesIn(const QString& folder);
 
 // What the media app works on: programs and pictures, one after the other for each program, with
 // their progress. A job writes a file that was not there before; if it fails or is stopped, that
@@ -37,6 +41,7 @@ public:
         bool download = false;       // For the downloader's list, not that of what was made.
         QString picture;             // Of a download, as a data: address.
         std::shared_ptr<void> keeps; // Lives as long as the job, such as a temporary folder.
+        // Also after a folder that was filled only in part.
         std::function<void(const QString& path)> done;
     };
 
@@ -50,7 +55,7 @@ public:
     void stop(int id);
     // Forgets those that are over: the downloads or the others.
     void clear(bool downloads);
-    void forget(int id);
+    void forget(int id); // One that went well; the others tell what went wrong.
     // {id, title, state: "waiting", "running", "done", "failed" or "stopped", part, left: seconds,
     // path, note, before, size, download, picture}.
     [[nodiscard]] QVariantList list() const;
@@ -68,8 +73,10 @@ private:
         QElapsedTimer runs;
         QPointer<QProcess> process;
         QByteArray error;
-        bool again = false; // It was refused once and tried again.
-        bool made = false;  // Its file was not there before, so it may go if the job fails.
+        bool again = false;        // It was refused once and tried again.
+        std::pair<int, int> place; // In a list: which one, of how many.
+        qsizetype files = 0;       // In its folder before it started.
+        bool made = false;         // Its file was not there before, so it may go if the job fails.
     };
 
     [[nodiscard]] Entry* find(int id);

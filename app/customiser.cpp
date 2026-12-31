@@ -724,6 +724,18 @@ void Customiser::setPicture(const QString& url, const QString& where) {
     changeAll(values);
 }
 
+void Customiser::useAsWallpaper(const QString& path) {
+    connect(
+        this, &Customiser::changed, this,
+        [this, path] {
+            if (m_values.contains(kPicture)) {
+                setPicture(QUrl::fromLocalFile(path).toString(QUrl::FullyEncoded), u"both"_s);
+            }
+        },
+        Qt::SingleShotConnection);
+    read();
+}
+
 void Customiser::choosePicture(const QString& where) {
     platform::chooseFile(this, tr("Choose a picture"), false, [this, where](const QUrl& url) {
         if (!QImageReader(url.toLocalFile()).canRead()) {

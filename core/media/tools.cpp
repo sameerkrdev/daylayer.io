@@ -5,6 +5,7 @@
 
 #include <QFileInfo>
 #include <QHash>
+#include <QRegularExpression>
 #include <QUrl>
 
 #include <algorithm>
@@ -117,20 +118,61 @@ MediaCommand compress(const QList<MediaFile>& files, const QVariantMap& options,
     return command;
 }
 
-MediaCommand download(const QVariantMap& options, const QString& target) {
-    const QUrl link = downloadLink(text(options, "link"));
+// Pictures and all else that yt-dlp does not know. `target` is a folder with "/" at its end.
+MediaCommand gallery(const QVariantMap& options, const QStringList& links, const QString& target) {
+    MediaCommand command{.program = u"gallery-dl"_s, .arguments = {}, .problem = {}};
+    // Not the user's own settings, which could run programs.
+    command.arguments << u"--config-ignore"_s << u"--no-input"_s << u"--no-mtime"_s
+                      << browserArguments(text(options, "browser"));
+    // Several posts or galleries keep folders of their own: their pictures can have the same names.
+    command.arguments << (options.contains(u"links"_s) ? u"--destination"_s : u"--directory"_s)
+                      << target;
+    if (const QString items = text(options, "items"); !items.isEmpty()) {
+        command.arguments << u"--range"_s << items;
+    }
+    command.count = options.value(u"count"_s).toInt();
+    command.arguments << u"--"_s << links;
+    return command;
+}
+
+// `target` is the start of the file's name, or with "items" or "links" a folder.
+MediaCommand download(const QVariantMap& options, QString target) {
     MediaCommand command{.program = u"yt-dlp"_s, .arguments = {}, .problem = {}};
     const QString format = text(options, "format");
-    if (link.isEmpty() || (!format.isEmpty() && !isDownloadFormat(format))) {
+    const QString items = text(options, "items");
+    QStringList links = options.value(u"links"_s).toStringList(); // Lists inside the page's list.
+    const bool many = !items.isEmpty() || !links.isEmpty();
+    if (links.isEmpty()) {
+        links << text(options, "link");
+    }
+    for (QString& link : links) {
+        link = downloadLink(link).toString(QUrl::FullyEncoded);
+    }
+    if (links.contains(QString()) || (!format.isEmpty() && !isDownloadFormat(format)) ||
+        (!items.isEmpty() && !isItemRanges(items))) {
         command.problem = u"link"_s;
         return command;
     }
-    command.arguments << runtimeArguments(text(options, "runtime"));
-    // Not the user's own settings, which could run programs; one video, never a whole list.
-    command.arguments << u"--ignore-config"_s << u"--no-playlist"_s << u"--newline"_s
-                      << u"--no-overwrites"_s << u"--restrict-filenames"_s << u"--no-mtime"_s
-                      << u"--progress"_s << u"--print"_s << u"after_move:saved:%(filepath)s"_s
-                      << u"--output"_s << target + u"%(title).120B.%(ext)s"_s;
+    if (options.value(u"gallery"_s).toBool()) {
+        return gallery(options, links, target);
+    }
+    target.replace(u'%', u"%%"_s); // A single one starts a field of the name.
+    command.arguments << runtimeArguments(text(options, "runtime"))
+                      << browserArguments(text(options, "browser"));
+    // Not the user's own settings, which could run programs.
+    command.arguments << u"--ignore-config"_s << u"--newline"_s << u"--no-overwrites"_s
+                      << u"--restrict-filenames"_s << u"--no-mtime"_s << u"--progress"_s;
+    if (many) {
+        command.arguments << u"--yes-playlist"_s << u"--output"_s
+                          << target + u"%(playlist_index)03d %(title).120B.%(ext)s"_s;
+        if (!items.isEmpty()) {
+            command.arguments << u"--playlist-items"_s << items;
+        }
+    } else { // One video, never a whole list.
+        command.arguments << u"--no-playlist"_s << u"--print"_s
+                          << u"after_move:saved:%(filepath)s"_s << u"--output"_s
+                          << target + u"%(title).120B.%(ext)s"_s;
+    }
     const QString what = text(options, "what", u"1080"_s);
     if (what == u"sound") {
         command.arguments << u"--extract-audio"_s << u"--audio-format"_s << u"mp3"_s;
@@ -141,12 +183,12 @@ MediaCommand download(const QVariantMap& options, const QString& target) {
         const QString most = height > 0 ? u"[height<=%1]"_s.arg(height) : QString();
         command.arguments << u"--format"_s
                           << u"bv*%1[ext=mp4]+ba[ext=m4a]/bv*%1+ba/b%1/b"_s.arg(most)
-                          << u"--merge-output-format"_s << u"mp4"_s;
+                          << u"--merge-output-format"_s << (height > 0 ? u"mp4"_s : u"mp4/mkv"_s);
     }
     if (options.value(u"subtitles"_s).toBool()) {
         command.arguments << u"--write-subs"_s << u"--convert-subs"_s << u"srt"_s;
     }
-    command.arguments << u"--"_s << link.toString(QUrl::FullyEncoded);
+    command.arguments << u"--"_s << links;
     return command;
 }
 
@@ -491,6 +533,12 @@ double progressSeconds(const QByteArray& line) {
     bool ok = false;
     const double value = line.sliced(kTime.size()).trimmed().toDouble(&ok);
     return ok ? value / 1e6 : -1;
+}
+
+std::pair<int, int> downloadPlace(const QByteArray& line) {
+    static const QRegularExpression place(u"^\\[download\\] Downloading item (\\d+) of (\\d+)"_s);
+    const QRegularExpressionMatch found = place.match(QString::fromUtf8(line));
+    return {found.captured(1).toInt(), found.captured(2).toInt()};
 }
 
 double downloadPart(const QByteArray& line) {

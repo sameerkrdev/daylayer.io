@@ -14,6 +14,7 @@
 #include "preview.h"
 #include "saved_pictures.h"
 #include "sources.h"
+#include "use_in.h"
 #include "web.h"
 
 #include <QClipboard>
@@ -276,6 +277,117 @@ QList<PaletteItem> Launcher::mediaTools(const QString& path) {
         }
     }
     return result;
+}
+
+void Launcher::useInPalette(const PalettePage& page) {
+    if (!m_palette.isVisible()) {
+        m_palette.show({});
+    }
+    m_model.pushPage(page);
+}
+
+void Launcher::offerPlaces() {
+    const auto on = [](const QString& feature) {
+        return [feature] { return preferences::extensionOn(feature); };
+    };
+    const auto tell = [](const QString& problem) {
+        if (!problem.isEmpty()) {
+            launch::notify(tr("That did not work"), problem);
+        }
+    };
+    const QString image = u"image"_s;
+    const QString text = u"text"_s;
+    UseIn& places = UseIn::instance();
+    places.add({.id = u"ai-file"_s,
+                .kinds = {image, u"pdf"_s},
+                .icon = u"emoji"_s,
+                .tint = u"#AF52DE"_s,
+                .name = tr("AI chat"),
+                .detail = tr("Attached to a new chat; ask about it"),
+                .on = [this] { return m_ai.available(); },
+                .run = [this](const QString& path) { m_ai.openWithFile(path); }});
+    places.add({.id = u"note-picture"_s,
+                .kinds = {image},
+                .icon = u"note"_s,
+                .tint = u"#FF9F0A"_s,
+                .name = tr("Notes"),
+                .detail = tr("On a new page"),
+                .on = on(u"notes"_s),
+                .run = [this](const QString& path) {
+                    m_notes.run(u"notes.new"_s, {});
+                    (void)m_notes.addPictures({QUrl::fromLocalFile(path)});
+                }});
+    places.add({.id = u"read-text"_s,
+                .kinds = {image},
+                .icon = text,
+                .tint = u"#64D2FF"_s,
+                .name = tr("Copy the text in it"),
+                .detail = tr("Words and codes in the picture"),
+                .inPalette = true,
+                .on = on(u"reader"_s),
+                .run = [this](const QString& path) {
+                    if (!m_palette.isVisible()) {
+                        m_palette.show({});
+                    }
+                    m_palette.setStatus(readInPalette(path));
+                }});
+    places.add({.id = u"wallpaper"_s,
+                .kinds = {image},
+                .icon = u"monitor"_s,
+                .tint = u"#FF375F"_s,
+                .name = tr("Wallpaper"),
+                .detail = tr("Behind your windows, by day and night"),
+                .on = [this] { return m_look.missing().isEmpty(); },
+                .run = [this](const QString& path) { m_look.useAsWallpaper(path); }});
+    places.add({.id = u"note-text"_s,
+                .kinds = {text},
+                .icon = u"note"_s,
+                .tint = u"#FF9F0A"_s,
+                .name = tr("Notes"),
+                .detail = tr("At the end of a page you choose"),
+                .inPalette = true,
+                .on = on(u"notes"_s),
+                .run = [this](const QString& words) { useInPalette(addToNotePage(words)); }});
+    places.add({.id = u"translate"_s,
+                .kinds = {text},
+                .icon = text,
+                .tint = u"#0A84FF"_s,
+                .name = tr("Translator"),
+                .detail = tr("Into another language"),
+                .on = on(u"translate"_s),
+                .run = [this](const QString& words) { m_translate.open(words); }});
+    places.add({.id = u"ai-text"_s,
+                .kinds = {text},
+                .icon = u"emoji"_s,
+                .tint = u"#AF52DE"_s,
+                .name = tr("AI chat"),
+                .detail = tr("In the box, before you ask"),
+                .on = [this] { return m_ai.available(); },
+                .run = [this](const QString& words) { m_ai.writeInWindow(words); }});
+    places.add({.id = u"sticky-note"_s,
+                .kinds = {text},
+                .icon = u"note"_s,
+                .tint = u"#FFD60A"_s,
+                .name = tr("Sticky note"),
+                .detail = tr("On the desktop"),
+                .on = on(u"desktopWidgets"_s),
+                .run = [this, tell](const QString& words) { tell(m_desktop.addNote(words)); }});
+    places.add({.id = u"reminder"_s,
+                .kinds = {text},
+                .icon = u"bell"_s,
+                .tint = u"#FF453A"_s,
+                .name = tr("Reminder"),
+                .detail = tr("Change the time, then press Enter"),
+                .inPalette = true,
+                .on = on(u"everyday"_s),
+                .run = [this](const QString& words) {
+                    constexpr qsizetype kMost = 100;
+                    if (!m_palette.isVisible()) {
+                        m_palette.show({});
+                    }
+                    m_palette.search(u"remind me in 10 minutes "_s +
+                                     words.simplified().left(kMost));
+                }});
 }
 
 QList<PaletteItem> Launcher::fileTools(const QStringList& paths) {
