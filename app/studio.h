@@ -130,8 +130,6 @@ public:
 
 signals:
     void restored(const QVariantMap& markup);
-    // To the media app (its page "tools" or "editor"), with a picture that was saved, if any.
-    void mediaWanted(const QString& page, const QString& path);
     void pictureChanged();
     // What readText() found, unless it is only text.
     void pictureRead(const Reading& reading);

@@ -1,274 +1,663 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A web address, what is behind it, and a button for each quality and format there is.
+// The video downloader. It starts with a field for a web address and what was saved before; once
+// something is found, it shows what there is to choose from, with one button to save it.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import Daylayer
 
-Column {
+Item {
     id: root
 
     required property MediaBackend backend
     readonly property var found: backend.found
     readonly property bool ready: found.title !== undefined
+    readonly property bool busy: downloads.length > 0
+    // The list beside the choices: what is going on, then what was saved.
+    readonly property var downloads: backend.jobs.filter(job => job.download)
     readonly property var kinds: [
         {
-            value: "videos",
+            value: "video",
             label: qsTr("Video")
         },
         {
-            value: "silent",
-            label: qsTr("Video, no sound")
-        },
-        {
-            value: "sounds",
-            label: qsTr("Sound only")
+            value: "sound",
+            label: qsTr("Sound")
         },
         {
             value: "pictures",
             label: qsTr("Pictures")
         }
-    ].filter(kind => (found[kind.value] ?? []).length > 0)
-    property string wanted: "videos"
-    readonly property string kind: kinds.some(kind => kind.value === wanted) ? wanted : (kinds[0]?.value ?? "")
+    ].filter(kind => choices[kind.value].length > 0)
+    // Each as {name, kind, size, format, url}.
+    readonly property var choices: {
+        const sounds = found.sounds ?? [];
+        const videos = found.videos ?? [];
+        return {
+            video: videos.concat((found.silent ?? []).map(one => Object.assign({}, one, {
+                    kind: qsTr("%1, no sound").arg(one.kind)
+                }))),
+            sound: (sounds.length + videos.length > 0 ? [
+                    {
+                        name: "MP3",
+                        kind: qsTr("Plays everywhere"),
+                        size: "",
+                        format: "sound"
+                    }
+                ] : []).concat(sounds),
+            pictures: found.pictures ?? []
+        };
+    }
+    property string wanted: "video"
+    readonly property string kind: kinds.some(kind => kind.value === wanted) ? wanted : (kinds[0]?.value ?? "video")
+    readonly property var rows: choices[kind]
+    property int picked: 0
+    readonly property var choice: rows[picked] ?? null
     property bool subtitles: false
     property string message: ""
+    property string copied: ""
 
-    function clock(seconds: real): string {
-        const whole = Math.round(seconds);
-        const two = number => String(number).padStart(2, "0");
-        const hours = Math.floor(whole / 3600);
-        const minutes = Math.floor(whole / 60) % 60;
-        return hours > 0 ? hours + ":" + two(minutes) + ":" + two(whole % 60) : minutes + ":" + two(whole % 60);
+    // 1080p if there is one: more is large, and few screens show it.
+    function pickUsual(): void {
+        picked = kind === "video" ? Math.max(0, rows.findIndex(row => parseInt(row.name) <= 1080)) : 0;
     }
-    function look(): void {
+    function look(link: string): void {
         message = "";
-        backend.lookUp(link.text);
+        backend.lookUp(link);
+    }
+    function save(): void {
+        if (kind === "pictures")
+            backend.savePictureFrom(choice.url);
+        else
+            message = backend.download(choice.format, subtitles && kind === "video", choice.name);
+    }
+    function readCopied(): void {
+        copied = backend.copiedLink();
     }
 
-    spacing: Tokens.padLarge
+    onRowsChanged: pickUsual()
+    Window.onActiveChanged: if (Window.active)
+        readCopied()
 
-    Card {
+    // The address, large in the middle at first, then a bar at the top.
+    Rectangle {
+        visible: root.ready
         width: parent.width
+        height: bar.y + bar.height + Tokens.padMedium
+        color: Tokens.surface
 
-        Column {
-            width: parent.width
-            spacing: Tokens.padSmall
-
-            Row {
-                width: parent.width
-                spacing: Tokens.padSmall
-
-                TextArea {
-                    id: link
-
-                    width: parent.width - paste.width - get.width - 2 * parent.spacing
-                    singleLine: true
-                    label: qsTr("Paste a web address")
-                    onAccepted: root.look()
-                }
-                TextButton {
-                    id: paste
-
-                    height: link.height
-                    icon: "clipboard"
-                    text: qsTr("Paste")
-                    onClicked: link.pasteOver()
-                }
-                TextButton {
-                    id: get
-
-                    height: link.height
-                    primary: true
-                    enabled: root.backend.missing === "" && !root.backend.looking && link.text.trim() !== ""
-                    text: root.backend.looking ? qsTr("Looking...") : qsTr("Get video")
-                    onClicked: root.look()
-                }
-            }
-            Text {
-                width: parent.width
-                text: qsTr("Works with YouTube, TikTok, Instagram, Facebook, X, Vimeo and many more. Some need you to be signed in, which is not possible here.")
-                wrapMode: Text.WordWrap
-                color: Tokens.muted
-                font.pointSize: Tokens.textHint
-            }
+        Divider {
+            anchors.bottom: parent.bottom
         }
     }
     Text {
-        visible: text !== ""
+        id: heading
+
+        visible: !root.ready
+        y: Math.max(Tokens.padLarge, root.height * 0.08)
         width: parent.width
-        text: root.message || (root.found.problem ?? "")
-        textFormat: Text.PlainText
-        wrapMode: Text.Wrap
-        color: Tokens.error
-        font.pointSize: Tokens.textBody
-        Accessible.role: Accessible.AlertMessage
+        horizontalAlignment: Text.AlignHCenter
+        text: qsTr("Save a video, a song or a picture")
+        color: Tokens.text
+        font.pointSize: Tokens.textTitle + 4
+        font.weight: Font.DemiBold
+        Accessible.role: Accessible.Heading
         Accessible.name: text
     }
-    Card {
-        visible: root.ready
-        width: parent.width
+    Rectangle {
+        id: bar
+
+        x: (parent.width - width) / 2
+        y: root.ready ? Tokens.padMedium : heading.y + heading.height + 2 * Tokens.padMedium
+        width: root.ready ? parent.width - 4 * Tokens.padMedium : Math.min(720, parent.width - 4 * Tokens.padLarge)
+        height: root.ready ? 46 : 56
+        radius: 14
+        color: Tokens.surface
+        border.color: link.editing ? Tokens.focus : Tokens.border
+
+        Icon {
+            x: Tokens.padLarge
+            anchors.verticalCenter: parent.verticalCenter
+            name: "link"
+            color: Tokens.muted
+        }
+        TextArea {
+            id: link
+
+            x: 2 * Tokens.padLarge + Tokens.padSmall
+            width: buttons.x - x - Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            singleLine: true
+            tabMoves: true
+            color: "transparent"
+            border.width: 0
+            label: qsTr("Paste the address of a video, a song or a picture")
+            onAccepted: root.look(text)
+        }
+        Row {
+            id: buttons
+
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Tokens.padSmall
+
+            TextButton {
+                height: bar.height - 12
+                icon: "clipboard"
+                text: qsTr("Paste")
+                onClicked: link.pasteOver()
+            }
+            TextButton {
+                height: bar.height - 12
+                primary: true
+                icon: "search"
+                enabled: root.backend.downloaderMissing === "" && !root.backend.looking && link.text.trim() !== ""
+                text: root.backend.looking ? qsTr("Looking...") : qsTr("Look it up")
+                onClicked: root.look(link.text)
+            }
+        }
+    }
+
+    // The start.
+    Column {
+        id: start
+
+        visible: !root.ready
+        x: bar.x
+        y: bar.y + bar.height + Tokens.padMedium
+        width: bar.width
+        spacing: Tokens.padMedium
+
+        Rectangle {
+            visible: root.copied !== "" && link.text.trim() !== root.copied && !root.backend.looking
+            width: parent.width
+            height: 44
+            radius: Tokens.radiusCard
+            color: Qt.alpha(Tokens.accentFill, 0.1)
+
+            Icon {
+                id: copiedIcon
+
+                x: Tokens.padLarge
+                anchors.verticalCenter: parent.verticalCenter
+                width: 16
+                height: 16
+                name: "clipboard"
+                color: Tokens.focus
+            }
+            Text {
+                x: copiedIcon.x + copiedIcon.width + Tokens.padSmall
+                width: use.x - x - Tokens.padSmall
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("You copied %1").arg(root.copied.replace(/^https?:\/\/(www\.)?/, ""))
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Tokens.text
+                font.pointSize: Tokens.textBody
+            }
+            TextButton {
+                id: use
+
+                anchors.right: parent.right
+                anchors.rightMargin: 7
+                anchors.verticalCenter: parent.verticalCenter
+                enabled: root.backend.downloaderMissing === ""
+                text: qsTr("Use it")
+                onClicked: {
+                    link.text = root.copied;
+                    root.look(root.copied);
+                }
+            }
+        }
+        Text {
+            visible: text !== ""
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: root.backend.downloaderMissing !== "" ? qsTr("Not installed on this computer: %1").arg(root.backend.downloaderMissing) : root.found.problem ?? ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Tokens.error
+            font.pointSize: Tokens.textBody
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        Text {
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: qsTr("YouTube, TikTok, Instagram, Facebook, X, Vimeo and many more. Only save what you may. What needs you to be signed in does not work here.")
+            wrapMode: Text.Wrap
+            color: Tokens.muted
+            font.pointSize: Tokens.textHint
+        }
+    }
+    Flickable {
+        visible: !root.ready && (root.backend.saved.length > 0 || root.busy)
+        x: 3 * Tokens.padLarge
+        y: start.y + start.height + 2 * Tokens.padLarge
+        width: parent.width - 2 * x
+        height: parent.height - y
+        contentHeight: shelf.implicitHeight + 2 * Tokens.padLarge
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
 
         Column {
+            id: shelf
+
             width: parent.width
             spacing: Tokens.padMedium
 
+            Repeater {
+                model: root.downloads.length
+
+                JobRow {
+                    required property int index
+
+                    width: shelf.width
+                    backend: root.backend
+                    job: root.downloads[index] ?? ({})
+                }
+            }
             Item {
+                visible: root.backend.saved.length > 0
                 width: parent.width
-                height: Math.max(picture.height, facts.implicitHeight)
+                height: 32
 
-                Rectangle {
-                    id: picture
-
-                    width: 230
-                    height: 130
-                    radius: Tokens.radiusControl
-                    color: Tokens.fill
-                    clip: true
-
-                    Image {
-                        anchors.fill: parent
-                        source: root.found.picture ?? ""
-                        fillMode: Image.PreserveAspectCrop
-                    }
-                    Rectangle {
-                        visible: (root.found.seconds ?? 0) > 0
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 6
-                        width: long_.implicitWidth + 10
-                        height: long_.implicitHeight + 4
-                        radius: 4
-                        color: "#CC000000"
-
-                        Text {
-                            id: long_
-
-                            anchors.centerIn: parent
-                            text: root.clock(root.found.seconds ?? 0)
-                            color: "white"
-                            font.pointSize: Tokens.textHint
-                            font.weight: Font.Medium
-                        }
-                    }
+                SectionHeader {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("Saved here")
                 }
-                Column {
-                    id: facts
-
-                    x: picture.width + Tokens.padMedium
-                    width: parent.width - x
-                    spacing: Tokens.space
-
-                    Text {
-                        width: parent.width
-                        text: root.found.title ?? ""
-                        textFormat: Text.PlainText
-                        wrapMode: Text.Wrap
-                        maximumLineCount: 2
-                        elide: Text.ElideRight
-                        color: Tokens.text
-                        font.pointSize: Tokens.textBody + 1
-                        font.weight: Font.DemiBold
-                    }
-                    Text {
-                        width: parent.width
-                        text: [root.found.who, root.found.site].filter(part => part).join(" · ")
-                        textFormat: Text.PlainText
-                        elide: Text.ElideRight
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textBody
-                    }
-                    Text {
-                        visible: (root.found.height ?? 0) > 0
-                        text: qsTr("Up to %1").arg(root.found.height >= 2160 ? "4K" : root.found.height + "p")
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                    TextButton {
-                        visible: (root.found.sounds ?? []).length > 0 || (root.found.videos ?? []).length > 0
-                        icon: "sound"
-                        text: qsTr("Download as MP3")
-                        onClicked: root.message = root.backend.download("sound", false)
-                    }
+                TextButton {
+                    anchors.right: parent.right
+                    icon: "folder"
+                    text: qsTr("Open the folder")
+                    onClicked: root.backend.openDownloads()
                 }
             }
-            Segmented {
-                options: root.kinds
-                current: root.kind
-                onChosen: value => root.wanted = value
-            }
-            SettingRow {
-                visible: root.found.subtitles === true && root.kind === "videos"
-                title: qsTr("Subtitles as well")
-                description: qsTr("As an SRT file beside the video.")
+            Grid {
+                id: cards
 
-                Toggle {
-                    label: qsTr("Subtitles as well")
-                    checked: root.subtitles
-                    onToggled: value => root.subtitles = value
-                }
-            }
-            Column {
                 width: parent.width
+                columns: 4
+                spacing: Tokens.padLarge
 
                 Repeater {
-                    model: root.found[root.kind] ?? []
+                    model: root.backend.saved
 
-                    Item {
-                        id: row
+                    Rectangle {
+                        id: card
 
                         required property var modelData
-                        required property int index
 
-                        width: parent.width
-                        height: 54
+                        width: (cards.width - (cards.columns - 1) * cards.spacing) / cards.columns
+                        height: cover.height + about.implicitHeight + 2 * Tokens.padMedium
+                        radius: Tokens.radiusCard
+                        color: cardMouse.containsMouse ? Tokens.elevated : Tokens.surface
+                        border.color: activeFocus ? Tokens.focus : Tokens.border
+                        border.width: activeFocus ? Tokens.focusWidth : 1
+                        activeFocusOnTab: true
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("Open %1").arg(modelData.title)
+                        Accessible.onPressAction: root.backend.openFile(modelData.path)
+                        Keys.onReturnPressed: root.backend.openFile(modelData.path)
+                        Keys.onSpacePressed: root.backend.openFile(modelData.path)
 
-                        Divider {
-                            visible: row.index > 0
+                        VideoCard {
+                            id: cover
+
+                            x: 1
+                            y: 1
+                            width: parent.width - 2
+                            height: width * 0.49
+                            picture: card.modelData.picture ?? ""
+                            seconds: card.modelData.seconds ?? 0
                         }
                         Column {
-                            anchors.verticalCenter: parent.verticalCenter
+                            id: about
+
+                            x: Tokens.padMedium
+                            y: cover.height + Tokens.padMedium
+                            width: more.x - x - Tokens.space
                             spacing: 2
 
-                            Row {
-                                spacing: Tokens.padSmall
-
-                                Text {
-                                    text: row.modelData.name
-                                    textFormat: Text.PlainText
-                                    color: Tokens.text
-                                    font.pointSize: Tokens.textBody
-                                    font.weight: Font.Medium
-                                }
-                                Text {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: row.modelData.kind
-                                    textFormat: Text.PlainText
-                                    color: Tokens.muted
-                                    font.pointSize: Tokens.textHint
-                                }
+                            Text {
+                                width: parent.width
+                                text: card.modelData.title
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                color: Tokens.text
+                                font.pointSize: Tokens.textBody
+                                font.weight: Font.Medium
                             }
                             Text {
-                                visible: text !== ""
-                                text: row.modelData.size
+                                width: parent.width
+                                text: card.modelData.details
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
                                 color: Tokens.muted
                                 font.pointSize: Tokens.textHint
                             }
                         }
-                        TextButton {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            primary: true
-                            icon: "download"
-                            text: qsTr("Download")
-                            label: qsTr("Download %1 %2").arg(row.modelData.name).arg(row.modelData.kind)
-                            onClicked: {
-                                if (root.kind === "pictures")
-                                    root.backend.savePictureFrom(row.modelData.url);
-                                else
-                                    root.message = root.backend.download(row.modelData.format, root.subtitles && root.kind === "videos");
-                            }
+                        MouseArea {
+                            id: cardMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.backend.openFile(card.modelData.path)
                         }
+                        UseInButton {
+                            id: more
+
+                            anchors.right: parent.right
+                            anchors.rightMargin: Tokens.space
+                            y: about.y
+                            compact: true
+                            path: card.modelData.path
+                            kind: root.backend.kindOf(path)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // What was found.
+    Item {
+        id: page
+
+        visible: root.ready
+        y: bar.y + bar.height + Tokens.padMedium
+        width: parent.width - side.width
+        height: parent.height - y
+
+        VideoCard {
+            id: picture
+
+            x: 2 * Tokens.padMedium
+            y: 2 * Tokens.padMedium
+            width: 272
+            height: 153
+            radius: Tokens.radiusCard
+            picture: root.found.picture ?? ""
+            seconds: root.found.seconds ?? 0
+        }
+        Column {
+            x: picture.x + picture.width + Tokens.padLarge
+            y: picture.y
+            width: parent.width - x - 2 * Tokens.padMedium
+            spacing: Tokens.space
+
+            Text {
+                width: parent.width
+                text: root.found.title ?? ""
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                color: Tokens.text
+                font.pointSize: Tokens.textTitle - 2
+                font.weight: Font.DemiBold
+                Accessible.role: Accessible.Heading
+                Accessible.name: text
+            }
+            Text {
+                width: parent.width
+                text: [root.found.who, root.found.site].filter(part => part).join(", ")
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                color: Tokens.muted
+                font.pointSize: Tokens.textBody
+            }
+        }
+        Segmented {
+            x: picture.x + picture.width + Tokens.padLarge
+            y: picture.y + picture.height - height
+            options: root.kinds
+            current: root.kind
+            onChosen: value => root.wanted = value
+        }
+        ListView {
+            id: list
+
+            x: picture.x
+            y: picture.y + picture.height + Tokens.padLarge
+            width: parent.width - 2 * x
+            height: foot.y - y - Tokens.padMedium
+            clip: true
+            spacing: Tokens.padSmall
+            boundsBehavior: Flickable.StopAtBounds
+            model: root.rows
+            Accessible.role: Accessible.List
+            Accessible.name: qsTr("What to save")
+
+            delegate: Rectangle {
+                id: row
+
+                required property var modelData
+                required property int index
+                readonly property bool checked: root.picked === index
+
+                width: ListView.view.width
+                height: 46
+                radius: Tokens.radiusCard
+                color: checked ? Qt.tint(Tokens.surface, Qt.alpha(Tokens.accentFill, 0.08)) : (rowMouse.containsMouse ? Tokens.elevated : Tokens.surface)
+                border.color: checked || activeFocus ? Tokens.accentFill : Tokens.border
+                border.width: activeFocus ? Tokens.focusWidth : 1
+                activeFocusOnTab: true
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: [modelData.name, modelData.kind, modelData.size].filter(part => part).join(", ")
+                Accessible.checked: checked
+                Accessible.onPressAction: root.picked = index
+                Keys.onSpacePressed: root.picked = index
+                Keys.onReturnPressed: root.save()
+
+                Rectangle {
+                    id: ring
+
+                    x: Tokens.padMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 16
+                    height: 16
+                    radius: 8
+                    color: row.checked ? Tokens.accentFill : "transparent"
+                    border.color: row.checked ? Tokens.accentFill : Tokens.muted
+
+                    Rectangle {
+                        visible: row.checked
+                        anchors.centerIn: parent
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Tokens.onAccent
+                    }
+                }
+                Text {
+                    id: name
+
+                    x: ring.x + ring.width + Tokens.padMedium
+                    width: Math.max(86, implicitWidth + Tokens.padMedium)
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.modelData.name
+                    textFormat: Text.PlainText
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    x: name.x + name.width
+                    width: size.x - x - Tokens.padSmall
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.modelData.kind
+                    textFormat: Text.PlainText
+                    elide: Text.ElideRight
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textBody
+                }
+                Text {
+                    id: size
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: Tokens.padMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: row.modelData.size ?? ""
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
+                }
+                MouseArea {
+                    id: rowMouse
+
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.picked = row.index
+                }
+            }
+        }
+        Column {
+            id: foot
+
+            x: picture.x
+            width: list.width
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 2 * Tokens.padMedium
+            spacing: Tokens.padSmall
+
+            Text {
+                visible: text !== ""
+                width: parent.width
+                text: root.message
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: Tokens.error
+                font.pointSize: Tokens.textBody
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
+            }
+            Item {
+                width: parent.width
+                height: 44
+
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Tokens.padLarge
+
+                    Row {
+                        visible: root.found.subtitles === true && root.kind === "video"
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Tokens.padSmall
+
+                        CheckBox {
+                            anchors.verticalCenter: parent.verticalCenter
+                            label: qsTr("Subtitles as well")
+                            checked: root.subtitles
+                            onToggled: value => root.subtitles = value
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("Subtitles as well")
+                            color: Tokens.text
+                            font.pointSize: Tokens.textBody
+                        }
+                    }
+                    TextButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        quiet: true
+                        icon: "folder"
+                        text: qsTr("Downloads")
+                        label: qsTr("It is saved in Downloads. Open that folder")
+                        onClicked: root.backend.openDownloads()
+                    }
+                }
+                TextButton {
+                    anchors.right: parent.right
+                    height: parent.height
+                    primary: true
+                    enabled: root.choice !== null
+                    icon: "download"
+                    text: root.choice === null ? qsTr("Download") : root.choice.size ? qsTr("Download %1, %2").arg(root.choice.name).arg(root.choice.size) : qsTr("Download %1").arg(root.choice.name)
+                    onClicked: root.save()
+                }
+            }
+        }
+    }
+    Rectangle {
+        id: side
+
+        visible: root.ready
+        anchors.right: parent.right
+        y: page.y
+        width: visible ? Math.max(300, Math.min(360, root.width * 0.31)) : 0
+        height: page.height
+        color: Tokens.side
+
+        Rectangle {
+            width: 1
+            height: parent.height
+            color: Tokens.border
+        }
+        Item {
+            id: sideTop
+
+            x: Tokens.padLarge
+            y: 2 * Tokens.padMedium
+            width: parent.width - 2 * x
+            height: 32
+
+            SectionHeader {
+                anchors.verticalCenter: parent.verticalCenter
+                text: qsTr("Downloads")
+            }
+            TextButton {
+                visible: root.busy || root.backend.saved.length > 0
+                anchors.right: parent.right
+                text: qsTr("Clear")
+                label: qsTr("Clear the list. The files stay")
+                onClicked: root.backend.clearDownloads()
+            }
+        }
+        Flickable {
+            x: sideTop.x
+            y: sideTop.y + sideTop.height + Tokens.padSmall
+            width: sideTop.width
+            height: parent.height - y
+            contentHeight: sideList.implicitHeight + Tokens.padLarge
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: sideList
+
+                width: parent.width
+
+                Text {
+                    visible: !root.busy && root.backend.saved.length === 0
+                    width: parent.width
+                    text: qsTr("What you download is listed here.")
+                    wrapMode: Text.Wrap
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textBody
+                }
+                Repeater {
+                    model: root.downloads.length
+
+                    JobRow {
+                        required property int index
+
+                        width: sideList.width
+                        backend: root.backend
+                        job: root.downloads[index] ?? ({})
+                    }
+                }
+                Repeater {
+                    model: root.backend.saved
+
+                    JobRow {
+                        required property var modelData
+
+                        width: sideList.width
+                        backend: root.backend
+                        job: modelData
                     }
                 }
             }

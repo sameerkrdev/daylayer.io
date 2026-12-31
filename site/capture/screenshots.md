@@ -9,6 +9,8 @@ Press **Ctrl+Alt+S**. The screen freezes. Drag over an area, draw if you like, t
 
 A small card then shows the picture in the corner for a few seconds. **Copy**, **Edit**, show it in its folder, or move it to the trash. Turn the card off with **Show it afterwards** in **Settings**, **Screenshot**.
 
+With the [GNOME extension](../get-started/gnome-extension.md) the hotkey also works while a menu of the top bar is open. Over a system dialog it saves the whole screen at once. That picture is in the folder, not on your clipboard.
+
 ## Tools
 
 Press one key to choose a tool:

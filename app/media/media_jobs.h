@@ -3,6 +3,7 @@
 
 #include "core/media/tools.h"
 
+#include <QElapsedTimer>
 #include <QList>
 #include <QObject>
 #include <QPointer>
@@ -14,6 +15,9 @@
 class QProcess;
 
 namespace daylayer::app {
+
+// "214 MB", "1.1 GB"; empty for 0.
+[[nodiscard]] QString sizeText(qint64 bytes);
 
 // What the media app works on: programs and pictures, one after the other for each program, with
 // their progress. A job writes a file that was not there before; if it fails or is stopped, that
@@ -29,6 +33,9 @@ public:
         std::function<QString()> work;
         // The file or folder that is made. A download tells its own name when it is done.
         QString target;
+        qint64 before = 0;           // Bytes of the file it is made from; 0 for none or several.
+        bool download = false;       // For the downloader's list, not that of what was made.
+        QString picture;             // Of a download, as a data: address.
         std::shared_ptr<void> keeps; // Lives as long as the job, such as a temporary folder.
         std::function<void(const QString& path)> done;
     };
@@ -41,9 +48,11 @@ public:
     // Whether a job makes `path`, or will.
     [[nodiscard]] bool takes(const QString& path) const;
     void stop(int id);
-    // Forgets those that are over.
-    void clear();
-    // {id, title, state: "waiting", "running", "done", "failed" or "stopped", part, path, note}.
+    // Forgets those that are over: the downloads or the others.
+    void clear(bool downloads);
+    void forget(int id);
+    // {id, title, state: "waiting", "running", "done", "failed" or "stopped", part, left: seconds,
+    // path, note, before, size, download, picture}.
     [[nodiscard]] QVariantList list() const;
 
 signals:
@@ -56,6 +65,7 @@ private:
         QString state;
         QString note;
         double part = -1; // 0 to 1; negative while nobody knows.
+        QElapsedTimer runs;
         QPointer<QProcess> process;
         QByteArray error;
         bool again = false; // It was refused once and tried again.

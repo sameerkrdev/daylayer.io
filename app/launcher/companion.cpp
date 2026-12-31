@@ -963,6 +963,20 @@ void Companion::listening(const QString& keys) {
     QDBusConnection::sessionBus().asyncCall(call);
 }
 
+void Companion::dictated(const QString& text, const std::function<void(bool)>& done) {
+    QDBusMessage call = companionCall(u"Dictated"_s);
+    call << text;
+    auto* watcher =
+        new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<bool> reply = *watcher; // An older extension does not know it.
+        if (done) {
+            done(reply.isValid() && reply.value());
+        }
+    });
+}
+
 bool Companion::canTypeNow() {
     return askNow(u"CanType"_s);
 }

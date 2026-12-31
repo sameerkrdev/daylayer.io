@@ -233,4 +233,17 @@ double soundLevel(QByteArrayView samples) {
     return std::clamp(1 + (kPerPower * std::log10(power) / kFloor), 0.0, 1.0);
 }
 
+qsizetype quietSpot(QByteArrayView samples, qsizetype from) {
+    constexpr qsizetype kStep = 3200; // Bytes of a tenth of a second at 16 kHz.
+    qsizetype best = samples.size() - (samples.size() % 2);
+    double quietest = 2;
+    for (qsizetype at = from - (from % 2); at + (2 * kStep) <= samples.size(); at += kStep) {
+        if (const double level = soundLevel(samples.sliced(at, 2 * kStep)); level < quietest) {
+            quietest = level;
+            best = at + kStep;
+        }
+    }
+    return best;
+}
+
 } // namespace daylayer::core

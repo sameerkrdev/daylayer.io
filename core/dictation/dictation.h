@@ -70,5 +70,8 @@ struct Rewriting {
 
 // How loud 16-bit samples are, from 0 (-60 dB or less) to 1.
 [[nodiscard]] double soundLevel(QByteArrayView samples);
+// Where to cut a long piece of speech in two, in bytes: the middle of the quietest fifth of a
+// second from `from` on, which is seldom inside a word.
+[[nodiscard]] qsizetype quietSpot(QByteArrayView samples, qsizetype from);
 
 } // namespace daylayer::core

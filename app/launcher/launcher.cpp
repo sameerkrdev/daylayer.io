@@ -252,6 +252,7 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
     useProxySetting();
     setUpLocalTools();
     useDesktopIcons();
+    QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << u"/usr/share/pixmaps"_s);
     addSources();
     QTimer::singleShot(0, this, &Launcher::loadGroups); // After the app has started.
     QTimer::singleShot(0, &m_calendar, &Calendar::refresh);
@@ -574,7 +575,6 @@ void Launcher::useDesktopIcons() {
         }
         reply->deleteLater();
     });
-    QIcon::setFallbackSearchPaths(QIcon::fallbackSearchPaths() << u"/usr/share/pixmaps"_s);
 }
 
 void Launcher::loadGroups() {

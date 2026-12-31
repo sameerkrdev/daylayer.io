@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="tint" gradientUnits="userSpaceOnUse" x1="0" y1="2" x2="0" y2="62">
+      <stop offset="0" stop-color="#4DB1FF"/>
+      <stop offset="1" stop-color="#0A6BE0"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tint)" d="M32 2C52.5 2 62 11.5 62 32S52.5 62 32 62 2 52.5 2 32 11.5 2 32 2Z"/>
+  <g fill="none" stroke="#FFFFFF" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M15 18H49V46H15Z"/><path d="M15 40L26 30L34 38L38 34L49 43"/><circle cx="39" cy="26" r="3"/>
+  </g>
+</svg>

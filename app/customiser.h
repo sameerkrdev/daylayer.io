@@ -110,6 +110,8 @@ public:
     Q_INVOKABLE void openFeature(const QString& feature) { emit settingsWanted(feature); }
 
 public slots: // NOLINT(readability-redundant-access-specifiers)
+    // GNOME's settings were changed somewhere: shows them, while the window is open.
+    void follow();
     // Sends the companion's part, or nothing while the feature is off.
     void push();
 

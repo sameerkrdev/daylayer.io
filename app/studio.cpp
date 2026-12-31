@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "studio.h"
 
+#include "app_identity.h"
 #include "code_image.h"
 #include "core/capture/frame.h"
 #include "markup_painter.h"
@@ -333,6 +334,7 @@ void Studio::show(const QString& activationToken) {
 
 void Studio::activate() {
     if (m_window != nullptr) {
+        const AppIdentity identity(QStringLiteral("ImageEditor"));
         m_window->show();
         m_window->raise();
         m_window->requestActivate();

@@ -74,10 +74,21 @@ class Frame {
             this._hold(edge, this._drag(edge, [across, down]));
             return edge;
         });
-        this.actor.connect('notify::hover', () => this._showGrip());
-        const right = new Clutter.ClickGesture({required_button: Clutter.BUTTON_SECONDARY});
-        right.connect('recognize', () => this._owner.openMenu(this));
-        this.actor.add_action(right);
+        this.actor.connect('notify::hover', () => {
+            this._showGrip();
+            this.view?.hover?.();
+        });
+        // Before what is inside gets it: a text box keeps the click, and GNOME's background would
+        // open its own menu.
+        this.actor.connect('captured-event', (_actor, event) => {
+            const type = event.type();
+            if ((type !== Clutter.EventType.BUTTON_PRESS && type !== Clutter.EventType.BUTTON_RELEASE) ||
+                event.get_button() !== Clutter.BUTTON_SECONDARY)
+                return Clutter.EVENT_PROPAGATE;
+            if (type === Clutter.EventType.BUTTON_RELEASE)
+                this._owner.openMenu(this);
+            return Clutter.EVENT_STOP;
+        });
     }
 
     get isNote() {
@@ -138,6 +149,7 @@ class Frame {
             },
             beats: () => this._owner.beats(),
             leave: () => this._owner.leave(),
+            hovered: () => this.actor.hover,
         };
         const view = viewFor(host);
         this._inside.set_child(view.actor);
@@ -799,6 +811,8 @@ export class DesktopWidgets {
             this.tell({event: 'hide', on: true});
         });
         if (spec.kind === 'note') {
+            act(menu, 'Open in Notes',
+                () => this.tell({event: 'act', id: frame.id, action: 'open', value: ''}, true));
             act(menu, 'Remove from the desktop, keep the note', () => this.remove(frame));
             act(menu, 'Move the note to the trash', () => this.remove(frame, true));
         } else {

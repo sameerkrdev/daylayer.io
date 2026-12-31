@@ -99,6 +99,8 @@ public:
     [[nodiscard]] bool openChat(const QString& id, const QString& activationToken);
     [[nodiscard]] Ai& ai() { return m_ai; }
     [[nodiscard]] Tiling& tiling() { return m_tiling; }
+    // Reads the desktop's icon theme.
+    void useDesktopIcons();
     [[nodiscard]] Customiser& look() { return m_look; }
     [[nodiscard]] DesktopParts& desktopParts() { return m_desktopParts; }
     [[nodiscard]] BrowserLink& browser() { return m_browser; }
@@ -152,7 +154,6 @@ private slots:
     void changeProxy();
 
 private: // NOLINT(readability-redundant-access-specifiers)
-    void useDesktopIcons();
     // A preference that C++ changes: for QML, which writes it later, and for C++, which reads it
     // now.
     void setPreference(const QString& name, const QVariant& value);
@@ -362,6 +363,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] PaletteAction readAction(const QString& path);
     void showPill();
     void stopListening();
+    // The words so far in the text box they are for.
+    void showWordsInApp();
     void showDictated(const QString& text);
     [[nodiscard]] QList<PaletteItem> dictationRows();
     void rewriteDictation(const QString& text, const std::function<void(const QString&)>& done);
@@ -493,12 +496,15 @@ private: // NOLINT(readability-redundant-access-specifiers)
     DictationHistory m_dictations;
     MediaPause m_mediaPause;
     MediaQuiet m_mediaQuiet;
-    bool m_listens = false;        // From the first sound of a dictation to its last one.
-    bool m_keysTaken = false;      // Enter and Escape are for the dictation (ADR 0045).
-    QPointer<QObject> m_rewriting; // The question to the AI.
-    QString m_dictationStyle;      // For the app that had the keyboard.
-    QVariantList m_features;       // ExtensionCatalog.qml's, read when first searched.
-    RecordingToolbar m_pill;       // Dictation's.
+    bool m_dictatesIntoApp = false; // The words go into the app that had the keyboard,
+    QString m_dictatedText;         // these so far (ADR 0047),
+    bool m_dictatedShows = false;   // and it shows them.
+    bool m_listens = false;         // From the first sound of a dictation to its last one.
+    bool m_keysTaken = false;       // Enter and Escape are for the dictation (ADR 0045).
+    QPointer<QObject> m_rewriting;  // The question to the AI.
+    QString m_dictationStyle;       // For the app that had the keyboard.
+    QVariantList m_features;        // ExtensionCatalog.qml's, read when first searched.
+    RecordingToolbar m_pill;        // Dictation's.
     QTimer m_pillEnd;
     Extensions m_installed;
     Monitor m_monitor;

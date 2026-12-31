@@ -11,6 +11,7 @@
 #include "core/browser/browser_setup.h"
 #include "dev/dev_tools.h"
 #include "extensions/extension_cli.h"
+#include "gnome_settings.h"
 #include "launcher/browser_link.h"
 #include "launcher/desktop_extras.h"
 #include "launcher/launch.h"
@@ -25,6 +26,7 @@
 #include "smooth_scroll.h"
 #include "studio.h"
 #include "tray_icon.h"
+#include "use_in.h"
 #endif
 #include "instance_server.h"
 #include "palette.h"
@@ -125,20 +127,46 @@ PaletteItem command(const QString& id, const QString& title, const QString& icon
     return result;
 }
 
-// The tools, the video editor and the image editor pass files to each other.
+// The tools pass files to each other.
 void connectMedia(daylayer::app::Media& media, Studio& studio,
                   const daylayer::app::Launcher& launcher) {
-    QObject::connect(&media, &daylayer::app::Media::imageWanted, &studio, &Studio::openPath);
+    namespace preferences = daylayer::app::preferences;
+    using daylayer::app::UseIn;
     QObject::connect(media.editor(), &daylayer::app::VideoEditor::pictureTaken, &studio,
                      [&studio](const QImage& picture) { studio.open(picture, {}); });
-    QObject::connect(
-        &studio, &Studio::mediaWanted, &media, [&media](const QString& page, const QString& path) {
-            media.open(page, {}, path.isEmpty() ? QStringList() : QStringList{path}, {});
-        });
     QObject::connect(&launcher, &daylayer::app::Launcher::mediaWanted, &media,
                      [&media](const QString& page, const QStringList& paths) {
                          media.open(page, {}, paths, {});
                      });
+    const auto mediaOn = [] { return preferences::extensionOn(QStringLiteral("media")); };
+    const QString video = QStringLiteral("video");
+    const QString sound = QStringLiteral("sound");
+    const QString image = QStringLiteral("image");
+    UseIn& places = UseIn::instance();
+    places.add({.id = QStringLiteral("video-editor"),
+                .kinds = {video, sound, image},
+                .icon = QStringLiteral("film"),
+                .tint = QStringLiteral("#5E5CE6"),
+                .name = UseIn::tr("Video editor"),
+                .detail = UseIn::tr("At the end of your video"),
+                .on = mediaOn,
+                .run = [&media](const QString& path) { media.toEditor(path); }});
+    places.add({.id = QStringLiteral("image-editor"),
+                .kinds = {image},
+                .icon = QStringLiteral("image"),
+                .tint = QStringLiteral("#0A84FF"),
+                .name = UseIn::tr("Image editor"),
+                .detail = UseIn::tr("Mark it up or frame it"),
+                .on = [] { return preferences::screenshotEnabled(); },
+                .run = [&studio](const QString& path) { studio.openPath(path); }});
+    places.add({.id = QStringLiteral("file-tools"),
+                .kinds = {video, sound, image, QStringLiteral("pdf")},
+                .icon = QStringLiteral("layers"),
+                .tint = QStringLiteral("#30B158"),
+                .name = UseIn::tr("File tools"),
+                .detail = UseIn::tr("Shrink, convert and more"),
+                .on = mediaOn,
+                .run = [&media](const QString& path) { media.toTools(path); }});
 }
 
 // What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
@@ -184,25 +212,25 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                           [&capture] { capture.begin(Mode::Record, {}); });
     }
     if (preferences::extensionOn(QStringLiteral("media"))) {
-        const auto open = [&palette, &media](const QString& page, const QString& tool) {
-            return [&palette, &media, page, tool] {
+        const auto open = [&palette, &media](const QString& page) {
+            return [&palette, &media, page] {
                 palette.hide();
-                media.open(page, tool, {}, {});
+                media.open(page, {}, {}, {});
             };
         };
-        result << command(QStringLiteral("media.tools"), QStringLiteral("Media tools"),
-                          QStringLiteral("film"),
+        result << command(QStringLiteral("media.tools"), QStringLiteral("File tools"),
+                          QStringLiteral("layers"),
                           {QStringLiteral("convert compress resize trim merge gif mp3 mp4 pdf "
-                                          "image video audio file")},
-                          open(QStringLiteral("tools"), {}));
+                                          "image video audio file media")},
+                          open(QStringLiteral("tools")));
         result << command(QStringLiteral("media.editor"), QStringLiteral("Video editor"),
                           QStringLiteral("film"),
                           {QStringLiteral("edit cut timeline subtitles transitions")},
-                          open(QStringLiteral("editor"), {}));
-        result << command(QStringLiteral("media.download"), QStringLiteral("Download a video"),
-                          QStringLiteral("backward"),
-                          {QStringLiteral("youtube link mp3 save yt-dlp")},
-                          open(QStringLiteral("tools"), QStringLiteral("download")));
+                          open(QStringLiteral("editor")));
+        result << command(QStringLiteral("media.download"), QStringLiteral("Video downloader"),
+                          QStringLiteral("download"),
+                          {QStringLiteral("download a video youtube link mp3 save yt-dlp")},
+                          open(QStringLiteral("download")));
     }
     const auto add = [&](const QString& page, const QString& title, const QString& icon,
                          const QString& words) {
@@ -301,6 +329,10 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
         if (preferences::screenshotEnabled()) {
             capture.begin(CaptureController::Mode::Screenshot, token);
         }
+    } else if (id == u"capture-whole") { // Only the companion says it.
+        if (preferences::screenshotEnabled()) {
+            capture.begin(CaptureController::Mode::Whole, token);
+        }
     } else if (id == u"capture-record") {
         if (preferences::recordingEnabled() || capture.isRecording()) {
             capture.begin(CaptureController::Mode::Record, token);
@@ -324,13 +356,16 @@ bool runBuiltIn(const QString& id, const QString& token, Palette& palette,
 #endif
 
 // Makes this process the running instance. If there is one already, asks it to show the app window
-// unless `background`; the returned exit code then ends this process.
-std::optional<int> becomeInstance(InstanceServer& server, bool background) {
+// unless `background`, or to run `command`; the returned exit code then ends this process.
+std::optional<int> becomeInstance(InstanceServer& server, bool background, const QString& command) {
     QString error;
     switch (server.listen(error)) {
     case InstanceServer::ListenResult::Listening:
         break;
     case InstanceServer::ListenResult::AlreadyRunning:
+        if (!command.isEmpty()) {
+            return sendRequest(Action::Run, command);
+        }
         return background ? 0 : sendRequest(Action::Open);
     case InstanceServer::ListenResult::Failed:
         QTextStream(stderr) << error << '\n';
@@ -340,20 +375,24 @@ std::optional<int> becomeInstance(InstanceServer& server, bool background) {
 }
 
 #ifdef Q_OS_LINUX
+// Whether the feature that a command belongs to is on.
+bool isOn(const QString& id) {
+    namespace preferences = daylayer::app::preferences;
+    using daylayer::app::Launcher;
+    const QString feature = Launcher::featureOf(id);
+    return feature.isEmpty() || preferences::extensionOn(feature) ||
+           std::ranges::any_of(std::array{"desktops", "gestures"}, [&id](const char* other) {
+               const QString name = QString::fromLatin1(other);
+               return preferences::extensionOn(name) && Launcher::belongsTo(id, name);
+           });
+}
+
 // The built-in shortcuts and those that the user gave to commands.
 QList<daylayer::core::PaletteStore::Shortcut>
 shortcutList(const daylayer::core::PaletteStore& store, bool all = true) {
     namespace preferences = daylayer::app::preferences;
-    using daylayer::app::Launcher;
     // Of a feature that is off, unless `all`: such keys belong to the other apps.
-    const auto wanted = [all](const QString& id) {
-        const QString feature = Launcher::featureOf(id);
-        return all || feature.isEmpty() || preferences::extensionOn(feature) ||
-               std::ranges::any_of(std::array{"desktops", "gestures"}, [&id](const char* other) {
-                   const QString name = QString::fromLatin1(other);
-                   return preferences::extensionOn(name) && Launcher::belongsTo(id, name);
-               });
-    };
+    const auto wanted = [all](const QString& id) { return all || isOn(id); };
     QList<daylayer::core::PaletteStore::Shortcut> list;
     for (const preferences::BuiltInShortcut& builtIn : preferences::builtInShortcuts()) {
         const QString keys = preferences::shortcutKeys(builtIn);
@@ -513,9 +552,99 @@ void setUpShortcuts(const ShortcutParts& keys) {
     bindShortcuts();
 }
 
+// Follows what is changed in GNOME's own settings while Daylayer runs.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one kind of setting after the other.
+void followGnome(daylayer::app::GnomeSettings& gnome, Palette& palette,
+                 daylayer::app::Launcher& launcher, SettingsWindow& settings) {
+    namespace launch = daylayer::app::launch;
+    using daylayer::app::GnomeSettings;
+    daylayer::app::PaletteModel& model = palette.model();
+    // Daylayer's page in GNOME Settings has the keys that went through the portal before the
+    // companion took them over. It still edits them, so what is changed there is taken over.
+    static const QString kPage =
+        QStringLiteral("/org/gnome/settings-daemon/global-shortcuts/" DAYLAYER_APP_ID "/");
+    auto known = std::make_shared<std::optional<QHash<QString, QString>>>();
+    const auto readPage = [&gnome, &model, known] {
+        launch::run(
+            {.command = {QStringLiteral("gsettings"), QStringLiteral("get"),
+                         QStringLiteral("org.gnome.settings-daemon.global-shortcuts.application:") +
+                             kPage,
+                         QStringLiteral("shortcuts")},
+             .input = {},
+             .directory = {}},
+            &gnome, [&model, known](const QString& text, bool ok) {
+                if (!ok) {
+                    return; // Not GNOME, or an older one.
+                }
+                const QHash<QString, QString> now = daylayer::core::appKeys(text);
+                const auto before = std::exchange(*known, now);
+                if (!before || !daylayer::app::Companion::isRunning()) {
+                    return; // The first look, or the portal tells of them itself.
+                }
+                for (auto it = now.cbegin(); it != now.cend(); ++it) {
+                    // Only what was changed: the others may have been changed in Daylayer since.
+                    const auto old = before->constFind(it.key());
+                    const QString keys = daylayer::core::keysOfAccelerator(it.value());
+                    if (old != before->cend() && *old != *it &&
+                        (it->isEmpty() || !keys.isEmpty())) {
+                        model.setKeys(it.key(), keys);
+                    }
+                }
+            });
+    };
+    readPage();
+    QObject::connect(
+        &gnome, &GnomeSettings::changed, &settings,
+        [&palette, &model, &launcher, &settings, readPage](const QStringList& paths) {
+            const auto has = [&paths](const QString& start) {
+                return std::ranges::any_of(
+                    paths, [&start](const QString& path) { return path.startsWith(start); });
+            };
+            if (has(kPage)) {
+                readPage();
+            }
+            if (GnomeSettings::hasKeys(paths)) {
+                settings.readGnomeKeys();
+                if (daylayer::app::Companion::isRunning()) {
+                    emit model.shortcutsChanged(); // Some may be free now, or taken.
+                }
+            }
+            if (has(QStringLiteral("/org/gnome/desktop/interface/icon-theme"))) {
+                launcher.useDesktopIcons();
+            }
+            if (has(QStringLiteral("/org/gnome/desktop/wm/preferences/workspace-names")) ||
+                has(QStringLiteral("/org/gnome/shell/enabled-extensions")) ||
+                has(QStringLiteral("/org/gnome/shell/disabled-extensions"))) {
+                launcher.desktopParts().look();
+            }
+            auto* extras = palette.engine().singletonInstance<daylayer::app::DesktopExtras*>(
+                "Daylayer", "DesktopExtras");
+            if (extras != nullptr &&
+                has(QStringLiteral("/org/gnome/desktop/input-sources/xkb-options"))) {
+                emit extras->hyperChanged();
+            }
+            launcher.look().follow();
+        });
+}
+
+// What a start shows: what the command does, or the settings.
+void openFirst(const QString& command, bool background, SettingsWindow& settings,
+               const std::function<void(const QString&, const QString&)>& runCommand) {
+    if (!command.isEmpty()) {
+        runCommand(command, qEnvironmentVariable("XDG_ACTIVATION_TOKEN"));
+    } else if (!background) {
+        settings.show({});
+    }
+}
+
 // Runs a command from a shortcut or from `daylayer run`.
-void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher, const QString& id,
-             const QString& token) {
+void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher,
+             SettingsWindow& settings, const QString& id, const QString& token) {
+    // Of a feature that is off: where to turn it on, instead of nothing.
+    if (!isOn(id)) {
+        settings.show(token, daylayer::app::Launcher::featureOf(id));
+        return;
+    }
     if (launcher.openOwnWindow(id, token)) {
         return;
     }
@@ -527,6 +656,9 @@ void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher,
     const bool page = id.startsWith(u"page.") || id.startsWith(u"ext:");
     if (page) {
         palette.show(token);
+    }
+    if (!token.isEmpty()) { // For a window that the command opens.
+        qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
     }
     if (!palette.model().runById(id) && !page) {
         palette.show(token);
@@ -649,6 +781,12 @@ int main(int argc, char* argv[]) {
         QStringLiteral("background"),
         QStringLiteral("Start without showing a window, as when you log in."));
     parser.addOption(backgroundOption);
+    // The apps of data/apps/ use it: unlike 'daylayer run', it also works when Daylayer is not
+    // running yet.
+    const QCommandLineOption runOption(QStringLiteral("run"),
+                                       QStringLiteral("Start if needed, and run this command."),
+                                       QStringLiteral("id"));
+    parser.addOption(runOption);
     parser.process(app);
 
     bool benchOk = true;
@@ -661,7 +799,8 @@ int main(int argc, char* argv[]) {
 
     InstanceServer server;
     if (benchRounds == 0) {
-        if (const auto exitCode = becomeInstance(server, parser.isSet(backgroundOption))) {
+        if (const auto exitCode =
+                becomeInstance(server, parser.isSet(backgroundOption), parser.value(runOption))) {
             return *exitCode;
         }
     }
@@ -759,8 +898,9 @@ int main(int argc, char* argv[]) {
     };
     listCommands();
     QObject::connect(&palette, &Palette::aboutToShow, listCommands);
-    const auto runCommand = [&palette, &launcher](const QString& id, const QString& token) {
-        runById(palette, launcher, id, token);
+    const auto runCommand = [&palette, &launcher, &settings](const QString& id,
+                                                             const QString& token) {
+        runById(palette, launcher, settings, id, token);
     };
     QObject::connect(
         &server, &InstanceServer::runRequested, &palette,
@@ -812,6 +952,8 @@ int main(int argc, char* argv[]) {
                     .launcher = &launcher,
                     .settings = &settings,
                     .runCommand = runCommand});
+    daylayer::app::GnomeSettings gnome;
+    followGnome(gnome, palette, launcher, settings);
     daylayer::app::TrayIcon tray(
         {.id = QStringLiteral("daylayer"),
          .title = QStringLiteral("Daylayer"),
@@ -847,9 +989,7 @@ int main(int argc, char* argv[]) {
                              emit palette.model().shortcutsChanged();
                          });
     }
-    if (!parser.isSet(backgroundOption)) {
-        settings.show({});
-    }
+    openFirst(parser.value(runOption), parser.isSet(backgroundOption), settings, runCommand);
 #endif
     return QCoreApplication::exec();
 }

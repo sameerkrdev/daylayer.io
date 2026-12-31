@@ -37,3 +37,7 @@ Option B.
 - Before a download, yt-dlp is asked what the address has. That happens when the user presses the button, and the preview picture is fetched from the address yt-dlp gave, only over a web address that is allowed for icons ([ADR 0032](0032-fetching-from-websites.md)).
 - yt-dlp needs a JavaScript runtime for some websites. Daylayer gives it Deno, Node or Bun if one is installed.
 - AVIF, JPEG XL, GIF and HEIC pictures go through FFmpeg. The changes to a picture in the image editor are Daylayer's own code. There is no background removal by AI.
+
+## Later — 2027-01-01
+
+The maintainer asked for tools that feel like separate apps. The downloader, the file tools and the video editor each have a window, an app ID and an entry in the app list now, instead of tabs in one window. It is still one process and one feature switch. **Use in...** takes a file from one to the next.

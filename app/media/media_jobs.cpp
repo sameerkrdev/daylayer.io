@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QLocale>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QThreadPool>
@@ -14,6 +15,15 @@
 namespace daylayer::app {
 
 using namespace Qt::StringLiterals;
+
+QString sizeText(qint64 bytes) {
+    constexpr qint64 kSmall = 10'000'000;
+    constexpr qint64 kLarge = 1'000'000'000;
+    return bytes <= 0
+               ? QString()
+               : QLocale().formattedDataSize(bytes, bytes < kSmall || bytes >= kLarge ? 1 : 0,
+                                             QLocale::DataSizeSIFormat);
+}
 
 MediaJobs::~MediaJobs() {
     // Half a file is of no use.
@@ -30,8 +40,11 @@ MediaJobs::~MediaJobs() {
 }
 
 int MediaJobs::add(const Job& job) {
-    m_entries << Entry{
-        .id = ++m_last, .job = job, .state = u"waiting"_s, .note = {}, .process = {}, .error = {}};
+    Entry entry;
+    entry.id = ++m_last;
+    entry.job = job;
+    entry.state = u"waiting"_s;
+    m_entries << entry;
     next();
     return m_last;
 }
@@ -78,6 +91,7 @@ void MediaJobs::start(Entry& entry) {
         return;
     }
     entry.made = !entry.job.target.isEmpty();
+    entry.runs.start();
     if (entry.job.work) {
         QThreadPool::globalInstance()->start([guard = QPointer(this), id, work = entry.job.work] {
             const QString problem = work();
@@ -216,9 +230,15 @@ void MediaJobs::stop(int id) {
     next();
 }
 
-void MediaJobs::clear() {
-    m_entries.removeIf([](const Entry& entry) {
-        return entry.state != u"waiting" && entry.state != u"running" && entry.process == nullptr;
+void MediaJobs::forget(int id) {
+    m_entries.removeIf([id](const Entry& entry) { return entry.id == id; });
+    emit changed();
+}
+
+void MediaJobs::clear(bool downloads) {
+    m_entries.removeIf([downloads](const Entry& entry) {
+        return entry.job.download == downloads && entry.state != u"waiting" &&
+               entry.state != u"running" && entry.process == nullptr;
     });
     emit changed();
 }
@@ -226,11 +246,23 @@ void MediaJobs::clear() {
 QVariantList MediaJobs::list() const {
     QVariantList result;
     for (const Entry& entry : m_entries) {
+        // The first seconds say little about how long it takes.
+        constexpr double kEnough = 0.05;
+        const double left =
+            entry.state == u"running" && entry.part > kEnough
+                ? static_cast<double>(entry.runs.elapsed()) / 1000 * (1 - entry.part) / entry.part
+                : 0;
+        const QFileInfo made(entry.job.target);
         result.prepend(QVariantMap{{u"id"_s, entry.id},
                                    {u"title"_s, entry.job.title},
                                    {u"state"_s, entry.state},
                                    {u"part"_s, entry.part},
+                                   {u"left"_s, left},
                                    {u"path"_s, entry.job.target},
+                                   {u"before"_s, sizeText(entry.job.before)},
+                                   {u"size"_s, sizeText(made.isFile() ? made.size() : 0)},
+                                   {u"download"_s, entry.job.download},
+                                   {u"picture"_s, entry.job.picture},
                                    {u"note"_s, entry.note}});
     }
     return result;

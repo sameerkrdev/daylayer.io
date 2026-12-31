@@ -11,6 +11,11 @@ namespace daylayer::core {
 [[nodiscard]] QString portalTrigger(const QString& keys);
 // The same keys as GNOME Shell's grab_accelerator() wants them ("<Control><Alt>e").
 [[nodiscard]] QString gnomeAccelerator(const QString& keys);
+// The way back, "Ctrl+Alt+E"; empty for keys that Daylayer does not know.
+[[nodiscard]] QString keysOfAccelerator(const QString& accelerator);
+// The first accelerator of each of an app's shortcuts, or none, by its id, as GNOME Settings
+// writes them on the app's page: `gsettings get org.gnome.settings-daemon.global-shortcuts...`.
+[[nodiscard]] QHash<QString, QString> appKeys(const QString& written);
 
 // A shortcut is one step, "Ctrl+Alt+E", or two pressed one after the other, "Meta+W, T", as
 // QKeySequence writes them (INP-120).
@@ -32,7 +37,7 @@ enum class KeyClash : quint8 {
 [[nodiscard]] KeyClash keyClash(const QString& keys, const QString& other);
 
 // What GNOME's own keys do, by accelerator as comparable() writes it, out of the lines of
-// `gsettings list-recursively <schema>`.
+// `gsettings list-recursively <schema>`, or of one of the user's own with a path.
 [[nodiscard]] QHash<QString, QString> gnomeKeys(const QString& listing);
 // "<Super><Shift>Left" and "<Shift><Super>left" are the same keys.
 [[nodiscard]] QString comparable(const QString& accelerator);

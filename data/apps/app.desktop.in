@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=@name@
+Comment=@comment@
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/daylayer --run @command@
+Icon=@DAYLAYER_APP_ID@.@app@
+Terminal=false
+Categories=@categories@
+Keywords=Daylayer;
+StartupNotify=true

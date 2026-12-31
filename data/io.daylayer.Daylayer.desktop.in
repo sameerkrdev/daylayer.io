@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Daylayer
-Comment=Keyboard palette for desktop utilities (M0 prototype)
+Comment=Search, screenshots, notes, video tools and more
 Exec=@CMAKE_INSTALL_FULL_BINDIR@/daylayer
 Icon=@DAYLAYER_APP_ID@
 Terminal=false

@@ -620,6 +620,10 @@ void DesktopWidgets::onAct(const Widget& widget, const QString& action, const QS
             launch::notify(tr("Focus time has not started"), problem);
         }
         send(widget);
+    } else if (kind == u"note") {
+        if (action == u"open") {
+            m_from.notes->show(fileOf(widget), token);
+        }
     } else if (kind == u"notes") {
         if (action == u"new") {
             m_from.notes->run(u"notes.new"_s, token);

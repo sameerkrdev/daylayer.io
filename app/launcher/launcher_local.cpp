@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Reading text and codes in pictures, and dictation: the palette's side of both. The work itself
 // is in app/vision and app/dictation.
+#include "app_identity.h"
 #include "core/dictation/dictation.h"
 #include "launch.h"
 #include "launcher.h"
@@ -71,6 +72,7 @@ void Launcher::setUpLocalTools() {
     connect(&m_dictation, &Dictation::changed, this, &Launcher::showPill);
     connect(&m_dictation, &Dictation::failed, this, [this](const QString& problem) {
         stopListening();
+        m_companion.dictated({});
         ToolbarState state;
         state.problem = problem;
         state.options = {{u"source"_s, u"dictate"_s}};
@@ -96,6 +98,7 @@ void Launcher::setUpLocalTools() {
 
 void Launcher::cancelDictation() {
     m_dictation.cancel();
+    m_companion.dictated({});
     m_pill.hide();
 }
 
@@ -206,9 +209,8 @@ void Launcher::findDictationStyle() {
     }
     m_companion.survey(
         [this, styles](const QList<Companion::Window>& windows, const QList<Companion::Screen>&) {
-            const QString own = QStringLiteral(DAYLAYER_APP_ID) + u".desktop"_s;
             const auto front = std::ranges::find_if(
-                windows, [&own](const Companion::Window& one) { return one.appId != own; });
+                windows, [](const Companion::Window& one) { return !isOwnApp(one.appId); });
             if (front != windows.end()) {
                 m_dictationStyle = core::dictationStyle(styles, front->app, front->appId);
                 findWebsiteStyle(front->appId);
@@ -271,6 +273,24 @@ void Launcher::stopListening() {
     }
 }
 
+void Launcher::showWordsInApp() {
+    // A Wayland message, and so what the app gets, holds 4000 bytes: the last words are enough.
+    constexpr qsizetype kMost = 1000;
+    QString text = m_dictation.liveText();
+    if (!m_dictatesIntoApp || text.isEmpty() || text == m_dictatedText) {
+        return;
+    }
+    m_dictatedText = text;
+    if (text.size() > kMost) {
+        text = u'…' + text.last(kMost - 1);
+    }
+    m_companion.dictated(text, [this](bool shows) {
+        if (std::exchange(m_dictatedShows, shows) != shows) {
+            showPill();
+        }
+    });
+}
+
 void Launcher::showPill() {
     if (m_dictation.state() != Dictation::State::Recording) {
         stopListening();
@@ -290,13 +310,14 @@ void Launcher::showPill() {
         m_keysTaken = true;
         Companion::listening(preferences::dictationKeys());
     }
+    showWordsInApp();
     ToolbarState state;
     state.recording = listens;
     state.starting = !listens;
     state.options = {{u"source"_s, u"dictate"_s},
                      {u"level"_s, m_dictation.level()},
                      {u"seconds"_s, m_dictation.seconds()},
-                     {u"text"_s, m_dictation.liveText()},
+                     {u"text"_s, m_dictatedShows ? QString() : m_dictation.liveText()},
                      // Whether Enter and Esc work; otherwise the pill always shows its buttons.
                      {u"keys"_s, m_keysTaken ? preferences::dictationKeys() : QString()}};
     m_pill.show(state);
@@ -333,6 +354,9 @@ void Launcher::dictate(const QString& activationToken, const Dictation::Use& use
     m_dictationToken = activationToken;
     findDictationStyle();
     m_listens = true;
+    m_dictatesIntoApp = !use && preferences::dictationOutput() == u"type" && Companion::isRunning();
+    m_dictatedText.clear();
+    m_dictatedShows = false;
     if (preferences::dictationSounds()) {
         playDictationSound(true);
     }

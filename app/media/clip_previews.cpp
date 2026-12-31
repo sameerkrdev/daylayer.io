@@ -63,6 +63,14 @@ void ClipPreviews::add(const QString& file, const QString& kind, double seconds,
             .pictures = pictures,
             .step = step};
     }
+    if (kind == u"pdf") {
+        m_waiting << Work{.file = file,
+                          .command = {u"pdftoppm"_s, u"-f"_s, u"1"_s, u"-l"_s, u"1"_s,
+                                      u"-scale-to"_s, QString::number(kFilmHeight * 4), u"-png"_s,
+                                      file},
+                          .film = true,
+                          .pictures = 1};
+    }
     if (sound) {
         constexpr double kHour = 3600;
         const int rate = seconds > kHour ? 2000 : 8000; // So that a long one stays small.
@@ -139,6 +147,10 @@ void ClipStrip::paint(QPainter* painter) {
     if (preview == nullptr) {
         return;
     }
+    if (m_cover) {
+        paintCover(painter, *preview);
+        return;
+    }
     const double wave = preview->peaks.isEmpty() ? 0 : height() * m_wave;
     if (!preview->film.isNull()) {
         paintFilm(painter, *preview, height() - wave);
@@ -146,6 +158,21 @@ void ClipStrip::paint(QPainter* painter) {
     if (wave > 0) {
         paintWave(painter, *preview, height() - wave);
     }
+}
+
+void ClipStrip::paintCover(QPainter* painter, const ClipPreview& preview) const {
+    if (preview.film.isNull()) {
+        return;
+    }
+    // A little into it, as many videos begin with black.
+    const QSizeF cell(static_cast<double>(preview.film.width()) / preview.pictures,
+                      preview.film.height());
+    const QSizeF part = size().scaled(cell, Qt::KeepAspectRatio);
+    const int which = preview.pictures / 4;
+    painter->setRenderHint(QPainter::SmoothPixmapTransform);
+    painter->drawImage(boundingRect(), preview.film,
+                       QRectF((which * cell.width()) + ((cell.width() - part.width()) / 2),
+                              (cell.height() - part.height()) / 2, part.width(), part.height()));
 }
 
 void ClipStrip::paintFilm(QPainter* painter, const ClipPreview& preview, double height) const {

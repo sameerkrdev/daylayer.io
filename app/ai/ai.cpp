@@ -5,6 +5,7 @@
 #include "ai/answer_html.h"
 #include "ai/secrets.h"
 #include "ai/tools/tool_run.h"
+#include "app_identity.h"
 #include "core/ai/answer_blocks.h"
 #include "core/ai/chat_context.h"
 #include "core/ai/private_file.h"
@@ -1423,6 +1424,7 @@ void Ai::openWindow(const QString& id, const QString& preset, const QString& act
     if (!activationToken.isEmpty()) {
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
     }
+    const AppIdentity identity(QStringLiteral("AiChat"));
     m_window->show();
     m_window->raise();
     m_window->requestActivate();

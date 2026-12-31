@@ -23,7 +23,7 @@ Press **Ctrl+Alt+M** and speak. Press it again, and the text appears in the app 
 
 ## While you speak
 
-A small pill at the foot of the screen shows how loud you are, and your last words, a second or more behind you. They may still change: your app gets the text when you finish. With the [GNOME extension](../get-started/gnome-extension.md), **Enter** finishes, and **Esc** cancels and forgets what you said, in whatever app you are. Daylayer takes these two keys only while it listens; choose **Ctrl** with them, or none, in the settings. The buttons for both show when you point at the pill. It stops by itself after 20 minutes.
+A small pill at the foot of the screen shows how loud you are. With the GNOME extension your words appear underlined in the text box where you write, a second or more behind you. They may still change until you finish. Apps that cannot show them, and Daylayer without the extension, have your last words in the pill instead. With the [GNOME extension](../get-started/gnome-extension.md), **Enter** finishes, and **Esc** cancels and forgets what you said, in whatever app you are. Daylayer takes these two keys only while it listens; choose **Ctrl** with them, or none, in the settings. The buttons for both show when you point at the pill. It stops by itself after 20 minutes.
 
 Stay in the app until the text is there. If you switch to another one, the text comes up in the palette instead.
 
@@ -36,7 +36,7 @@ Stay in the app until the text is there. If you switch to another one, the text 
 | **Your own words** | Names and terms, spelled your way |
 | **Tidy it up** | Leaves out "um" and "uh", and puts spaces and capitals right. With **Any** as the language "um" stays, because it is a word in German |
 | **Music and videos** | While it listens they pause, get quieter, or go on |
-| **Show the words while you speak** | In the pill. Needs `whisper-cli`, and uses more of the processor and battery. Larger models are further behind |
+| **Show the words while you speak** | In the text box, or in the pill. Needs `whisper-cli`, and uses more of the processor and battery. Larger models are further behind |
 | **Sounds** | A soft one when it begins to listen, and one when it stops. Off at first |
 | **Keep a history** | The last 200 texts, under **Past dictations**, by day and with a preview, where **Enter** types one again; and how many words a minute you speak. Off at first |
 

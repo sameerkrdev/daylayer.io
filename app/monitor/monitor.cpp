@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "monitor.h"
 
+#include "app_identity.h"
 #include "launcher/companion.h"
 #include "launcher/launch.h"
 #include "preferences.h"
@@ -123,6 +124,7 @@ void Monitor::open(const QString& page, const QString& activationToken) {
     if (!activationToken.isEmpty()) {
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toUtf8());
     }
+    const AppIdentity identity(QStringLiteral("Monitor"));
     m_window->show();
     m_window->requestActivate();
     setPace();

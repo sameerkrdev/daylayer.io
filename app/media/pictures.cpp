@@ -47,25 +47,6 @@ QByteArray throughFfmpeg(const QStringList& arguments, const QString& ending,
     return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
 }
 
-QImage readPicture(const QString& path) {
-    QImageReader reader(path);
-    reader.setAutoTransform(true); // As the camera was held.
-    QImage image = reader.read();
-    if (!image.isNull()) {
-        return image;
-    }
-    // HEIC, AVIF and JPEG XL, which Qt does not read here.
-    const QStringList from{u"-nostdin"_s, u"-i"_s, u"file:"_s + path};
-    const QStringList one{u"-frames:v"_s, u"1"_s};
-    QByteArray png;
-    if (path.endsWith(u".avif", Qt::CaseInsensitive)) { // What is see-through is a second picture.
-        png = throughFfmpeg(
-            from + QStringList{u"-filter_complex"_s, u"[0:v:0][0:v:1]alphamerge"_s} + one,
-            u"png"_s);
-    }
-    return QImage::fromData(png.isEmpty() ? throughFfmpeg(from + one, u"png"_s) : png, "PNG");
-}
-
 // How FFmpeg makes a picture of the kind `format` from a PNG.
 QStringList encoderArguments(const QString& format, int quality, bool seeThrough) {
     if (format == u"gif") {
@@ -113,6 +94,25 @@ QByteArray encoded(const QImage& image, const QString& format, int quality) {
 }
 
 } // namespace
+
+QImage readPicture(const QString& path) {
+    QImageReader reader(path);
+    reader.setAutoTransform(true); // As the camera was held.
+    QImage image = reader.read();
+    if (!image.isNull()) {
+        return image;
+    }
+    // HEIC, AVIF and JPEG XL, which Qt does not read here.
+    const QStringList from{u"-nostdin"_s, u"-i"_s, u"file:"_s + path};
+    const QStringList one{u"-frames:v"_s, u"1"_s};
+    QByteArray png;
+    if (path.endsWith(u".avif", Qt::CaseInsensitive)) { // What is see-through is a second picture.
+        png = throughFfmpeg(
+            from + QStringList{u"-filter_complex"_s, u"[0:v:0][0:v:1]alphamerge"_s} + one,
+            u"png"_s);
+    }
+    return QImage::fromData(png.isEmpty() ? throughFfmpeg(from + one, u"png"_s) : png, "PNG");
+}
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity): one change after the other.
 QString savePicture(const QString& path, const QVariantMap& options, const QString& target) {

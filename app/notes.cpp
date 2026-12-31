@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "notes.h"
 
+#include "app_identity.h"
 #include "core/notes/note_pages.h"
 #include "launcher/clipboard_history.h"
 #include "launcher/companion.h"
@@ -120,6 +121,7 @@ void Notes::run(const QString& command, const QString& activationToken) {
     if (!preferences::extensionOn(u"notes"_s)) {
         return;
     }
+    // "notes.open", of its icon, only shows it.
     if (command == u"notes.toggle" && !m_window.isNull() && m_window->isActive()) {
         hide();
         return;
@@ -208,6 +210,7 @@ void Notes::raise(const QString& activationToken) {
         qputenv("XDG_ACTIVATION_TOKEN", activationToken.toLatin1());
     }
     m_raise = (m_raise || !m_window->isVisible()) && m_window->property("onTop").toBool();
+    const AppIdentity identity(u"Notes"_s);
     if (m_window->property("maximised").toBool()) {
         m_window->showMaximized(); // show() would make it smaller.
     } else {

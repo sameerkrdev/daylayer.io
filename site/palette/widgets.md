@@ -13,7 +13,7 @@ Widgets sit on your wallpaper, below all windows. They need the [GNOME extension
 2. Go to your desktop and click the note.
 3. Write. It is saved by itself.
 
-Each note is a Markdown file in your notes folder, under `Sticky`. You can open it with any editor.
+Each note is a Markdown file in your notes folder, under `Sticky`. The arrow in the corner of the note, or **Open in Notes** in its right-click menu, opens it in the Notes window. You can also use any other editor.
 
 While you write, the small bar under the text makes it bold, italic, underlined or struck through, adds a tick box or a list, and changes its size.
 

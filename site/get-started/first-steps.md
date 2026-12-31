@@ -19,6 +19,10 @@ Now try this:
 
 <figure><img src="../.gitbook/assets/palette-help.png" alt="The palette page 'What can I type?' with examples such as 10 km in miles"><figcaption><p>Enter on an example types it for you.</p></figcaption></figure>
 
+## Tools as apps
+
+Notes, Video Editor, Image Editor, Video Downloader, File Tools, AI Chat and System Monitor are in your app list, each with its own icon. Open them there like any other app. If the feature is off, you get the page where you turn it on.
+
 ## Extensions
 
 At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers, emoji, timers and snippets.

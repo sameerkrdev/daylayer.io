@@ -140,6 +140,23 @@ private slots:
         dictation.cancel();
         QSettings().remove(u"preferences/dictationLive"_s);
     }
+    // Whisper looks at 14 seconds at the most; the words before them must not get lost.
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void keepsTheWordsOfALongTalk() {
+        const StubPrograms fresh;
+        // Sixteen seconds, all at once.
+        fresh.add(u"pw-record"_s,
+                  "for file; do :; done\nhead -c 512044 /dev/zero | tr '\\0' '\\100' > \"$file\"\n"
+                  "trap 'exit 0' TERM\nwhile :; do sleep 0.05; done\n");
+        fresh.add(u"whisper-cli"_s, "d=$XDG_RUNTIME_DIR/daylayer-dictation/count; n=$(cat \"$d\" "
+                                    "2>/dev/null || echo 0); n=$((n+1))\n"
+                                    "echo $n > \"$d\"; echo \"part$n\"\n");
+        Dictation dictation;
+        dictation.start([](const QString&) {});
+        QTRY_VERIFY(dictation.liveText().startsWith(u"Part1 part2"_s));
+        dictation.cancel();
+        QVERIFY(dictation.liveText().isEmpty());
+    }
     // A slow look must not hold up the end, nor bring words back after it.
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     void finishesDuringALook() {

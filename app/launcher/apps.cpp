@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "app_identity.h"
 #include "core/palette/desktop_entry.h"
 #include "launch.h"
 #include "preferences.h"
@@ -201,6 +202,9 @@ Apps installedApps() {
     Apps result;
     const QList<InstalledEntry> all = desktopEntries();
     for (const InstalledEntry& installed : all) {
+        if (isOwnApp(installed.id) && installed.entry.exec.contains(u" --run ")) {
+            continue; // Daylayer's own tools are here as commands already.
+        }
         PaletteItem app = appItem(installed.id, installed.entry);
         if (!installed.entry.noDisplay) {
             result.apps.append(app);

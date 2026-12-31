@@ -563,6 +563,7 @@ void VideoEditor::exportVideo(const QString& format, const QString& quality, int
                             .problem = {}},
                 .work = {},
                 .target = target,
+                .picture = {},
                 .keeps = texts.folder,
                 .done = {}});
 }

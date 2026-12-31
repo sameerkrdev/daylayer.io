@@ -29,6 +29,8 @@ A hotkey runs a command from anywhere. An alias is a short word that finds it in
 
 {% endtabs %}
 
+With the GNOME extension on, a key that you change on Daylayer's page in GNOME Settings changes here too. The other way round, GNOME Settings keeps showing the old one.
+
 <figure><img src="../.gitbook/assets/settings-shortcuts.png" alt="The Shortcuts page with the commands grouped by feature"><figcaption><p>Open a feature to give its commands an alias or a hotkey.</p></figcaption></figure>
 
 The keys work at once while the palette is open. To make them work everywhere, GNOME shows a window and asks you to allow them.

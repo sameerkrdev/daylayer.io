@@ -19,8 +19,7 @@ constexpr QLatin1StringView kInterface{"org.freedesktop.portal.GlobalShortcuts"}
 
 using PortalShortcut = std::pair<QString, QVariantMap>;
 
-QVariantMap triggersOf(const QVariantMap& results) {
-    const auto arg = results.value(QStringLiteral("shortcuts")).value<QDBusArgument>();
+QVariantMap triggersOf(const QDBusArgument& arg) {
     QList<PortalShortcut> shortcuts;
     arg >> shortcuts;
     QVariantMap triggers;
@@ -85,6 +84,10 @@ void GlobalShortcuts::bind() {
                         QStringLiteral("/org/freedesktop/portal/desktop"), kInterface,
                         QStringLiteral("Activated"), this,
                         SLOT(onActivated(QDBusObjectPath, QString, qulonglong, QVariantMap)));
+    portalBus().connect(QStringLiteral("org.freedesktop.portal.Desktop"),
+                        QStringLiteral("/org/freedesktop/portal/desktop"), kInterface,
+                        QStringLiteral("ShortcutsChanged"), this,
+                        SLOT(onShortcutsChanged(QDBusMessage)));
 
     QList<PortalShortcut> shortcuts;
     for (const Shortcut& shortcut : std::as_const(m_shortcuts)) {
@@ -106,7 +109,7 @@ void GlobalShortcuts::bind() {
             return;
         }
         m_previous.clear();
-        emit ready(triggersOf(results));
+        emit ready(triggersOf(results.value(QStringLiteral("shortcuts")).value<QDBusArgument>()));
     });
 }
 
@@ -114,6 +117,14 @@ void GlobalShortcuts::onActivated(const QDBusObjectPath& session, const QString&
                                   qulonglong /*timestamp*/, const QVariantMap& options) {
     if (session.path() == m_session) {
         emit activated(shortcutId, options.value(QStringLiteral("activation_token")).toString());
+    }
+}
+
+void GlobalShortcuts::onShortcutsChanged(const QDBusMessage& message) {
+    const QVariantList arguments = message.arguments();
+    if (arguments.size() == 2 && !m_session.isEmpty() &&
+        arguments.first().value<QDBusObjectPath>().path() == m_session) {
+        emit ready(triggersOf(arguments.last().value<QDBusArgument>()));
     }
 }
 

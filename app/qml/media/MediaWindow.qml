@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The media app (see media.h): tools and the video editor in one window. The third tab goes to the
-// image editor, which has a window of its own with the same tabs.
+// The window of one media app (see media.h): the file tools, the video downloader or the video
+// editor.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -10,11 +10,12 @@ Window {
     id: root
 
     required property MediaBackend backend
-    readonly property bool editing: backend.page === "editor"
+    required property string page // "tools", "download" or "editor".
+    readonly property bool editing: page === "editor"
 
-    title: editing ? qsTr("Video editor") : qsTr("Media tools")
-    width: 1280
-    height: 800
+    title: editing ? qsTr("Video editor") : page === "download" ? qsTr("Video downloader") : qsTr("File tools")
+    width: page === "download" ? 1120 : 1280
+    height: page === "download" ? 740 : 800
     minimumWidth: 900
     minimumHeight: 600
     color: Tokens.canvas
@@ -28,23 +29,12 @@ Window {
     Rectangle {
         id: header
 
+        visible: root.editing
         width: parent.width
-        height: 48
+        height: visible ? 48 : 0
         color: Tokens.surface
 
-        MediaSwitch {
-            x: Tokens.padMedium
-            anchors.verticalCenter: parent.verticalCenter
-            current: root.backend.page
-            onChosen: value => {
-                if (value === "image")
-                    root.backend.editImage("");
-                else
-                    root.backend.page = value;
-            }
-        }
         Row {
-            visible: root.editing
             anchors.right: parent.right
             anchors.rightMargin: Tokens.padMedium
             anchors.verticalCenter: parent.verticalCenter
@@ -94,12 +84,19 @@ Window {
         y: header.height
         width: parent.width
         height: parent.height - y
-        sourceComponent: root.editing ? editor : tools
+        sourceComponent: root.editing ? editor : root.page === "download" ? download : tools
     }
     Component {
         id: tools
 
         MediaTools {
+            backend: root.backend
+        }
+    }
+    Component {
+        id: download
+
+        DownloadPage {
             backend: root.backend
         }
     }

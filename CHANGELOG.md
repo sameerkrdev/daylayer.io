@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Notes, Video editor, Image editor, Video downloader, File tools, AI chat and System monitor are in the app list**, each with its own icon and its own window in the dock. They start Daylayer if needed. The icon of a feature that is off opens the page where you turn it on.
+- **Video downloader**, a window of its own: it offers the address you copied, shows the video with its qualities and sizes, and keeps a list of what you downloaded.
+- **File tools**, a window of its own: drop a video, sound, picture or PDF, see it, and get only the tools that fit. Trim with handles on the timeline, and see what a crop keeps.
+- **Use in...** hands a file from one tool to another: the video editor, the image editor or the file tools.
+- **Dictation writes into the text box while you speak** (GNOME extension). The words are underlined until you finish. Apps that do not support it keep the words in the pill. Run with a synthetic voice in GNOME Text Editor; not tested in a terminal or with a real microphone.
+- **Daylayer follows GNOME's settings** while it runs: keys that GNOME takes or frees, your own GNOME shortcuts, the keys on Daylayer's page in GNOME Settings, desktop names, extensions, the icon theme, the Hyper key and everything in **Customise**.
+- Sticky notes: a button and a menu entry open the note in the Notes window.
 - **Settings look and work like Raycast's**, in Daylayer's own theme: a search in the sidebar, back and forward, one page for each feature with its switch, its settings in named groups, its commands and how to use it. Each command has an alias, a hotkey and a box to turn it off. **General**, **Launcher**, **Keyboard** and **Advanced** take the place of Home and the long General page.
 - The palette: answers show as a card of two halves; **Configure...** in the actions sets an alias or a hotkey in place; pages such as **Search files** have a list at the right (Ctrl+P) that narrows them; **Use “…” with** sends your words elsewhere, in an order you choose.
 - The AI: **Tab** asks what you typed at once, the answer has actions (Ctrl+K), a box for the next question, and `@` and `/`. The chat list has projects, pinned chats and dates, and the settings of a chat are in a panel at the right (Ctrl+.). AI settings are split into pages. MCP servers can have several headers. New settings: what Enter does while an answer comes, notifications, and the screen staying on.
@@ -242,6 +249,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The screenshot shortcut works while a menu of GNOME's top bar is open, and the menu is in the picture. Over a system dialog the whole screen is saved at once; that one is not copied.
+- Sticky notes can be written in while another window is in front, and a right click on the text opens the note's menu.
 - The palette no longer chooses a row because results moved under a mouse that lies still.
 - Ollama that runs in a container is used once **Test** has found its models; before, Daylayer looked only for the installed program.
 - Shortcuts: each command has the same keys on every page. The Shortcuts page did not show the keys that Daylayer comes with, such as those for a screenshot, and offered new ones for them.

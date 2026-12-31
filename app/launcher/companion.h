@@ -139,6 +139,9 @@ public:
     // "dictate-finish" and "dictate-cancel". `keys` is as preferences::dictationKeys(); empty gives
     // them back (ADR 0045).
     static void listening(const QString& keys);
+    // Shows what a dictation has understood so far as unfinished text in the text box that type()
+    // will type into; empty takes it away (ADR 0047). `done` gets whether it shows there.
+    void dictated(const QString& text, const std::function<void(bool)>& done = {});
     // canType(), waiting for the answer for a moment.
     [[nodiscard]] static bool canTypeNow();
     // Whether paste() has a window to go to.

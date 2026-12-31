@@ -47,3 +47,4 @@ Rule 2 gets one more exception, for typing dictated text:
 - What was read in a picture or a code is untrusted. It is shown as plain text, and a link in a code opens only when the user chooses that.
 - Package names differ between systems. Those for Ubuntu were checked with `apt-cache`; those for Fedora and Arch were not.
 - None of the recognition programs has been run with Daylayer yet, only stand-ins in the unit tests.
+- Since 2027-01-01 the unfinished words may show in the text box too, see [ADR 0047](0047-unfinished-dictation-in-the-text-box.md).

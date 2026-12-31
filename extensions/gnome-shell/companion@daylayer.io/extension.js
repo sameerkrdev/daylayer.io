@@ -36,11 +36,23 @@ const Look = await part('./look.js', 'Look');
 const Mouse = await part('./mouse.js', 'Mouse');
 
 const DAYLAYER = 'io.daylayer.Daylayer';
+// Notes, the video editor and others have an app of their own, such as io.daylayer.Daylayer.Notes.
+const isOurs = window => `${window?.get_wm_class()}.`.startsWith(`${DAYLAYER}.`);
 const NAME = 'io.daylayer.Companion';
 const PATH = '/io/daylayer/Companion';
 const MAX_CLIP = 100000;
 const MAX_IMAGE = 20 * 1024 * 1024; // Bytes of PNG.
 const SKIP_FLASH_MS = 2000;
+// Where Daylayer's keys work. Those for captures also work over GNOME's menus, and the first two over
+// its dialogs, but never on the lock screen.
+const USUAL_MODES = Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW;
+const UNLOCKED_MODES = Shell.ActionMode.ALL & ~(Shell.ActionMode.LOGIN_SCREEN |
+    Shell.ActionMode.LOCK_SCREEN | Shell.ActionMode.UNLOCK_SCREEN);
+const KEY_MODES = {
+    'capture-screenshot': UNLOCKED_MODES,
+    'capture-record': UNLOCKED_MODES,
+    'read-text': USUAL_MODES | Shell.ActionMode.POPUP,
+};
 const OWNER_WAIT_MS = 200;
 const PLACE_MS = 2000; // How soon Daylayer's window must open to be placed.
 const TYPE_WAIT_MS = 1500; // How long the app may take to get the keyboard back.
@@ -182,6 +194,10 @@ const INTERFACE = `
     <method name="Type">
       <arg type="s" name="text" direction="in"/>
       <arg type="b" name="typed" direction="out"/>
+    </method>
+    <method name="Dictated">
+      <arg type="s" name="text" direction="in"/>
+      <arg type="b" name="shown" direction="out"/>
     </method>
     <method name="CanType">
       <arg type="b" name="canType" direction="out"/>
@@ -327,7 +343,7 @@ const GLOBAL_ACTIONS = {
     // Daylayer's own notes window, which windows() leaves out. The title is the one that
     // app/qml/notes/NotesWindow.qml sets.
     'notes-above': () => global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
-        w => w.get_wm_class() === DAYLAYER && w.get_title() === 'Daylayer Notes').forEach(
+        w => isOurs(w) && w.get_title() === 'Daylayer Notes').forEach(
         w => w.make_above()),
     // The same for the AI chat window, whose title ends as app/qml/ai/ChatWindow.qml sets it.
     'chat-above': () => chatWindows().forEach(w => w.make_above()),
@@ -340,13 +356,13 @@ const GLOBAL_ACTIONS = {
 // The titles are the ones that CaptureOverlay.qml and RulerOverlay.qml in app/qml/capture/ set.
 function captureWindows() {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
-        w => w.get_wm_class() === DAYLAYER &&
+        w => isOurs(w) &&
             ['Daylayer capture', 'Daylayer ruler'].includes(w.get_title()));
 }
 
 function chatWindows() {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
-        w => w.get_wm_class() === DAYLAYER && w.get_title()?.endsWith('AI chat'));
+        w => isOurs(w) && w.get_title()?.endsWith('AI chat'));
 }
 
 // Normal windows on the workspace shown now.
@@ -358,7 +374,7 @@ function onWorkspace() {
 // Running apps with windows, without Daylayer.
 function runningApps() {
     return Shell.AppSystem.get_default().get_running().filter(
-        app => app.get_id() !== `${DAYLAYER}.desktop`);
+        app => !app.get_id().startsWith(`${DAYLAYER}.`));
 }
 
 const APP_ACTIONS = {
@@ -376,7 +392,7 @@ function findWindow(id) {
 // Last used first, without Daylayer's own.
 function windows() {
     return global.display.get_tab_list(Meta.TabList.NORMAL_ALL, null).filter(
-        window => window.get_wm_class() !== DAYLAYER);
+        window => !isOurs(window));
 }
 
 // Moves `window` under a text cursor or pointer at `spot` ({x, y, height}), or above it when
@@ -431,9 +447,17 @@ function typedBetween(last, now) {
     return '';
 }
 
+// Whether unfinished dictated text may show in the text box: a terminal's too, but nothing hidden.
+function showsDictated(method) {
+    return isPlainTextBox(method) || (method._purpose === IBus.InputPurpose.TERMINAL &&
+        (method._hints & IBus.InputHints.HIDDEN_TEXT) === 0);
+}
+
 export default class DaylayerCompanion extends Extension {
     enable() {
         this._skipFlashUntil = 0;
+        this._closeMenu = false; // GNOME's menu that is open, once it is in the picture.
+        this._dictating = false; // Unfinished dictated text shows in the text box.
         this._keyboard = null; // Made for the first Paste().
         // Where the text cursor was last reported, and in which window; never the text.
         this._caret = null;
@@ -469,11 +493,20 @@ export default class DaylayerCompanion extends Extension {
         this._injections.overrideMethod(ScreenshotService.prototype, '_flashAsync',
             original => {
                 const companion = this;
-                return function (...args) {
+                return function (shooter, ...args) {
+                    const closeMenu = companion._closeMenu;
+                    companion._closeMenu = false;
                     if (GLib.get_monotonic_time() > companion._skipFlashUntil)
-                        return original.apply(this, args);
+                        return original.call(this, shooter, ...args);
                     companion._skipFlashUntil = 0;
-                    return Promise.resolve();
+                    if (!closeMenu)
+                        return Promise.resolve();
+                    return new Promise(resolve => {
+                        shooter.connect('screenshot_taken', () => {
+                            Main.panel.menuManager.activeMenu?.close();
+                            resolve();
+                        });
+                    });
                 };
             });
         this._tiler = new Tiler({
@@ -496,6 +529,7 @@ export default class DaylayerCompanion extends Extension {
             },
             () => {
                 this._daylayer = null;
+                this._showDictated('');
                 this._watchClipboard(false);
                 this._watchSnippets(null);
                 this._ungrabKeys();
@@ -515,6 +549,7 @@ export default class DaylayerCompanion extends Extension {
     }
 
     disable() {
+        this._showDictated('');
         Main.inputMethod.disconnectObject(this);
         this._gestures?.destroy();
         this._gestures = null;
@@ -942,7 +977,7 @@ export default class DaylayerCompanion extends Extension {
             return;
         const tell = () => {
             const window = global.display.focus_window;
-            if (window?.get_wm_class() === DAYLAYER)
+            if (isOurs(window))
                 return; // The palette over an app: that app is still the one in use.
             const app = window && Shell.WindowTracker.get_default().get_window_app(window);
             this._tell('Front', new GLib.Variant('(sb)',
@@ -975,7 +1010,7 @@ export default class DaylayerCompanion extends Extension {
             for (const {id, accelerator} of JSON.parse(json)) {
                 if (typeof id !== 'string' || typeof accelerator !== 'string')
                     continue;
-                const action = this._grabKey(accelerator);
+                const action = this._grabKey(accelerator, KEY_MODES[id]);
                 if (action === null)
                     taken.push(id);
                 else
@@ -1031,12 +1066,12 @@ export default class DaylayerCompanion extends Extension {
     }
 
     // GNOME's number for the shortcut, or null when something else has the keys.
-    _grabKey(accelerator) {
+    _grabKey(accelerator, modes = USUAL_MODES) {
         const action = global.display.grab_accelerator(accelerator, Meta.KeyBindingFlags.NONE);
         if (action === Meta.KeyBindingAction.NONE)
             return null;
         Main.wm.allowKeybinding(Meta.external_binding_name_for_action(action),
-            Shell.ActionMode.NORMAL | Shell.ActionMode.OVERVIEW);
+            modes);
         return action;
     }
 
@@ -1051,7 +1086,7 @@ export default class DaylayerCompanion extends Extension {
             this._stopPlacing();
             const place = () => {
                 const window = global.display.focus_window;
-                if (window?.get_wm_class() !== DAYLAYER)
+                if (!isOurs(window))
                     return;
                 this._stopPlacing();
                 placeNear(window, target);
@@ -1085,6 +1120,7 @@ export default class DaylayerCompanion extends Extension {
         const target = this._target;
         this._target = null; // Once per shortcut.
         if (!target?.canType || !text || text.length > MAX_CLIP || this._typing) {
+            this._showDictated('');
             invocation.return_value(new GLib.Variant('(b)', [false]));
             return;
         }
@@ -1094,12 +1130,37 @@ export default class DaylayerCompanion extends Extension {
                 Main.inputMethod.currentFocus !== null;
             if (!back && GLib.get_monotonic_time() < deadline)
                 return GLib.SOURCE_CONTINUE;
+            this._showDictated(''); // The finished text takes its place.
             if (back)
                 Main.inputMethod.commit(text);
             this._typing = 0;
             invocation.return_value(new GLib.Variant('(b)', [back]));
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    // Shows `text`, what a dictation has understood so far, in the text box that Type() will type
+    // into, marked by the app as unfinished; '' takes it away. Nothing of it is typed. Answers
+    // whether it shows there: not in a password box, nor in another window (ADR 0047).
+    DictatedAsync([text], invocation) {
+        this._reply(invocation, '(b)', () => this._showDictated(text));
+    }
+
+    _showDictated(text) {
+        const method = Main.inputMethod;
+        const here = method.currentFocus !== null && this._target?.canType === true &&
+            global.display.focus_window === this._target.window && showsDictated(method);
+        if (text !== '' && here) {
+            const end = [...text].length;
+            method.set_preedit_text(text, end, end, Clutter.PreeditResetMode.CLEAR);
+            this._dictating = true;
+            return true;
+        }
+        // A text box that lost the keyboard has dropped it by itself.
+        if (this._dictating && method.currentFocus !== null)
+            method.set_preedit_text(null, 0, 0, Clutter.PreeditResetMode.CLEAR);
+        this._dictating = false;
+        return false;
     }
 
     // Whether Paste() has a window to paste into: the one that had the keyboard when the shortcut
@@ -1110,7 +1171,7 @@ export default class DaylayerCompanion extends Extension {
 
     _pasteTarget() {
         const window = this._target?.window;
-        return window && window.get_wm_class() !== DAYLAYER && findWindow(window.get_id()) === window
+        return window && !isOurs(window) && findWindow(window.get_id()) === window
             ? window : null;
     }
 
@@ -1132,7 +1193,7 @@ export default class DaylayerCompanion extends Extension {
             return;
         const window = global.display.focus_window;
         St.Clipboard.get_default().set_content(St.ClipboardType.CLIPBOARD, type, new GLib.Bytes(data));
-        this._pasteInto(window?.get_wm_class() === DAYLAYER ? null : window,
+        this._pasteInto(isOurs(window) ? null : window,
             done => invocation.return_value(new GLib.Variant('(b)', [done])));
     }
 
@@ -1333,7 +1394,7 @@ export default class DaylayerCompanion extends Extension {
             this._tellPressed(listening);
             return;
         }
-        const id = this._keys.get(action);
+        const id = this._overGnome(this._keys.get(action));
         const pair = this._firsts.get(action);
         if (id !== undefined) {
             this._pressed(id);
@@ -1341,6 +1402,22 @@ export default class DaylayerCompanion extends Extension {
             this._aim(); // While the window still has the keyboard.
             this._pairs.start(pair.accelerator, pair.choices, pair.wait);
         }
+    }
+
+    // What a capture's shortcut means while a menu or a dialog of GNOME is open, which would keep
+    // the mouse and the keys from Daylayer's frozen screen. The menu closes once it is in the
+    // picture; over a dialog the whole screen is kept at once (CAP-001).
+    _overGnome(id) {
+        if (!Object.hasOwn(KEY_MODES, id ?? '') || Main.modalCount === 0 || Main.overview.visible)
+            return id;
+        if (Main.panel.menuManager.activeMenu) {
+            if (id === 'capture-record')
+                Main.panel.menuManager.activeMenu.close();
+            else
+                this._closeMenu = true;
+            return id;
+        }
+        return id === 'capture-screenshot' ? 'capture-whole' : id;
     }
 
     // A shortcut, a gesture or a corner.

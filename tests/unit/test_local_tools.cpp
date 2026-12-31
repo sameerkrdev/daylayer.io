@@ -148,6 +148,16 @@ private slots:
         QCOMPARE(loud(32767), 1.0);
         QVERIFY(loud(300) > 0.2 && loud(300) < 0.5);
     }
+    void cutsWhereItIsQuiet() {
+        constexpr qsizetype kSecond = 32000; // Bytes.
+        QByteArray speech(4 * kSecond, '\x20');
+        speech.replace(kSecond / 2, kSecond / 2, QByteArray(kSecond / 2, '\0')); // Too early.
+        speech.replace(2 * kSecond, kSecond / 2, QByteArray(kSecond / 2, '\0'));
+        const qsizetype cut = quietSpot(speech, kSecond + 1);
+        QVERIFY(cut > 2 * kSecond && cut < 5 * kSecond / 2);
+        QCOMPARE(cut % 2, 0);                                 // Whole samples.
+        QCOMPARE(quietSpot(QByteArray(100, '\x20'), 0), 100); // Nothing to choose from.
+    }
 };
 
 QTEST_APPLESS_MAIN(TestLocalTools)

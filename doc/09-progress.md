@@ -726,3 +726,13 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - File search leaves out hidden files at first, as Raycast does (the maintainer decided on 2026-12-28). **Hidden files** in Settings, Files brings them back. Unit tested.
 - Later on 2026-12-28 the user asked for the groups of features back in the settings sidebar, and for the switch and the help on each feature's page (`FeaturePage.qml`, `FeatureInfo.qml`) instead of the top bar.
 - The user then asked to rearrange what is on the features' pages. Each one now goes: settings in named groups, commands (the first eight, then **Show all**), how to use it, good to know. Sixteen of the pages were looked at in full in a private GNOME; the settings themselves did not change. Not looked at: the Windows page with own commands in it.
+
+### Separate apps, dictation in the text box, GNOME's settings — 2027-01-01
+
+- The maintainer approved the previews of the downloader and the file tools. Both are built as shown (`DownloadPage.qml`, `MediaTools.qml`, `ToolFile.qml`). Previews of Home, the image editor, the video editor and Notes are waiting for an answer; nothing of them is built.
+- Seven tools have an entry in the app list (`data/apps/`) and an app ID of their own (`app_identity.h`). `daylayer --run <id>` starts Daylayer if needed.
+- `UseIn` (`use_in.h`) is where a tool says which files it takes; `UseInButton.qml` offers them. Three places so far: video editor, image editor, file tools.
+- Unfinished dictated words show in the text box ([ADR 0047](adr/0047-unfinished-dictation-in-the-text-box.md)).
+- `GnomeSettings` (`gnome_settings.h`) hears dconf's change signal. A key changed on Daylayer's page in GNOME Settings is taken over; a key changed in Daylayer is not written back to that page.
+- **Tested:** all 54 unit test programs, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: the seven icons and windows; a download with a stand-in for yt-dlp; opening a video, a sound, a picture and a PDF; Make smaller; dragging the trim handles; Use in, to the video and the image editor; the screenshot shortcut over quick settings, the Run dialog and the overview; dictation in Text Editor; a sticky note with another window in front, its menu and Open in Notes; a key changed on Daylayer's page, and light, dark and accent colour in Customise.
+- **Not tested:** by hand, a real download, a terminal or password box with dictation, stopping a recording over a menu, the portal's change signal, desktop names and the Hyper key changed in GNOME, screens at 125 %.

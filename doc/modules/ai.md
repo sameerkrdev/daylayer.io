@@ -136,7 +136,7 @@ Optional models that improve existing workflows without forcing a cloud account.
 | AI-221 | P1 | Ask AI about the page in the browser, from the palette, from a tab's actions or with the extension's button |
 | AI-222 | P1 | Summarise the page in the browser |
 | AI-223 | P2 | A dictation style by website, off at first |
-| AI-224 | P1 | The words in the pill while the user still speaks |
+| AI-224 | P1 | The words in the text box while the user still speaks, or in the pill where the app cannot show them |
 | AI-190 | P1 | Signing in to MCP servers in the browser (OAuth 2.1 with PKCE), tokens in the keyring |
 | AI-191 | P2 | The user's instructions for each MCP server |
 | AI-192 | P1 | Which tools and servers one chat may use |
@@ -158,7 +158,7 @@ Optional models that improve existing workflows without forcing a cloud account.
 - Places: "Copy text from the screen" (Ctrl+Alt+O at first; the capture overlay in a mode that saves nothing), screenshots, picture files, the clipboard history, the image editor.
 - Index (`app/vision/text_index.cpp`): off at first, `~/.local/share/daylayer/picture-text.json`, the newest 1,000 screenshots and the copied pictures. Text of pictures that end with Daylayer stays in memory.
 - Dictation (`app/dictation/`, `core/dictation/dictation.cpp`): `pw-record`, then `whisper-cli` or `whisper`, then local tidy rules, then `Dictation::setRewriter()` if one is set, then the text is typed or shown.
-- Words while speaking (AI-224, `Dictation::preview()`): when a second of new sound is there and the last look is done, `whisper-cli` reads the last 14 seconds with `--audio-ctx 768` and one guess. The pill shows the last two lines. Nothing is typed before the end, when Whisper reads the whole recording. Not with OpenAI's `whisper`, which takes too long to start. On 2026-12-29 a look with the base model took about 1 second with English chosen, and 2 with Any (Ryzen laptop, 16 threads, no GPU).
+- Words while speaking (AI-224, `Dictation::preview()`): when a second of new sound is there and the last look is done, `whisper-cli` reads the last 14 seconds with `--audio-ctx 768` and one guess. What is older than that is kept as it was read. The companion shows the words in the text box as preedit text ([ADR 0047](../adr/0047-unfinished-dictation-in-the-text-box.md)); otherwise the pill shows the last two lines. The text is final only at the end, when Whisper reads the whole recording. Not with OpenAI's `whisper`, which takes too long to start. On 2026-12-29 a look with the base model took about 1 second with English chosen, and 2 with Any (Ryzen laptop, 16 threads, no GPU).
 - Not possible: holding a key to talk, or pressing one twice (no key hook, rule 2).
 - Microphones: with more than one in the list, `pw-dump` tells which are there before `pw-record` starts. That takes a moment, in which nothing is recorded.
 - Turning down (`app/dictation/media_quiet.cpp`, `core/dictation/quiet.cpp`): `wpctl` sets each stream that plays to a fifth of its volume. The old volumes are written to the settings first, and put back when it stops listening or, after a crash, when Daylayer starts again. A volume that the user changed meanwhile stays. An app that plays nothing at that time gets its volume back after a later dictation or start.

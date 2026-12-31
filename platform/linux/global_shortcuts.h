@@ -6,6 +6,7 @@
 #include <QObject>
 #include <QVariantMap>
 
+class QDBusMessage;
 class QDBusObjectPath;
 
 namespace daylayer::platform {
@@ -41,6 +42,9 @@ signals:
 private slots:
     void onActivated(const QDBusObjectPath& session, const QString& shortcutId,
                      qulonglong timestamp, const QVariantMap& options);
+
+    // The user changed the keys in the desktop's settings.
+    void onShortcutsChanged(const QDBusMessage& message);
 
 private: // NOLINT(readability-redundant-access-specifiers)
     void bind();

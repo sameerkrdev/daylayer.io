@@ -3,15 +3,18 @@
 
 #include <QHash>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStringList>
 
 namespace daylayer::core {
 
 using namespace Qt::StringLiterals;
 
-QString portalTrigger(const QString& keys) {
-    // Names that the X keyboard extension, which the portal follows, has for what Qt calls
-    // something else.
+namespace {
+
+// Names that the X keyboard extension, which the portal follows, has for what Qt calls
+// something else.
+const QHash<QString, QString>& keyNames() {
     static const QHash<QString, QString> names{
         {u"Ctrl"_s, u"CTRL"_s},
         {u"Alt"_s, u"ALT"_s},
@@ -81,6 +84,13 @@ QString portalTrigger(const QString& keys) {
         {u"Launch Mail"_s, u"XF86Mail"_s},
         {u"Calculator"_s, u"XF86Calculator"_s},
         {u"Eject"_s, u"XF86Eject"_s}};
+    return names;
+}
+
+} // namespace
+
+QString portalTrigger(const QString& keys) {
+    const QHash<QString, QString>& names = keyNames();
     QString rest = keys;
     QString last;
     if (rest.endsWith(u"++")) { // The plus key itself.
@@ -111,6 +121,50 @@ QString gnomeAccelerator(const QString& keys) {
         result += modifiers.value(part, part);
     }
     return result + key;
+}
+
+QString keysOfAccelerator(const QString& accelerator) {
+    static const QRegularExpression modifier(u"<([^>]+)>"_s);
+    static const QHash<QString, QString> modifiers{
+        {u"primary"_s, u"Ctrl"_s}, {u"control"_s, u"Ctrl"_s}, {u"ctrl"_s, u"Ctrl"_s},
+        {u"alt"_s, u"Alt"_s},      {u"mod1"_s, u"Alt"_s},     {u"shift"_s, u"Shift"_s},
+        {u"super"_s, u"Meta"_s},   {u"mod4"_s, u"Meta"_s},    {u"hyper"_s, u"Hyper"_s}};
+    QSet<QString> held;
+    for (auto it = modifier.globalMatch(accelerator); it.hasNext();) {
+        const QString name = modifiers.value(it.next().captured(1).toLower());
+        if (name.isEmpty()) {
+            return {};
+        }
+        held.insert(name);
+    }
+    QString key = QString(accelerator).remove(modifier);
+    if (key.isEmpty()) {
+        return {};
+    }
+    // "Tab" is what Qt says as well; Backtab is Tab with Shift.
+    if (const QString named = keyNames().key(key); !named.isEmpty() && key != u"Tab") {
+        key = named;
+    } else if (key.size() == 1) {
+        key = key.toUpper();
+    }
+    QStringList parts;
+    for (const QString& name : {u"Hyper"_s, u"Meta"_s, u"Ctrl"_s, u"Alt"_s, u"Shift"_s}) {
+        if (held.contains(name)) { // In the order in which Qt writes them.
+            parts.append(name);
+        }
+    }
+    return (parts << key).join(u'+');
+}
+
+QHash<QString, QString> appKeys(const QString& written) {
+    static const QRegularExpression one(
+        uR"re(\('([^']+)', \{'shortcuts': <(?:@as )?\[(?:'([^']*)')?[^\]]*\]>)re"_s);
+    QHash<QString, QString> result;
+    for (auto it = one.globalMatch(written); it.hasNext();) {
+        const QRegularExpressionMatch found = it.next();
+        result.insert(found.captured(1), found.captured(2));
+    }
+    return result;
 }
 
 KeySteps keySteps(const QString& keys) {
@@ -170,6 +224,17 @@ QHash<QString, QString> gnomeKeys(const QString& listing) {
                 result.insert(accelerator, name.replace(u'-', u' '));
             }
         }
+    }
+    // One that the user made: a name and what it is pressed with.
+    static const QRegularExpression custom(u" (name|binding) '(.*)'$"_s,
+                                           QRegularExpression::MultilineOption);
+    QHash<QString, QString> own;
+    for (auto it = custom.globalMatch(listing); it.hasNext();) {
+        const QRegularExpressionMatch found = it.next();
+        own.insert(found.captured(1), found.captured(2));
+    }
+    if (const QString keys = comparable(own.value(u"binding"_s)); !keys.isEmpty()) {
+        result.insert(keys, own.value(u"name"_s));
     }
     return result;
 }

@@ -26,6 +26,7 @@ set(shared_qml
     qml/controls/AppField.qml
     qml/controls/Card.qml
     qml/controls/CheckBox.qml
+    qml/controls/ChoiceButton.qml
     qml/controls/Sheet.qml
     qml/controls/Divider.qml
     qml/controls/EmojiMenu.qml
@@ -59,6 +60,7 @@ set(shared_qml
     qml/controls/TimeField.qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
+    qml/controls/UseInButton.qml
     qml/ai/AttachMenu.qml
     qml/ai/AttachmentCards.qml
     qml/ai/ChatMessage.qml
@@ -240,10 +242,12 @@ if(LINUX)
         qml/media/ClipSettings.qml
         qml/media/DownloadPage.qml
         qml/media/JobList.qml
-        qml/media/MediaSwitch.qml
+        qml/media/JobRow.qml
         qml/media/MediaTools.qml
         qml/media/MediaWindow.qml
         qml/media/ToolCatalog.qml
+        qml/media/ToolFile.qml
+        qml/media/VideoCard.qml
         qml/media/VideoEditor.qml
         qml/media/VideoTimeline.qml
         qml/studio/AdjustSettings.qml
@@ -274,6 +278,7 @@ if(LINUX)
         desktop/desktop_widgets.cpp desktop/desktop_widgets.h desktop/widget_contents.cpp
         desktop/widget_kinds.cpp desktop/widget_kinds.h
         media/clip_previews.cpp media/clip_previews.h
+        media/file_preview.cpp media/file_preview.h
         media/media.cpp media/media.h media/media_jobs.cpp media/media_jobs.h
         media/pictures.cpp media/pictures.h
         media/video_editor.cpp media/video_editor.h media/video_player.cpp media/video_player.h
@@ -288,6 +293,7 @@ if(LINUX)
         dictation/dictation_history.cpp dictation/dictation_history.h
         dictation/media_pause.cpp dictation/media_pause.h
         dictation/media_quiet.cpp dictation/media_quiet.h
+        gnome_settings.cpp gnome_settings.h
         speech_models.cpp speech_models.h
         local_tools.cpp local_tools.h program_job.cpp program_job.h
         vision/picture_reader.cpp vision/picture_reader.h vision/text_index.cpp vision/text_index.h
@@ -313,6 +319,7 @@ if(LINUX)
         launcher/web.cpp launcher/web.h launcher/window_tools.cpp launcher/window_tools.h
         launcher/year_picture.cpp launcher/year_picture.h
         markup_painter.cpp
+        app_identity.h use_in.cpp use_in.h
         web_pictures.cpp web_pictures.h diagnostics.cpp diagnostics.h saved_pictures.cpp saved_pictures.h
         backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
         markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h
@@ -415,6 +422,31 @@ if(LINUX)
             DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
     install(FILES ${PROJECT_SOURCE_DIR}/data/icons/${DAYLAYER_APP_ID}.svg
             DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    # Tools with a window of their own are also apps of their own: name, words under it, and the
+    # command that opens it. The names are those that AppIdentity gives their windows.
+    foreach(entry IN ITEMS
+        "Notes|Notes|Write, plan and keep lists|notes.open|Office;"
+        "VideoEditor|Video Editor|Cut, join and export videos|media.editor|AudioVideo;Video;"
+        "ImageEditor|Image Editor|Mark up, fix and frame pictures|capture.open-image|Graphics;"
+        "Downloader|Video Downloader|Save videos, songs and pictures from the web|media.download|AudioVideo;Network;"
+        "FileTools|File Tools|Shrink, convert and join videos, sounds, pictures and PDFs|media.tools|Utility;"
+        "AiChat|AI Chat|Ask an AI, also one on this computer|ai.chat|Utility;"
+        "Monitor|System Monitor|Processor, memory, disks and apps|page.monitor|System;Monitor;"
+    )
+        string(REPLACE ";" "\\;" entry "${entry}")
+        string(REPLACE "|" ";" entry "${entry}")
+        list(GET entry 0 app)
+        list(GET entry 1 name)
+        list(GET entry 2 comment)
+        list(GET entry 3 command)
+        list(GET entry 4 categories)
+        configure_file(${PROJECT_SOURCE_DIR}/data/apps/app.desktop.in
+                       ${DAYLAYER_APP_ID}.${app}.desktop @ONLY)
+        install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${DAYLAYER_APP_ID}.${app}.desktop
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+        install(FILES ${PROJECT_SOURCE_DIR}/data/apps/${DAYLAYER_APP_ID}.${app}.svg
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    endforeach()
     # The optional companion (ADR 0004). Off until the user turns it on.
     install(DIRECTORY ${PROJECT_SOURCE_DIR}/extensions/gnome-shell/
             DESTINATION ${CMAKE_INSTALL_DATADIR}/gnome-shell/extensions)

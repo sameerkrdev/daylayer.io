@@ -283,7 +283,7 @@ Column {
             }
             SettingRow {
                 title: qsTr("Show the words while you speak")
-                description: qsTr("In the pill, a second or more behind you, and they may still change. Your app gets the text when you finish. Needs whisper-cli, and uses more of the processor and battery. Larger models are further behind.")
+                description: qsTr("In the text box with the GNOME extension, otherwise in the pill, a second or more behind you, and they may still change. Needs whisper-cli, and uses more of the processor and battery. Larger models are further behind.")
 
                 Toggle {
                     checked: Preferences.dictationLive

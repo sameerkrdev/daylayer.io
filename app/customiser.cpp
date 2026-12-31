@@ -280,6 +280,12 @@ void Customiser::findExtensions(const QStringList& active) {
     read();
 }
 
+void Customiser::follow() {
+    if (!m_window.isNull()) {
+        read();
+    }
+}
+
 void Customiser::read() {
     if (m_reading || m_writing || !m_queue.isEmpty()) {
         m_readAgain = true;

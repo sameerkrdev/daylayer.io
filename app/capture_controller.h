@@ -61,7 +61,9 @@ public:
     // Text copies what is written in the area; no picture is saved (AI-001).
     // Ask gives the picture to the AI (AI-082) and nothing else; see lookFor().
     // Measure is the screen ruler (CAP-030), with an overlay of its own.
-    enum class Mode : std::uint8_t { Screenshot, Record, Text, Ask, Measure };
+    // Whole saves the whole screen at once: a dialog of GNOME is open, over which no overlay can be
+    // used (CAP-001).
+    enum class Mode : std::uint8_t { Screenshot, Record, Text, Ask, Measure, Whole };
 
     CaptureController(Palette& palette, Studio& studio, QString appId, QObject* parent = nullptr);
     ~CaptureController() override;
@@ -125,6 +127,8 @@ signals:
     void pictureForAi(const QImage& picture, const QString& title, const QString& problem);
 
 private:
+    // Into the screenshot folder, with its card on the screen of this name.
+    bool saveScreenshot(const QImage& picture, const QString& screen);
     void finishScrolling(const QImage& picture);
     // What was pressed on the card after a screenshot.
     void onShotCard(const QByteArray& command);

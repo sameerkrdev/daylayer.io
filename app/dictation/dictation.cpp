@@ -39,6 +39,8 @@ constexpr qint64 kMsPerSecond = 1000;
 constexpr quint32 kRate = 16000;                // Samples a second.
 constexpr qint64 kLiveStep = qint64{2} * kRate; // New bytes before another look: a second.
 constexpr qint64 kLiveLongest = 14 * kLiveStep; // Bytes; Whisper gets 15 seconds at the most.
+constexpr qint64 kLiveSettles = 10 * kLiveStep; // So much is cut in two, and the first part stays.
+constexpr qint64 kLiveShortest = 5 * kLiveStep; // Of such a first part.
 constexpr auto kLiveTime = 20s;                 // A look that takes longer helps nobody.
 
 QString folder() {
@@ -118,6 +120,8 @@ void Dictation::start(const Use& use) {
     m_level = 0;
     m_loudest = 0;
     m_liveText.clear();
+    m_settled.clear();
+    m_liveFrom = kHeader;
     m_liveEnd = kHeader;
     m_liveLevel = 0;
     ++m_run;
@@ -226,9 +230,20 @@ void Dictation::preview() {
     if (model.isEmpty() || !file.open(QIODevice::WriteOnly)) {
         return;
     }
-    const qint64 from = std::max(kHeader, end - kLiveLongest);
-    sound.seek(from);
-    file.write(core::waveFile(sound.read(end - from), kRate));
+    sound.seek(m_liveFrom);
+    QByteArray samples = sound.read(std::min(end - m_liveFrom, kLiveLongest));
+    while (samples.size() >= kLiveSettles && core::soundLevel(samples) < kSilence) {
+        m_liveFrom += samples.size(); // A long pause.
+        samples = sound.read(std::min(end - m_liveFrom, kLiveLongest));
+    }
+    const bool settles = samples.size() >= kLiveSettles;
+    double rest = 0; // How loud what follows is.
+    if (settles) {
+        const qsizetype cut = core::quietSpot(samples, kLiveShortest);
+        rest = core::soundLevel(QByteArrayView(samples).sliced(cut));
+        samples.truncate(cut);
+    }
+    file.write(core::waveFile(samples, kRate));
     file.close();
     const core::Transcription what{.model = model,
                                    .sound = part,
@@ -236,20 +251,32 @@ void Dictation::preview() {
                                    .language = preferences::dictationLanguage(),
                                    .words = preferences::dictationVocabulary(),
                                    .live = true};
-    m_live = runProgram({.command = QStringList{u"whisper-cli"_s} +
-                                    core::speechArguments(core::SpeechProgram::WhisperCpp, what),
-                         .input = {},
-                         .limit = kLiveTime},
-                        this, [this](const ProgramResult& result) {
-                            m_live.clear();
-                            // Without an answer the words from before stay; the whole is written
-                            // down in the end.
-                            if (const QString text = tidied(QString::fromUtf8(result.output));
-                                result.ok && !text.isEmpty()) {
-                                m_liveText = text;
-                                emit changed();
-                            }
-                        });
+    m_live = runProgram(
+        {.command = QStringList{u"whisper-cli"_s} +
+                    core::speechArguments(core::SpeechProgram::WhisperCpp, what),
+         .input = {},
+         .limit = kLiveTime},
+        this, [this, settles, rest, length = samples.size()](const ProgramResult& result) {
+            m_live.clear();
+            // Without an answer the words from before stay; the whole is written
+            // down in the end.
+            const QString words = m_settled + u' ' + QString::fromUtf8(result.output).trimmed();
+            if (settles) {
+                m_liveFrom += length;
+                m_liveEnd = m_liveFrom; // The rest is looked at next.
+                m_liveLevel = std::max(m_liveLevel, rest);
+                if (result.ok) {
+                    m_settled = words;
+                }
+                if (rest >= kSilence) {
+                    return; // Its words show already; they stay until then.
+                }
+            }
+            if (const QString text = tidied(words); result.ok && !text.isEmpty()) {
+                m_liveText = text;
+                emit changed();
+            }
+        });
 }
 
 void Dictation::finish() {

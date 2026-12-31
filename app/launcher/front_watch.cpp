@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "front_watch.h"
 
+#include "app_identity.h"
 #include "core/desktop/streams.h"
 #include "launch.h"
 #include "preferences.h"
@@ -23,8 +24,7 @@ constexpr qint64 kSuffix = 8; // ".desktop"
 
 // Never quit by itself: Daylayer, and the file manager, which draws or copies in the background.
 bool isKept(const QString& desktopId) {
-    return desktopId == QStringLiteral(DAYLAYER_APP_ID) + u".desktop"_s ||
-           desktopId == u"org.gnome.Nautilus.desktop";
+    return isOwnApp(desktopId) || desktopId == u"org.gnome.Nautilus.desktop";
 }
 
 // A process and its parents, nearest first.

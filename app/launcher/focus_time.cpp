@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "focus_time.h"
 
+#include "app_identity.h"
 #include "companion.h"
 #include "launch.h"
 #include "palette_model.h"
@@ -143,7 +144,7 @@ QStringList FocusTime::appsToBlock() {
             << u"org.gnome.Settings.desktop"_s;
     QStringList result;
     for (const core::FocusApp& app : apps) {
-        if (!allowed.contains(app.id)) {
+        if (!allowed.contains(app.id) && !isOwnApp(app.id)) {
             result << app.id;
         }
     }

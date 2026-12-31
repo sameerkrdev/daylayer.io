@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "settings_window.h"
 
+#include "core/desktop/desktop_settings.h"
 #include "core/palette/suggest_keys.h"
 #include "core/ui/settings_index.h"
 #include "launcher/companion.h"
@@ -266,6 +267,26 @@ void SettingsWindow::readGnomeKeys() {
                 }
             });
     }
+    const QString own = QStringLiteral("org.gnome.settings-daemon.plugins.media-keys");
+    launch::run(
+        {.command = {QStringLiteral("gsettings"), QStringLiteral("get"), own,
+                     QStringLiteral("custom-keybindings")},
+         .input = {},
+         .directory = {}},
+        this, [this, own](const QString& paths, bool found) {
+            for (const QString& path : found ? core::textList(paths) : QStringList()) {
+                launch::run(
+                    {.command = {QStringLiteral("gsettings"), QStringLiteral("list-recursively"),
+                                 own + QStringLiteral(".custom-keybinding:") + path},
+                     .input = {},
+                     .directory = {}},
+                    this, [this](const QString& text, bool ok) {
+                        if (ok) {
+                            m_gnomeKeys.insert(core::gnomeKeys(text));
+                        }
+                    });
+            }
+        });
 }
 
 int SettingsWindow::shortcutWait() {

@@ -823,15 +823,21 @@ class NoteView {
         this._sync = notes.get(host.id) ?? new NoteSync();
         if (!host.preview)
             notes.set(host.id, this._sync);
-        this.actor = box(true, 0, {x_expand: true, y_expand: true});
+        this.actor = new St.Widget({
+            x_expand: true, y_expand: true, layout_manager: new Clutter.BinLayout(),
+        });
+        this._column = box(true, 0, {x_expand: true, y_expand: true});
+        this.actor.add_child(this._column);
         this._scroll = new St.ScrollView({
             x_expand: true, y_expand: true, overlay_scrollbars: true,
             hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC,
         });
-        this.actor.add_child(this._scroll);
+        this._column.add_child(this._scroll);
         this._warning = text('', {size: 11, color: '#8a1c1c', wrap: true});
         this._warning.hide();
-        this.actor.add_child(this._warning);
+        this._column.add_child(this._warning);
+        if (!host.preview)
+            this._addOpen();
         this.actor.connect('destroy', () => {
             this._entry = null;
             this._stop('_saveId');
@@ -999,18 +1005,30 @@ class NoteView {
         area.connect('text-changed', () => this._typed());
         area.connect('cursor-changed', () => this._follow());
         area.connect('key-press-event', (_actor, event) => this._key(event));
+        // GNOME gives the keyboard back to the window in front whenever windows change, as when the
+        // desktop icons are drawn anew. The note keeps it until the user goes elsewhere.
+        const front = global.display.focus_window;
+        let left = false;
         area.connect('key-focus-out', () => {
             // Not while this same signal is still being told to others.
             GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
-                if (this._entry && !this._entry.clutter_text.has_key_focus() && !this._bar?.hover)
+                if (this._entry !== entry || area.has_key_focus() || this._bar?.hover)
+                    return GLib.SOURCE_REMOVE;
+                if (left || Main.modalCount > 0 || global.display.focus_window !== front)
                     this.stop();
+                else
+                    area.grab_key_focus();
                 return GLib.SOURCE_REMOVE;
             });
         });
         // The empty desktop takes no keyboard focus, so a click on it ends nothing by itself.
         global.stage.connectObject('captured-event', (_stage, event) => {
-            if (event.type() === Clutter.EventType.BUTTON_PRESS &&
-                Main.layoutManager._backgroundGroup.contains(global.stage.get_event_actor(event))) {
+            if (event.type() !== Clutter.EventType.BUTTON_PRESS &&
+                event.type() !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            const at = global.stage.get_event_actor(event);
+            left = !this.actor.contains(at);
+            if (Main.layoutManager._backgroundGroup.contains(at)) {
                 this.stop();
                 this._host.leave();
             }
@@ -1032,6 +1050,26 @@ class NoteView {
         this.flush();
         if (!this._host.preview)
             this._host.tell({event: 'noteDone', id: this._host.id});
+    }
+
+    // At the top right while the pointer is on the note: the whole notes window with this note.
+    _addOpen() {
+        const open = new St.Button({
+            x_align: Clutter.ActorAlign.END, y_align: Clutter.ActorAlign.START,
+            x_expand: true, y_expand: true, can_focus: true, track_hover: true, opacity: 0,
+            accessible_name: 'Open in Notes',
+            child: new St.Icon({icon_name: 'view-fullscreen-symbolic', icon_size: 14}),
+            style: `width: 28px; height: 28px; border-radius: 7px; color: ${INK};` +
+                'background-color: rgba(255,255,255,0.75);',
+        });
+        open.connect('clicked', () => this._host.act('open'));
+        const look = () => {
+            open.opacity = this._host.hovered() || open.has_key_focus() ? 255 : 0;
+        };
+        open.connect('key-focus-in', look);
+        open.connect('key-focus-out', look);
+        this.hover = look;
+        this.actor.add_child(open);
     }
 
     _addBar() {
@@ -1065,7 +1103,7 @@ class NoteView {
             this._host.spec.settings.textSize = next;
             this._host.tell({event: 'set', id: this._host.id, key: 'textSize', value: next});
         });
-        this.actor.add_child(this._bar);
+        this._column.add_child(this._bar);
     }
 
     // Where the cursor and the other end of the selection are; -1 is the end of the text.
@@ -1181,7 +1219,7 @@ const VIEWS = {
 };
 
 // `host` is {id, spec, colors, twelve, preview, act(action, value), tell(event), name(words),
-// beats(), leave()}.
+// beats(), leave(), hovered()}. A view with hover() is told when the pointer comes and goes.
 export function viewFor(host) {
     return new (VIEWS[host.spec.kind] ?? CardView)(host);
 }

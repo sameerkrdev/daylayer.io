@@ -174,6 +174,11 @@ CaptureController::CaptureController(Palette& palette, Studio& studio, QString a
                     captureSoon();
                     return;
                 }
+                if (m_mode == Mode::Whole) {
+                    m_busy = false;
+                    (void)saveScreenshot(image, QGuiApplication::primaryScreen()->name());
+                    return;
+                }
                 showOverlays(image);
             });
     connect(&m_screenshot, &platform::ScreenshotPortal::failed, this,
@@ -494,18 +499,21 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     if (!save) {
         return true;
     }
+    const QScreen* target = QGuiApplication::screens().value(screen);
+    return saveScreenshot(result, target == nullptr ? QString() : target->name());
+}
+
+bool CaptureController::saveScreenshot(const QImage& picture, const QString& screen) {
     const QString path =
         outputPath(preferences::screenshotFolder(), QStandardPaths::PicturesLocation,
                    QStringLiteral("Screenshots"), QStringLiteral(".png"));
-    const bool saved = result.save(path, "PNG");
+    const bool saved = picture.save(path, "PNG");
     if (saved) {
         saved_pictures::remember(path);
         if (preferences::screenshotCard()) {
             m_shotPath = path;
             ToolbarState state;
-            if (const QScreen* target = QGuiApplication::screens().value(screen)) {
-                state.screen = target->name();
-            }
+            state.screen = screen;
             state.options = {{QStringLiteral("source"), QStringLiteral("shot")},
                              {QStringLiteral("path"), path},
                              {QStringLiteral("url"), QUrl::fromLocalFile(path).toString()}};
@@ -514,7 +522,7 @@ bool CaptureController::finishScreenshot(int screen, const QRectF& selection,
     } else {
         closeOverlays();
         m_palette.show({});
-        m_palette.setStatus(tr("Copied, but could not save %1.").arg(path));
+        m_palette.setStatus(tr("Could not save %1.").arg(path));
     }
     return saved;
 }

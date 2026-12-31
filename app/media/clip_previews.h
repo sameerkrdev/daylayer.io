@@ -68,6 +68,8 @@ class ClipStrip : public QQuickPaintedItem {
     Q_PROPERTY(double skipped MEMBER m_skipped NOTIFY changed)
     // How much of the height the sound has.
     Q_PROPERTY(double wave MEMBER m_wave NOTIFY changed)
+    // One picture that fills the item, instead of the film.
+    Q_PROPERTY(bool cover MEMBER m_cover NOTIFY changed)
     Q_PROPERTY(QColor waveColor MEMBER m_waveColor NOTIFY changed)
 
 public:
@@ -79,6 +81,7 @@ signals:
     void changed();
 
 private:
+    void paintCover(QPainter* painter, const ClipPreview& preview) const;
     void paintFilm(QPainter* painter, const ClipPreview& preview, double height) const;
     void paintWave(QPainter* painter, const ClipPreview& preview, double top) const;
 
@@ -88,6 +91,7 @@ private:
     double m_perPixel = 0;
     double m_skipped = 0;
     double m_wave = 0;
+    bool m_cover = false;
     QColor m_waveColor;
 };
 

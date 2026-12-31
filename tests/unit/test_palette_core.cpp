@@ -302,6 +302,30 @@ private slots:
                  QString("move to workspace left"));
         QCOMPARE(gnome.value(comparable(gnomeAccelerator("Ctrl+Left"))),
                  QString("move to workspace left"));
+        // One that the user made.
+        const auto own = gnomeKeys("org.gnome.x.custom-keybinding:/a/ binding '<Super>t'\n"
+                                   "org.gnome.x.custom-keybinding:/a/ command 'kgx'\n"
+                                   "org.gnome.x.custom-keybinding:/a/ name 'My terminal'\n");
+        QCOMPARE(own.size(), 1);
+        QCOMPARE(own.value(comparable("<Super>t")), QString("My terminal"));
+    }
+
+    // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
+    void readsKeysFromGnome() {
+        for (const char* keys : {"Ctrl+Alt+E", "Meta+Shift+Space", "Ctrl+PgUp", "Print", "Ctrl+,",
+                                 "Hyper+E", "Meta+Ctrl+Alt+Shift+F5", "Ctrl+Tab", "Alt+Return"}) {
+            QCOMPARE(keysOfAccelerator(gnomeAccelerator(keys)), QString(keys));
+        }
+        QCOMPARE(keysOfAccelerator("<Shift><Primary>s"), QString("Ctrl+Shift+S"));
+        QVERIFY(keysOfAccelerator("").isEmpty());
+        QVERIFY(keysOfAccelerator("<Unknown>s").isEmpty());
+        const auto page =
+            appKeys("[('toggle-palette', {'shortcuts': <['<Control>space', '<Alt>b']>, "
+                    "'description': <'Show it'>}), ('record', {'shortcuts': <@as []>, "
+                    "'description': <'Record'>})]");
+        QCOMPARE(page.size(), 2);
+        QCOMPARE(page.value("toggle-palette"), QString("<Control>space"));
+        QCOMPARE(page.value("record"), QString());
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
