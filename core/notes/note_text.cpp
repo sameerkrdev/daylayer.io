@@ -79,6 +79,8 @@ void addInline(QList<NoteSpan>& spans, const QString& line, qsizetype from) {
         u"(?<![\\w*])(\\*)(?![\\s*])(.+?)(?<![\\s*])\\*(?![\\w*])"
         u"|(?<!\\w)(_)(?![\\s_])(.+?)(?<![\\s_])_(?!\\w)"
         u"|(?<=\\*\\*)(\\*)(?![\\s*])(.+?)(?<![\\s*])\\*(?=\\*\\*)"_s);
+    static const QRegularExpression underline(u"(<u>)(.+?)</u>"_s);
+    static const QRegularExpression mark(u"(?<!=)(==)(?![\\s=])(.+?)(?<![\\s=])\\1(?!=)"_s);
     if (line.size() > kMaxStyled) {
         return;
     }
@@ -134,19 +136,21 @@ void addInline(QList<NoteSpan>& spans, const QString& line, qsizetype from) {
     }
     for (const auto& [pattern, kind] :
          {std::pair(&bold, Kind::Bold), std::pair(&strike, Kind::Strike),
-          std::pair(&italic, Kind::Italic)}) {
+          std::pair(&italic, Kind::Italic), std::pair(&underline, Kind::Underline),
+          std::pair(&mark, Kind::Mark)}) {
         for (auto found = pattern->globalMatch(line, from); found.hasNext();) {
             const QRegularExpressionMatch match = found.next();
             const qsizetype sign = std::max(
                 {match.capturedLength(1), match.capturedLength(3), match.capturedLength(5)});
             const qsizetype first = match.capturedStart();
-            const qsizetype last = match.capturedEnd() - sign;
-            if (overlaps(closed, first, sign) || overlaps(closed, last, sign)) {
+            const qsizetype after = kind == Kind::Underline ? sign + 1 : sign; // The "/".
+            const qsizetype last = match.capturedEnd() - after;
+            if (overlaps(closed, first, sign) || overlaps(closed, last, after)) {
                 continue;
             }
             add(spans, Kind::Marker, first, sign);
             add(spans, kind, first + sign, last - first - sign);
-            add(spans, Kind::Marker, last, sign);
+            add(spans, Kind::Marker, last, after);
         }
     }
 }
@@ -216,7 +220,9 @@ NoteEdit listLines(const Lines& lines, qsizetype start, qsizetype end, QChar kin
         while (indent < line.size() && line.at(indent).isSpace()) {
             ++indent;
         }
-        const QString rest = line.sliced(list.hasMatch() ? list.capturedLength() : indent);
+        const qsizetype heading = all ? 0 : headingPattern().match(line).capturedLength();
+        const QString rest =
+            line.sliced(list.hasMatch() ? list.capturedLength() : std::max(indent, heading));
         QString sign;
         if (!all) {
             ++number;
@@ -244,7 +250,7 @@ NoteEdit headingLines(const Lines& lines, qsizetype start, qsizetype end, int le
             changed.append(line);
             continue;
         }
-        const QString rest = line.sliced(headingPattern().match(line).capturedLength());
+        const QString rest = line.sliced(noteSignsLength(line));
         changed.append(all ? rest : QString(level, u'#') + u' ' + rest);
     }
     return replaceLines(lines, changed, start, end);
@@ -367,6 +373,23 @@ void fitToWords(const QString& text, qsizetype& start, qsizetype& end) {
     }
 }
 
+// The words without those pairs of "**", "==" or "~~" that would end the new one early.
+QString withoutPairs(const QString& words, const QString& sign) {
+    if (sign.size() != 2) {
+        return words;
+    }
+    const QString mark = QRegularExpression::escape(sign);
+    const QRegularExpression pair(u"`[^`]*`|%1(?=\\S)(.+?)(?<=\\S)%1"_s.arg(mark));
+    QString inside;
+    qsizetype from = 0;
+    for (const QRegularExpressionMatch& match : pair.globalMatch(words)) {
+        inside += QStringView(words).sliced(from, match.capturedStart() - from);
+        inside += match.hasCaptured(1) ? match.capturedView(1) : match.capturedView();
+        from = match.capturedEnd();
+    }
+    return inside + QStringView(words).sliced(from);
+}
+
 NoteEdit wrapWords(const QString& text, qsizetype start, qsizetype end, const QString& sign) {
     const qsizetype cursor = start;
     const bool selected = start != end;
@@ -408,9 +431,33 @@ NoteEdit wrapWords(const QString& text, qsizetype start, qsizetype end, const QS
                 .selectionEnd = selected ? at + words.size() : at};
     }
     const qsizetype at = selected ? start + size : cursor + size;
+    const QString inside = withoutPairs(words, sign);
     return {.from = start,
             .length = words.size(),
-            .text = sign + words + sign,
+            .text = sign + inside + sign,
+            .selectionStart = at,
+            .selectionEnd = selected ? at + inside.size() : at};
+}
+
+// Puts <u> and </u> around the words, or takes them away.
+NoteEdit underlineWords(const QString& text, qsizetype start, qsizetype end) {
+    constexpr QLatin1StringView kOpen("<u>");
+    constexpr QLatin1StringView kClose("</u>");
+    const qsizetype cursor = start;
+    const bool selected = start != end;
+    fitToWords(text, start, end);
+    const QStringView all(text);
+    if (const QStringView words = all.sliced(start, end - start);
+        words.startsWith(kOpen) && words.endsWith(kClose)) { // They may be selected too.
+        start += kOpen.size();
+        end -= kClose.size();
+    }
+    const QString words = text.sliced(start, end - start);
+    const bool has = all.first(start).endsWith(kOpen) && all.sliced(end).startsWith(kClose);
+    const qsizetype at = (selected ? start : cursor) + (has ? -kOpen.size() : kOpen.size());
+    return {.from = has ? start - kOpen.size() : start,
+            .length = words.size() + (has ? kOpen.size() + kClose.size() : 0),
+            .text = has ? words : kOpen + words + kClose,
             .selectionStart = at,
             .selectionEnd = selected ? at + words.size() : at};
 }
@@ -433,12 +480,7 @@ NoteEdit linkWords(const QString& text, qsizetype start, qsizetype end) {
 NoteEdit plainLines(const Lines& lines, qsizetype start, qsizetype end) {
     QStringList changed;
     for (const QString& line : lines.list) {
-        qsizetype sign = calloutPattern().match(line).capturedLength();
-        for (const QRegularExpression* pattern :
-             {&quotePattern(), &headingPattern(), &listPattern()}) {
-            sign = std::max(sign, pattern->match(line).capturedLength());
-        }
-        changed.append(line.sliced(sign));
+        changed.append(line.sliced(noteSignsLength(line)));
     }
     return replaceLines(lines, changed, start, end);
 }
@@ -611,6 +653,12 @@ std::optional<NoteEdit> formatNote(const QString& text, qsizetype start, qsizety
     if (what == u"strike") {
         return wrapWords(text, start, end, u"~~"_s);
     }
+    if (what == u"underline") {
+        return underlineWords(text, start, end);
+    }
+    if (what == u"mark") {
+        return wrapWords(text, start, end, u"=="_s);
+    }
     if (what == u"code") {
         return wrapWords(text, start, end, u"`"_s);
     }
@@ -649,6 +697,28 @@ std::optional<NoteEdit> formatNote(const QString& text, qsizetype start, qsizety
         return indentLines(lines, start, end, what == u"indent");
     }
     return formatBlock(lines, start, end, what);
+}
+
+std::optional<NoteEdit> eraseNoteSigns(const QString& text, qsizetype cursor) {
+    const Lines lines = linesOf(text, cursor, cursor);
+    const QString& line = lines.list.constFirst();
+    const qsizetype column = cursor - lines.from;
+    if (column == 0 || noteSignsLength(line) != column) {
+        return std::nullopt;
+    }
+    return NoteEdit{.from = lines.from,
+                    .length = column,
+                    .text = {},
+                    .selectionStart = lines.from,
+                    .selectionEnd = lines.from};
+}
+
+qsizetype noteSignsLength(const QString& line) {
+    qsizetype signs = calloutPattern().match(line).capturedLength();
+    for (const QRegularExpression* pattern : {&quotePattern(), &headingPattern(), &listPattern()}) {
+        signs = std::max(signs, pattern->match(line).capturedLength());
+    }
+    return signs;
 }
 
 std::optional<NoteEdit> continueNote(const QString& text, qsizetype cursor) {

@@ -48,21 +48,30 @@ Type `/` at the start of a word for headings, lists, boxes, tables, pictures, da
 
 | Keys | What they do |
 |---|---|
-| **Ctrl+B**, **Ctrl+I**, **Ctrl+Shift+X** | Bold, italic, strikethrough |
+| **Ctrl+B**, **Ctrl+I**, **Ctrl+U** | Bold, italic, underline |
+| **Ctrl+Shift+X**, **Ctrl+Shift+H** | Strikethrough, highlight |
 | **Ctrl+E**, **Ctrl+Alt+C** | Code in the line, code block |
-| **Ctrl+L** | Link; **Ctrl**+click opens one |
-| **Ctrl+Alt+0** | Plain text again |
-| **Ctrl+Alt+1** to **3** | Headings |
-| **Ctrl+Alt+7**, **8**, **9** | Numbered list, list, task list |
+| **Ctrl+K** on chosen words, or **Ctrl+L** | Link; **Ctrl**+click opens one |
+| **Ctrl+Shift+0** | Plain text again |
+| **Ctrl+Shift+1** to **3** | Headings |
+| **Ctrl+Shift+4**, **5**, **6** | Task list, list, numbered list |
+| **Ctrl+Shift+8** | Code block |
 | **Ctrl+Alt+Q** | Quote |
 | **Ctrl+Enter** | Ticks a task |
 | **Tab**, **Shift+Tab** | Moves a list item in or out; in a table, the next or last cell |
 | **Alt+Up**, **Alt+Down** | Moves the line |
-| **Ctrl+Shift+K** | What can be done with the block you are in |
+| **Ctrl+D** | Duplicates the block you are in |
+| **Ctrl+/**, **Ctrl+Shift+K** | What can be done with the block you are in |
 | **Ctrl+.** | Folds what is under a heading or list item |
 | **Ctrl+Shift+O** | Table of contents |
-| **Ctrl+/** | Makes lines of code a comment |
+| **Ctrl+/** in a code file | Makes the lines a comment |
 | **F5** | Time and date |
+
+The keys are those of Notion where Notion has one. **Ctrl+Alt** with a number works as well: **0** to **3** for text and headings, **7** to **9** for lists.
+
+The signs of Markdown, such as the stars around bold words, are hidden. One shows when the cursor is right beside it, so that you can take it away. **Backspace** at the start of a heading, list or quote makes it ordinary text.
+
+A table has lines and a head. **Tab** goes to the next cell, **Enter** makes a row, and the buttons below it add and delete rows and columns. A table that is wider than the page shows as it is written.
 
 Type `:` and two letters, such as `:ro`, for emoji. Type `[[` for a link to another page; **Ctrl**+click makes the page if there is none. The foot of a page lists the pages that link to it.
 
@@ -75,7 +84,7 @@ Paste a copied picture, or drop picture files on the page. A pasted one is saved
 | Keys | What they do |
 |---|---|
 | **Ctrl+P** | All pages: type to search, **F2** renames, **Delete** moves one to the trash |
-| **Ctrl+N**, **Ctrl+D** | New page, today's page |
+| **Ctrl+N** or **Ctrl+T**, **Ctrl+Shift+D** | New page, today's page |
 | **Ctrl+Shift+P** | Pins the page |
 | **Ctrl+1** to **Ctrl+9** | Opens a pinned page |
 | **Ctrl+[**, **Ctrl+]** | Back and forward |

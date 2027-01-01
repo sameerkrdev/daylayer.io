@@ -27,7 +27,7 @@ Item {
     readonly property alias text: editor
     readonly property bool empty: editor.length === 0
     readonly property bool sideBySide: previewing && width > 760
-    readonly property var formatted: ["bold", "italic", "strike", "code", "link"]
+    readonly property var formatted: ["bold", "italic", "underline", "strike", "mark", "code", "link"]
     signal blockMenuWanted(int position, point place)
     signal insertWanted(int position)
     signal turnMenuWanted(point place)
@@ -109,6 +109,13 @@ Item {
         }
 
         target: root.backend
+    }
+    Connections {
+        function onCursorWanted(position: int) {
+            editor.cursorPosition = position;
+        }
+
+        target: root.view
     }
 
     Flickable {
@@ -457,7 +464,62 @@ Item {
                     Accessible.ignored: true
                 }
             }
-            // Two buttons at the table with the cursor.
+            // The lines of tables.
+            Repeater {
+                model: root.view.marks.filter(mark => mark.kind === "table" && mark.columns.length > 1)
+
+                Rectangle {
+                    id: table
+
+                    required property var modelData
+                    readonly property var columns: modelData.columns
+                    readonly property var rows: modelData.rows
+
+                    z: -1
+                    // The text is low in its line.
+                    y: modelData.y + root.textSize * 0.3
+                    width: columns[columns.length - 1] + 1
+                    height: modelData.height
+                    radius: 6
+                    color: "transparent"
+                    border.color: Tokens.border
+
+                    Rectangle {
+                        visible: table.modelData.on
+                        width: parent.width
+                        height: (table.rows[1] ?? table.modelData.y + table.height) - table.modelData.y
+                        topLeftRadius: 6
+                        topRightRadius: 6
+                        color: Tokens.fill
+                        border.color: Tokens.border
+                    }
+                    Repeater {
+                        model: table.rows.slice(1)
+
+                        Rectangle {
+                            required property real modelData
+
+                            y: modelData - table.modelData.y
+                            width: table.width
+                            height: 1
+                            color: Tokens.border
+                        }
+                    }
+                    Repeater {
+                        model: table.columns.slice(1, -1)
+
+                        Rectangle {
+                            required property real modelData
+
+                            x: modelData
+                            width: 1
+                            height: table.height
+                            color: Tokens.border
+                        }
+                    }
+                }
+            }
+            // Buttons at the table with the cursor.
             Repeater {
                 model: root.view.marks.filter(mark => mark.kind === "table" && !root.backend.locked && editor.cursorRectangle.y >= mark.y - 1 && editor.cursorRectangle.y < mark.y + mark.height)
 
@@ -480,6 +542,22 @@ Item {
                         text: qsTr("Column")
                         activeFocusOnTab: false
                         onActivated: root.format("column")
+                    }
+                    IconButton {
+                        height: 24
+                        icon: "trash"
+                        text: qsTr("Row")
+                        label: qsTr("Delete the row")
+                        activeFocusOnTab: false
+                        onActivated: root.format("row-gone")
+                    }
+                    IconButton {
+                        height: 24
+                        icon: "trash"
+                        text: qsTr("Column")
+                        label: qsTr("Delete the column")
+                        activeFocusOnTab: false
+                        onActivated: root.format("column-gone")
                     }
                 }
             }

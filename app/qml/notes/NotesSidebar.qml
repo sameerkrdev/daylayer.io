@@ -432,7 +432,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             icon: "calendar"
             text: root.width >= 250 ? qsTr("Today") : ""
-            label: qsTr("Today's page (Ctrl+D)")
+            label: qsTr("Today's page (Ctrl+Shift+D)")
             onActivated: root.backend.openToday()
         }
         IconButton {

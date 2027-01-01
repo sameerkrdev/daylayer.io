@@ -155,6 +155,12 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QJsonObject noteContent(const Widget& widget);
     void saveNote(const Widget& widget, const QString& text, const QString& base);
     void settleNote(const Widget& widget);
+    // Where the pictures of a note's text are, made small; those that are not yet come later.
+    [[nodiscard]] QJsonObject picturesOf(const Widget& widget, const QString& text);
+    void openFrom(const Widget& widget, const QString& action, const QString& value,
+                  const QString& token);
+    // A picture for the note: this PNG, or one that the user chooses.
+    void addPicture(const Widget& widget, const QByteArray& png);
     void watchNotes();
     void setNoteFile(const QString& id, const QString& file);
     void useFolders();

@@ -232,4 +232,56 @@ std::optional<NoteEdit> addNoteColumn(const QString& text, qsizetype position) {
     return written(*table, 0, column);
 }
 
+std::optional<NoteEdit> dropNoteRow(const QString& text, qsizetype position) {
+    std::optional<Table> table = tableAt(text, position);
+    if (!table || table->row < 2) {
+        return std::nullopt;
+    }
+    table->rows.removeAt(table->row);
+    const qsizetype row = std::min(table->row, table->rows.size() - 1);
+    return written(*table, row == 1 ? 0 : row, table->column);
+}
+
+std::optional<NoteEdit> dropNoteColumn(const QString& text, qsizetype position) {
+    std::optional<Table> table = tableAt(text, position);
+    if (!table || columnsOf(*table) < 2) {
+        return std::nullopt;
+    }
+    const qsizetype columns = columnsOf(*table);
+    const qsizetype column = std::min(table->column, columns - 1);
+    for (QStringList& row : table->rows) {
+        if (column < row.size()) {
+            row.removeAt(column);
+        }
+    }
+    return written(*table, table->row == 1 ? 0 : table->row, std::min(column, columns - 2));
+}
+
+QList<NoteCell> noteCells(const QString& line) {
+    const QList<qsizetype> bars = barsOf(line);
+    QList<NoteCell> cells;
+    for (qsizetype bar = 0; bar < bars.size(); ++bar) {
+        const bool last = bar + 1 == bars.size();
+        NoteCell cell{.from = bars.at(bar) + 1, .to = last ? line.size() : bars.at(bar + 1)};
+        const qsizetype end = cell.to;
+        while (cell.from < cell.to && line.at(cell.from).isSpace()) {
+            ++cell.from;
+        }
+        while (cell.to > cell.from && line.at(cell.to - 1).isSpace()) {
+            --cell.to;
+        }
+        if (cell.from < cell.to) {
+            cells.append(cell);
+        } else if (!last) { // Empty: words start after one space.
+            cell.from = std::min(bars.at(bar) + 2, end);
+            cells.append({.from = cell.from, .to = cell.from});
+        }
+    }
+    return cells;
+}
+
+bool isNoteTableRule(const QString& line) {
+    return isRow(line) && isRule(cellsOf(line));
+}
+
 } // namespace daylayer::core

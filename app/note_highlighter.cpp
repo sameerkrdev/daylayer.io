@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "note_highlighter.h"
 
+#include "core/notes/note_table.h"
+
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QTextBlock>
@@ -15,6 +17,7 @@
 #include <KSyntaxHighlighting/Theme>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 
 namespace daylayer::app {
@@ -58,6 +61,12 @@ QTextCharFormat formatOf(const core::NoteSpan& span, const NoteHighlighter::Styl
         break;
     case Kind::Strike:
         format.setFontStrikeOut(true);
+        break;
+    case Kind::Underline:
+        format.setFontUnderline(true);
+        break;
+    case Kind::Mark:
+        format.setBackground(style.mark);
         break;
     case Kind::Code:
         format.setBackground(style.fill);
@@ -112,7 +121,37 @@ struct CodeState : QTextBlockUserData {
     KSyntaxHighlighting::Definition definition;
     KSyntaxHighlighting::State state;
     int version = 0;
+    QList<qreal> cells;   // How wide the words in each cell of a table's line are.
+    QList<qreal> columns; // Where the columns were put by it.
 };
+
+const CodeState* dataOf(const QTextBlock& block) {
+    // Our blocks have no other data.
+    return dynamic_cast<const CodeState*>(block.isValid() ? block.userData() : nullptr);
+}
+
+constexpr qreal kCellEdge = 10;     // Pixels beside the words of a cell.
+constexpr qreal kNarrowest = 48;    // Of a column.
+constexpr int kMostRows = 500;      // Longer tables show as they are written.
+constexpr double kRowHeight = 1.55; // Of a table, by the size of its text.
+
+bool isRow(const QTextBlock& block) {
+    return block.isValid() && block.text().trimmed().startsWith(u'|');
+}
+
+// The first line of the table that `block` is in; an invalid one when it is in none.
+QTextBlock tableAt(QTextBlock block) {
+    if (!isRow(block)) {
+        return {};
+    }
+    for (int rows = 0; isRow(block.previous()); ++rows) {
+        if (rows > kMostRows) {
+            return {};
+        }
+        block = block.previous();
+    }
+    return isRow(block.next()) && core::isNoteTableRule(block.next().text()) ? block : QTextBlock();
+}
 
 constexpr int kNoteStates = 1 << 20; // core::noteSpans() uses less.
 constexpr int kVersions = 1 << 10;
@@ -161,7 +200,10 @@ private:
 NoteHighlighter::NoteHighlighter(QTextDocument* document,
                                  std::function<QSize(const QString&)> pictureSize)
     : QSyntaxHighlighter(document), m_pictureSize(std::move(pictureSize)),
-      m_painter(std::make_unique<CodePainter>()) {}
+      m_painter(std::make_unique<CodePainter>()) {
+    m_align.setSingleShot(true);
+    connect(&m_align, &QTimer::timeout, this, &NoteHighlighter::alignTables);
+}
 
 NoteHighlighter::~NoteHighlighter() = default;
 
@@ -196,15 +238,16 @@ void NoteHighlighter::setBrackets(int one, int other) {
     }
 }
 
-void NoteHighlighter::setLine(int line) {
-    if (line == m_line) {
+void NoteHighlighter::setCursor(int line, int column) {
+    if (line == m_line && column == m_column) {
         return;
     }
     const int before = std::exchange(m_line, line);
+    m_column = column;
     if (m_style.signs || !m_markdown) {
         return; // Every line looks the same.
     }
-    for (const int changed : {before, line}) {
+    for (const int changed : {before == line ? -1 : before, line}) {
         if (const QTextBlock block = document()->findBlockByNumber(changed); block.isValid()) {
             rehighlightBlock(block);
         }
@@ -249,8 +292,14 @@ bool NoteHighlighter::makeRoom(const QString& text, const QList<core::NoteSpan>&
     return true;
 }
 
+bool NoteHighlighter::touches(const core::NoteSpan& span) const {
+    return currentBlock().blockNumber() == m_line && m_column >= span.start &&
+           m_column <= span.start + span.length;
+}
+
 void NoteHighlighter::hideSigns(const QString& text, const QList<core::NoteSpan>& spans) {
-    if (makeRoom(text, spans)) {
+    const bool here = currentBlock().blockNumber() == m_line;
+    if (!here && makeRoom(text, spans)) {
         return;
     }
     qsizetype hidden = 0;
@@ -263,10 +312,14 @@ void NoteHighlighter::hideSigns(const QString& text, const QList<core::NoteSpan>
     }
     for (qsizetype at = 0; at < spans.size(); ++at) {
         const core::NoteSpan& span = spans.at(at);
+        // Backspace takes the signs of a heading away.
+        if (touches(span) && (span.start > 0 || spans.constFirst().kind != Kind::Heading)) {
+            continue;
+        }
         if (span.kind == Kind::Callout ||
             (span.kind == Kind::Marker && !isBare(spans, at - 1) && !isBare(spans, at + 1))) {
             add(span.start, span.length, gone);
-        } else if (span.kind == Kind::Fence || span.kind == Kind::Rule) {
+        } else if (!here && (span.kind == Kind::Fence || span.kind == Kind::Rule)) {
             add(span.start, span.length, transparent());
         }
     }
@@ -280,9 +333,7 @@ void NoteHighlighter::colourCode(const QString& text, const QList<core::NoteSpan
     const bool opens = fence && core::inNoteCode(currentBlockState());
     const bool empty = text.isEmpty() && core::inNoteCode(currentBlockState());
     const QTextBlock above = currentBlock().previous();
-    // Our blocks have no other data.
-    const auto* const last =
-        dynamic_cast<const CodeState*>(above.isValid() ? above.userData() : nullptr);
+    const CodeState* const last = dataOf(above);
     const auto* const old = dynamic_cast<const CodeState*>(currentBlockUserData());
     auto now = std::make_unique<CodeState>();
     const bool first = m_markdown ? opens : last == nullptr;
@@ -333,12 +384,194 @@ void NoteHighlighter::highlightMarkdown(const QString& text) {
             (span.kind == Kind::QuoteMark || (span.kind == Kind::ListMark && !isNumber))) {
             add(span.start, span.length, transparent());
         }
+        if (hidden && span.kind == Kind::ListMark && !isNumber && m_style.size > 0) {
+            // The same room for every bullet, and for every box.
+            const bool bullet = span.level == static_cast<int>(core::NoteListMark::Bullet);
+            qsizetype at = span.start;
+            while (at < span.length && text.at(at).isSpace()) {
+                ++at;
+            }
+            for (; at < span.length; ++at) {
+                spread(at, at + 1 < span.length ? 0 : m_style.size * (bullet ? 1.5 : 2.2));
+            }
+        }
     }
     colourCode(text, spans);
     const bool isTable = !spans.isEmpty() && spans.constFirst().kind == Kind::Table;
-    if (hidden && line != m_line && !isTable) { // Tables keep their columns.
+    if (hidden && !isTable) {
         hideSigns(text, spans);
+    } else if (hidden && !layTable(text, spans)) {
+        setFormat(0, static_cast<int>(text.size()), QTextCharFormat());
+        for (const core::NoteSpan& span : spans) {
+            add(span.start, span.length, formatOf(span, m_style, false));
+        }
     }
+}
+
+QList<qreal> NoteHighlighter::columnsOf(const QTextBlock& block) {
+    const CodeState* const data = dataOf(block);
+    return data == nullptr ? QList<qreal>() : data->columns;
+}
+
+// As the line is drawn, with the formats it has so far.
+qreal NoteHighlighter::widthOf(const QString& text, qsizetype from, qsizetype to) const {
+    qreal width = 0;
+    for (qsizetype at = from; at < to;) {
+        const QTextCharFormat format = this->format(static_cast<int>(at));
+        qsizetype end = at + 1;
+        while (end < to && this->format(static_cast<int>(end)) == format) {
+            ++end;
+        }
+        const QFont font = format.font().resolve(document()->defaultFont());
+        width += QFontMetricsF(font).horizontalAdvance(text.sliced(at, end - at));
+        at = end;
+    }
+    return width;
+}
+
+// Draws nothing for the character at `at`, which takes up this much room.
+void NoteHighlighter::spread(qsizetype at, qreal width) {
+    QTextCharFormat format = transparent();
+    add(at, 1, format);
+    const QFont font = this->format(static_cast<int>(at)).font().resolve(document()->defaultFont());
+    format.setFontLetterSpacingType(QFont::AbsoluteSpacing);
+    format.setFontLetterSpacing(
+        width - QFontMetricsF(font).horizontalAdvance(
+                    document()->characterAt(currentBlock().position() + static_cast<int>(at))));
+    add(at, 1, format);
+}
+
+// Moves the cells of a table's line under those of the others: the spaces and the "|" between them
+// are as wide as it takes, and the view draws the lines. False when it does not fit.
+// NOLINTNEXTLINE(readability-function-cognitive-complexity): one part of the line after the other.
+bool NoteHighlighter::layTable(const QString& text, const QList<core::NoteSpan>& spans) {
+    const QTextBlock first = tableAt(currentBlock());
+    auto* const data = dynamic_cast<CodeState*>(currentBlockUserData());
+    if (!first.isValid() || data == nullptr) {
+        return false;
+    }
+    const bool isHead = currentBlock() == first;
+    const bool isRule = currentBlock().previous() == first;
+    QList<core::NoteCell> cells = core::noteCells(text);
+    if (m_line == currentBlock().blockNumber()) { // With spaces that were just typed.
+        for (core::NoteCell& cell : cells) {
+            if (m_column > cell.to && m_column <= text.indexOf(u'|', cell.to)) {
+                cell.to = m_column;
+            }
+        }
+    }
+    setFormat(0, static_cast<int>(text.size()), QTextCharFormat());
+    if (!isRule) {
+        for (const core::NoteSpan& span : spans) {
+            if (span.kind != Kind::Table) {
+                add(span.start, span.length, formatOf(span, m_style, false));
+            }
+        }
+        QTextCharFormat bold;
+        bold.setFontWeight(QFont::Bold);
+        add(0, isHead ? text.size() : 0, bold);
+        hideSigns(text, spans);
+        data->cells.clear();
+        for (const core::NoteCell& cell : cells) {
+            data->cells.append(widthOf(text, cell.from, cell.to));
+        }
+    }
+    // The widest cell of each column, as far as the lines have been measured.
+    QList<qreal> widths;
+    bool even = true;
+    for (QTextBlock row = first; isRow(row); row = row.next()) {
+        const CodeState* const other = row == currentBlock() ? data : dataOf(row);
+        for (qsizetype at = 0; other != nullptr && at < other->cells.size(); ++at) {
+            if (at == widths.size()) {
+                widths.append(kNarrowest);
+            }
+            widths[at] = std::max(widths.at(at), std::ceil(other->cells.at(at)));
+        }
+    }
+    QList<qreal> columns{0};
+    for (const qreal width : widths) {
+        columns.append(columns.constLast() + width + (2 * kCellEdge));
+    }
+    if (columns.constLast() > m_room) {
+        columns.clear();
+    }
+    data->columns = columns;
+    for (QTextBlock row = first; isRow(row); row = row.next()) {
+        const CodeState* const other = row == currentBlock() ? data : dataOf(row);
+        even = even && (other == nullptr || other->columns == columns);
+    }
+    if (!even && !m_aligning && (m_uneven.isEmpty() || m_uneven.constLast().block() != first)) {
+        m_uneven.append(QTextCursor(first));
+    }
+    if (!m_uneven.isEmpty()) {
+        m_align.start(0);
+    }
+    if (columns.isEmpty()) {
+        return false;
+    }
+    if (isRule) { // A thin line below the first row.
+        QTextCharFormat low = withoutWidth();
+        low.setFontPointSize(1);
+        add(0, text.size(), low);
+        return true;
+    }
+    const QString rule = first.next().text();
+    const QList<core::NoteCell> rules = core::noteCells(rule);
+    QTextCharFormat tall;
+    if (m_style.size > 0) {
+        tall.setFontPointSize(m_style.size * kRowHeight);
+    }
+    QList<qreal> wide(text.size(), -1); // Of the characters between the cells; -1 is not one.
+    qsizetype from = 0;
+    for (qsizetype at = 0; at <= cells.size(); ++at) {
+        const qsizetype to = at < cells.size() ? cells.at(at).from : text.size();
+        for (qsizetype gap = from; gap < to; ++gap) {
+            wide[gap] = 0;
+        }
+        from = at < cells.size() ? cells.at(at).to : to;
+    }
+    const auto widen = [&wide](qsizetype at, qreal by) {
+        if (at >= 0 && at < wide.size()) {
+            wide[at] = std::max<qreal>(wide.at(at), 0) + by;
+        }
+    };
+    for (qsizetype at = 0; at < cells.size(); ++at) {
+        const core::NoteCell& cell = cells.at(at);
+        const QString sign =
+            at < rules.size() ? rule.sliced(rules.at(at).from, rules.at(at).to - rules.at(at).from)
+                              : QString();
+        const qreal free = widths.at(at) - widthOf(text, cell.from, cell.to);
+        const bool right = sign.endsWith(u':');
+        const qreal before = !right ? 0 : free / (sign.startsWith(u':') ? 2 : 1);
+        widen(cell.from - 1, kCellEdge + before);
+        if (cell.to < text.size()) {
+            widen(text.at(cell.to) == u'|' ? cell.to : text.indexOf(u'|', cell.to) - 1,
+                  free - before);
+            widen(text.indexOf(u'|', cell.to), kCellEdge);
+        }
+    }
+    for (qsizetype at = 0; at < text.size(); ++at) {
+        if (wide.at(at) < 0) {
+            continue;
+        }
+        if (text.at(at) == u'|') {
+            add(at, 1, tall);
+        }
+        spread(at, wide.at(at));
+    }
+    return true;
+}
+
+// Lays the lines of a table out again once all of them are measured.
+void NoteHighlighter::alignTables() {
+    m_aligning = true;
+    for (const QTextCursor& table : std::exchange(m_uneven, {})) {
+        for (QTextBlock row = tableAt(table.block()); isRow(row); row = row.next()) {
+            rehighlightBlock(row);
+        }
+    }
+    m_aligning = false;
+    emit tablesChanged();
 }
 
 void NoteHighlighter::highlightBlock(const QString& text) {

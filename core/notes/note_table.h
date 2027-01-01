@@ -3,6 +3,7 @@
 
 #include "note_text.h"
 
+#include <QList>
 #include <QString>
 
 #include <optional>
@@ -23,5 +24,18 @@ namespace daylayer::core {
 [[nodiscard]] std::optional<NoteEdit> addNoteRow(const QString& text, qsizetype position);
 // A new column after the one at `position`.
 [[nodiscard]] std::optional<NoteEdit> addNoteColumn(const QString& text, qsizetype position);
+
+// Without the row or the column at `position`; nothing for the first row and the last column.
+[[nodiscard]] std::optional<NoteEdit> dropNoteRow(const QString& text, qsizetype position);
+[[nodiscard]] std::optional<NoteEdit> dropNoteColumn(const QString& text, qsizetype position);
+
+// Where the words of a row's cells are, without the spaces around them.
+struct NoteCell {
+    qsizetype from = 0;
+    qsizetype to = 0;
+};
+[[nodiscard]] QList<NoteCell> noteCells(const QString& line);
+// Whether a line is the one with "---" below a table's first row.
+[[nodiscard]] bool isNoteTableRule(const QString& line);
 
 } // namespace daylayer::core

@@ -6,6 +6,9 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Sticky notes show no signs of Markdown any more, also while you write.** Click a word and type; bold stays bold, without stars. Tables, pictures, quotes, callouts, numbered lists, code blocks, links and highlighted words show as they should. Type `/` or click **+** for what you can add. Needs the GNOME extension.
+- **Notes: tables have lines and a head**, with buttons to add and delete rows and columns. Underline (Ctrl+U) and highlight (Ctrl+Shift+H) are new.
+- **Keys as in Notion**, in sticky notes and in the Notes window: Ctrl+Shift+0 to 8 for headings, tasks, lists and code, Ctrl+K for a link on chosen words, Ctrl+D to duplicate, Ctrl+T for a new page, Ctrl+Shift+Up and Down to move a line.
 - **Home** is the first page when you open Daylayer: every app and tool in one place, what you worked on last, and one search for notes, video projects, downloads, screenshots (also by the words in them), copied text, calendar events and files. What it finds opens in its tool or goes on to another one.
 - **Top bar: put everything in your own order**, GNOME's items, Daylayer's and those of other extensions. Drag them in **Customise**, **Top bar**, or move them with the arrow keys. Needs the GNOME extension.
 - **A notice when something goes on or off** that you cannot see by itself: awake mode, Night light, camera, microphone, sound, Wi-Fi, Bluetooth, Airplane mode, Do not disturb (off), hidden files, Hyper key, automatic tiling and the lock of the widgets. While awake mode is on, an icon in the top bar says until when and turns it off.

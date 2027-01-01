@@ -64,6 +64,9 @@ void addOrGrow(QVariantList& marks, const QVariantMap& mark) {
         if (last.value(u"kind"_s) == mark.value(u"kind"_s) && qAbs(bottom - top) <= kGap &&
             !mark.value(u"on"_s).toBool()) {
             QVariantMap grown = last;
+            if (mark.contains(u"rows"_s)) {
+                grown[u"rows"_s] = last.value(u"rows"_s).toList() + mark.value(u"rows"_s).toList();
+            }
             grown[u"height"_s] =
                 top + mark.value(u"height"_s).toReal() - last.value(u"y"_s).toReal();
             marks.last() = grown;
@@ -105,7 +108,8 @@ NoteView::NoteView(QObject* parent) : QObject(parent) {
     m_reveal.setSingleShot(true);
     connect(&m_reveal, &QTimer::timeout, this, [this] {
         if (!m_highlighter.isNull() && !m_pressed) {
-            m_highlighter->setLine(m_focused ? m_line - 1 : -1);
+            m_highlighter->setCursor(m_focused ? m_line - 1 : -1, m_column - 1);
+            m_refresh.start(); // The columns of a table may be wider or narrower.
         }
     });
     m_describe.setSingleShot(true);
@@ -146,15 +150,20 @@ void NoteView::attach(QQuickTextDocument* document) {
     connect(m_document, &QTextDocument::contentsChanged, this, &NoteView::contentsChanged);
     connect(m_document->documentLayout(), &QAbstractTextDocumentLayout::documentSizeChanged,
             &m_refresh, qOverload<>(&QTimer::start));
+    connect(m_highlighter, &NoteHighlighter::tablesChanged, &m_refresh,
+            qOverload<>(&QTimer::start));
 }
 
 void NoteView::setStyle(const QColor& faint, const QColor& accent, const QColor& fill,
                         const QColor& found, qreal size, bool signs, bool dark) {
     if (!m_highlighter.isNull()) {
+        QColor mark(0xffd43b); // As a marker pen, and as sticky notes show it.
+        mark.setAlphaF(dark ? 0.35F : 0.6F);
         m_highlighter->setStyle({.faint = faint,
                                  .accent = accent,
                                  .fill = fill,
                                  .found = found,
+                                 .mark = mark,
                                  .size = size,
                                  .signs = signs,
                                  .dark = dark});
@@ -167,6 +176,7 @@ void NoteView::setKind(core::NoteKind kind, const QString& file, const QString& 
     m_tableAt = -1;
     m_kind = kind;
     m_file = file;
+    const bool moved = folder != m_folder;
     m_folder = folder;
     m_root = root;
     if (!m_highlighter.isNull()) {
@@ -174,6 +184,9 @@ void NoteView::setKind(core::NoteKind kind, const QString& file, const QString& 
         QString name = language != nullptr ? QString(language->name) : QString();
         name = kind == NoteKind::Json ? u"JSON"_s : name;
         m_highlighter->setContent(isMarkdown(), name);
+        if (moved && m_hasPictures) {
+            m_highlighter->rehighlight(); // They were looked for elsewhere.
+        }
     }
     if (kind != NoteKind::Tasks) {
         setFilter(u"all"_s);
@@ -187,8 +200,11 @@ void NoteView::setRange(qreal top, qreal bottom, qreal width) {
     m_top = top;
     m_bottom = bottom;
     m_width = width;
-    if (wider && m_hasPictures && !m_highlighter.isNull()) {
-        m_highlighter->rehighlight(); // Pictures fit the width.
+    if (wider && !m_highlighter.isNull()) {
+        m_highlighter->setRoom(width);
+        if (m_hasPictures || m_hasTables) {
+            m_highlighter->rehighlight(); // Both fit the width.
+        }
     }
     m_refresh.start();
 }
@@ -272,6 +288,7 @@ void NoteView::hideLines() {
 void NoteView::markLines() {
     QVariantList marks;
     m_hasPictures = false;
+    m_hasTables = false;
     const QAbstractTextDocumentLayout* layout = m_document->documentLayout();
     const int at = layout->hitTest(QPointF(0, m_top), Qt::FuzzyHit);
     const QTextBlock first = at > 0 ? m_document->findBlock(at).previous() : QTextBlock();
@@ -348,7 +365,18 @@ void NoteView::markBlock(const QTextBlock& block, QVariantList& marks) {
                 spans, [](const core::NoteSpan& one) { return one.kind == Kind::Callout; });
             addOrGrow(marks, quote);
         } else if (span.kind == Kind::Table) {
-            addOrGrow(marks, markOf(u"table"_s, place, at));
+            m_hasTables = true;
+            QVariantMap table = markOf(u"table"_s, place, at);
+            QVariantList columns;
+            for (const qreal edge : NoteHighlighter::columnsOf(block)) {
+                columns.append(edge);
+            }
+            table[u"on"_s] = !block.previous().text().trimmed().startsWith(u'|');
+            table[u"columns"_s] = columns;
+            // Not below the thin line with "---", which belongs to the first row.
+            table[u"rows"_s] =
+                core::isNoteTableRule(text) ? QVariantList() : QVariantList{place.top()};
+            addOrGrow(marks, table);
         } else if (span.kind == Kind::ListMark &&
                    span.level != static_cast<int>(core::NoteListMark::Number)) {
             qsizetype sign = 0;
@@ -420,6 +448,13 @@ void NoteView::cursorMoved(int position, int start, int end) {
     if (m_document.isNull()) {
         return;
     }
+    if (start == end && m_document->characterCount() == m_length) {
+        if (const int stop = stopAt(position, m_position); stop != position) {
+            // Not now: the editor is in the middle of moving its cursor.
+            QTimer::singleShot(0, this, [this, stop] { emit cursorWanted(stop); });
+        }
+    }
+    m_length = m_document->characterCount(); // The revision grows with each new colour.
     m_position = position;
     const QTextBlock block = m_document->findBlock(position);
     m_line = block.blockNumber() + 1;
@@ -461,6 +496,79 @@ void NoteView::cursorMoved(int position, int start, int end) {
         m_reveal.start(0);
     }
     emit moved();
+}
+
+// Where the cursor goes, which was at `before`: never among hidden signs at the start of a line.
+int NoteView::stopAt(int position, int before) const {
+    const QTextBlock block = m_document->findBlock(position);
+    if (!showsPictures() || !isMarkdown() || core::inNoteCode(stateBefore(block))) {
+        return position;
+    }
+    const int signs = static_cast<int>(core::noteSignsLength(block.text()));
+    if (position - block.position() >= signs) {
+        return tableStop(position, before);
+    }
+    const bool back = position == before - 1 && block.previous().isValid();
+    return block.position() + (back ? -1 : signs);
+}
+
+// The same in a table: only among the words of its cells.
+int NoteView::tableStop(int position, int before) const {
+    const QTextBlock block = m_document->findBlock(position);
+    if (NoteHighlighter::columnsOf(block).isEmpty()) {
+        return position;
+    }
+    const bool back = position == before - 1;
+    const bool on = position == before + 1;
+    const auto ends = [](const QTextBlock& row) { return core::noteCells(row.text()); };
+    if (core::isNoteTableRule(block.text())) { // On from there, to the cell above or below.
+        const QTextBlock other = position < before ? block.previous() : block.next();
+        const QList<core::NoteCell> cells = ends(other);
+        if (cells.isEmpty()) {
+            return other.isValid() ? other.position() : position;
+        }
+        const core::NoteCell& cell = back ? cells.constLast() : cells.constFirst();
+        return other.position() + static_cast<int>(back ? cell.to : cell.from);
+    }
+    const QList<core::NoteCell> cells = ends(block);
+    const qsizetype column = position - block.position();
+    const QString text = block.text();
+    for (qsizetype at = 0; at < cells.size(); ++at) {
+        const core::NoteCell& cell = cells.at(at);
+        if (column < cell.from) {
+            if (!back) {
+                return block.position() + static_cast<int>(cell.from);
+            }
+            if (at > 0) {
+                return block.position() + static_cast<int>(cells.at(at - 1).to);
+            }
+            return block.previous().isValid() ? block.position() - 1 : position;
+        }
+        const qsizetype bar = text.indexOf(u'|', cell.to);
+        if (column <= cell.to || (!on && bar >= 0 && column <= bar)) {
+            return block.position() + static_cast<int>(std::min(column, cell.to));
+        }
+    }
+    if (on && block.next().isValid()) {
+        return block.next().position();
+    }
+    return cells.isEmpty() ? position : block.position() + static_cast<int>(cells.constLast().to);
+}
+
+bool NoteView::inTable(int position) const {
+    return !m_document.isNull() &&
+           !NoteHighlighter::columnsOf(m_document->findBlock(position)).isEmpty();
+}
+
+bool NoteView::atCellEdge(int position, bool back) const {
+    const QTextBlock block = m_document.isNull() ? QTextBlock() : m_document->findBlock(position);
+    if (NoteHighlighter::columnsOf(block).isEmpty()) {
+        return false;
+    }
+    const qsizetype column = position - block.position();
+    const QList<core::NoteCell> cells = core::noteCells(block.text());
+    return std::ranges::any_of(
+        cells, [&](const core::NoteCell& cell) { return column == (back ? cell.from : cell.to); });
 }
 
 void NoteView::setPressed(bool pressed) {
@@ -549,6 +657,12 @@ std::optional<core::NoteEdit> NoteView::editFor(const QString& what, qsizetype s
         edit = core::addNoteRow(all, start);
     } else if (what == u"column") {
         edit = core::addNoteColumn(all, start);
+    } else if (what == u"row-gone") {
+        edit = core::dropNoteRow(all, start);
+    } else if (what == u"column-gone") {
+        edit = core::dropNoteColumn(all, start);
+    } else if (what == u"backspace") {
+        return showsPictures() ? core::eraseNoteSigns(all, start) : std::nullopt;
     } else if (what.startsWith(u"block-")) {
         edit = core::changeNoteBlock(all, start, what.sliced(6));
     } else {

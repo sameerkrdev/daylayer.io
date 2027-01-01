@@ -2,6 +2,7 @@
 #include "desktop_widgets.h"
 
 #include "core/answers/calculator.h"
+#include "core/notes/note_pages.h"
 #include "core/notes/note_text.h"
 #include "extensions/extensions.h"
 #include "launcher/calendar.h"
@@ -12,9 +13,11 @@
 #include "launcher/lookup.h"
 #include "launcher/sources.h"
 #include "notes.h"
+#include "platform/linux/portal.h"
 #include "widget_kinds.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -23,9 +26,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
+#include <QPointer>
 #include <QQmlEngine>
+#include <QSaveFile>
 #include <QStandardPaths>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
@@ -596,6 +604,8 @@ void DesktopWidgets::onWidgetEvent(Widget widget, const QString& what, const QJs
         saveNote(widget, event.value(u"text").toString(), event.value(u"base").toString());
     } else if (what == u"noteDone") {
         settleNote(widget);
+    } else if (what == u"notePicture") {
+        addPicture(widget, QByteArray::fromBase64(event.value(u"png").toString().toLatin1()));
     } else if (what == u"act") {
         onAct(widget, event.value(u"action").toString(), event.value(u"value").toString(),
               event.value(u"token").toString());
@@ -634,9 +644,7 @@ void DesktopWidgets::onAct(const Widget& widget, const QString& action, const QS
         }
         send(widget);
     } else if (kind == u"note") {
-        if (action == u"open") {
-            m_from.notes->show(fileOf(widget), token);
-        }
+        openFrom(widget, action, value, token);
     } else if (kind == u"notes") {
         if (action == u"new") {
             m_from.notes->run(u"notes.new"_s, token);
@@ -698,7 +706,7 @@ QJsonObject DesktopWidgets::noteContent(const Widget& widget) {
         return {{u"text"_s, QString()}};
     }
     if (const auto text = m_lists.read(file)) {
-        return {{u"text"_s, *text}};
+        return {{u"text"_s, *text}, {u"pictures"_s, picturesOf(widget, *text)}};
     }
     // Without a text: the companion goes on showing the one it has.
     return {{u"warning"_s, QFileInfo::exists(m_lists.path(file))
@@ -724,7 +732,7 @@ void DesktopWidgets::saveNote(const Widget& widget, const QString& text, const Q
     if (saved.file != file) {
         setNoteFile(widget.id, saved.file);
     }
-    QJsonObject content{{u"text"_s, text}};
+    QJsonObject content{{u"text"_s, text}, {u"pictures"_s, picturesOf(widget, text)}};
     if (!saved.conflict.isEmpty()) {
         content.insert(u"warning"_s, tr("Another program changed this note too. Its text is in "
                                         "“%1”.")
@@ -747,6 +755,127 @@ void DesktopWidgets::settleNote(const Widget& widget) {
     }
     watchNotes();
     emit changed();
+}
+
+QJsonObject DesktopWidgets::picturesOf(const Widget& widget, const QString& text) {
+    constexpr int kWidest = 1200; // As wide as a note may well be, on a sharp screen.
+    const QString folder = QFileInfo(m_lists.path(fileOf(widget))).path();
+    const QString cache =
+        QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + u"/desktop-widgets"_s;
+    QJsonObject result;
+    QStringList kept;
+    QList<std::pair<QString, QString>> missing; // The picture, and where it goes.
+    const QStringList lines = text.split(u'\n');
+    for (const QString& line : lines) {
+        const QString target = core::notePicture(line);
+        const QString source =
+            target.isEmpty() ? QString() : core::noteImage(target, folder, m_lists.folder());
+        if (source.isEmpty()) {
+            continue;
+        }
+        const qint64 changed = QFileInfo(source).lastModified().toMSecsSinceEpoch();
+        const QString name =
+            widget.id + u'-' + hashOf(source + QString::number(changed)).first(16) + u".png"_s;
+        const QString small = cache + u'/' + name;
+        kept << name;
+        if (const QSize size = QImageReader(small).size(); size.isValid()) {
+            result.insert(target, QJsonObject{{u"path"_s, small},
+                                              {u"width"_s, size.width()},
+                                              {u"height"_s, size.height()}});
+        } else if (!QFileInfo::exists(small)) {
+            missing.emplaceBack(source, small);
+        }
+    }
+    const QStringList old = QDir(cache).entryList({widget.id + u"-*.png"_s}, QDir::Files);
+    for (const QString& name : old) {
+        if (!kept.contains(name)) {
+            QFile::remove(cache + u'/' + name);
+        }
+    }
+    if (missing.isEmpty()) {
+        return result;
+    }
+    QThreadPool::globalInstance()->start([self = QPointer(this), id = widget.id, cache, missing] {
+        QDir().mkpath(cache);
+        QFile::setPermissions(cache, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        bool made = true;
+        for (const auto& [source, small] : missing) {
+            QImageReader reader(source);
+            reader.setAutoTransform(true);
+            if (const QSize whole = reader.size(); whole.width() > kWidest) {
+                reader.setScaledSize(whole.scaled(kWidest, whole.height(), Qt::KeepAspectRatio));
+            }
+            QSaveFile file(small); // An empty one says that it cannot be read.
+            const bool open = file.open(QIODevice::WriteOnly);
+            (void)(open && reader.read().save(&file, "PNG"));
+            made = open && file.commit() && made;
+        }
+        if (!made) {
+            return; // Asking again would only fail again.
+        }
+        QMetaObject::invokeMethod(qApp, [self, id] {
+            if (!self.isNull()) {
+                if (const auto now = self->m_store.find(id)) {
+                    self->send(*now);
+                }
+            }
+        });
+    });
+    return result;
+}
+
+void DesktopWidgets::openFrom(const Widget& widget, const QString& action, const QString& value,
+                              const QString& token) {
+    const QString file = fileOf(widget);
+    if (action == u"open") {
+        m_from.notes->show(file, token);
+        return;
+    }
+    if (action == u"page") {
+        const QString page = core::findPage(value, m_lists.notes());
+        if (page.isEmpty()) {
+            launch::notify(tr("There is no page “%1”").arg(value),
+                           tr("Open the note in Notes to make it."));
+        } else {
+            m_from.notes->show(page, token);
+        }
+        return;
+    }
+    // Web addresses, and the files that Notes shows too; never a program.
+    QUrl url(value);
+    if (url.scheme() != u"https" && url.scheme() != u"http" && url.scheme() != u"mailto") {
+        const QString folder = QFileInfo(m_lists.path(file)).path();
+        const QStringList files =
+            core::noteFiles(u"![](%1) [x](%1)"_s.arg(value), folder, m_lists.folder());
+        url = files.isEmpty() ? QUrl() : QUrl::fromLocalFile(files.constFirst());
+    }
+    const QString problem =
+        url.isEmpty() ? tr("The link leads to no web page, picture or file.") : launch::open(url);
+    if (!problem.isEmpty()) {
+        launch::notify(tr("It could not be opened"), problem);
+    }
+}
+
+void DesktopWidgets::addPicture(const Widget& widget, const QByteArray& png) {
+    if (png.isEmpty()) {
+        platform::chooseFile(this, tr("Add a picture"), false, [id = widget.id](const QUrl& url) {
+            sendContent(id, {{u"insert"_s, Notes::fileLink(url, true)}});
+        });
+        return;
+    }
+    const QString name = u"picture-"_s +
+                         QDateTime::currentDateTime().toString(u"yyyy-MM-dd-HHmmss-zzz"_s) +
+                         u".png"_s;
+    const QString folder = m_lists.folder() + u"/pictures"_s;
+    const QImage picture = QImage::fromData(png, "PNG");
+    if (picture.isNull() || !QDir().mkpath(folder) || !picture.save(folder + u'/' + name)) {
+        launch::notify(tr("The picture was not added"), tr("Could not write to %1.").arg(folder));
+        return;
+    }
+    // A new note is in the folder "Sticky" once it is saved.
+    const QString file = fileOf(widget);
+    const QString up = u"../"_s.repeated(file.isEmpty() ? 1 : file.count(u'/'));
+    sendContent(widget.id, {{u"insert"_s, u"![%1](%2pictures/%3)"_s.arg(tr("Picture"), up, name)}});
 }
 
 // Other programs may change the files of notes and to-do lists.

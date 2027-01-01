@@ -16,10 +16,10 @@ import {WorkspaceBackground} from 'resource:///org/gnome/shell/ui/workspaceAnima
 import {
     SIZES, STEP, fitted, freePlace, placeFor, resized, seatAfter, setupKey, snapped,
 } from './places.js';
-import {
-    PAPER, box, button, forgetNote, notesLeft, notesUnanswered, px, rgba, text, viewFor,
-} from './widgetViews.js';
+import {forgetNote, notesLeft, notesUnanswered} from './noteView.js';
 import {untilNext} from './times.js';
+import {PAPER, box, button, px, rgba, text} from './widgetParts.js';
+import {viewFor} from './widgetViews.js';
 
 const COLORS = {
     accent: '#3584e4', onAccent: '#ffffff', surface: '#2a2a2e', canvas: '#1d1d20',
@@ -121,7 +121,7 @@ class Frame {
             : `background-color: ${colors.surface}; border-radius: 18px;` +
                 `border: 1px solid ${colors.border};`;
         // Not on the paper, or the grip would not be at its edge.
-        this._inside.style = `padding: ${this.isNote ? '16px 14px 10px 14px' : '14px'};`;
+        this._inside.style = `padding: ${this.isNote ? '16px 4px 10px 14px' : '14px'};`;
         if (!same)
             this._makeView();
     }
@@ -140,7 +140,7 @@ class Frame {
                     return;
                 }
                 this._owner.tell({event: 'act', id: this.id, action, value: `${value}`},
-                    ['open', 'new'].includes(action) && this.spec.kind !== 'shortcuts');
+                    ['open', 'new', 'link', 'page'].includes(action) && this.spec.kind !== 'shortcuts');
             },
             tell: event => this._owner.tell(event),
             name: words => {
@@ -150,6 +150,7 @@ class Frame {
             beats: () => this._owner.beats(),
             leave: () => this._owner.leave(),
             hovered: () => this.actor.hover,
+            another: () => this._owner.addNote(),
         };
         const view = viewFor(host);
         this._inside.set_child(view.actor);
@@ -399,8 +400,14 @@ export class DesktopWidgets {
                 forgetNote(id);
             }
         }
+        const before = new Set(this._frames.keys());
         for (const spec of config.widgets)
             this._setOne(spec);
+        const added = config.widgets.find(({id, kind}) => kind === 'note' && !before.has(id));
+        if (added && this._writesNext) {
+            this._writesNext = false;
+            this._frames.get(added.id)?.view?.edit();
+        }
         // What could not be sent when Daylayer or this extension was away.
         for (const [id] of notesLeft())
             this._frames.get(id)?.view?.flush?.();
@@ -1054,6 +1061,12 @@ export class DesktopWidgets {
     // Daylayer makes the widget and sends the list again.
     _add(kind, place) {
         this.tell({event: 'add', kind: kind.kind, setup: setupKey(this._places), place});
+    }
+
+    // Another sticky note, to write in at once.
+    addNote() {
+        this._writesNext = true;
+        this._add({kind: 'note'}, null);
     }
 
     // Everything as it was before: when it is turned off, Daylayer ends, or the screen locks.

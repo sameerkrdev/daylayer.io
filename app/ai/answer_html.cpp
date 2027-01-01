@@ -2,7 +2,9 @@
 #include "ai/answer_html.h"
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 #include <QTextBlock>
+#include <QTextCharFormat>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTextFragment>
@@ -15,12 +17,51 @@ namespace daylayer::app {
 
 using namespace Qt::StringLiterals;
 
+void showMarks(QTextDocument& document) {
+    static const QRegularExpression marks(
+        u"<u>(.+?)</u>|(?<!=)==(?![\\s=])(.+?)(?<![\\s=])==(?!=)"_s);
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        if (block.blockFormat().hasProperty(QTextFormat::BlockCodeFence) ||
+            block.blockFormat().hasProperty(QTextFormat::BlockCodeLanguage)) {
+            continue;
+        }
+        for (auto match = marks.match(block.text()); match.hasMatch();
+             match = marks.match(block.text(), match.capturedStart() + 1)) {
+            QTextCursor cursor(block);
+            const auto from = static_cast<int>(block.position() + match.capturedStart());
+            cursor.setPosition(from + 1);
+            if (cursor.charFormat().fontFixedPitch()) {
+                continue;
+            }
+            const bool line = match.capturedLength(1) > 0;
+            QTextCharFormat format;
+            if (line) {
+                format.setFontUnderline(true);
+            } else {
+                format.setBackground(QColor(255, 212, 59, 128));
+            }
+            const auto words = static_cast<int>(match.capturedLength(line ? 1 : 2));
+            const int sign = line ? 3 : 2;
+            cursor.setPosition(from);
+            cursor.setPosition(from + sign, QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+            cursor.setPosition(from + words);
+            cursor.setPosition(from + words + sign + (line ? 1 : 0), QTextCursor::KeepAnchor);
+            cursor.removeSelectedText();
+            cursor.setPosition(from);
+            cursor.setPosition(from + words, QTextCursor::KeepAnchor);
+            cursor.mergeCharFormat(format);
+        }
+    }
+}
+
 QString answerHtml(const QString& markdown, const QColor& link) {
     QTextDocument document;
     document.setUndoRedoEnabled(false);
     document.setMarkdown(markdown,
                          QTextDocument::MarkdownFeatures(QTextDocument::MarkdownDialectGitHub) |
                              QTextDocument::MarkdownNoHTML);
+    showMarks(document);
     struct Piece {
         int position;
         int length;

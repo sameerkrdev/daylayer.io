@@ -6,9 +6,8 @@ import {test} from 'node:test';
 import {
     SIZES, fitted, freePlace, placeFor, resized, seatAfter, setupKey, snapped,
 } from '../../extensions/gnome-shell/companion@daylayer.io/places.js';
-import {
-    NoteSync, attributes, continued, linesOf, listed, marked, markup, ticked,
-} from '../../extensions/gnome-shell/companion@daylayer.io/stickyText.js';
+import {ACTIONS, actionFor} from '../../extensions/gnome-shell/companion@daylayer.io/noteKeys.js';
+import {NoteSync} from '../../extensions/gnome-shell/companion@daylayer.io/noteSync.js';
 import {
     clockText, daysUntil, hands, monthDays, shownTime, untilNext,
 } from '../../extensions/gnome-shell/companion@daylayer.io/times.js';
@@ -81,59 +80,11 @@ test('widgets are above the desktop icons and below windows', () => {
     assert.equal(seatAfter([]), -1);
 });
 
-test('marks go on and off', () => {
-    assert.deepEqual(marked('buy milk', 4, 8, 'bold'), {text: 'buy **milk**', start: 6, end: 10});
-    assert.deepEqual(marked('buy **milk**', 6, 10, 'bold'), {text: 'buy milk', start: 4, end: 8});
-    assert.deepEqual(marked('buy milk', 8, 4, 'underline'),
-        {text: 'buy <u>milk</u>', start: 7, end: 11});
-    // Italic in bold is three stars, and back.
-    assert.equal(marked('**milk**', 2, 6, 'italic').text, '***milk***');
-    assert.equal(marked('***milk***', 3, 7, 'italic').text, '**milk**');
-    // Emoji are one character for Clutter.
-    assert.deepEqual(marked('🥛 milk', 2, 6, 'strike'), {text: '🥛 ~~milk~~', start: 4, end: 8});
-    assert.deepEqual(marked('', 0, 0, 'bold'), {text: '****', start: 2, end: 2});
-});
-
-test('lists and tasks', () => {
-    assert.equal(listed('a\nb', 0, 3, 'task').text, '- [ ] a\n- [ ] b');
-    assert.equal(listed('- [ ] a\n- [x] b', 0, 15, 'task').text, 'a\nb');
-    assert.equal(listed('- [ ] a', 7, 7, 'list').text, '- a');
-    assert.equal(listed('one\n  two', 6, 6, 'list').text, 'one\n  - two');
-    assert.equal(listed('one', 0, 0, 'list').text, '- one');
-    assert.equal(listed('\none', 0, 0, 'list').text, '- \none');
-    assert.deepEqual(continued('- a', 3), {text: '- a\n- ', start: 6, end: 6});
-    assert.deepEqual(continued('- [x] a', 7), {text: '- [x] a\n- [ ] ', start: 14, end: 14});
-    assert.deepEqual(continued('- a\n- ', 6), {text: '- a\n', start: 4, end: 4});
-    assert.equal(continued('plain', 5), null);
-    assert.equal(ticked('x\n- [ ] a\n- [ ] b', 2), 'x\n- [ ] a\n- [x] b');
-    assert.equal(ticked('- [x] a', 0), '- [ ] a');
-    assert.equal(ticked('- [x] a', 9), '- [x] a');
-});
-
-test('markup shows the marks and nothing else', () => {
-    assert.equal(markup('a **b** c'), 'a <b>b</b> c');
-    assert.equal(markup('<b>x</b> & <u>y</u>'), '&lt;b&gt;x&lt;/b&gt; &amp; <u>y</u>');
-    assert.equal(markup('**a *b* c**'), '<b>a </b><b><i>b</i></b><b> c</b>');
-    assert.equal(markup('`**a**`'), '<tt>**a**</tt>');
-    assert.equal(markup('2 * 3 * 4'), '2 * 3 * 4');
-    assert.equal(markup('****'), '****');
-    // Marks that cross each other still give tags that nest.
-    assert.equal(markup('**a ~~b** c~~'), '<b>a </b><b><s>b</s></b><s> c</s>');
-});
-
-test('lines of a note', () => {
-    const lines = linesOf('# Shop\n- [x] milk\n  - [ ] bread\n- eggs\nend');
-    assert.deepEqual(lines.map(line => line.kind), ['heading', 'task', 'task', 'item', 'text']);
-    assert.deepEqual(lines.map(line => line.done), [false, true, false, false, false]);
-    assert.equal(lines[2].indent, 1);
-    assert.equal(lines[1].markup, 'milk');
-    assert.equal(lines[2].line, 2);
-});
-
-test('attributes count bytes', () => {
-    assert.equal(attributes('é **b**'),
-        '5 6 weight bold\n3 5 foreground-alpha 26000\n6 8 foreground-alpha 26000');
-    assert.equal(attributes('plain'), '');
+test('no two actions of a sticky note have the same keys', () => {
+    const keys = ACTIONS.flatMap(action => action.keys);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.equal(actionFor('Ctrl+B'), 'bold');
+    assert.equal(actionFor('B'), '');
 });
 
 test('a note that changes on both sides keeps its base', () => {

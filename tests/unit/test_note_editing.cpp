@@ -65,6 +65,17 @@ private slots:
                  u"x\n| a   | b   |\n| --- | --: |\n|     |     |\n| cc  | d   |\ny"_s);
         QCOMPARE(changed(text, addNoteColumn(text, a)),
                  u"x\n| a   |     | b   |\n| --- | --- | --: |\n| cc  |     | d   |\ny"_s);
+        QCOMPARE(changed(lined, dropNoteRow(lined, d)), u"x\n| a   | b   |\n| --- | --: |\ny"_s);
+        QVERIFY(!dropNoteRow(lined, lined.indexOf(u'a')));
+        QCOMPARE(changed(lined, dropNoteColumn(lined, d)), u"x\n| a   |\n| --- |\n| cc  |\ny"_s);
+        const QString row = u"|  | *b* |x\\|y|"_s;
+        QStringList cells;
+        for (const NoteCell& cell : noteCells(row)) {
+            cells << u"%1:"_s.arg(cell.from) + row.sliced(cell.from, cell.to - cell.from);
+        }
+        QCOMPARE(cells, QStringList({u"2:"_s, u"5:*b*"_s, u"10:x\\|y"_s}));
+        QVERIFY(isNoteTableRule(u"| --- | :-: |"_s));
+        QVERIFY(!isNoteTableRule(u"| --- | a |"_s));
         QVERIFY(inOneTable(text, a, text.indexOf(u'd')));
         QVERIFY(!inOneTable(text, a, 0));
         const QString bars = u"| a \\| b |\n| --- |"_s; // One cell.

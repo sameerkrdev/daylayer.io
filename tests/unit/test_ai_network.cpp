@@ -204,6 +204,18 @@ private slots:
         QVERIFY(html.contains(u"<table"));
     }
 
+    static void marksThatMarkdownHasNot() {
+        const QString html = answerHtml(u"a <u>b c</u> d ==e== a == b == c `==f==`\n\n"
+                                        "```js\n==g==\n```"_s,
+                                        Qt::blue);
+        QVERIFY(!html.contains(u"u&gt;"));
+        QVERIFY(html.contains(u"underline;\">b c<"));
+        QVERIFY(html.contains(u";\">e<"));
+        QVERIFY(html.contains(u"a == b == c"));
+        QVERIFY(html.contains(u"==f=="));
+        QVERIFY(html.contains(u"==g=="));
+    }
+
     // Only with a keyring made for it: DAYLAYER_TEST_KEYRING=1 inside a dbus-run-session.
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): QCOMPARE's own branches.
     static void keyring() {

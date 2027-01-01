@@ -34,18 +34,13 @@ namespace daylayer::app {
 
 using namespace Qt::StringLiterals;
 
-namespace {
-
-// "![name](address)", or without the sign for what is no picture.
-QString fileLink(const QUrl& file, bool picture) {
+QString Notes::fileLink(const QUrl& file, bool picture) {
     QString name = QFileInfo(file.toLocalFile()).completeBaseName();
     name.remove(u'[').remove(u']');
     QString link = file.toString(QUrl::FullyEncoded);
     link.replace(u'(', u"%28"_s).replace(u')', u"%29"_s);
     return (picture ? u"![%1](%2)"_s : u"[%1](%2)"_s).arg(name, link);
 }
-
-} // namespace
 
 QString Notes::contentAs(const QString& format) const {
     const bool markdown = m_kind != core::NoteKind::Plain && m_kind != core::NoteKind::Code &&
@@ -64,6 +59,8 @@ QString Notes::contentAs(const QString& format) const {
     // HTML in the note is shown as text, not taken over.
     document.setMarkdown(m_text, QTextDocument::MarkdownFeatures(QTextDocument::MarkdownNoHTML) |
                                      QTextDocument::MarkdownDialectGitHub);
+    showMarks(document);
+    showMarks(document);
     document.setMetaInformation(QTextDocument::DocumentTitle, title());
     return document.toHtml();
 }

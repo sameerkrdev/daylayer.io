@@ -765,3 +765,14 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - The maintainer asked that all of Daylayer feels like a Mac. The shared controls got motion, shadows and scroll bars; see [the design system](05-design-system.md#motion-and-responsiveness).
 - **Tested:** all 55 unit test programs, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: awake mode on and off with its notices, icon and menu (with a stand-in for the screen saver service), the night light notice, the monitor's icons, moving top bar items by drag, arrow keys, the clock setting, **Undo** and **Put back** (also an item of the AppIndicators extension), a page turn and a sliding choice in pictures taken 70 ms apart, the same choice with animations off, Home, Notes and the video editor in dark mode, and a video that goes from the video editor to the file tools with the keys alone.
 - **Not tested:** by hand, on a real screen with its frame rate, the notices for sound, microphone, Hyper key and automatic tiling, the order after a new login or with more extensions, and the end of a timed awake mode.
+
+## Sticky notes and tables — 2027-01-02
+
+- The user asked that a sticky note never shows the signs of Markdown, for tables, pictures and the rest of Markdown, and for Notion's keys in sticky notes and in Notes (NOT-142 to NOT-144).
+- The sticky note has a new editor in the companion: `richText.js` turns Markdown into lines of letters with styles and back, `noteView.js` shows and edits them, `noteKeys.js` has the keys and `noteSync.js` what is saved. Daylayer makes small copies of the pictures, since the companion reads no files of the user.
+- While a sticky note is written, its keys go to GNOME's input method first, as in any text box of the shell. No other app's keys are seen.
+- The Notes window lays out tables with lines and a head, and shows a sign only when the cursor touches it. A table wider than the page, or with more than 500 rows, shows as it is written.
+- `<u>` is underline and `==` is highlight, also in the preview, in HTML and in slides.
+- Keys that changed in Notes: Ctrl+D duplicates the block, and today's page is Ctrl+Shift+D. Ctrl+/ opens the menu of the block, but still makes a comment in a code file.
+- **Tested:** the unit tests, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: writing in every kind of block of a sticky note, its keys and menus, a pasted picture, a click on a picture, a change by another program while writing, and in the Notes window tables, lists, links, underline, highlight, pages and tabs by key, in light; the same page in dark.
+- **Not tested:** by hand, choosing a picture file for a sticky note, input methods for other scripts, other keyboards than US, a screen reader, and very long notes.

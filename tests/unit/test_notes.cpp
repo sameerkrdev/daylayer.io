@@ -21,8 +21,12 @@ QString formatted(QString marked, const QString& what) {
     if (second >= 0) {
         marked.remove(second, 1);
     }
-    const auto edit =
-        what == u"enter" ? continueNote(marked, start) : formatNote(marked, start, end, what);
+    auto edit = formatNote(marked, start, end, what);
+    if (what == u"enter") {
+        edit = continueNote(marked, start);
+    } else if (what == u"backspace") {
+        edit = eraseNoteSigns(marked, start);
+    }
     if (!edit) {
         return u"none"_s;
     }
@@ -80,11 +84,27 @@ private slots:
         row("***|word|***", "italic", "**|word|**");
         row("a |word |b", "code", "a `|word|` b");
         row("|gone|", "strike", "~~|gone|~~");
+        row("a |word| b", "mark", "a ==|word|== b");
+        row("a ==|word|== b", "mark", "a |word| b");
+        row("|a ==b== `==c==` d|", "mark", "==|a b `==c==` d|==");
+        row("|a **b** c|", "bold", "**|a b c|**");
+        row("a |word| b", "underline", "a <u>|word|</u> b");
+        row("a <u>|word|</u> b", "underline", "a |word| b");
+        row("a |<u>word</u>| b", "underline", "a |word| b");
+        row("a <u>wo|rd</u> b", "underline", "a wo|rd b");
+        row("# |Title", "backspace", "|Title");
+        row("- [ ] |milk", "backspace", "|milk");
+        row("> |said", "backspace", "|said");
+        row("> [!tip] |said", "backspace", "|said");
+        row("- mi|lk", "backspace", "none");
         row("see |this| now", "link", "see [this](|) now");
         row("|https://a.example|", "link", "[|](https://a.example)");
         row("ti|tle", "heading1", "# ti|tle");
         row("# ti|tle", "heading2", "## ti|tle");
         row("## ti|tle", "heading2", "ti|tle");
+        row("- [ ] mi|lk", "heading2", "## mi|lk");
+        row("> sa|id", "heading1", "# sa|id");
+        row("# ti|tle", "tasks", "- [ ] ti|tle");
         row("|", "tasks", "- [ ] |");
         row("|a\n\nb|", "numbers", "|1. a\n\n2. b|");
         row("|1. a\n2. b|", "bullets", "|- a\n- b|");

@@ -41,7 +41,7 @@ You can also move a widget without editing: drag it by the line at its top.
 
 | Widget | What it does |
 |---|---|
-| Sticky note | Six colours, three sizes of text |
+| Sticky note | Six colours, three sizes of text, and [all that Markdown has](#write-in-a-sticky-note) |
 | Clock, World clock | Digits or hands; the time in your cities |
 | Calendar | The month and your next events |
 | Calculator | With the mouse or the number keys |
@@ -58,6 +58,29 @@ You can also move a widget without editing: drag it by the line at its top.
 | Pictures | The pictures of a folder |
 | Line of the day | Daylayer's or your own |
 | Extension card | A card of an extension |
+
+## Write in a sticky note
+
+Click the words you want to change. The note looks the same while you write: you never see a sign of Markdown, only bold words, lists, tables and pictures. Typing the signs still works: `**bold**`, `#` for a heading, `-` for a list, `[]` for a task, `>` for a quote, ` ``` ` and Enter for code, `---` for a line. After `#`, `-`, `[]` and `>` comes a space.
+
+Type `/` on an empty line, or click **+** at the foot, for a list of everything you can add.
+
+| Keys | What they do |
+|---|---|
+| **Ctrl+B**, **Ctrl+I**, **Ctrl+U** | Bold, italic, underline |
+| **Ctrl+Shift+S**, **Ctrl+Shift+H**, **Ctrl+E** | Strikethrough, highlight, code |
+| **Ctrl+K** | Makes the chosen words a link; **Ctrl**+click opens one |
+| **Ctrl+Shift+0** to **3** | Ordinary text, headings |
+| **Ctrl+Shift+4**, **5**, **6**, **8** | Tasks, list, numbered list, code block |
+| **Ctrl+Enter** | Ticks the task |
+| **Tab**, **Shift+Tab** | Moves a list item in or out; in a table, the next or last cell |
+| **Alt+Up**, **Alt+Down** | Moves the line |
+| **Ctrl+D** | Duplicates the line |
+| **Ctrl+Z**, **Ctrl+Shift+Z** | Undo, redo |
+| **Ctrl+V** | Also pastes a copied picture |
+| **Ctrl+N** | Another sticky note |
+| **Ctrl+W**, **Esc** | Stops writing |
+| **F11** | Opens the note in the Notes window |
 
 Cities, places, folders and other texts are in **Settings → Widgets and sticky notes**.
 

@@ -210,6 +210,8 @@ public:
     // Text files dropped on the window; false when none of `urls` is a file, or all are pictures.
     Q_INVOKABLE bool openDropped(const QList<QUrl>& urls);
 
+    // "![name](address)", or without the sign for what is no picture.
+    [[nodiscard]] static QString fileLink(const QUrl& file, bool picture);
     // `format` is "md", "html" or "txt".
     Q_INVOKABLE void copyAs(const QString& format);
     // Copies the slide at `position` (core::noteSlide()) as a picture on white.

@@ -33,7 +33,8 @@ Window {
             details: qsTr("A plain paragraph"),
             section: qsTr("Basic"),
             icon: "text",
-            keys: "Ctrl+Alt+0"
+            keys: "Ctrl+Alt+0",
+            also: "Ctrl+Shift+0"
         },
         {
             id: "heading1",
@@ -41,7 +42,8 @@ Window {
             details: qsTr("The largest"),
             section: qsTr("Basic"),
             icon: "heading",
-            keys: "Ctrl+Alt+1"
+            keys: "Ctrl+Alt+1",
+            also: "Ctrl+Shift+1"
         },
         {
             id: "heading2",
@@ -49,7 +51,8 @@ Window {
             details: qsTr("For a part of the page"),
             section: qsTr("Basic"),
             icon: "heading",
-            keys: "Ctrl+Alt+2"
+            keys: "Ctrl+Alt+2",
+            also: "Ctrl+Shift+2"
         },
         {
             id: "heading3",
@@ -57,7 +60,8 @@ Window {
             details: qsTr("For a part of a part"),
             section: qsTr("Basic"),
             icon: "heading",
-            keys: "Ctrl+Alt+3"
+            keys: "Ctrl+Alt+3",
+            also: "Ctrl+Shift+3"
         },
         {
             id: "tasks",
@@ -65,7 +69,8 @@ Window {
             details: qsTr("Boxes to tick off"),
             section: qsTr("Basic"),
             icon: "tasks",
-            keys: "Ctrl+Alt+9"
+            keys: "Ctrl+Alt+9",
+            also: "Ctrl+Shift+4"
         },
         {
             id: "bullets",
@@ -73,7 +78,8 @@ Window {
             details: qsTr("With a point before each line"),
             section: qsTr("Basic"),
             icon: "bullets",
-            keys: "Ctrl+Alt+8"
+            keys: "Ctrl+Alt+8",
+            also: "Ctrl+Shift+5"
         },
         {
             id: "numbers",
@@ -81,7 +87,8 @@ Window {
             details: qsTr("Counts by itself"),
             section: qsTr("Basic"),
             icon: "numbers",
-            keys: "Ctrl+Alt+7"
+            keys: "Ctrl+Alt+7",
+            also: "Ctrl+Shift+6"
         },
         {
             id: "quote",
@@ -121,7 +128,8 @@ Window {
             details: qsTr("With the colours of its language"),
             section: qsTr("Boxes"),
             icon: "code",
-            keys: "Ctrl+Alt+C"
+            keys: "Ctrl+Alt+C",
+            also: "Ctrl+Shift+8"
         },
         {
             id: "table",
@@ -202,11 +210,25 @@ Window {
             keys: "Ctrl+I"
         },
         {
+            id: "underline",
+            title: qsTr("Underline"),
+            section: qsTr("Words"),
+            icon: "underline",
+            keys: "Ctrl+U"
+        },
+        {
             id: "strike",
             title: qsTr("Strikethrough"),
             section: qsTr("Words"),
             icon: "strike",
             keys: "Ctrl+Shift+X"
+        },
+        {
+            id: "mark",
+            title: qsTr("Highlight"),
+            section: qsTr("Words"),
+            icon: "marker",
+            keys: "Ctrl+Shift+H"
         },
         {
             id: "code",
@@ -224,9 +246,15 @@ Window {
         }
     ]
     readonly property var turnFormats: ["plain", "heading1", "heading2", "heading3", "tasks", "bullets", "numbers", "quote", "callout-note", "callout-tip", "callout-warning", "codeBlock"]
-    // Every action, for Ctrl+K and the keys. Those whose last word is false do nothing here.
+    // Every action, for Ctrl+K and the keys. Those whose last word is false do nothing here. What is
+    // in `also` works too: the keys that people know from Notion.
     readonly property var actions: {
         const list = [];
+        const more = {
+            new: "Ctrl+T",
+            lineUp: "Ctrl+Shift+Up",
+            lineDown: "Ctrl+Shift+Down"
+        };
         const add = (id, title, icon, keys, section, fits) => {
             if (fits !== false)
                 list.push({
@@ -234,6 +262,7 @@ Window {
                     title,
                     icon,
                     keys,
+                    also: more[id] ?? "",
                     section,
                     confirm: id === "delete" // Drawn in red.
                 });
@@ -241,7 +270,7 @@ Window {
         add("new", qsTr("New page"), "plus", "Ctrl+N", qsTr("Pages"));
         add("newType", qsTr("New page of a type…"), "layers", "Ctrl+Shift+N", qsTr("Pages"));
         add("browse", qsTr("All pages"), "search", "Ctrl+P", qsTr("Pages"));
-        add("today", qsTr("Today's page"), "calendar", "Ctrl+D", qsTr("Pages"));
+        add("today", qsTr("Today's page"), "calendar", "Ctrl+Shift+D", qsTr("Pages"));
         add("pin", backend.pinned ? qsTr("Unpin") : qsTr("Pin"), "star", "Ctrl+Shift+P", qsTr("Pages"), backend.file !== "");
         add("rename", qsTr("Rename…"), "pen", "F2", qsTr("Pages"), backend.file !== "");
         add("icon", qsTr("Icon of the page…"), "emoji", "", qsTr("Pages"), isPage && backend.path === "");
@@ -265,7 +294,9 @@ Window {
         add("unfoldAll", qsTr("Show everything"), "layers", "", qsTr("Text"), isPage);
         add("time", qsTr("Time and date"), "timer", "F5", qsTr("Text"), !backend.locked);
         add("toggleTask", qsTr("Tick the task"), "check", "Ctrl+Enter", qsTr("Text"), isPage);
+        more.block = backend.kind === "code" ? "" : "Ctrl+/";
         add("block", qsTr("Actions for this block…"), "bullets", "Ctrl+Shift+K", qsTr("Text"), isPage);
+        add("block-duplicate", qsTr("Duplicate the block"), "duplicate", "Ctrl+D", qsTr("Text"), isPage);
         add("lineUp", qsTr("Move the line up"), "forward", "Alt+Up", qsTr("Text"));
         add("lineDown", qsTr("Move the line down"), "backward", "Alt+Down", qsTr("Text"));
         add("comment", qsTr("Make the lines a comment"), "code", "Ctrl+/", qsTr("Code"), backend.kind === "code");
@@ -567,7 +598,10 @@ Window {
         names[Qt.Key_F5] = "F5";
         names[Qt.Key_F11] = "F11";
         const letter = event.key >= Qt.Key_0 && event.key <= Qt.Key_9 || event.key >= Qt.Key_A && event.key <= Qt.Key_Z;
-        const key = names[event.key] ?? (letter ? String.fromCharCode(event.key) : "");
+        // With Shift a digit is another sign, and which one depends on the keyboard.
+        const row = event.nativeScanCode - 9;
+        const digit = event.modifiers & Qt.ShiftModifier && !letter && row >= 1 && row <= 10;
+        const key = digit ? (row % 10).toString() : names[event.key] ?? (letter ? String.fromCharCode(event.key) : "");
         const control = event.modifiers & Qt.ControlModifier;
         const alt = event.modifiers & Qt.AltModifier;
         if (key === "" || !(control || alt || /^F\d/.test(key)))
@@ -575,7 +609,7 @@ Window {
         // These need Shift, or AltGr, on many keyboards.
         const shift = event.modifiers & Qt.ShiftModifier && !["+", "/", "\\"].includes(key);
         const keys = (control ? "Ctrl+" : "") + (alt ? "Alt+" : "") + (shift ? "Shift+" : "") + key;
-        return actions.find(action => action.keys === keys)?.id ?? "";
+        return actions.find(action => action.keys === keys || action.also === keys)?.id ?? "";
     }
 
     // The keys of the text.
@@ -618,6 +652,9 @@ Window {
             return true;
         }
         if (control && event.key === Qt.Key_K) {
+            // As elsewhere, words that are chosen become a link.
+            if (editor.isPage && editor.text.activeFocus && editor.text.selectedText !== "" && editor.format("link"))
+                return true;
             openMenu(actions, backend.title, action => run(action));
             return true;
         }
@@ -647,6 +684,10 @@ Window {
         switch (event.key) {
         case Qt.Key_Return:
         case Qt.Key_Enter:
+            if (view.inTable(text.cursorPosition)) {
+                text.deselect(); // The words of a cell are chosen after Tab.
+                return editor.format("enter") || true;
+            }
             if ((!chosen || editor.isCode) && !(event.modifiers & Qt.ShiftModifier) && editor.format("enter"))
                 return true;
             // Qt would put a sign of its own for Shift+Enter, which no file should have.
@@ -657,6 +698,10 @@ Window {
         case Qt.Key_Backtab:
             editor.format("outdent");
             return true;
+        case Qt.Key_Backspace:
+            return !chosen && (view.atCellEdge(text.cursorPosition, true) || editor.format("backspace"));
+        case Qt.Key_Delete:
+            return !chosen && view.atCellEdge(text.cursorPosition, false);
         case Qt.Key_Space:
             return !chosen && editor.isPage && editor.format("space");
         }

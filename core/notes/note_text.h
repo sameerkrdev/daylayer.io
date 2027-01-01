@@ -20,6 +20,8 @@ struct NoteSpan {
         Bold,
         Italic,
         Strike,
+        Underline, // Between <u> and </u>.
+        Mark,      // Highlighted, between ==.
         Code,
         CodeBlock,
         Quote,
@@ -63,17 +65,24 @@ struct NoteEdit {
 };
 
 // What a format button or key does to the selection `start` to `end` (the same without one):
-// "bold", "italic", "strike", "code" and "link" change the selected words, or the word at the
-// cursor; "heading1" to "heading3", "quote", "bullets", "numbers", "tasks" and "codeBlock" the
-// selected lines, and a second time takes it away; "toggleTask" ticks tasks; "lineUp", "lineDown",
-// "indent" and "outdent" move lines. "plain" takes the signs of the lines away, "callout-note",
-// "callout-tip" and "callout-warning" put them in a callout, and "rule" and "table" put those
-// below the line. Nothing when it does not apply.
+// "bold", "italic", "strike", "underline", "mark", "code" and "link" change the selected words, or
+// the word at the cursor; "heading1" to "heading3", "quote", "bullets", "numbers", "tasks" and
+// "codeBlock" the selected lines, and a second time takes it away; "toggleTask" ticks tasks;
+// "lineUp", "lineDown", "indent" and "outdent" move lines. "plain" takes the signs of the lines
+// away, "callout-note", "callout-tip" and "callout-warning" put them in a callout, and "rule" and
+// "table" put those below the line. Nothing when it does not apply.
 [[nodiscard]] std::optional<NoteEdit> formatNote(const QString& text, qsizetype start,
                                                  qsizetype end, const QString& what);
 // What Enter does at the end of a list item or quote: the next item, or the end of the list when
 // the item is empty. Nothing for a plain new line.
 [[nodiscard]] std::optional<NoteEdit> continueNote(const QString& text, qsizetype cursor);
+
+// What Backspace does right after the signs of a heading, list or quote: it takes them away at
+// once. Nothing elsewhere.
+[[nodiscard]] std::optional<NoteEdit> eraseNoteSigns(const QString& text, qsizetype cursor);
+
+// How many characters the signs at the start of a line take: of a heading, list, quote or callout.
+[[nodiscard]] qsizetype noteSignsLength(const QString& line);
 
 // Where the line at `position` starts when it is a list item, or -1.
 [[nodiscard]] qsizetype noteItemStart(const QString& text, qsizetype position);

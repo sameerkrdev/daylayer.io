@@ -31,7 +31,9 @@ class NoteView : public QObject {
     QML_UNCREATABLE("Created in C++")
     // What to draw around the text between the edges of setRange(): [{kind, x, y, width, height,
     // at, on, text}]. "at" is a position in the text. Kinds: bullet, box, rule, quote, note, tip,
-    // warning, code, picture, fold, table and number (of a line of code).
+    // warning, code, picture, fold, table and number (of a line of code). A table has "columns",
+    // the edges of its columns, and "rows", where its rows start; neither when it shows as it is
+    // written.
     Q_PROPERTY(QVariantList marks READ marks NOTIFY marksChanged)
     Q_PROPERTY(int line READ line NOTIFY moved) // From 1.
     Q_PROPERTY(int column READ column NOTIFY moved)
@@ -91,14 +93,19 @@ public:
     // The part of the text that is on the screen, and how wide it is.
     Q_INVOKABLE void setRange(qreal top, qreal bottom, qreal width);
     // The cursor moved, by the mouse while `pressed`: the signs of its line show once the button is
-    // up, as the text would move under a double click.
+    // up, as the text would move under a double click. cursorWanted() may follow, to skip what is
+    // hidden.
     Q_INVOKABLE void cursorMoved(int position, int start, int end);
     Q_INVOKABLE void setPressed(bool pressed);
     Q_INVOKABLE void setFocused(bool focused);
     // What a key or a menu entry does; ids are those of core::formatNote(), and "enter", "space",
-    // "row", "column", "comment", "json-format", "json-minify", "json-sort", "block-duplicate" and
-    // "block-delete". Gives what to select, as apply().
+    // "row", "column", "row-gone", "column-gone", "backspace", "comment", "json-format",
+    // "json-minify", "json-sort", "block-duplicate" and "block-delete". Gives what to select, as
+    // apply().
     Q_INVOKABLE QPoint format(const QString& what, int start, int end);
+    Q_INVOKABLE [[nodiscard]] bool inTable(int position) const;
+    // Whether Backspace (`back`) or Delete would take away the edge of a table's cell.
+    Q_INVOKABLE [[nodiscard]] bool atCellEdge(int position, bool back) const;
     // The copied address on the chosen words (NOT-107).
     Q_INVOKABLE QPoint pasteLink(int start, int end);
     // The block around a position, and moving it before the line at `to` (NOT-105).
@@ -134,6 +141,7 @@ signals:
     void findsChanged();
     void filterChanged();
     void foldsChanged();
+    void cursorWanted(int position);
 
 private:
     [[nodiscard]] bool isMarkdown() const;
@@ -149,6 +157,8 @@ private:
     void markLines();
     void markBlock(const QTextBlock& block, QVariantList& marks);
     void describe();
+    [[nodiscard]] int stopAt(int position, int before) const;
+    [[nodiscard]] int tableStop(int position, int before) const;
     [[nodiscard]] QString picturePath(const QString& target) const;
     [[nodiscard]] QSize pictureSize(const QString& target);
     [[nodiscard]] QStringList blockTexts() const;
@@ -181,11 +191,13 @@ private:
     int m_characters = 0;
     int m_lines = 1;
     int m_mistakeAt = -1;
+    int m_length = -1;  // Of the document, when the cursor moved last.
     int m_tableAt = -1; // In a table that was changed, whose columns are not lined up yet.
     bool m_pressed = false;
     bool m_focused = true;
     bool m_locked = false;
     bool m_hasPictures = false;
+    bool m_hasTables = false;
     bool m_hidesLines = false;
 };
 
