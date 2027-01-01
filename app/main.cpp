@@ -21,6 +21,7 @@
 #include "platform/linux/global_shortcuts.h"
 #include "platform/linux/portal.h"
 #include "preferences.h"
+#include "recent_things.h"
 #include "recording_toolbar.h"
 #include "settings_window.h"
 #include "smooth_scroll.h"
@@ -167,6 +168,118 @@ void connectMedia(daylayer::app::Media& media, Studio& studio, daylayer::app::La
                 .on = mediaOn,
                 .run = [&media](const QString& path) { media.toTools(path); }});
     launcher.offerPlaces();
+    places.add({.id = QStringLiteral("video-text"),
+                .kinds = {QStringLiteral("text")},
+                .icon = QStringLiteral("film"),
+                .tint = QStringLiteral("#5E5CE6"),
+                .name = UseIn::tr("Video editor"),
+                .detail = UseIn::tr("As a title or subtitle"),
+                .on = mediaOn,
+                .run = [&media](const QString& words) {
+                    media.open(QStringLiteral("editor"), {}, {}, {});
+                    media.editor()->addText(words);
+                }});
+}
+
+// The places that open a thing of their own kind, for RecentThings and Home's search.
+void addOpeners(daylayer::app::Media& media, Studio& studio, daylayer::app::Launcher& launcher) {
+    using daylayer::app::UseIn;
+    const auto place = [](const QString& id, const std::function<void(const QString&)>& run) {
+        UseIn::Place opener;
+        opener.id = id;
+        opener.run = run;
+        UseIn::instance().add(opener);
+    };
+    place(QStringLiteral("open-note"),
+          [&launcher](const QString& file) { launcher.notes().show(file); });
+    place(QStringLiteral("open-project"),
+          [&media](const QString& path) { media.openProject(path); });
+    place(QStringLiteral("open-picture"),
+          [&studio](const QString& path) { studio.openPath(path); });
+    place(QStringLiteral("open-file"), [](const QString& path) {
+        (void)daylayer::app::launch::open(QUrl::fromLocalFile(path));
+    });
+}
+
+// The newest screenshots and recordings.
+QList<daylayer::app::RecentThing> recentCaptures() {
+    using daylayer::app::RecentThing;
+    using daylayer::app::RecentThings;
+    QList<RecentThing> result;
+    constexpr qsizetype kMostCaptures = 60;
+    QFileInfoList captures = daylayer::app::Launcher::captures(false);
+    captures.resize(std::min(captures.size(), kMostCaptures));
+    for (const QFileInfo& file : std::as_const(captures)) {
+        const bool picture = daylayer::app::Launcher::isPicture(file);
+        result << RecentThing{
+            .kind = picture ? QStringLiteral("screenshot") : QStringLiteral("recording"),
+            .path = file.filePath(),
+            .title = file.completeBaseName(),
+            .what = picture ? RecentThings::tr("Screenshot") : RecentThings::tr("Recording"),
+            .when = file.lastModified(),
+            .place = picture ? QStringLiteral("open-picture") : QStringLiteral("open-file"),
+            .picture = picture ? QUrl::fromLocalFile(file.filePath()).toString() : QString(),
+            .film = picture ? QString() : file.filePath()};
+    }
+    return result;
+}
+
+// What Home shows to go on with, and the video editor to bring in.
+void connectRecent(daylayer::app::Media& media, daylayer::app::Launcher& launcher) {
+    using daylayer::app::RecentThing;
+    using daylayer::app::RecentThings;
+    RecentThings& recent = RecentThings::instance();
+    recent.add([&launcher] {
+        QList<RecentThing> result;
+        for (const daylayer::app::Notes::Found& found : launcher.notes().search({})) {
+            result << RecentThing{.kind = QStringLiteral("note"),
+                                  .path = found.note.file,
+                                  .title = found.note.title,
+                                  .what = RecentThings::tr("Note"),
+                                  .when = found.note.modified,
+                                  .place = QStringLiteral("open-note"),
+                                  .picture = {},
+                                  .film = {}};
+        }
+        return result;
+    });
+    recent.add([] {
+        QList<RecentThing> result;
+        for (const QVariant& entry : daylayer::app::VideoEditor::projects()) {
+            const QVariantMap project = entry.toMap();
+            const QString path = project.value(QStringLiteral("path")).toString();
+            result << RecentThing{.kind = QStringLiteral("project"),
+                                  .path = path,
+                                  .title = project.value(QStringLiteral("name")).toString(),
+                                  .what = RecentThings::tr("Video project"),
+                                  .when = QFileInfo(path).lastModified(),
+                                  .place = QStringLiteral("open-project"),
+                                  .picture = {},
+                                  .film = project.value(QStringLiteral("film")).toString()};
+        }
+        return result;
+    });
+    recent.add(recentCaptures);
+    recent.add([&media] {
+        QList<RecentThing> result;
+        for (const QVariant& entry : media.saved()) {
+            const QVariantMap saved = entry.toMap();
+            const QFileInfo file(saved.value(QStringLiteral("path")).toString());
+            result << RecentThing{.kind = QStringLiteral("download"),
+                                  .path = file.filePath(),
+                                  .title = saved.value(QStringLiteral("title")).toString(),
+                                  .what = RecentThings::tr("Download"),
+                                  // A download may bring its own time of change.
+                                  .when = file.metadataChangeTime(),
+                                  .place = QStringLiteral("open-file"),
+                                  .picture = saved.value(QStringLiteral("picture")).toString(),
+                                  .film = daylayer::app::Media::kindOf(file.filePath()) ==
+                                                  QStringLiteral("video")
+                                              ? file.filePath()
+                                              : QString()};
+        }
+        return result;
+    });
 }
 
 // What the palette lists for Daylayer's modules. Those turned off in Settings are left out.
@@ -261,7 +374,7 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                       QStringLiteral("sliders"), {QStringLiteral("preferences shortcuts theme")},
                       [&palette, &settings] {
                           palette.hide();
-                          settings.show({});
+                          settings.show({}, QStringLiteral("general"));
                       });
     result << command(QStringLiteral("app.extensions"), QStringLiteral("Turn features on or off"),
                       QStringLiteral("grid"), {QStringLiteral("enable extensions disable")},
@@ -283,7 +396,10 @@ QList<PaletteItem> moduleCommands(Palette& palette, CaptureController& capture, 
                       });
     // Settings pages of their own.
     for (const auto& [page, title, icon, keywords] :
-         {std::tuple{QStringLiteral("themes"), QStringLiteral("Theme studio"),
+         {std::tuple{QStringLiteral("home"), QStringLiteral("Daylayer home"),
+                     QStringLiteral("grid"),
+                     QStringLiteral("start apps tools recent search everything")},
+          std::tuple{QStringLiteral("themes"), QStringLiteral("Theme studio"),
                      QStringLiteral("theme"), QStringLiteral("colours colors editor appearance")},
           std::tuple{QStringLiteral("gallery"), QStringLiteral("Theme gallery"),
                      QStringLiteral("theme"), QStringLiteral("ready themes colours colors look")},
@@ -661,8 +777,13 @@ void runById(daylayer::app::Palette& palette, daylayer::app::Launcher& launcher,
     if (!token.isEmpty()) { // For a window that the command opens.
         qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
     }
-    if (!palette.model().runById(id) && !page) {
-        palette.show(token);
+    QString problem;
+    if (!palette.model().runById(id, &problem) && !page) {
+        if (problem.isEmpty()) {
+            palette.show(token); // It asks something first.
+        } else {
+            daylayer::app::launch::notify(QStringLiteral("Daylayer"), problem);
+        }
     }
 }
 #endif
@@ -859,11 +980,18 @@ int main(int argc, char* argv[]) {
     Studio studio(palette.engine());
     daylayer::app::Media media(palette.engine());
     connectMedia(media, studio, launcher);
+    addOpeners(media, studio, launcher);
+    connectRecent(media, launcher);
     daylayer::app::DevTools tools(palette.engine());
     CaptureController capture(palette, studio, QStringLiteral(DAYLAYER_APP_ID));
     daylayer::app::Backup backup(palette.engine(), store, palette.model(), launcher);
     SettingsWindow settings(palette.engine(), QStringLiteral(DAYLAYER_APP_ID), palette.model(),
                             launcher.calendar(), store, backup);
+    // Every app's window has a button for it.
+    daylayer::app::UseIn::Place home;
+    home.id = QStringLiteral("home");
+    home.run = [&settings](const QString& page) { settings.show({}, page); };
+    daylayer::app::UseIn::instance().add(home);
     settings.setAi(&launcher.ai());
     settings.setLauncher(&launcher);
     settings.setTiling(&launcher.tiling());
@@ -921,6 +1049,8 @@ int main(int argc, char* argv[]) {
                 daylayer::app::launch::notify(QStringLiteral("Daylayer: %1").arg(id), problem);
             }
         });
+    QObject::connect(&settings, &SettingsWindow::commandWanted, &palette,
+                     [runCommand](const QString& id) { runCommand(id, {}); });
     QObject::connect(&settings, &SettingsWindow::paletteWanted, &palette,
                      [&palette](const QString& text) {
                          palette.show({});
@@ -980,6 +1110,8 @@ int main(int argc, char* argv[]) {
         barIcons.update();
     };
     showTray();
+    QObject::connect(&launcher, &daylayer::app::Launcher::awakeChanged, &barIcons,
+                     &daylayer::app::BarIcons::updateAwake);
     if (auto* extras = palette.engine().singletonInstance<daylayer::app::DesktopExtras*>(
             "Daylayer", "DesktopExtras")) {
         QObject::connect(extras, &daylayer::app::DesktopExtras::settingsChanged, showTray);

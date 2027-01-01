@@ -106,6 +106,9 @@ Item {
         clip: true
         spacing: Tokens.padSmall
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         model: root.items.length
         Accessible.role: Accessible.List
         Accessible.name: qsTr("What to save")

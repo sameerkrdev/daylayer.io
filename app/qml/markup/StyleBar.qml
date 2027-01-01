@@ -18,6 +18,7 @@ Column {
     property bool picking: false
     property bool canPick: true
     property bool paletteOpen: false
+    property bool allColors: false // They are in the bar itself, not behind a button.
     property bool layersOpen: false
     // Whether the mark can go further up or down the stack.
     property bool canRaise: false
@@ -49,7 +50,15 @@ Column {
             label: qsTr("Colour")
             showLabel: false
 
+            Item {
+                id: colorSlot
+
+                visible: bar.allColors
+                width: palette.width
+                height: palette.height
+            }
             IconButton {
+                visible: !bar.allColors
                 swatch: bar.has("color") ? bar.values.color : ""
                 label: qsTr("Colour")
                 checked: bar.paletteOpen
@@ -289,7 +298,10 @@ Column {
         }
     }
     Flow {
-        visible: bar.paletteOpen && bar.has("color")
+        id: palette
+
+        parent: bar.allColors ? colorSlot : bar
+        visible: (bar.allColors || bar.paletteOpen) && bar.has("color")
         flow: bar.vertical ? Flow.TopToBottom : Flow.LeftToRight
         spacing: Tokens.space
 
@@ -335,6 +347,7 @@ Column {
             spacing: Tokens.space
 
             Rectangle {
+                visible: bar.paletteOpen || !bar.allColors
                 width: bar.vertical ? Tokens.toolColumn : 80
                 height: Tokens.toolHeight
                 radius: Tokens.radiusControl
@@ -357,6 +370,13 @@ Column {
                     Accessible.name: qsTr("Colour as hex, for example #E5484D")
                     onAccepted: bar.edited("color", text.toUpperCase())
                 }
+            }
+            IconButton {
+                visible: bar.allColors
+                text: "#"
+                label: qsTr("Type a colour")
+                checked: bar.paletteOpen
+                onActivated: bar.paletteOpen = !bar.paletteOpen
             }
             IconButton {
                 visible: bar.canPick

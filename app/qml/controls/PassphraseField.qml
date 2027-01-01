@@ -15,7 +15,10 @@ Rectangle {
     radius: Tokens.radiusControl
     color: Tokens.canvas
     border.color: input.activeFocus ? Tokens.focus : Tokens.border
-    border.width: input.activeFocus ? Tokens.focusWidth : 1
+
+    Halo {
+        shown: input.activeFocus
+    }
 
     TextInput {
         id: input

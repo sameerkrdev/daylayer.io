@@ -37,6 +37,8 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            ScrollThumb {}
+
             Column {
                 id: page
 

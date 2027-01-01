@@ -2,7 +2,7 @@
 // The markup tools, the keys that choose them (Preferences.toolKeys), and which of them make
 // drawings that disappear (Preferences.drawingFadingTools).
 //   tool: name used in marks and preferences, "" for selecting; key: the letter or digit that
-//   chooses it unless the user set another; icon: Icon name;
+//   chooses it unless the user set another; icon: Icon name; short: the name under it;
 //   fades: the tool can make disappearing drawings. "ink", the disappearing pen, always does.
 pragma Singleton
 
@@ -15,94 +15,108 @@ QtObject {
             tool: "",
             key: "V",
             icon: "select",
-            label: qsTr("Select and move")
+            label: qsTr("Select and move"),
+            short: qsTr("Move")
         },
         {
             tool: "pen",
             key: "P",
             fades: true,
             icon: "pen",
-            label: qsTr("Pen")
+            label: qsTr("Pen"),
+            short: qsTr("Pen")
         },
         {
             tool: "ink",
             key: "D",
             fades: true,
             icon: "ink",
-            label: qsTr("Disappearing pen")
+            label: qsTr("Disappearing pen"),
+            short: qsTr("Fading pen")
         },
         {
             tool: "marker",
             key: "H",
             fades: true,
             icon: "marker",
-            label: qsTr("Highlighter")
+            label: qsTr("Highlighter"),
+            short: qsTr("Marker")
         },
         {
             tool: "line",
             key: "L",
             fades: true,
             icon: "line",
-            label: qsTr("Line")
+            label: qsTr("Line"),
+            short: qsTr("Line")
         },
         {
             tool: "arrow",
             key: "A",
             fades: true,
             icon: "arrow",
-            label: qsTr("Arrow")
+            label: qsTr("Arrow"),
+            short: qsTr("Arrow")
         },
         {
             tool: "box",
             key: "R",
             fades: true,
             icon: "box",
-            label: qsTr("Rectangle")
+            label: qsTr("Rectangle"),
+            short: qsTr("Box")
         },
         {
             tool: "ellipse",
             key: "O",
             fades: true,
             icon: "ellipse",
-            label: qsTr("Ellipse")
+            label: qsTr("Ellipse"),
+            short: qsTr("Circle")
         },
         {
             tool: "text",
             key: "T",
             fades: true,
             icon: "text",
-            label: qsTr("Text")
+            label: qsTr("Text"),
+            short: qsTr("Text")
         },
         {
             tool: "callout",
             key: "C",
             icon: "callout",
-            label: qsTr("Callout")
+            label: qsTr("Callout"),
+            short: qsTr("Note")
         },
         {
             tool: "step",
             key: "S",
             fades: true,
             icon: "step",
-            label: qsTr("Step: number, letter or dot, with an optional label")
+            label: qsTr("Step: number, letter or dot, with an optional label"),
+            short: qsTr("Steps")
         },
         {
             tool: "emoji",
             fades: true,
             icon: "emoji",
-            label: qsTr("Emoji")
+            label: qsTr("Emoji"),
+            short: qsTr("Emoji")
         },
         {
             tool: "blur",
             key: "B",
             icon: "blur",
-            label: qsTr("Blur or redact")
+            label: qsTr("Blur or redact"),
+            short: qsTr("Blur")
         },
         {
             tool: "eraser",
             key: "E",
             icon: "eraser",
-            label: qsTr("Eraser")
+            label: qsTr("Eraser"),
+            short: qsTr("Eraser")
         }
     ]
 

@@ -101,6 +101,8 @@ Rectangle {
             contentHeight: readerText.implicitHeight
             boundsBehavior: Flickable.StopAtBounds
 
+            ScrollThumb {}
+
             Text {
                 id: readerText
 
@@ -150,6 +152,8 @@ Rectangle {
         contentHeight: factColumn.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
 
         Column {
             id: factColumn

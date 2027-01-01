@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "look_settings.h"
 
+#include "bar_order.h"
+
 #include <QRegularExpression>
 #include <QStringList>
 #include <QUrl>
@@ -155,7 +157,11 @@ QList<LookSetting> iconSettings() {
 QList<LookSetting> ownSettings() {
     LookSetting shell = words("daylayer.shell/theme"_L1, LookText::Theme);
     shell.fallback = ""_L1;
+    LookSetting order = words("daylayer.bar/order"_L1, LookText::Order);
+    order.fallback = ""_L1;
+    order.inLook = false; // Another computer has other items.
     return {
+        order,
         number("daylayer.bar/opacity"_L1, 0, 100, true, "100"_L1),
         flag("daylayer.bar/blur"_L1, true, "false"_L1),
         flag("daylayer.bar/floating"_L1, true, "false"_L1),
@@ -225,6 +231,8 @@ bool isAllowed(const LookSetting& setting, const QString& text) {
         return text.size() <= kLongestText && isPrintable(text) && font.match(text).hasMatch();
     case LookText::Buttons:
         return isButtons(text);
+    case LookText::Order:
+        return readBarOrder(text).has_value();
     }
     return false;
 }

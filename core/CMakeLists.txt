@@ -118,6 +118,8 @@ add_library(daylayer_core STATIC
     ipc/request.h
     look/look_file.cpp
     look/look_file.h
+    look/bar_order.cpp
+    look/bar_order.h
     look/look_settings.cpp
     look/look_settings.h
     look/sun.cpp

@@ -140,6 +140,8 @@ Column {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            ScrollThumb {}
+
             Image {
                 id: large
 

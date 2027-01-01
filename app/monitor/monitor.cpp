@@ -252,22 +252,30 @@ QString Monitor::rateText(double bytes) {
     return tr("%1/s").arg(size(bytes));
 }
 
-QString Monitor::barWords() const {
+QJsonArray Monitor::barReadings() const {
     const Readings::Now& now = m_readings.now();
-    QStringList words;
+    QJsonArray result;
+    const auto add = [&result](const QString& icon, const QString& text, const QString& words) {
+        result.append(QJsonObject{{u"icon"_s, icon}, {u"text"_s, text}, {u"words"_s, words}});
+    };
     if (preferences::monitorBar("Processor")) {
-        words << tr("CPU %1").arg(percent(now.processor));
+        const QString text = percent(now.processor);
+        add(u"processor"_s, text, tr("CPU %1").arg(text));
     }
     if (preferences::monitorBar("Memory")) {
-        words << tr("RAM %1").arg(percent(now.memory.usedShare()));
+        const QString text = percent(now.memory.usedShare());
+        add(u"memory"_s, text, tr("RAM %1").arg(text));
     }
     if (preferences::monitorBar("Temperature") && now.temperature) {
-        words << degrees(*now.temperature);
+        const QString text = degrees(*now.temperature);
+        add(u"temperature"_s, text, text);
     }
     if (preferences::monitorBar("Network")) {
-        words << u"↓ %1  ↑ %2"_s.arg(rateText(now.network.in), rateText(now.network.out));
+        const QString text =
+            u"↓ %1  ↑ %2"_s.arg(rateText(now.network.in), rateText(now.network.out));
+        add({}, text, text);
     }
-    return words.join(u"   "_s);
+    return result;
 }
 
 void Monitor::showInBar() {
@@ -282,13 +290,18 @@ void Monitor::showInBar() {
         problem(on ? tr("Not shown: Daylayer's GNOME extension is not running.") : QString());
         return;
     }
-    const QString words = on ? barWords() : QString();
+    const QJsonArray readings = on ? barReadings() : QJsonArray();
+    QStringList parts;
+    for (const QJsonValue reading : readings) {
+        parts << reading[u"words"].toString();
+    }
+    const QString words = parts.join(u"   "_s);
     // While it is not in sight the answer matters too: that is how Daylayer knows it is again.
     if (words == m_shown && m_barSeen) {
         return;
     }
     m_shown = words;
-    m_companion.setNumbers(words, [this, on, problem](bool known, bool seen) {
+    m_companion.setNumbers(words, readings, [this, on, problem](bool known, bool seen) {
         problem(known || !on ? QString()
                              : tr("Not shown yet: log out and in once, so that GNOME loads the "
                                   "new Daylayer extension."));

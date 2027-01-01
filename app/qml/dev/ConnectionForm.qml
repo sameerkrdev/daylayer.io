@@ -57,6 +57,9 @@ Flickable {
     contentHeight: column.implicitHeight + Tokens.padLarge
     clip: true
     boundsBehavior: Flickable.StopAtBounds
+
+    ScrollThumb {}
+
     Keys.onEscapePressed: closed()
 
     Connections {

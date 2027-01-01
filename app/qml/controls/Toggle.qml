@@ -38,9 +38,7 @@ Rectangle {
     Keys.onEnterPressed: flip()
 
     Behavior on color {
-        ColorAnimation {
-            duration: 210
-        }
+        Fade {}
     }
 
     // A soft edge under the knob, then the knob.
@@ -57,19 +55,21 @@ Rectangle {
 
         x: toggle.checked ? toggle.width - width - 2 : 2
         anchors.verticalCenter: parent.verticalCenter
-        width: toggle.height + 2
+        width: toggle.height + (mouse.pressed ? 6 : 2) // It gives under the finger.
         height: toggle.height - 4
         radius: height / 2
         color: Tokens.onAccent
 
         Behavior on x {
-            NumberAnimation {
-                duration: 210
-                easing.type: Easing.OutCubic
-            }
+            Glide {}
+        }
+        Behavior on width {
+            Glide {}
         }
     }
     MouseArea {
+        id: mouse
+
         anchors.fill: parent
         anchors.margins: -Tokens.padSmall // Easier to hit than it is big.
         cursorShape: Qt.PointingHandCursor

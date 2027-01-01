@@ -49,5 +49,6 @@ An ADR records one significant decision: the stack, a storage format, an IPC pro
 | [0044](0044-developer-tools.md) | A window for developers that talks to databases and services | Proposed |
 | [0045](0045-keys-while-dictating.md) | Enter and Escape while a dictation listens | Accepted |
 | [0046](0046-pasting-one-after-another.md) | Pasting one after another | Accepted |
-| [0047](0047-unfinished-dictation-in-the-text-box.md) | Unfinished dictated words in the text box | Proposed |
-| [0048](0048-downloading-everything-on-a-page.md) | Downloading everything on a page, with the browser's sign-in | Proposed |
+| [0047](0047-unfinished-dictation-in-the-text-box.md) | Unfinished dictated words in the text box | Accepted |
+| [0048](0048-downloading-everything-on-a-page.md) | Downloading everything on a page, with the browser's sign-in | Accepted |
+| [0049](0049-moving-the-top-bars-items.md) | Moving the items of the top bar | Accepted |

@@ -1,6 +1,6 @@
 # 0047 — Unfinished dictated words in the text box
 
-- **Status:** Proposed (the maintainer asked for the behaviour on 2027-01-01)
+- **Status:** Accepted (by the maintainer, 2027-01-01)
 - **Date:** 2027-01-01
 - **Deciders:** the maintainer
 

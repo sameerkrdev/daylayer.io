@@ -5,7 +5,7 @@ icon: box-archive
 
 # Back up and restore
 
-Open **Settings**, **Advanced**, **Backup**, or search for **Back up or restore** in the palette.
+Open **Settings**, **General**, **Backup and network**, **Back up and restore**, or search for **Back up or restore** in the palette.
 
 ## Make a backup
 

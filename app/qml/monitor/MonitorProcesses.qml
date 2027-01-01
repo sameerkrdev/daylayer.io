@@ -151,6 +151,9 @@ Item {
         clip: true
         model: page.processes
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         reuseItems: true
         highlightMoveDuration: 0
         activeFocusOnTab: true

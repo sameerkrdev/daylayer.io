@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Changes of the picture itself in the image editor: its shape, its size, and parts of it.
+// The shape and the size of the picture in the image editor, and the kind of file it is saved as.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -8,16 +8,9 @@ import Daylayer
 Column {
     id: root
 
-    required property RetouchLayer retouch
     required property size pictureSize
+    required property var formats // As StudioBackend.formats.
     signal edited(string change, var options)
-    signal started // The picture wants the keyboard.
-
-    // Turns a tool on, or off again.
-    function use(tool: string): void {
-        retouch.tool = retouch.tool === tool ? "" : tool;
-        started();
-    }
 
     component Hint: Text {
         width: parent?.width ?? 0
@@ -57,36 +50,6 @@ Column {
             icon: "flip"
             label: qsTr("Turn upside down")
             onActivated: root.edited("flip", {})
-        }
-    }
-    TextButton {
-        icon: "frame"
-        primary: root.retouch.tool === "crop"
-        text: qsTr("Crop")
-        onClicked: root.use("crop")
-    }
-    Column {
-        visible: root.retouch.tool === "crop"
-        width: parent.width
-        spacing: Tokens.padSmall
-
-        Segmented {
-            wrapWidth: parent.width
-            options: [[0, qsTr("Free")], [1, "1:1"], [16 / 9, "16:9"], [9 / 16, "9:16"], [4 / 3, "4:3"], [3 / 2, "3:2"], [4 / 5, "4:5"]].map(entry => ({
-                        value: String(entry[0]),
-                        label: entry[1]
-                    }))
-            current: String(root.retouch.ratio)
-            onChosen: value => root.retouch.ratio = Number(value)
-        }
-        Hint {
-            text: qsTr("%1 × %2 pixels. Enter crops, Esc stops.").arg(Math.round(root.retouch.area.width)).arg(Math.round(root.retouch.area.height))
-        }
-        TextButton {
-            primary: true
-            icon: "check"
-            text: qsTr("Crop to this")
-            onClicked: root.retouch.crop()
         }
     }
     Hint {
@@ -161,57 +124,18 @@ Column {
         text: qsTr("The height follows the width. Change it after that for another shape.")
     }
     SectionHeader {
-        text: qsTr("Fix")
+        text: qsTr("Saved as")
     }
-    TextButton {
-        icon: "eraser"
-        primary: root.retouch.tool === "cover"
-        text: qsTr("Cover with the surroundings")
-        onClicked: root.use("cover")
+    Segmented {
+        options: root.formats.map(format => ({
+                    value: format,
+                    label: format === "jpg" ? "JPEG" : format.toUpperCase()
+                }))
+        current: Preferences.studioFormat
+        onChosen: value => Preferences.studioFormat = value
     }
     Hint {
-        visible: root.retouch.tool === "cover"
-        text: qsTr("Draw a box around a spot, a word or a small thing. Works best where it is plain around it.")
-    }
-    TextButton {
-        icon: "ink"
-        primary: root.retouch.tool === "clear"
-        text: qsTr("Remove a background colour")
-        onClicked: root.use("clear")
-    }
-    Column {
-        visible: root.retouch.tool === "clear"
-        width: parent.width
-        spacing: Tokens.padSmall
-
-        Hint {
-            text: qsTr("Click the colour. How much else like it goes too:")
-        }
-        Slider {
-            width: parent.width
-            label: qsTr("How much else like it goes too")
-            suffix: " %"
-            value: root.retouch.tolerance * 100
-            to: 60
-            onMoved: moved => root.retouch.tolerance = moved / 100
-        }
-        Segmented {
-            options: [
-                {
-                    value: "here",
-                    label: qsTr("Where it touches")
-                },
-                {
-                    value: "all",
-                    label: qsTr("Everywhere")
-                }
-            ]
-            current: root.retouch.everywhere ? "all" : "here"
-            onChosen: value => root.retouch.everywhere = value === "all"
-        }
-        Hint {
-            text: qsTr("Save as PNG or WebP with the frame's background off to keep it see-through.")
-        }
+        text: qsTr("PNG and WebP keep what is see-through, if the frame's background is off.")
     }
     // The boxes are typed into, which ends their bindings.
     onPictureSizeChanged: {

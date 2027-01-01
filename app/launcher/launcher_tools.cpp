@@ -4,6 +4,7 @@
 #include "core/files/file_search.h"
 #include "core/notes/note_text.h"
 #include "core/palette/leftovers.h"
+#include "core/palette/reminder.h"
 #include "launch.h"
 #include "launcher.h"
 #include "media/media.h"
@@ -298,6 +299,15 @@ void Launcher::offerPlaces() {
     const QString image = u"image"_s;
     const QString text = u"text"_s;
     UseIn& places = UseIn::instance();
+    // Of Home's search only: no tool takes such a kind.
+    const auto opener = [&places](const QString& id, const auto& run) {
+        UseIn::Place place;
+        place.id = id;
+        place.run = run;
+        places.add(place);
+    };
+    opener(u"copy-text"_s, [](const QString& words) { launch::copy(words); });
+    opener(u"open-day"_s, [](const QString& day) { showDay(QDate::fromString(day, Qt::ISODate)); });
     places.add({.id = u"ai-file"_s,
                 .kinds = {image, u"pdf"_s},
                 .icon = u"emoji"_s,
@@ -306,8 +316,8 @@ void Launcher::offerPlaces() {
                 .detail = tr("Attached to a new chat; ask about it"),
                 .on = [this] { return m_ai.available(); },
                 .run = [this](const QString& path) { m_ai.openWithFile(path); }});
-    places.add({.id = u"note-picture"_s,
-                .kinds = {image},
+    places.add({.id = u"note-file"_s,
+                .kinds = {image, u"video"_s, u"sound"_s, u"pdf"_s, u"project"_s},
                 .icon = u"note"_s,
                 .tint = u"#FF9F0A"_s,
                 .name = tr("Notes"),
@@ -315,7 +325,7 @@ void Launcher::offerPlaces() {
                 .on = on(u"notes"_s),
                 .run = [this](const QString& path) {
                     m_notes.run(u"notes.new"_s, {});
-                    (void)m_notes.addPictures({QUrl::fromLocalFile(path)});
+                    (void)m_notes.addFiles({QUrl::fromLocalFile(path)});
                 }});
     places.add({.id = u"read-text"_s,
                 .kinds = {image},
@@ -385,8 +395,10 @@ void Launcher::offerPlaces() {
                     if (!m_palette.isVisible()) {
                         m_palette.show({});
                     }
-                    m_palette.search(u"remind me in 10 minutes "_s +
-                                     words.simplified().left(kMost));
+                    const QString when = core::timeIn(words, QDateTime::currentDateTime());
+                    m_palette.search(u"remind me %1 %2"_s.arg(when.isEmpty() ? u"in 10 minutes"_s
+                                                                             : when.toLower(),
+                                                              words.simplified().left(kMost)));
                 }});
 }
 
@@ -600,11 +612,7 @@ QString Launcher::notesPath() {
            u"/Daylayer notes.md"_s;
 }
 
-namespace {
-
-// Screenshots and recordings, newest first; with `others`, also what is in the folders the user
-// added.
-QFileInfoList captures(bool others) {
+QFileInfoList Launcher::captures(bool others) {
     QFileInfoList found;
     const auto orDefault = [](const QString& folder, QStandardPaths::StandardLocation place,
                               const QString& name) {
@@ -629,10 +637,12 @@ QFileInfoList captures(bool others) {
     return found;
 }
 
-bool isPicture(const QFileInfo& info) {
+bool Launcher::isPicture(const QFileInfo& capture) {
     static const QStringList films{u"mp4"_s, u"webm"_s, u"mkv"_s, u"mov"_s};
-    return !films.contains(info.suffix(), Qt::CaseInsensitive);
+    return !films.contains(capture.suffix(), Qt::CaseInsensitive);
 }
+
+namespace {
 
 QString copyPicture(const QString& path) {
     const QImage image(path);
@@ -669,8 +679,8 @@ void addKeepAction(PaletteItem& capture, const QString& path) {
 }
 
 QString copyNewestScreenshot() {
-    for (const QFileInfo& info : captures(false)) {
-        if (isPicture(info)) {
+    for (const QFileInfo& info : Launcher::captures(false)) {
+        if (Launcher::isPicture(info)) {
             return copyPicture(info.filePath());
         }
     }

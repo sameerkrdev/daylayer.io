@@ -15,7 +15,7 @@ namespace daylayer::core {
 
 enum class LookKind : quint8 { Bool, Int, Double, Text };
 // What a text may be.
-enum class LookText : quint8 { Options, Color, Picture, Theme, Font, Buttons };
+enum class LookText : quint8 { Options, Color, Picture, Theme, Font, Buttons, Order };
 
 struct LookSetting {
     // GSettings' "schema/key", or one of Daylayer's own, which starts with "daylayer.".

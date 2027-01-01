@@ -23,10 +23,16 @@ MouseArea {
     hoverEnabled: true // Nothing behind it reacts to the mouse.
     onClicked: closed()
     onWheel: wheel => wheel.accepted = true
-    onVisibleChanged: if (visible)
-        card.forceActiveFocus()
-    Component.onCompleted: if (visible)
-        card.forceActiveFocus()
+    onVisibleChanged: come()
+    Component.onCompleted: come()
+
+    function come(): void {
+        if (!visible)
+            return;
+        card.forceActiveFocus();
+        dim.restart();
+        arrive.restart();
+    }
 
     Shortcut {
         sequences: ["Ctrl+Return", "Ctrl+Enter"]
@@ -35,9 +41,21 @@ MouseArea {
     }
 
     Rectangle {
+        id: behind
+
         anchors.fill: parent
         color: "#000000"
         opacity: 0.45
+
+        NumberAnimation {
+            id: dim
+
+            target: behind
+            property: "opacity"
+            from: 0
+            to: 0.45
+            duration: Tokens.quick
+        }
     }
     Rectangle {
         id: card
@@ -53,6 +71,12 @@ MouseArea {
         Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape
         Keys.onEscapePressed: sheet.closed()
 
+        Shadow {}
+        Arrive {
+            id: arrive
+
+            target: card
+        }
         MouseArea {
             anchors.fill: parent // Clicks here do not close it.
         }
@@ -101,6 +125,8 @@ MouseArea {
             contentHeight: inside.childrenRect.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             Item {
                 id: inside

@@ -2,10 +2,15 @@
 #include "media/video_editor.h"
 
 #include "core/ai/private_file.h"
+#include "core/dictation/dictation.h"
 #include "core/media/media_info.h"
+#include "launcher/clipboard_history.h"
 #include "output_files.h"
 #include "platform/linux/portal.h"
+#include "preferences.h"
 #include "program_job.h"
+#include "speech_models.h"
+#include "use_in.h"
 
 #include <QDir>
 #include <QFile>
@@ -14,11 +19,13 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QMimeDatabase>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QUuid>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace daylayer::app {
@@ -27,7 +34,22 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr double kPictureLength = 4; // Of a picture or a text that is new.
+constexpr std::chrono::hours kListenTime{2}; // A slow computer takes longer than the video.
+constexpr double kPictureLength = 4;         // Of a picture or a text that is new.
+
+QString projectFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + u"/video-projects"_s;
+}
+
+QString freeProjectPath(const QString& name) {
+    constexpr qsizetype kLongest = 60;
+    const QString base = name.left(kLongest).trimmed();
+    QString path = u"%1/%2.json"_s.arg(projectFolder(), base);
+    for (int number = 2; QFileInfo::exists(path); ++number) {
+        path = u"%1/%2 %3.json"_s.arg(projectFolder(), base).arg(number);
+    }
+    return path;
+}
 
 } // namespace
 
@@ -43,8 +65,8 @@ VideoEditor::VideoEditor(MediaJobs& jobs, QObject* parent) : QObject(parent), m_
 }
 
 VideoEditor::~VideoEditor() {
-    if (m_keep.isActive()) {
-        (void)write(keptPath());
+    if (m_keep.isActive() && nameIt()) {
+        (void)write(m_path);
     }
 }
 
@@ -56,16 +78,55 @@ void VideoEditor::setSaved(bool saved) {
 
 void VideoEditor::keep() {
     m_keep.stop();
-    if (write(keptPath())) {
+    if (!nameIt()) { // Nothing is in it yet.
+        setSaved(true);
+    } else if (write(m_path)) {
+        m_saved = false; // Its name may be new too.
         setSaved(true);
     } else {
         emit failed(tr("Could not keep the project."));
     }
 }
 
-QString VideoEditor::keptPath() {
-    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
-           u"/video-project.json"_s;
+bool VideoEditor::nameIt() {
+    if (!m_path.isEmpty()) {
+        return true;
+    }
+    QString first;
+    if (!m_project.clips.isEmpty()) {
+        first = m_project.clips.constFirst().file;
+    } else if (!m_project.pictures.isEmpty()) {
+        first = m_project.pictures.constFirst().file;
+    } else if (!m_project.music.isEmpty()) {
+        first = m_project.music.constFirst().file;
+    } else if (m_project.texts.isEmpty()) {
+        return false;
+    }
+    const QString name = QFileInfo(first).completeBaseName();
+    m_path = freeProjectPath(name.isEmpty() ? tr("Video") : name);
+    return true;
+}
+
+QString VideoEditor::name() const {
+    return m_path.isEmpty() ? tr("New project") : QFileInfo(m_path).completeBaseName();
+}
+
+QVariantList VideoEditor::projects() {
+    QVariantList result;
+    const QDateTime now = QDateTime::currentDateTime();
+    for (const QFileInfo& file :
+         QDir(projectFolder()).entryInfoList({u"*.json"_s}, QDir::Files, QDir::Time)) {
+        QFile json(file.filePath());
+        const QString film =
+            json.open(QIODevice::ReadOnly)
+                ? QJsonDocument::fromJson(json.readAll())[u"clips"][0][u"file"].toString()
+                : QString();
+        result << QVariantMap{{u"path"_s, file.filePath()},
+                              {u"name"_s, file.completeBaseName()},
+                              {u"film"_s, film}, // Its first clip.
+                              {u"changed"_s, agoText(file.lastModified(), now)}};
+    }
+    return result;
 }
 
 bool VideoEditor::read(const QString& path, core::VideoProject& project) {
@@ -92,12 +153,61 @@ void VideoEditor::open() {
     if (std::exchange(m_opened, true)) {
         return;
     }
-    (void)core::readKeptFile(keptPath()); // Puts a damaged one aside.
-    if (core::VideoProject project; read(keptPath(), project)) {
-        m_project = project;
-        emit projectChanged();
-        bringProjectFiles();
-        m_player.show(m_project, 0);
+    // Until 2027 there was one project, in a file without a name.
+    const QString before = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+                           u"/video-project.json"_s;
+    if (core::VideoProject project; QFileInfo::exists(before) && read(before, project)) {
+        show(project, {});
+        if (nameIt()) {
+            QDir().mkpath(projectFolder());
+            if (!QFile::rename(before, m_path)) {
+                m_path = before;
+            }
+        }
+        emit savedChanged();
+        return;
+    }
+    if (const QVariantList all = projects(); !all.isEmpty()) {
+        openPath(all.constFirst().toMap().value(u"path"_s).toString());
+    }
+}
+
+void VideoEditor::show(const core::VideoProject& project, const QString& path) {
+    if (m_keep.isActive()) {
+        keep();
+    }
+    stopListening();
+    // What can be undone belongs to the other project, as do the files.
+    m_undo.clear();
+    m_redo.clear();
+    m_lastChange.clear();
+    for (const QVariant& file : std::exchange(m_files, {})) {
+        m_previews.forget(file.toMap().value(u"file"_s).toString());
+    }
+    m_project = project;
+    m_path = path;
+    emit filesChanged();
+    emit projectChanged();
+    emit savedChanged();
+    bringProjectFiles();
+    m_player.show(m_project, 0);
+}
+
+void VideoEditor::openPath(const QString& path) {
+    m_opened = true;
+    if (!m_path.isEmpty() && path == m_path) {
+        return;
+    }
+    (void)core::readKeptFile(path); // Puts a damaged one aside.
+    core::VideoProject project;
+    if (!read(path, project)) {
+        emit failed(tr("This is not a video project."));
+        return;
+    }
+    const bool own = QFileInfo(path).absolutePath() == projectFolder();
+    show(project, own ? path : freeProjectPath(QFileInfo(path).completeBaseName()));
+    if (!own) {
+        keep();
     }
 }
 
@@ -353,10 +463,13 @@ void VideoEditor::placeAt(const QString& path, const QVariantMap& wanted) {
     set(project);
 }
 
-void VideoEditor::addText() {
+void VideoEditor::addText(const QString& words) {
+    constexpr qsizetype kMost = 300;
     core::VideoProject project = m_project;
     project.texts << core::VideoText{
-        .text = tr("Your text"), .from = position(), .to = position() + kPictureLength};
+        .text = words.trimmed().isEmpty() ? tr("Your text") : words.trimmed().left(kMost),
+        .from = position(),
+        .to = position() + kPictureLength};
     core::settle(project, u"texts"_s, project.texts.size() - 1);
     set(project);
 }
@@ -373,13 +486,97 @@ void VideoEditor::chooseSubtitles() {
             emit failed(tr("There are no subtitles in it."));
             return;
         }
-        core::VideoProject project = m_project;
-        for (const core::VideoText& text : texts) {
-            project.texts << text;
-            core::settle(project, u"texts"_s, project.texts.size() - 1);
-        }
-        set(project);
+        addTexts(texts);
     });
+}
+
+void VideoEditor::addTexts(const QList<core::VideoText>& texts) {
+    core::VideoProject project = m_project;
+    for (const core::VideoText& text : texts) {
+        project.texts << text;
+        core::settle(project, u"texts"_s, project.texts.size() - 1);
+    }
+    set(project);
+}
+
+void VideoEditor::listenForSubtitles() {
+    if (m_listening != nullptr) {
+        return;
+    }
+    if (m_project.clips.isEmpty()) {
+        emit failed(tr("Add a video first."));
+        return;
+    }
+    const SpeechModels::Choice choice = SpeechModels::chosen();
+    if (choice.model.program == core::SpeechProgram::TinyAsr) {
+        emit failed(tr("TinyASR does not say when a word was spoken. Choose a Whisper model in "
+                       "the settings of Dictation for this."));
+        return;
+    }
+    if (!choice.ready()) {
+        emit failed(tr("This needs a speech model. Get one in the settings of Dictation."));
+        return;
+    }
+    const auto folder = std::make_shared<QTemporaryDir>();
+    const TextFiles texts = writeTexts(m_project);
+    QStringList graph = core::videoGraph(m_project, texts.files);
+    graph.last() += u";[v]nullsink"_s;
+    setListening(runProgram(
+        {.command = QStringList{u"ffmpeg"_s, u"-nostdin"_s, u"-loglevel"_s, u"error"_s} + graph +
+                    QStringList{u"-map"_s, u"[a]"_s, u"-ac"_s, u"1"_s, u"-ar"_s, u"16000"_s,
+                                folder->filePath(u"subtitles.wav"_s)},
+         .input = {},
+         .limit = kListenTime},
+        this, [this, folder, texts](const ProgramResult& result) {
+            if (result.ok) {
+                writeDown(folder);
+            } else {
+                setListening(nullptr);
+                emit failed(tr("Could not read the sound of the video."));
+            }
+        }));
+}
+
+void VideoEditor::writeDown(const std::shared_ptr<QTemporaryDir>& folder) {
+    const SpeechModels::Choice choice = SpeechModels::chosen();
+    const QStringList arguments = core::speechArguments(
+        choice.model.program,
+        {.model = choice.path,
+         .sound = folder->filePath(u"subtitles.wav"_s),
+         .folder = folder->path(),
+         .language = core::speechLanguage(choice.model, preferences::dictationLanguage()),
+         .words = preferences::dictationVocabulary(),
+         .subtitles = true});
+    setListening(runProgram(
+        {.command = QStringList{core::speechProgramName(choice.model.program)} + arguments,
+         .input = {},
+         .limit = kListenTime},
+        this, [this, folder](const ProgramResult& result) {
+            setListening(nullptr);
+            QFile file(folder->filePath(u"subtitles.srt"_s));
+            const QList<core::VideoText> texts =
+                result.ok && file.open(QIODevice::ReadOnly)
+                    ? core::subtitleTexts(QString::fromUtf8(file.readAll()))
+                    : QList<core::VideoText>();
+            if (texts.isEmpty()) {
+                emit failed(result.ok ? tr("No speech was found in it.")
+                                      : tr("Could not write down what is said."));
+                return;
+            }
+            addTexts(texts);
+        }));
+}
+
+void VideoEditor::setListening(QProcess* process) {
+    m_listening = process;
+    emit listeningChanged();
+}
+
+void VideoEditor::stopListening() {
+    if (m_listening != nullptr) {
+        delete m_listening; // Which stops it.
+        setListening(nullptr);
+    }
 }
 
 void VideoEditor::change(const QString& kind, int index, const QVariantMap& values) {
@@ -500,18 +697,21 @@ void VideoEditor::split(const QString& kind, int index) {
 }
 
 void VideoEditor::startNew() {
-    set({});
+    show({}, {});
+}
+
+void VideoEditor::removeProject() {
+    m_keep.stop();
+    if (!m_path.isEmpty() && QFileInfo::exists(m_path) && !QFile::moveToTrash(m_path)) {
+        emit failed(tr("Could not move it to the trash."));
+        return;
+    }
+    show({}, {});
 }
 
 void VideoEditor::openProject() {
-    platform::chooseFile(this, tr("Open a video project"), false, [this](const QUrl& url) {
-        if (core::VideoProject project; read(url.toLocalFile(), project)) {
-            set(project);
-            bringProjectFiles();
-        } else {
-            emit failed(tr("This is not a video project."));
-        }
-    });
+    platform::chooseFile(this, tr("Open a video project"), false,
+                         [this](const QUrl& url) { openPath(url.toLocalFile()); });
 }
 
 void VideoEditor::saveProject() {
@@ -535,7 +735,8 @@ void VideoEditor::playOrPause() {
     }
 }
 
-void VideoEditor::exportVideo(const QString& format, const QString& quality, int height) {
+void VideoEditor::exportVideo(const QString& format, const QString& quality, int height,
+                              const QString& next) {
     if (m_project.clips.isEmpty()) {
         emit failed(tr("Add a video or a picture first."));
         return;
@@ -565,7 +766,11 @@ void VideoEditor::exportVideo(const QString& format, const QString& quality, int
                 .target = target,
                 .picture = {},
                 .keeps = texts.folder,
-                .done = {}});
+                .done = [next](const QString& path) {
+                    if (!next.isEmpty()) {
+                        UseIn::instance().send(next, path);
+                    }
+                }});
 }
 
 QStringList VideoEditor::fonts() {

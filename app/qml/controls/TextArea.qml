@@ -54,7 +54,10 @@ Rectangle {
     radius: Tokens.radiusControl
     color: Tokens.canvas
     border.color: input.activeFocus ? Tokens.focus : Tokens.border
-    border.width: input.activeFocus ? Tokens.focusWidth : 1
+
+    Halo {
+        shown: input.activeFocus
+    }
 
     // A window's own Escape waits while the emoji are listed.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Escape && (emojiMenu.item as EmojiMenu)?.visible === true

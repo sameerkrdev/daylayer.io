@@ -2,6 +2,8 @@
 // The sums of look.js: which of its parts the settings ask for, colours, and icons that grow under
 // the pointer. It knows nothing of the shell, so that Node can check it.
 
+import {cleanOrder} from './barlogic.js';
+
 const REACH = 2.5; // Icons to each side of the pointer that grow too.
 const MOST_GROWTH = 1; // At 100 %: twice the size.
 
@@ -34,6 +36,12 @@ export function partsOf(config, onBattery) {
     const clock = ['left', 'right'].includes(bar.clock) ? bar.clock : 'center';
     if (clock !== 'center' || bar.hideActivities === true)
         parts.items = {clock, hideActivities: bar.hideActivities === true};
+    const order = cleanOrder(bar.order);
+    if (order) {
+        parts.order = {order};
+        if (parts.items) // The order has the clock's place, too.
+            parts.items.clock = 'center';
+    }
     if (bar.autohide === true)
         parts.autohide = {};
     // The bar blurs what is behind it: the wallpaper, or windows when it comes over them.

@@ -1188,8 +1188,23 @@ QString notePicture(const QString& line) {
     return alone ? spans.at(1).target : QString();
 }
 
-QString noteImage(const QString& target, const QString& folder, const QString& root) {
-    static const QStringList endings{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
+namespace {
+
+const QStringList& pictures() {
+    static const QStringList list{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
+    return list;
+}
+// What else a page shows as a card: videos, sound, PDFs and video projects.
+const QStringList& cards() {
+    static const QStringList list =
+        pictures() + QStringList{u"mp4"_s, u"mkv"_s, u"webm"_s, u"mov"_s,  u"mp3"_s, u"m4a"_s,
+                                 u"wav"_s, u"ogg"_s, u"opus"_s, u"flac"_s, u"pdf"_s, u"json"_s};
+    return list;
+}
+
+// The file on this computer that a target means, if it has one of these endings.
+QString localFile(const QString& target, const QString& folder, const QString& root,
+                  const QStringList& endings) {
     QString path = target;
     if (path.contains(u"://")) {
         const QUrl url(path);
@@ -1217,16 +1232,23 @@ QString noteImage(const QString& target, const QString& folder, const QString& r
     return {};
 }
 
-QStringList noteImages(const QString& text, const QString& folder, const QString& root) {
+} // namespace
+
+QString noteImage(const QString& target, const QString& folder, const QString& root) {
+    return localFile(target, folder, root, pictures());
+}
+
+QStringList noteFiles(const QString& text, const QString& folder, const QString& root) {
     int state = 0;
     QStringList result;
     for (const auto& line : QStringView(text).split(u'\n')) {
         const QList<NoteSpan> spans = noteSpans(line.toString(), state);
         for (const NoteSpan& span : spans) {
-            if (span.kind != Kind::Image || span.target.isEmpty()) {
+            if ((span.kind != Kind::Image && span.kind != Kind::Link) || span.target.isEmpty()) {
                 continue;
             }
-            const QString path = noteImage(span.target, folder, root.isEmpty() ? folder : root);
+            const QString path = localFile(span.target, folder, root.isEmpty() ? folder : root,
+                                           span.kind == Kind::Image ? pictures() : cards());
             if (!path.isEmpty() && !result.contains(path)) {
                 result.append(path);
             }

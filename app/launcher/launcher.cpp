@@ -134,6 +134,8 @@ Launcher::Launcher(Palette& palette, core::PaletteStore& store)
                      }}) {
 
     connect(&m_fileIndex, &FileIndex::found, &m_model, &PaletteModel::refresh);
+    connect(&m_fileIndex, &FileIndex::found, this, &Launcher::foundMore);
+    connect(&m_calendar, &Calendar::changed, this, &Launcher::foundMore);
     connect(&m_content, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_packages, &ProgramSearch::found, &m_model, &PaletteModel::refresh);
     connect(&m_lookup, &Lookup::changed, &m_model, &PaletteModel::refresh);

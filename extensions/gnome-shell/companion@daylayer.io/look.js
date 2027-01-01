@@ -21,6 +21,7 @@ import * as Layout from 'resource:///org/gnome/shell/ui/layout.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
 import {grown, inside, isThemeFile, partsOf, rgba, withStyle, withoutStyle} from './lookMath.js';
+import {arrange} from './topbar.js';
 
 const MOVE_MS = 150;
 const GROW_MS = 120;
@@ -325,6 +326,10 @@ function items(undo, {clock, hideActivities}) {
     place();
     // GNOME puts its own items back when the session changes; it hears of that before this.
     undo.on(sessionMode, 'updated', place);
+}
+
+function order(undo, {order: wanted}) {
+    arrange(undo, wanted);
 }
 
 // How the dock hides and comes: the push it wants in pixels, and its times in ms. These are the
@@ -720,10 +725,10 @@ function notifications(undo, options) {
 
 // In the order they start. The theme comes first: the others read its colours.
 const PARTS = {
-    theme, speed, bar, barBlur, items, autohide, dock, overview, folders, menus, notifications,
+    theme, speed, bar, barBlur, items, order, autohide, dock, overview, folders, menus, notifications,
 };
 // Those that do not depend on the theme's colours or the screens.
-const STEADY = ['theme', 'speed', 'items'];
+const STEADY = ['theme', 'speed', 'items', 'order'];
 // The bar would come out and the windows move each time a theme or a dock changes.
 const OF_SCREENS = ['autohide'];
 

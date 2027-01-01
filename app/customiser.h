@@ -48,6 +48,9 @@ class Customiser : public QObject {
     Q_PROPERTY(QString icons READ icons NOTIFY extensionsChanged)
     // Other extensions that change the same things: [{uuid, name}].
     Q_PROPERTY(QVariantList others READ others NOTIFY extensionsChanged)
+    // What is in the top bar now, [{key, name, box}] in its order; `box` is "left", "center" or
+    // "right". Empty until readBar(), or while the companion cannot tell.
+    Q_PROPERTY(QVariantList barItems READ barItems NOTIFY barItemsChanged)
 
 public:
     Customiser(QQmlEngine& engine, Companion& companion, QObject* parent = nullptr);
@@ -64,6 +67,12 @@ public:
     [[nodiscard]] QString dock() const { return m_dock; }
     [[nodiscard]] QString icons() const { return m_icons; }
     [[nodiscard]] QVariantList others() const { return m_others; }
+
+    [[nodiscard]] QVariantList barItems() const { return m_barItems; }
+    Q_INVOKABLE void readBar();
+    // {left, center, right}: the keys of all `barItems` as they should be; an empty map for the
+    // order that they come in by themselves.
+    Q_INVOKABLE void arrangeBar(const QVariantMap& boxes);
 
     // Settings of this desktop change at once. Values that are not allowed change nothing.
     Q_INVOKABLE void change(const QString& id, const QVariant& value);
@@ -121,6 +130,7 @@ signals:
     void changed();
     void looksChanged();
     void extensionsChanged();
+    void barItemsChanged();
     void settingsWanted(const QString& feature);
 
 private: // NOLINT(readability-redundant-access-specifiers)
@@ -160,6 +170,7 @@ private: // NOLINT(readability-redundant-access-specifiers)
     QString m_dock;
     QString m_icons;
     QVariantList m_others;
+    QVariantList m_barItems;
     QList<core::Look> m_looks; // The user's own.
     QPointer<QQuickWindow> m_window;
 };

@@ -282,8 +282,8 @@ Settings {
     // Notes (settings/NotesSettings.qml, notes/NotesWindow.qml).
     property string notesFolder: "" // Empty: Documents/Daylayer Notes.
     property bool notesOnTop: false // The window stays over the others.
-    property int notesFullWidth: 1000 // The window's size, as it was last.
-    property int notesFullHeight: 680
+    property int notesFullWidth: 1120 // The window's size, as it was last.
+    property int notesFullHeight: 740
     property bool notesSidebar: true
     property int notesSidebarWidth: 240
     property bool notesSigns: false // Markdown's signs always show.

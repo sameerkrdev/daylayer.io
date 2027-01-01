@@ -6,6 +6,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Added
 
+- **Home** is the first page when you open Daylayer: every app and tool in one place, what you worked on last, and one search for notes, video projects, downloads, screenshots (also by the words in them), copied text, calendar events and files. What it finds opens in its tool or goes on to another one.
+- **Top bar: put everything in your own order**, GNOME's items, Daylayer's and those of other extensions. Drag them in **Customise**, **Top bar**, or move them with the arrow keys. Needs the GNOME extension.
+- **A notice when something goes on or off** that you cannot see by itself: awake mode, Night light, camera, microphone, sound, Wi-Fi, Bluetooth, Airplane mode, Do not disturb (off), hidden files, Hyper key, automatic tiling and the lock of the widgets. While awake mode is on, an icon in the top bar says until when and turns it off.
+- **Image editor**: the tools are beside the picture with their names, the settings of the chosen tool above it, and a list of what you drew. **Use in...** hands the picture on.
+- **Video editor**: projects with names. Your clips, recordings and downloads are at the side, to click or to drag to the timeline. **Use in...** exports the video straight into the file tools, or opens a picture of it in the image editor.
+- **Subtitles from speech** in the video editor, with the Whisper model you chose for dictation. Nothing leaves the computer. Not tested with a real voice.
+- **Notes**: a page shows cards of the pictures, videos and video projects it links to; a click opens them in their tool. **Use in...** makes a reminder at the time in the text, such as "Saturday at 8:00".
+- Reminders understand days of the week: `on friday at 9`.
 - **Notes, Video editor, Image editor, Video downloader, File tools, AI chat and System monitor are in the app list**, each with its own icon and its own window in the dock. They start Daylayer if needed. The icon of a feature that is off opens the page where you turn it on.
 - **Video downloader**, a window of its own: it offers the address you copied, shows the video with its qualities and sizes, and keeps a list of what you downloaded.
 - The downloader takes **playlists, channels, posts, stories and galleries** as well: tick what you want and choose a quality, and it goes into a folder in Downloads. Pictures, posts and stories need `gallery-dl`. For what only you can see, choose the browser in which you are signed in; none is used until you do.
@@ -215,6 +223,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Changed
 
+- **Smoother all over**: menus, dialogs, tooltips and pages arrive softly and have a shadow, buttons give when pressed, the chosen tab slides, and lists have a slim scroll bar that comes when you need it. All of it stays still when animations are off in GNOME.
+- The mouse no longer drags lists and pages along; the wheel, the touchpad and a finger scroll them.
+- The monitor's numbers in the top bar have icons for the processor, memory and temperature in place of words.
+- A command that fails when you run it with a hotkey says why, in place of opening the palette.
+- The sidebar of the settings is shorter: the features are in groups that open, themes and sizes are in **Look and feel**, and **Launcher**, **Keyboard**, **Backup and network** and **About** open from **General**. **Ctrl+F** on Home searches your things; the search for settings is at the foot of the sidebar.
 - File search leaves out hidden files and folders at first, unless you turned **Hidden files** on or off yourself.
 - **Escape** closes the settings, Notes and the AI chat, once nothing in them is open. **Escape closes windows** in Settings, Keyboard turns that off.
 - Short names are called aliases, and keys hotkeys.
@@ -251,6 +264,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- The search in the settings finds what is on the **General** page.
 - The screenshot shortcut works while a menu of GNOME's top bar is open, and the menu is in the picture. Over a system dialog the whole screen is saved at once; that one is not copied.
 - Sticky notes can be written in while another window is in front, and a right click on the text opens the note's menu.
 - The palette no longer chooses a row because results moved under a mouse that lies still.

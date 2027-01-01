@@ -271,23 +271,42 @@ QList<PaletteItem> Launcher::textRows(bool selected) {
 }
 
 QString Launcher::keepAwake(std::chrono::minutes length) {
-    letSleep();
+    releaseAwake();
     QDBusMessage call = screenSaverCall(u"Inhibit"_s);
     call << u"Daylayer"_s << tr("Keep the computer awake");
     constexpr int kTimeoutMs = 500;
     const QDBusReply<uint> reply =
         QDBusConnection::sessionBus().call(call, QDBus::Block, kTimeoutMs);
     if (!reply.isValid()) {
-        return tr("The desktop does not allow it.");
+        emit awakeChanged();
+        return tr("The desktop does not let Daylayer keep the screen on.");
     }
     m_awake = reply.value();
     if (length.count() > 0) {
         m_awakeEnd.start(length);
     }
+    launch::tellState(tr("Awake mode is on"), awakeUntil());
+    emit awakeChanged();
     return {};
 }
 
+QString Launcher::awakeUntil() const {
+    if (!m_awakeEnd.isActive()) {
+        return tr("Until you turn it off or quit Daylayer");
+    }
+    const QDateTime end = QDateTime::currentDateTime().addMSecs(m_awakeEnd.remainingTime());
+    return tr("Until %1").arg(QLocale().toString(end.time(), QLocale::ShortFormat));
+}
+
 void Launcher::letSleep() {
+    if (m_awake) {
+        releaseAwake();
+        launch::tellState(tr("Awake mode is off"), tr("The computer may sleep again."));
+        emit awakeChanged();
+    }
+}
+
+void Launcher::releaseAwake() {
     m_awakeEnd.stop();
     if (m_awake) {
         QDBusMessage call = screenSaverCall(u"UnInhibit"_s);
@@ -516,16 +535,7 @@ QList<PaletteItem> Launcher::commands() {
         u"palette.awake"_s,
         m_awake ? tr("Let the computer sleep again") : tr("Keep awake until I turn it off"),
         u"theme"_s, {u"caffeine coffee no sleep screen on toggle always"_s},
-        [this] {
-            const bool was = m_awake.has_value();
-            const QString problem = was ? (letSleep(), QString()) : keepAwake({});
-            if (problem.isEmpty()) {
-                launch::notify(was ? tr("The computer may sleep again") : tr("Staying awake"),
-                               was ? QString() : tr("Until you turn it off or quit Daylayer."));
-            }
-            return problem;
-        },
-        After::Hide);
+        [this] { return m_awake ? (letSleep(), QString()) : keepAwake({}); }, After::Hide);
     result += translateCommands();
     result << command(
         u"palette.scripts"_s, tr("Open the scripts folder"), u"folder"_s,
@@ -617,6 +627,8 @@ QList<PaletteItem> Launcher::desktopWidgetCommands() {
             command(u"desk.lock"_s, locked ? tr("Unlock the widgets") : tr("Lock the widgets"),
                     u"layers"_s, u"desktop move fixed"_s, [this, locked] {
                         m_desktop.setLocked(!locked);
+                        launch::tellState(locked ? tr("The widgets can be moved")
+                                                 : tr("The widgets are locked"));
                         return QString();
                     })};
 }

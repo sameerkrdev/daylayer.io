@@ -154,6 +154,9 @@ Item {
         clip: true
         spacing: Tokens.space
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         model: page.found.matches ?? []
 
         header: Text {
@@ -218,6 +221,9 @@ Item {
         height: parent.height - y
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         model: page.lines
 
         delegate: Rectangle {

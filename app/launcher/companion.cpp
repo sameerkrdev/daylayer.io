@@ -741,16 +741,36 @@ void Companion::setMeeting(const QString& words, const std::function<void(bool)>
     });
 }
 
-void Companion::setNumbers(const QString& words,
+void Companion::setNumbers(const QString& words, const QJsonArray& readings,
                            const std::function<void(bool known, bool seen)>& done) {
-    QDBusMessage call = companionCall(u"SetNumbers"_s);
+    const bool plain = readings.isEmpty();
+    QDBusMessage call = companionCall(plain ? u"SetNumbers"_s : u"SetReadings"_s);
     call << words;
+    if (!plain) {
+        call << QString::fromUtf8(QJsonDocument(readings).toJson(QJsonDocument::Compact));
+    }
     auto* watcher =
         new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, words, plain, done] {
         watcher->deleteLater();
         const QDBusPendingReply<bool> reply = *watcher;
+        if (!plain && reply.error().type() == QDBusError::UnknownMethod) {
+            setNumbers(words, {}, done);
+            return;
+        }
         done(!reply.isError(), !reply.isError() && reply.value());
+    });
+}
+
+void Companion::barItems(const std::function<void(bool known, const QJsonArray& items)>& done) {
+    auto* watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::sessionBus().asyncCall(companionCall(u"BarItems"_s)), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher, done] {
+        watcher->deleteLater();
+        const QDBusPendingReply<QString> reply = *watcher;
+        done(!reply.isError(), reply.isError()
+                                   ? QJsonArray()
+                                   : QJsonDocument::fromJson(reply.value().toUtf8()).array());
     });
 }
 

@@ -75,38 +75,44 @@ Column {
         }
     ]
 
-    component Value: Column {
-        id: value
-
+    component Value: Slider {
         required property string key
-        required property string name
-        property real from: -100
-        property real to: 100
         property real parts: 100
 
+        titled: true
         width: parent?.width ?? 0
-
-        Text {
-            text: value.name
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-        }
-        Slider {
-            width: parent.width
-            label: value.name
-            from: value.from
-            to: value.to
-            value: Math.round((root.values[value.key] ?? 0) * value.parts)
-            onMoved: moved => root.changed({
-                    [value.key]: moved / value.parts
-                })
-        }
+        from: -100
+        value: Math.round((root.values[key] ?? 0) * parts)
+        onMoved: moved => root.changed({
+                [key]: moved / parts
+            })
     }
 
     spacing: Tokens.padMedium
 
+    Value {
+        key: "brightness"
+        label: qsTr("Brightness")
+    }
+    Value {
+        key: "contrast"
+        label: qsTr("Contrast")
+    }
+    Value {
+        key: "saturation"
+        label: qsTr("Colour")
+    }
+    Value {
+        key: "temperature"
+        label: qsTr("Warmth")
+    }
+    Value {
+        key: "sharpen"
+        label: qsTr("Sharpness")
+        from: 0
+    }
     SectionHeader {
-        text: qsTr("Look")
+        text: qsTr("Ready looks")
     }
     Flow {
         width: parent.width
@@ -129,37 +135,29 @@ Column {
         text: qsTr("Light")
     }
     Value {
-        key: "brightness"
-        name: qsTr("Brightness")
-    }
-    Value {
-        key: "contrast"
-        name: qsTr("Contrast")
-    }
-    Value {
         key: "highlights"
-        name: qsTr("Bright parts")
+        label: qsTr("Bright parts")
     }
     Value {
         key: "shadows"
-        name: qsTr("Dark parts")
+        label: qsTr("Dark parts")
     }
     SectionHeader {
         text: qsTr("Levels")
     }
     Value {
         key: "black"
-        name: qsTr("Black from")
+        label: qsTr("Black from")
         from: 0
         to: 90
     }
     Value {
         key: "middle"
-        name: qsTr("Middle")
+        label: qsTr("Middle")
     }
     Value {
         key: "white"
-        name: qsTr("White from")
+        label: qsTr("White from")
         from: -90
         to: 0
     }
@@ -167,20 +165,12 @@ Column {
         text: qsTr("Colour")
     }
     Value {
-        key: "saturation"
-        name: qsTr("Strength")
-    }
-    Value {
-        key: "temperature"
-        name: qsTr("Cold to warm")
-    }
-    Value {
         key: "tint"
-        name: qsTr("Green to pink")
+        label: qsTr("Green to pink")
     }
     Value {
         key: "hue"
-        name: qsTr("Turn the colours")
+        label: qsTr("Turn the colours")
         from: -180
         to: 180
         parts: 1
@@ -189,18 +179,13 @@ Column {
         text: qsTr("Detail")
     }
     Value {
-        key: "sharpen"
-        name: qsTr("Sharpen")
-        from: 0
-    }
-    Value {
         key: "blur"
-        name: qsTr("Blur")
+        label: qsTr("Blur")
         from: 0
     }
     Value {
         key: "vignette"
-        name: qsTr("Darker corners")
+        label: qsTr("Darker corners")
         from: 0
     }
 }

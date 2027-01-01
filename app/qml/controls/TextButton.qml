@@ -19,8 +19,9 @@ Rectangle {
     implicitWidth: buttonRow.implicitWidth + 2 * Tokens.padMedium
     height: 30
     radius: Tokens.radiusControl
-    opacity: enabled ? (buttonMouse.pressed ? 0.8 : 1) : 0.45
-    color: primary ? Tokens.accentFill : (buttonMouse.containsMouse ? Tokens.elevated : (quiet ? "transparent" : Tokens.surface))
+    opacity: enabled ? 1 : 0.45
+    scale: buttonMouse.pressed ? 0.96 : 1
+    color: primary ? Tokens.accentFill : (buttonMouse.containsMouse ? Tokens.elevated : (quiet ? Tokens.clear : Tokens.surface))
     border.color: activeFocus ? Tokens.focus : (primary || quiet ? "transparent" : Tokens.border)
     border.width: activeFocus ? Tokens.focusWidth : 1
     activeFocusOnTab: true
@@ -30,6 +31,13 @@ Rectangle {
     Keys.onSpacePressed: clicked()
     Keys.onReturnPressed: clicked()
     Keys.onEnterPressed: clicked()
+
+    Behavior on color {
+        Fade {}
+    }
+    Behavior on scale {
+        Glide {}
+    }
 
     Row {
         id: buttonRow

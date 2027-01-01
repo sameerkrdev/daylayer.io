@@ -729,7 +729,7 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 
 ### Separate apps, dictation in the text box, GNOME's settings — 2027-01-01
 
-- The maintainer approved the previews of the downloader and the file tools. Both are built as shown (`DownloadPage.qml`, `MediaTools.qml`, `ToolFile.qml`). Previews of Home, the image editor, the video editor and Notes are waiting for an answer; nothing of them is built.
+- The maintainer approved the previews of the downloader and the file tools. Both are built as shown (`DownloadPage.qml`, `MediaTools.qml`, `ToolFile.qml`). The previews of Home, the image editor, the video editor and Notes were approved later that day, see below.
 - Seven tools have an entry in the app list (`data/apps/`) and an app ID of their own (`app_identity.h`). `daylayer --run <id>` starts Daylayer if needed.
 - `UseIn` (`use_in.h`) is where a tool says which files it takes; `UseInButton.qml` offers them. Three places at first: video editor, image editor, file tools.
 - Unfinished dictated words show in the text box ([ADR 0047](adr/0047-unfinished-dictation-in-the-text-box.md)).
@@ -744,3 +744,24 @@ WRK-100 to WRK-118, INP-100 to INP-108 and INP-120 to INP-125, under [ADR 0037](
 - The maintainer asked for a choice between speech models. All models of all programs are in one list (`speechModels()`), with Whisper `medium` and `large`, TinyASR, and a file of the user's own; see the end of [ADR 0022](adr/0022-local-reading-and-dictation.md).
 - **Tested:** all 54 unit test programs, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: a playlist with a stand-in for yt-dlp, with one video that fails and a list inside the list; 56 pictures of a public page listed with the real gallery-dl, and one of them saved; a saved folder in the file tools; a page of Notes sent to the translator, a sticky note and a reminder; a picture sent from the palette to Notes and to the wallpaper; the list of speech models; dictation into Text Editor with a stand-in for `tinyasr`. Outside the app, the real yt-dlp saved two videos of a public playlist with the app's arguments.
 - **Not tested:** the real `tinyasr` program and how good its models are, Whisper `medium` and `large`, choosing a model file of one's own by hand, signing in with a browser, stories and private posts, other websites, the AI chat as a place, and the text in a picture as a place.
+
+### Home, the image editor, the video editor and Notes — 2027-01-01
+
+- The maintainer approved the four previews. They are built as shown, with these differences: the cards of linked files in Notes are at the foot of the window, not right under the text, the settings of a clip keep their tabs, and the sidebar of Home is a little wider so that the names of the features fit.
+- **Home** (`HomePage.qml`) is the first page of the settings window. Its search is `Launcher::findEverywhere()`: notes, projects, downloads, screenshots by the words in them, copied text, events and files. It asks nothing on the network. `RecentThings` (`recent_things.h`) knows what was made or used last in each tool.
+- Launcher, Keyboard, Advanced and About open from **General**. Themes, colours and sizes moved to **Look and feel** (`AppearancePage.qml`). The features are in groups that open.
+- Video projects have names and are files in `video-projects/` of the app's data folder. The one project of before is taken over when the editor opens.
+- Subtitles from speech (REC-022) use the Whisper model chosen for dictation, on this computer.
+- Fixed on the way: the search of the settings did not find anything on the **General** page.
+- **Tested:** unit tests, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: Home light and dark, its search with a note, a copied text and a file, the Screenshot and Notes tiles, all features, General, Look and feel; the image editor with its tools; the video editor with a project of before, a new project, a sound dragged to the timeline and the export panel; Notes with its search, cards and **Use in...**.
+- **Not tested:** by hand, subtitles from speech with a real voice, a download or an event in Home's search, and screens at 125 %.
+
+### Notices, the top bar's order and a calmer motion — 2027-01-01
+
+- The maintainer asked for a notice whenever awake mode goes on or off, and the same for other tools. `launch::tellState()` replaces the notice before and does not stay in the list. Awake mode uses it on every way in and out, also when its time is over. The system states say what the desktop itself tells afterwards, not what was asked for.
+- While the computer is kept awake, `BarIcons` has an icon that says until when.
+- The monitor's numbers in the top bar have icons. An extension from before the next login still shows words (`SetReadings`, then `SetNumbers`).
+- SYS-128, the order of everything in the top bar: `topbar.js`, `barlogic.js`, `core/look/bar_order.*` and `LookBarItems.qml`, under [ADR 0049](adr/0049-moving-the-top-bars-items.md).
+- The maintainer asked that all of Daylayer feels like a Mac. The shared controls got motion, shadows and scroll bars; see [the design system](05-design-system.md#motion-and-responsiveness).
+- **Tested:** all 55 unit test programs, the companion's Node tests, and in a private headless GNOME 50 with a made-up mouse and keyboard: awake mode on and off with its notices, icon and menu (with a stand-in for the screen saver service), the night light notice, the monitor's icons, moving top bar items by drag, arrow keys, the clock setting, **Undo** and **Put back** (also an item of the AppIndicators extension), a page turn and a sliding choice in pictures taken 70 ms apart, the same choice with animations off, Home, Notes and the video editor in dark mode, and a video that goes from the video editor to the file tools with the keys alone.
+- **Not tested:** by hand, on a real screen with its frame rate, the notices for sound, microphone, Hyper key and automatic tiling, the order after a new login or with more extensions, and the end of a timed awake mode.

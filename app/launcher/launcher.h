@@ -45,6 +45,7 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QFileSystemWatcher>
 #include <QHash>
 #include <QObject>
@@ -79,6 +80,15 @@ public:
     // Reads everything again, after a backup was put back.
     void readAgain();
     [[nodiscard]] Notes& notes() { return m_notes; }
+    [[nodiscard]] bool isAwake() const { return m_awake.has_value(); }
+    // How long the screen is kept on, as one line of text.
+    [[nodiscard]] QString awakeUntil() const;
+    void letSleep();
+    // Screenshots and recordings, newest first; with `others`, also what is in the folders the user
+    // added.
+    [[nodiscard]] static QFileInfoList captures(bool others);
+    // Whether one of these is a screenshot and not a recording.
+    [[nodiscard]] static bool isPicture(const QFileInfo& capture);
 
     // The palette's own commands, such as the emoji picker, to list with Daylayer's. Their ids
     // start with "page." when they open a page.
@@ -120,6 +130,12 @@ public:
     // A page with what was read in a picture; the palette is open.
     void showReading(const QString& title, const Reading& reading);
 
+    // Home's search: what has every word of `query`, in whichever tool, a few of each kind:
+    // [{icon, tint, title, detail, label, place, what, use}]. UseIn opens `what` at `place`;
+    // `label` is for that button, and `use` is its kind for "Use in…". foundMore() follows when
+    // files or events come later.
+    [[nodiscard]] Q_INVOKABLE QVariantList findEverywhere(const QString& query);
+
     // Tells UseIn which of the palette's features take a file or a text from the other tools.
     void offerPlaces();
 
@@ -141,6 +157,8 @@ public:
 
 signals:
     void sitesChanged(); // One was added in the palette.
+    void foundMore();    // For findEverywhere().
+    void awakeChanged();
     // Opens the settings of a feature.
     void settingsWanted(const QString& feature);
     // A picture of `area` of the desktop for the AI, or of one that the user draws when it is
@@ -227,10 +245,18 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] QList<PaletteItem> textRows(bool selected);
     [[nodiscard]] QList<PaletteItem> contentRows(const QString& query);
     [[nodiscard]] QList<PaletteItem> awakeRows();
+    // The parts of findEverywhere().
+    struct Finds;
+    void findNotes(const QString& query, Finds& found);
+    static void findThings(Finds& found);
+    void findCaptures(Finds& found);
+    void findClips(const QString& query, Finds& found);
+    void findEvents(Finds& found);
+    void findFiles(const QString& query, Finds& found);
     [[nodiscard]] QList<PaletteItem> helpRows();
-    // Stops the screen from turning off; for no length, until letSleep().
+    // Stops the screen from turning off; for no length, until letSleep(). Both say so.
     [[nodiscard]] QString keepAwake(std::chrono::minutes length);
-    void letSleep();
+    void releaseAwake();
     // One page with one row that takes what is typed, and with nothing typed the `suggestions`
     // (label, value), such as what is there now; Enter hands the text to `next`.
     // `secret`: what is typed is shown as dots.
@@ -393,6 +419,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     void findWebsiteStyle(const QString& appId);
     // The calendar, in schedule.cpp.
     [[nodiscard]] QList<PaletteItem> calendarCommands();
+    [[nodiscard]] static QString dayAndTime(const core::CalendarEvent& event);
+    static void showDay(QDate day); // In the calendar app.
     [[nodiscard]] PaletteItem eventItem(const core::CalendarEvent& event);
     // "in 12 min", "now".
     [[nodiscard]] static QString startsText(const core::CalendarEvent& event);

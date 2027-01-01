@@ -78,6 +78,8 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: content
 

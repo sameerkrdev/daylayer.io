@@ -275,6 +275,8 @@ Item {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: shelf
 
@@ -496,6 +498,9 @@ Item {
             clip: true
             spacing: Tokens.padSmall
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             model: root.rows
             Accessible.role: Accessible.List
             Accessible.name: qsTr("What to save")
@@ -694,6 +699,8 @@ Item {
             contentHeight: sideList.implicitHeight + Tokens.padLarge
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             Column {
                 id: sideList

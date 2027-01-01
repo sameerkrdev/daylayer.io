@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Daylayer's optional GNOME companion (ADR 0004, ADR 0009, ADR 0014, ADR 0015, ADR 0023,
-// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039, ADR 0040, ADR 0042 and ADR 0045). It answers
+// ADR 0024, ADR 0028, ADR 0037, ADR 0038, ADR 0039, ADR 0040, ADR 0042, ADR 0045 and ADR 0049). It answers
 // Daylayer, and nothing else, over the session bus. It keeps no history and makes no network calls,
 // and writes no file but the marker in tiling.js.
 import Clutter from 'gi://Clutter';
@@ -34,6 +34,7 @@ const Desktops = await part('./desktops.js', 'Desktops');
 const Gestures = await part('./gestures.js', 'Gestures');
 const Look = await part('./look.js', 'Look');
 const Mouse = await part('./mouse.js', 'Mouse');
+const barItems = await part('./topbar.js', 'barItems');
 
 const DAYLAYER = 'io.daylayer.Daylayer';
 // Notes, the video editor and others have an app of their own, such as io.daylayer.Daylayer.Notes.
@@ -132,6 +133,14 @@ const INTERFACE = `
     <method name="SetNumbers">
       <arg type="s" name="words" direction="in"/>
       <arg type="b" name="seen" direction="out"/>
+    </method>
+    <method name="SetReadings">
+      <arg type="s" name="words" direction="in"/>
+      <arg type="s" name="json" direction="in"/>
+      <arg type="b" name="seen" direction="out"/>
+    </method>
+    <method name="BarItems">
+      <arg type="s" name="json" direction="out"/>
     </method>
     <method name="SetWidgets">
       <arg type="s" name="json" direction="in"/>
@@ -824,9 +833,25 @@ export default class DaylayerCompanion extends Extension {
     // Numbers of the resource monitor in the top bar; empty takes them away. Whether they are in
     // sight, so that Daylayer reads less often behind a film.
     SetNumbersAsync([words], invocation) {
-        this._reply(invocation, '(b)', () => {
-            this._numbers.set(words);
-            return words !== '' && !Main.layoutManager.primaryMonitor?.inFullscreen;
+        this._reply(invocation, '(b)', () => this._showNumbers(words));
+    }
+
+    // The same with icons: [{icon, text}], see meeting.js.
+    SetReadingsAsync([words, json], invocation) {
+        this._reply(invocation, '(b)', () => this._showNumbers(words, JSON.parse(json)));
+    }
+
+    _showNumbers(words, readings) {
+        this._numbers.set(words, readings);
+        return words !== '' && !Main.layoutManager.primaryMonitor?.inFullscreen;
+    }
+
+    // What is in the top bar now and where: [{key, name, box}].
+    BarItemsAsync(_nothing, invocation) {
+        this._reply(invocation, '(s)', () => {
+            if (!barItems)
+                throw new Error('This part does not work with this version of GNOME');
+            return JSON.stringify(barItems());
         });
     }
 

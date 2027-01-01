@@ -452,6 +452,9 @@ Window {
             model: root.placeholders
             highlightMoveDuration: 0
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             Accessible.role: Accessible.PopupMenu
             Accessible.name: qsTr("Insert a placeholder")
             Keys.onReturnPressed: take()

@@ -1105,7 +1105,7 @@ QString PaletteModel::pathStep(int row, bool up) const {
                : QString();
 }
 
-bool PaletteModel::runById(const QString& id) {
+bool PaletteModel::runById(const QString& id, QString* problem) {
     const PaletteItem* found = find(id);
     if (found == nullptr || found->actions.isEmpty() || found->actions.constFirst().asks()) {
         return false;
@@ -1113,7 +1113,11 @@ bool PaletteModel::runById(const QString& id) {
     const PaletteAction action = found->actions.constFirst();
     m_store.recordUse(id, QDateTime::currentDateTime());
     emit used(id, found->title);
-    return action.run().isEmpty();
+    const QString said = action.run();
+    if (problem != nullptr) {
+        *problem = said;
+    }
+    return said.isEmpty();
 }
 
 QString PaletteModel::runWith(const QString& id, const QMap<QString, QString>& arguments,

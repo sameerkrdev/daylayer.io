@@ -128,6 +128,9 @@ private slots:
         row("remind me to leave at 5pm", "12-11 17:00:00 leave");
         row("remind me to leave tomorrow at 9", "12-12 09:00:00 leave");
         row("remind me at 9 stand-up", "12-12 09:00:00 stand-up");
+        row("remind me on Monday at 9 to call", "12-14 09:00:00 call");
+        row("remind me friday at 9 to call", "12-18 09:00:00 call"); // It is Friday, 10:00.
+        row("remind me to call friday at 17:00", "12-11 17:00:00 call");
         row("alarm 7:15", "12-12 07:15:00 ");
         row("alarm 12am", "12-12 00:00:00 ");
         row("remind me at 25:00 to x", "");
@@ -142,6 +145,16 @@ private slots:
         const auto reminder = parseReminder(query, now());
         QCOMPARE(reminder ? reminder->at.toString("MM-dd HH:mm:ss ") + reminder->text : QString(),
                  expected);
+    }
+
+    static void findsTimes() {
+        const auto in = [](const char* text) {
+            return daylayer::core::timeIn(QString::fromLatin1(text), now());
+        };
+        QCOMPARE(in("We leave on Saturday at eight. Back tomorrow at 9"), u"Saturday at 8:00"_s);
+        QCOMPARE(in("Lunch at 1:30 pm"), u"at 1:30pm"_s);
+        QCOMPARE(in("Look at 5 pictures, saturday at home"), QString());
+        QCOMPARE(in("today at 9:00 or today at 11"), u"Today at 11:00"_s); // 9:00 is over.
     }
 
     static QString fill(const char* text, const SnippetContext& context) {

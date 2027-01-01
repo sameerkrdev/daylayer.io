@@ -342,6 +342,8 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: comparison
 
@@ -442,6 +444,8 @@ Rectangle {
                 contentHeight: composer.contentHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
 
                 TextEdit {
                     id: composer

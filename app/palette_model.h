@@ -159,7 +159,8 @@ public:
 
     // Runs the first action of the item `id` as Enter would. False when there is no such item or
     // it wants to be confirmed.
-    bool runById(const QString& id);
+    // `problem` gets what the command answered when it could not do its work.
+    bool runById(const QString& id, QString* problem = nullptr);
     // Runs an item that has fields with these values, by the fields' names (CMD-145). A message
     // when it has no such field, one that it needs is missing or a choice is none of its own.
     // `show` opens the palette for one that answers there.

@@ -23,7 +23,8 @@ Rectangle {
     height: Tokens.toolHeight
     radius: Tokens.radiusControl
     opacity: enabled ? 1 : 0.4
-    color: primary ? Tokens.accentFill : (checked ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : (bordered ? Tokens.canvas : "transparent")))
+    scale: mouse.pressed ? 0.94 : 1
+    color: primary ? Tokens.accentFill : (checked ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : (bordered ? Tokens.canvas : Tokens.clear)))
     border.color: activeFocus ? (primary ? Tokens.text : Tokens.focus) : (bordered ? Tokens.border : "transparent")
     border.width: activeFocus ? Tokens.focusWidth : (bordered ? 1 : 0)
     activeFocusOnTab: true
@@ -33,6 +34,13 @@ Rectangle {
     Accessible.checked: checked
     Accessible.onPressAction: activated()
     Keys.onSpacePressed: activated()
+
+    Behavior on color {
+        Fade {}
+    }
+    Behavior on scale {
+        Glide {}
+    }
 
     Row {
         id: content
@@ -73,15 +81,25 @@ Rectangle {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: button.activated()
+        onContainsMouseChanged: if (!containsMouse)
+            tooltip.shown = false
+    }
+    Timer {
+        interval: 450 // Not for a pointer that only passes.
+        running: mouse.containsMouse
+        onTriggered: tooltip.shown = true
     }
     // The tooltip, above the button or, with no room there, below it. It belongs to the window so
     // that nothing in the toolbar covers it.
     Rectangle {
+        id: tooltip
+
+        property bool shown: false
         readonly property point over: visible ? button.mapToItem(null, button.width / 2, 0) : Qt.point(0, 0)
         readonly property point under: visible ? button.mapToItem(null, button.width / 2, button.height) : Qt.point(0, 0)
 
         parent: button.Window.window ? button.Window.window.contentItem : button
-        visible: mouse.containsMouse && button.label !== "" && button.label !== button.text
+        visible: shown && mouse.containsMouse && button.label !== "" && button.label !== button.text
         z: 1000
         x: Math.max(4, Math.min((parent ? parent.width : 0) - width - 4, over.x - width / 2))
         y: over.y - height - 6 >= 4 ? over.y - height - 6 : under.y + 6
@@ -90,6 +108,14 @@ Rectangle {
         radius: Tokens.radiusControl
         color: Tokens.text
         Accessible.ignored: true
+        onVisibleChanged: if (visible)
+            arrive.restart()
+
+        Arrive {
+            id: arrive
+
+            target: tooltip
+        }
 
         Text {
             id: tip

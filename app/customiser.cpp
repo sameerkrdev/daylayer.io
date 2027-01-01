@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "customiser.h"
 
+#include "core/look/bar_order.h"
 #include "core/look/look_settings.h"
 #include "core/look/theme_scan.h"
 #include "launcher/companion.h"
@@ -50,6 +51,8 @@ constexpr auto kPictureDark = "org.gnome.desktop.background/picture-uri-dark"_L1
 constexpr auto kPictureOptions = "org.gnome.desktop.background/picture-options"_L1;
 constexpr auto kApp = "daylayer.app/"_L1; // Daylayer's own preferences, by their names.
 constexpr auto kShellTheme = "daylayer.shell/theme"_L1;
+constexpr auto kBarOrder = "daylayer.bar/order"_L1;
+constexpr auto kClock = "daylayer.bar/clock"_L1;
 
 const QStringList& pictureNames() {
     static const QStringList names{u"*.jpg"_s, u"*.jpeg"_s, u"*.png"_s, u"*.webp"_s};
@@ -366,6 +369,15 @@ void Customiser::change(const QString& id, const QVariant& value) {
 
 void Customiser::changeAll(const QVariantMap& values) {
     core::LookValues wanted = allowed(values);
+    // The bar's order has the clock's place, too.
+    if (wanted.contains(kClock) && !wanted.contains(kBarOrder)) {
+        const core::BarOrder order =
+            core::readBarOrder(m_values.value(kBarOrder).toString()).value_or(core::BarOrder());
+        if (!order.isEmpty()) {
+            wanted.insert(kBarOrder, core::writtenBarOrder(core::withClockIn(
+                                         order, wanted.value(kClock).toString())));
+        }
+    }
     if (m_preferences != nullptr && m_preferences->property("lookFollow").toBool()) {
         // Daylayer has fewer accents than GNOME.
         static const QHash<QString, QString> accents{
@@ -535,7 +547,36 @@ void Customiser::push() {
     m_companion.setLook(config, [this](bool known) {
         m_old = !known;
         emit changed();
+        if (!m_window.isNull()) {
+            readBar();
+        }
     });
+}
+
+void Customiser::readBar() {
+    m_companion.barItems([this](bool /*known*/, const QJsonArray& items) {
+        if (const QVariantList now = items.toVariantList(); now != m_barItems) {
+            m_barItems = now;
+            emit barItemsChanged();
+        }
+    });
+}
+
+void Customiser::arrangeBar(const QVariantMap& boxes) {
+    core::BarOrder shown;
+    for (auto it = boxes.begin(); it != boxes.end(); ++it) {
+        shown.insert(it.key(), it.value().toStringList());
+    }
+    QVariantMap values{{kBarOrder, QString()}};
+    if (!shown.isEmpty()) {
+        const core::BarOrder before =
+            core::readBarOrder(m_values.value(kBarOrder).toString()).value_or(core::BarOrder());
+        values.insert(kBarOrder, core::writtenBarOrder(core::withAbsent(shown, before)));
+        if (const QString clock = core::clockBox(shown); !clock.isEmpty()) {
+            values.insert(kClock, clock);
+        }
+    }
+    changeAll(values);
 }
 
 // Looks.

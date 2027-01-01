@@ -111,6 +111,17 @@ QString openInCalendarApp(const core::NewEvent& event) {
 
 } // namespace
 
+QString Launcher::dayAndTime(const core::CalendarEvent& event) {
+    return dayText(event.start.date()) + u", "_s + timeText(event);
+}
+
+void Launcher::showDay(QDate day) {
+    const QString problem = showInCalendarApp(day);
+    if (!problem.isEmpty()) {
+        launch::notify(tr("That did not work"), problem);
+    }
+}
+
 QString Launcher::startsText(const core::CalendarEvent& event) {
     const qint64 left = QDateTime::currentDateTime().secsTo(event.start);
     constexpr qint64 kMinute = 60;

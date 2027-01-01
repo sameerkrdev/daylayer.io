@@ -23,6 +23,8 @@ Item {
     // New shapes, steps and emoji stay selected for adjusting. Off while recording, where the
     // selection frame would be in the video.
     property bool selectNewMarks: true
+    // The owner shows the style of the selected mark, with ToolOptions, instead of a bar beside it.
+    property bool styleOutside: false
     // Tools chosen in MarkupTools make drawings that disappear after Preferences.drawingFadeSeconds.
     // For a live screen; goes with selectNewMarks off, as such marks cannot be selected.
     property bool canFade: false
@@ -1261,7 +1263,7 @@ Item {
         readonly property real above: target.y - height - canvas.rotateReach - Tokens.padMedium
         readonly property bool placedAbove: above + height * (1 - canvas.uiScale) >= Tokens.padSmall
 
-        visible: canvas.active && canvas.selectedMark !== null && canvas.gesture !== "transform" && !canvas.editingText
+        visible: !canvas.styleOutside && canvas.active && canvas.selectedMark !== null && canvas.gesture !== "transform" && !canvas.editingText
         width: markStyle.implicitWidth + 2 * Tokens.padSmall
         height: markStyle.implicitHeight + 2 * Tokens.padSmall
         x: Math.max(Tokens.padSmall, Math.min(canvas.width - width - Tokens.padSmall, target.x + (target.width - width) / 2))

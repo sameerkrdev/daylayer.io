@@ -61,6 +61,7 @@ class Studio : public QObject {
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(QSize pictureSize READ pictureSize NOTIFY pictureChanged)
     Q_PROPERTY(int serial READ serial NOTIFY pictureChanged)
+    Q_PROPERTY(QString name READ name NOTIFY pictureChanged) // Of its file, if it came from one.
     // Image formats this Qt can write, of png, jpg and webp.
     Q_PROPERTY(QStringList formats READ formats CONSTANT)
     // The light and colours, as adjusted() takes them.
@@ -78,7 +79,7 @@ public:
     Q_DISABLE_COPY_MOVE(Studio)
 
     // Shows the editor with `picture`. activationToken is an xdg-activation token, or empty.
-    void open(const QImage& picture, const QString& activationToken);
+    void open(const QImage& picture, const QString& activationToken, const QString& name = {});
     // Shows the editor in code mode (CAP-027); the window then sends the code with setCode().
     void openCode(const QString& activationToken);
     // Shows the picture in a file; asks for one when `path` is empty.
@@ -86,6 +87,7 @@ public:
 
     [[nodiscard]] QSize pictureSize() const { return m_picture.size(); }
     [[nodiscard]] int serial() const { return m_serial; }
+    [[nodiscard]] QString name() const { return m_name; }
     [[nodiscard]] static QStringList formats();
     [[nodiscard]] QVariantMap adjustments() const { return m_adjustments; }
     [[nodiscard]] bool canUndo() const { return !m_undo.isEmpty(); }
@@ -167,6 +169,7 @@ private:
     QString m_lastAdjusted;
     QElapsedTimer m_sinceAdjusted;
     int m_serial = 0;
+    QString m_name;
     bool m_codeMode = false;
     std::unique_ptr<KSyntaxHighlighting::Repository> m_repository; // Loaded on first use.
 };

@@ -39,6 +39,7 @@
 
 * [Screenshots](capture/screenshots.md)
 * [Image editor](capture/image-editor.md)
+* [Video editor](capture/video-editor.md)
 * [Code screenshots](capture/code-screenshots.md)
 * [Screen recording](capture/recording.md)
 * [Text from pictures](capture/text-from-pictures.md)

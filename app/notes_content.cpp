@@ -4,9 +4,11 @@
 #include "ai/answer_html.h"
 #include "core/notes/note_kind.h"
 #include "core/notes/note_text.h"
+#include "core/palette/reminder.h"
 #include "launcher/launch.h"
 #include "notes.h"
 #include "platform/linux/portal.h"
+#include "recent_things.h"
 
 #include <QAbstractTextDocumentLayout>
 #include <QClipboard>
@@ -34,12 +36,13 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-QString pictureLink(const QUrl& file) {
+// "![name](address)", or without the sign for what is no picture.
+QString fileLink(const QUrl& file, bool picture) {
     QString name = QFileInfo(file.toLocalFile()).completeBaseName();
     name.remove(u'[').remove(u']');
     QString link = file.toString(QUrl::FullyEncoded);
     link.replace(u'(', u"%28"_s).replace(u')', u"%29"_s);
-    return u"![%1](%2)"_s.arg(name, link);
+    return (picture ? u"![%1](%2)"_s : u"[%1](%2)"_s).arg(name, link);
 }
 
 } // namespace
@@ -157,7 +160,7 @@ bool Notes::pastePicture() {
         return false;
     }
     if (data->hasUrls()) {
-        return addPictures(data->urls());
+        return addFiles(data->urls());
     }
     if (!data->hasImage() || data->hasText()) {
         return false; // Office programs add a picture of the text they copy.
@@ -172,7 +175,7 @@ bool Notes::pastePicture() {
         return true;
     }
     if (!outsidePath().isEmpty()) {
-        emit insertWanted(pictureLink(QUrl::fromLocalFile(folder + u'/' + name)));
+        emit insertWanted(fileLink(QUrl::fromLocalFile(folder + u'/' + name), true));
         return true;
     }
     // As other programs look for it too: from the folder that the page is in.
@@ -181,12 +184,19 @@ bool Notes::pastePicture() {
     return true;
 }
 
-bool Notes::addPictures(const QList<QUrl>& urls) {
-    static const QStringList kinds{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
+bool Notes::addFiles(const QList<QUrl>& urls) {
+    static const QStringList pictures{u"png"_s, u"jpg"_s, u"jpeg"_s, u"gif"_s, u"webp"_s, u"bmp"_s};
     QStringList links;
     for (const QUrl& url : urls) {
-        if (url.isLocalFile() && kinds.contains(QFileInfo(url.toLocalFile()).suffix().toLower())) {
-            links << pictureLink(url);
+        if (!url.isLocalFile()) {
+            continue;
+        }
+        const QString link =
+            fileLink(url, pictures.contains(QFileInfo(url.toLocalFile()).suffix().toLower()));
+        // Only what the page then shows; a text opens in a tab instead.
+        if (!core::noteFiles(link, {}).isEmpty() &&
+            !RecentThings::instance().about(url.toLocalFile()).isEmpty()) {
+            links << link;
         }
     }
     if (links.isEmpty()) {
@@ -199,7 +209,7 @@ bool Notes::addPictures(const QList<QUrl>& urls) {
 void Notes::choosePicture() {
     platform::chooseFile(
         this, tr("Add a picture"), false,
-        [this](const QUrl& url) { emit insertWanted(pictureLink(url)); },
+        [this](const QUrl& url) { emit insertWanted(fileLink(url, true)); },
         [this] {
             if (!m_window.isNull()) {
                 m_window->requestActivate();
@@ -207,10 +217,8 @@ void Notes::choosePicture() {
         });
 }
 
-void Notes::openFile(const QUrl& url) {
-    if (m_images.contains(url)) {
-        setMessage(launch::open(url));
-    }
+QString Notes::timeIn(const QString& text) {
+    return core::timeIn(text, QDateTime::currentDateTime());
 }
 
 void Notes::showInFolder() {

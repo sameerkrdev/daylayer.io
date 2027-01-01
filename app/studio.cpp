@@ -181,17 +181,19 @@ Studio::Studio(QQmlEngine& engine, QObject* parent)
 
 Studio::~Studio() = default;
 
-void Studio::open(const QImage& picture, const QString& activationToken) {
+void Studio::open(const QImage& picture, const QString& activationToken, const QString& name) {
     if (picture.isNull()) {
         return;
     }
     m_codeMode = false;
+    m_name = name;
     setPicture(picture);
     show(activationToken);
 }
 
 void Studio::openCode(const QString& activationToken) {
     m_codeMode = true;
+    m_name.clear();
     setCode({}, {}, codeThemes().value(0).toMap().value(QStringLiteral("name")).toString(), {});
     show(activationToken);
 }
@@ -374,7 +376,7 @@ void Studio::openPath(const QString& path) {
         activate();
         return;
     }
-    open(image, {});
+    open(image, {}, QFileInfo(path).fileName());
 }
 
 QVariantMap Studio::layout(const QVariantMap& style, const QSize& picture) {

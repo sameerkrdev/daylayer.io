@@ -4,6 +4,7 @@
 #include "sources.h"
 #include "use_in.h"
 
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>
@@ -14,11 +15,13 @@
 #include <QLocale>
 #include <QStandardPaths>
 #include <QStorageInfo>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <utility>
 
 namespace daylayer::app::sources {
 
@@ -251,6 +254,9 @@ struct State {
     QString on;         // What the answer has when it is on.
     const char* turnOn; // The ids of the commands from before 2026-12-28.
     const char* turnOff;
+    // What to say once it is on or off; empty where one sees it anyway.
+    const char* onSaid = nullptr;
+    const char* offSaid = nullptr;
     const char* onText = "On";
     const char* offText = "Off";
 };
@@ -263,21 +269,22 @@ const QList<State>& states() {
     static const QList<State> list{
         {"appearance", "Toggle appearance", u"theme", u"theme mode dark light night day",
          read(u"org.gnome.desktop.interface"_s, u"color-scheme"_s), u"prefer-dark"_s, "dark",
-         "light", "Dark", "Light"},
+         "light", nullptr, nullptr, "Dark", "Light"},
         {"dnd", "Toggle Do not disturb", u"bell", u"notifications silence mute focus dnd",
          read(u"org.gnome.desktop.notifications"_s, u"show-banners"_s), u"false"_s, "dnd-on",
-         "dnd-off"},
+         "dnd-off", nullptr, "Do not disturb is off"}, // GNOME shows no notification while on.
         {"night-light", "Toggle Night light", u"weather", u"blue warm eyes",
          read(u"org.gnome.settings-daemon.plugins.color"_s, u"night-light-enabled"_s), u"true"_s,
-         "night-light-on", "night-light-off"},
+         "night-light-on", "night-light-off", "Night light is on", "Night light is off"},
         // "Off" is what disable-camera calls true.
         {"camera", "Toggle camera", u"camera", u"webcam privacy block allow",
          read(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s), u"false"_s, "camera-on",
-         "camera-off"},
+         "camera-off", "The camera is on", "The camera is off"},
         {"hidden-files", "Toggle hidden files in Files", u"folder",
          u"dot show hide nautilus file manager",
          read(u"org.gtk.gtk4.Settings.FileChooser"_s, u"show-hidden"_s), u"true"_s,
-         "hidden-files-on", "hidden-files-off", "Shown", "Hidden"},
+         "hidden-files-on", "hidden-files-off", "Files shows hidden files now",
+         "Files hides hidden files now", "Shown", "Hidden"},
         {"wifi",
          "Toggle Wi-Fi",
          u"link",
@@ -285,7 +292,9 @@ const QList<State>& states() {
          {u"nmcli"_s, u"radio"_s, u"wifi"_s},
          u"enabled"_s,
          "wifi-on",
-         "wifi-off"},
+         "wifi-off",
+         "Wi-Fi is on",
+         "Wi-Fi is off"},
         {"bluetooth",
          "Toggle Bluetooth",
          u"link",
@@ -293,7 +302,9 @@ const QList<State>& states() {
          {u"bluetoothctl"_s, u"show"_s},
          u"Powered: yes"_s,
          "bluetooth-on",
-         "bluetooth-off"},
+         "bluetooth-off",
+         "Bluetooth is on",
+         "Bluetooth is off"},
         {"airplane",
          "Toggle Airplane mode",
          u"power",
@@ -301,7 +312,9 @@ const QList<State>& states() {
          {},
          {},
          "airplane-on",
-         "airplane-off"},
+         "airplane-off",
+         "Airplane mode is on",
+         "Airplane mode is off"},
     };
     // NOLINTEND(modernize-use-designated-initializers)
     return list;
@@ -373,6 +386,52 @@ void readState(const QString& id, QObject* context,
                 });
 }
 
+namespace {
+
+// The program that changes it runs in the background, so this asks what it is now, a few times
+// while it is not what was wanted.
+void tellWhenDone(const State& state, bool on, int tries = 3) {
+    using namespace std::chrono_literals;
+    QTimer::singleShot(700ms, qApp, [state, on, tries] {
+        readState(idOf(state.id), qApp, [state, on, tries](const QString& now) {
+            const bool isOn = now == tr(state.onText);
+            if (isOn != on && tries > 1) {
+                tellWhenDone(state, on, tries - 1);
+            } else if (const char* said = isOn ? state.onSaid : state.offSaid) {
+                launch::tellState(tr(said), isOn == on ? QString() : tr("It did not change."));
+            }
+        });
+    });
+}
+
+QString toggleMute(bool speaker) {
+    const QString device = speaker ? u"@DEFAULT_AUDIO_SINK@"_s : u"@DEFAULT_AUDIO_SOURCE@"_s;
+    const launch::Job job{
+        .command = {u"wpctl"_s, u"set-mute"_s, device, u"toggle"_s}, .input = {}, .directory = {}};
+    launch::run(job, qApp, [speaker, device](const QString& problem, bool done) {
+        if (!done) {
+            launch::notify(tr("The sound did not change"), problem.left(200));
+            return;
+        }
+        const launch::Job read{
+            .command = {u"wpctl"_s, u"get-volume"_s, device}, .input = {}, .directory = {}};
+        launch::run(read, qApp, [speaker](const QString& said, bool ok) {
+            if (!ok) {
+                return;
+            }
+            const bool muted = said.contains(u"[MUTED]");
+            if (speaker) {
+                launch::tellState(muted ? tr("The sound is off") : tr("The sound is on"));
+            } else {
+                launch::tellState(muted ? tr("The microphone is off") : tr("The microphone is on"));
+            }
+        });
+    });
+    return {};
+}
+
+} // namespace
+
 QString setVolume(int percent) {
     return launch::start({u"wpctl"_s, u"set-volume"_s, u"-l"_s, u"1"_s, u"@DEFAULT_AUDIO_SINK@"_s,
                           QString::number(percent) + u'%'});
@@ -383,7 +442,6 @@ QList<PaletteItem> systemCommands() {
     const QString notifications = u"org.gnome.desktop.notifications"_s;
     const QString color = u"org.gnome.settings-daemon.plugins.color"_s;
     const QString speaker = u"@DEFAULT_AUDIO_SINK@"_s;
-    const QString microphone = u"@DEFAULT_AUDIO_SOURCE@"_s;
     // The first three ask for confirmation themselves.
     // NOLINTBEGIN(modernize-use-designated-initializers): a table.
     const QList<Command> commands{
@@ -424,16 +482,6 @@ QList<PaletteItem> systemCommands() {
          u"quieter sound audio",
          {u"wpctl"_s, u"set-volume"_s, speaker, u"5%-"_s},
          After::Stay},
-        {"mute",
-         "Toggle mute",
-         u"soundOff",
-         u"volume sound audio speaker silence unmute",
-         {u"wpctl"_s, u"set-mute"_s, speaker, u"toggle"_s}},
-        {"mute-microphone",
-         "Toggle microphone mute",
-         u"microphoneOff",
-         u"mic audio input unmute",
-         {u"wpctl"_s, u"set-mute"_s, microphone, u"toggle"_s}},
         {"camera-off", "Turn off the camera", u"camera", u"webcam privacy block disable",
          setting(u"org.gnome.desktop.privacy"_s, u"disable-camera"_s, u"true"_s)},
         {"camera-on", "Turn on the camera", u"camera", u"webcam privacy allow enable",
@@ -514,6 +562,17 @@ QList<PaletteItem> systemCommands() {
                                       .after = After::Stay}));
         }
     }
+    if (!QStandardPaths::findExecutable(u"wpctl"_s).isEmpty()) {
+        const auto mute = [](bool ofSpeaker) {
+            return PaletteAction{.title = tr("Run"), .icon = u"play"_s, .run = [ofSpeaker] {
+                                     return toggleMute(ofSpeaker);
+                                 }};
+        };
+        result.append(systemItem(u"system.mute"_s, tr("Toggle mute"), u"soundOff"_s,
+                                 u"volume sound audio speaker silence unmute"_s, mute(true)));
+        result.append(systemItem(u"system.mute-microphone"_s, tr("Toggle microphone mute"),
+                                 u"microphoneOff"_s, u"mic audio input unmute"_s, mute(false)));
+    }
     for (const Command& entry : commands) {
         if (QStandardPaths::findExecutable(entry.command.constFirst()).isEmpty()) {
             continue;
@@ -545,6 +604,16 @@ QList<PaletteItem> systemCommands() {
         }
         on->old = true;
         off->old = true;
+        for (const auto& [row, isOn] : {std::pair(on, true), std::pair(off, false)}) {
+            PaletteAction& action = row->actions.first();
+            action.run = [run = action.run, state, isOn] {
+                const QString problem = run();
+                if (problem.isEmpty()) {
+                    tellWhenDone(state, isOn);
+                }
+                return problem;
+            };
+        }
         const PaletteAction run{
             .title = tr("Toggle"), .icon = u"redo"_s, .run = [state, turnOn = *on, turnOff = *off] {
                 return toggle(state, turnOn, turnOff);

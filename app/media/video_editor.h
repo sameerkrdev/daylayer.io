@@ -9,10 +9,15 @@
 #include <QElapsedTimer>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantMap>
 #include <QtQmlIntegration>
+
+#include <memory>
+
+class QProcess;
 
 namespace daylayer::app {
 
@@ -33,8 +38,12 @@ class VideoEditor : public QObject {
     // {file, name, kind: "video", "image" or "sound", seconds, picture}.
     Q_PROPERTY(QVariantList files READ files NOTIFY filesChanged)
     Q_PROPERTY(daylayer::app::ClipPreviews* previews READ previews CONSTANT)
-    // Whether the last change is kept already, for the next time.
+    // The project's name, and whether its last change is kept already.
+    Q_PROPERTY(QString name READ name NOTIFY savedChanged)
+    Q_PROPERTY(QString path READ path NOTIFY savedChanged) // Empty while nothing is in it.
     Q_PROPERTY(bool saved READ isSaved NOTIFY savedChanged)
+    // Speech is being written down, for subtitles.
+    Q_PROPERTY(bool listening READ isListening NOTIFY listeningChanged)
     Q_PROPERTY(QStringList fonts READ fonts CONSTANT)
     Q_PROPERTY(QImage picture READ picture NOTIFY pictureChanged)
     Q_PROPERTY(double position READ position NOTIFY moved)
@@ -51,12 +60,14 @@ public:
     [[nodiscard]] QVariantList files() const { return m_files; }
     [[nodiscard]] ClipPreviews* previews() { return &m_previews; }
     [[nodiscard]] static QStringList fonts();
+    [[nodiscard]] QString name() const;
     [[nodiscard]] bool isSaved() const { return m_saved; }
+    [[nodiscard]] bool isListening() const { return m_listening != nullptr; }
     [[nodiscard]] QImage picture() const { return m_player.picture(); }
     [[nodiscard]] double position() const { return m_player.position(); }
     [[nodiscard]] bool isPlaying() const { return m_player.isPlaying(); }
 
-    // Reads the project of the last time, once.
+    // Reads the project that was changed last, once.
     void open();
     // Stops the preview, when the window closes.
     void pause();
@@ -64,6 +75,8 @@ public:
     // Brings files in. `spot` says where they go in the video: {} for nowhere, "end" as the kind
     // for where place() puts it, or {kind, track, at}
     // with kind "clips" or "pictures"; a sound always goes to a track of its own kind.
+    // Brings a file in, unless it is there, and puts it in its `spot`, as placeAt() does.
+    Q_INVOKABLE void add(const QString& path, const QVariantMap& spot);
     Q_INVOKABLE void bring(const QList<QUrl>& urls, const QVariantMap& spot);
     Q_INVOKABLE void chooseFiles();
     Q_INVOKABLE void forget(const QString& file);
@@ -71,8 +84,13 @@ public:
     // `over`, a picture goes over the video at the playhead.
     Q_INVOKABLE void place(const QString& path, bool over);
     Q_INVOKABLE void placeAt(const QString& path, const QVariantMap& wanted);
-    Q_INVOKABLE void addText();
+    // At the playhead; without words, "Your text".
+    Q_INVOKABLE void addText(const QString& words = {});
     Q_INVOKABLE void chooseSubtitles();
+    // Writes down what is said in the video, on this computer, with the speech model that
+    // Dictation uses (REC-022).
+    Q_INVOKABLE void listenForSubtitles();
+    Q_INVOKABLE void stopListening();
 
     // `kind` is "clips", "texts", "pictures" or "music". Changes that follow each other quickly
     // are undone in one step.
@@ -93,14 +111,24 @@ public:
     Q_INVOKABLE void undo();
     Q_INVOKABLE void redo();
 
+    // Each project is a file of its own in Daylayer's data folder and saves itself. It gets its
+    // name from the first thing in it.
+    // {path, name, film, changed}, the last one changed first.
+    Q_INVOKABLE [[nodiscard]] static QVariantList projects();
     Q_INVOKABLE void startNew();
+    // Opens one of these, or a copy of one from elsewhere.
+    Q_INVOKABLE void openPath(const QString& path);
     Q_INVOKABLE void openProject();
-    Q_INVOKABLE void saveProject();
+    Q_INVOKABLE void saveProject();   // A copy, where the user wants.
+    Q_INVOKABLE void removeProject(); // To the trash.
+    [[nodiscard]] QString path() const { return m_path; }
 
     Q_INVOKABLE void seek(double at);
     Q_INVOKABLE void playOrPause();
     // As core::videoExport() and core::resized() take them.
-    Q_INVOKABLE void exportVideo(const QString& format, const QString& quality, int height);
+    // `next` is the tool that opens with the video then, as UseIn knows it.
+    Q_INVOKABLE void exportVideo(const QString& format, const QString& quality, int height,
+                                 const QString& next = {});
     // Holds the picture at the playhead for two seconds.
     Q_INVOKABLE void freeze();
     // Asks for a .cube file with colours for a clip or a picture.
@@ -115,6 +143,7 @@ signals:
     void moved();
     void playingChanged();
     void savedChanged();
+    void listeningChanged();
     void failed(const QString& text);
     void pictureTaken(const QImage& picture);
 
@@ -123,10 +152,13 @@ private:
     void apply(const core::VideoProject& project);
     void setSaved(bool saved);
     void keep();
-    void add(const QString& path, const QVariantMap& spot);
     void makeThumbnail(const QString& path, double at);
     [[nodiscard]] QVariantMap file(const QString& path) const;
-    [[nodiscard]] static QString keptPath();
+    void show(const core::VideoProject& project, const QString& path);
+    void addTexts(const QList<core::VideoText>& texts);
+    void writeDown(const std::shared_ptr<QTemporaryDir>& folder);
+    void setListening(QProcess* process);
+    [[nodiscard]] bool nameIt();
     [[nodiscard]] static bool read(const QString& path, core::VideoProject& project);
     [[nodiscard]] bool write(const QString& path) const;
     void bringProjectFiles();
@@ -134,6 +166,8 @@ private:
     MediaJobs& m_jobs;
     VideoPlayer m_player;
     core::VideoProject m_project;
+    QString m_path;
+    QPointer<QProcess> m_listening;
     QList<core::VideoProject> m_undo;
     QList<core::VideoProject> m_redo;
     QString m_lastChange;

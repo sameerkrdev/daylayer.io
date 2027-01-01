@@ -46,6 +46,9 @@ struct Transcription {
     QString words;    // The user's vocabulary, one word or name per line.
     // A quick look at up to 15 seconds, while the user still speaks; whisper-cli only.
     bool live = false;
+    // Short lines with their times, as subtitles.srt in `folder` for a sound named subtitles.wav.
+    // Not from tinyasr, which tells no times.
+    bool subtitles = false;
 };
 // Arguments for the program. whisper-cli and tinyasr answer on their standard output; whisper
 // writes a .txt file with the sound file's name into `folder`.

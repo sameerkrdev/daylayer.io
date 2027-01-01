@@ -21,7 +21,7 @@ Rectangle {
     width: parent ? parent.width : 0
     height: 32
     radius: Tokens.radiusControl
-    color: current ? Tokens.selected : (navMouse.containsMouse ? Tokens.elevated : "transparent")
+    color: current ? Tokens.selected : (navMouse.containsMouse ? Tokens.elevated : Tokens.clear)
     border.color: activeFocus ? Tokens.focus : "transparent"
     border.width: activeFocus ? Tokens.focusWidth : 0
     activeFocusOnTab: true
@@ -33,6 +33,10 @@ Rectangle {
     Keys.onReturnPressed: entered()
     Keys.onEnterPressed: entered()
     onEntered: selected()
+
+    Behavior on color {
+        Fade {}
+    }
 
     IconTile {
         x: 6

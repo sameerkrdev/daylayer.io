@@ -72,6 +72,15 @@ if(LINUX)
         ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.h)
     target_link_libraries(test_clipboard_history PRIVATE Qt6::Gui)
 
+    daylayer_add_test(test_recent_things)
+    target_sources(test_recent_things PRIVATE ${PROJECT_SOURCE_DIR}/app/recent_things.cpp
+        ${PROJECT_SOURCE_DIR}/app/recent_things.h ${PROJECT_SOURCE_DIR}/app/media/clip_previews.cpp
+        ${PROJECT_SOURCE_DIR}/app/media/clip_previews.h
+        ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.cpp
+        ${PROJECT_SOURCE_DIR}/app/launcher/clipboard_history.h
+        ${PROJECT_SOURCE_DIR}/app/program_job.cpp ${PROJECT_SOURCE_DIR}/app/program_job.h)
+    target_link_libraries(test_recent_things PRIVATE Qt6::Quick)
+
     daylayer_add_test(test_tray_icon)
     target_sources(test_tray_icon PRIVATE ${PROJECT_SOURCE_DIR}/app/tray_icon.cpp
         ${PROJECT_SOURCE_DIR}/app/tray_icon.h)

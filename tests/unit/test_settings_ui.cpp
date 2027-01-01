@@ -54,6 +54,8 @@ void TestSettingsUi::findsSettingsOfThePages() {
     QVERIFY(on(u"aiSkills", u"Skills"));
     QVERIFY(on(u"aiAutomations", u"Automations"));
     QVERIFY(on(u"dictation", u"Keys while it listens"));
+    QVERIFY(on(u"appearance", u"Interface size"));
+    QVERIFY(on(u"general", u"Currency"));
 }
 
 void TestSettingsUi::readsRowsAndLists() {

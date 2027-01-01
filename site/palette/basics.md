@@ -98,7 +98,7 @@ Search for **Quick links** to see all of them. **Ctrl+E** edits one, **Ctrl+.** 
 
 The round button at the bottom left opens the settings, the guide and more.
 
-For a smaller window, choose **Compact** under **Window mode** in **Settings**, **General**. Your favourites then show as icons in the bar.
+For a smaller window, choose **Compact** under **Window mode** in **Settings**, **Look and feel**. Your favourites then show as icons in the bar.
 
 **Return to the start** in **Launcher** decides whether the palette shows your last search when you open it again within some seconds.
 

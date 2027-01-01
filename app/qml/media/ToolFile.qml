@@ -77,6 +77,8 @@ Item {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            ScrollThumb {}
+
             Column {
                 id: tools
 
@@ -546,6 +548,8 @@ Item {
             contentHeight: form.implicitHeight + 2 * form.y
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             Column {
                 id: form

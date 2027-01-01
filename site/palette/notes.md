@@ -18,6 +18,8 @@ Notes is an extension. Turn it on in the settings, under **Notes**. There you ca
 
 The window has two sizes, and **F11** changes it. The full one has all pages at its side. The small one stays over your other windows if you have the [GNOME extension](../get-started/gnome-extension.md). Without it, press **Alt+Space** in the window and choose **Always on Top**.
 
+Pictures, videos and video projects that a page links to show as cards at the foot of the window. A click opens one in its tool. **Use in…** at the top right hands the page, or the words you selected, to the video editor as a title, to the translator, a sticky note or a reminder. If the text has a time in it, such as “Saturday at eight”, the reminder is filled in with it.
+
 ## Two examples
 
 **Plan a trip.** Press **Ctrl+N** and type `# Lisbon`, then Enter. Type `/`, choose **Page inside this one**, and call it Packing. Type `[]`, a space and what to take; Enter gives the next box. A click ticks it off. Packing is now inside Lisbon in the list, and the two move together.

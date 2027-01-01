@@ -14,7 +14,8 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-constexpr qsizetype kMaxPrompt = 600; // Characters; Whisper reads about 220 word pieces.
+constexpr QStringView kSubtitleLine = u"42"; // Letters, which fit on a screen.
+constexpr qsizetype kMaxPrompt = 600;        // Characters; Whisper reads about 220 word pieces.
 
 SpeechModel cppModel(const QString& id, const QString& name, qint64 size, const char* sha256) {
     // At one commit of the repository, so that the file cannot change.
@@ -170,7 +171,13 @@ QStringList speechArguments(SpeechProgram program, const Transcription& what) {
     }
     if (program == SpeechProgram::WhisperCpp) {
         result << u"--model"_s << what.model << u"--file"_s << what.sound << u"--language"_s
-               << what.language << u"--no-timestamps"_s << u"--no-prints"_s;
+               << what.language << u"--no-prints"_s;
+        if (what.subtitles) {
+            result << u"--output-srt"_s << u"--output-file"_s << what.folder + u"/subtitles"_s
+                   << u"--split-on-word"_s << u"--max-len"_s << kSubtitleLine.toString();
+        } else {
+            result << u"--no-timestamps"_s;
+        }
         if (what.live) {
             // Half of the 30 seconds it would look at (50 steps a second), and only one guess.
             result << u"--audio-ctx"_s << u"768"_s << u"--beam-size"_s << u"1"_s << u"--best-of"_s
@@ -183,8 +190,12 @@ QStringList speechArguments(SpeechProgram program, const Transcription& what) {
     }
     // Given a file as its model, it downloads none.
     result << what.sound << u"--model"_s << what.model << u"--output_dir"_s << what.folder
-           << u"--output_format"_s << u"txt"_s << u"--verbose"_s << u"False"_s << u"--fp16"_s
-           << u"False"_s;
+           << u"--output_format"_s << (what.subtitles ? u"srt"_s : u"txt"_s) << u"--verbose"_s
+           << u"False"_s << u"--fp16"_s << u"False"_s;
+    if (what.subtitles) {
+        result << u"--word_timestamps"_s << u"True"_s << u"--max_line_count"_s << u"1"_s
+               << u"--max_line_width"_s << kSubtitleLine.toString();
+    }
     if (what.language != u"auto") {
         result << u"--language"_s << what.language;
     }

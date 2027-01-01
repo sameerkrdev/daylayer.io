@@ -240,6 +240,8 @@ Window {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: content
 
@@ -274,7 +276,19 @@ Window {
                 }
             }
             Loader {
+                id: shown
+
                 width: parent.width
+                onLoaded: turn.restart()
+
+                Arrive {
+                    id: turn
+
+                    target: shown
+                    from: 1
+                    rise: 10
+                }
+
                 sourceComponent: ({
                         looks: looksPage,
                         colors: colorsPage,

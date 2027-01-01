@@ -109,6 +109,9 @@ Rectangle {
             }, entry))
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Models")
 

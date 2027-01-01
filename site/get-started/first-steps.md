@@ -19,6 +19,12 @@ Now try this:
 
 <figure><img src="../.gitbook/assets/palette-help.png" alt="The palette page 'What can I type?' with examples such as 10 km in miles"><figcaption><p>Enter on an example types it for you.</p></figcaption></figure>
 
+## Home
+
+Open **Daylayer** from your apps. **Home** has every app and tool, and under **Go on where you were** the notes, video projects, screenshots and downloads you used last. A tool that is off says so; a click opens the page where you turn it on.
+
+Type in the search at the top, or press **Ctrl+F** first. It looks through your notes, video projects, downloads, screenshots, copied texts, calendar and files at once, as far as those features are on. Screenshots are also found by the words in them, if you turned that on in **Text from pictures**. **Open** shows a thing in its tool, and **Use in…** hands it to another one.
+
 ## Tools as apps
 
 Notes, Video Editor, Image Editor, Video Downloader, File Tools, AI Chat and System Monitor are in your app list, each with its own icon. Open them there like any other app. If the feature is off, you get the page where you turn it on.
@@ -39,7 +45,7 @@ Videos need `yt-dlp` and `ffmpeg`; pictures, posts and stories also need `galler
 
 At first the palette has the basics only: apps, files, system settings, system commands and the calculator. Everything else is an extension that you turn on: screenshots, screen recording, Docker, the terminal, developer tools, clipboard history, windows, the web, AI answers, emoji, timers and snippets.
 
-Type the name of a feature in the palette, such as `screenshot`, and press **Enter** on **Screenshot is off** to turn it on. Or open the settings. **Home** lists every feature with a switch; search it, or show only the ones that are on or off. Each feature also has its own page under **Features** on the left, with everything about it in one place: the switch, what to type, its keys, what it needs, whether it goes online, and its settings. **Try it** next to an example types it into the palette for you.
+Type the name of a feature in the palette, such as `screenshot`, and press **Enter** on **Screenshot is off** to turn it on. Or open **Home** and press **Show all features**. Each feature has its own page, with everything about it in one place: the switch, what to type, its keys, what it needs, whether it goes online, and its settings. The pages are also at the left, in groups that open. **Try it** next to an example types it into the palette for you.
 
 **Guide** in the settings lists everything Daylayer can do, feature by feature.
 
@@ -56,8 +62,8 @@ Type the name of a feature in the palette, such as `screenshot`, and press **Ent
 
 ## Settings
 
-Type `settings` in the palette, or open Daylayer from your apps. The first time, a short tour lets you turn on the features used most; **Take the tour** on the **About** page shows it again.
+Type `settings` in the palette, or open Daylayer from your apps. The first time, a short tour lets you turn on the features used most; **Take the tour** on the **About** page, which opens from **General**, shows it again.
 
-<figure><img src="../.gitbook/assets/settings-home.png" alt="The Daylayer settings window: the general pages on the left, then one page per feature"><figcaption><p>General, and one page for each feature.</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/settings-home.png" alt="The Daylayer settings window: the general pages on the left, then one page per feature"><figcaption><p>The settings, with one page for each feature.</p></figcaption></figure>
 
-Turn on **Open at login** in **General**, so the shortcuts work as soon as you log in. **Launcher** has the palette's own settings, and **Tips**, which shows one tip at the foot of the empty palette each time it opens until you have seen them all.
+Turn on **Open at login** in **General**, so the shortcuts work as soon as you log in. **Launcher**, further down on that page, has the palette's own settings, and **Tips**, which shows one tip at the foot of the empty palette each time it opens until you have seen them all.

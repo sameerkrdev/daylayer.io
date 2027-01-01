@@ -101,6 +101,9 @@ Item {
         bottomMargin: Tokens.padMedium
         cacheBuffer: 4000 // Heights that are known make for even scrolling.
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         onContentHeightChanged: if (view.following)
             Qt.callLater(list.positionViewAtEnd)
         onHeightChanged: if (view.following)

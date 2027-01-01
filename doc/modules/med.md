@@ -1,6 +1,6 @@
 # MED — Image, video, audio and PDF toolkit
 
-**Status:** On 2027-01-01 the file tools and the video editor became windows of their own, and a file is shown with only the tools that fit it; tried in a private GNOME. Tools for videos, sounds, pictures and PDFs were built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)); see [progress](../09-progress.md) for what was tested. Started as palette file tools (convert and resize pictures, video to MP4, GIF or MP3, join PDFs); video and PDF not tested. **More references:** [UNFCK](https://unfck.site/). **References:** Jellykit, HandBrake, ShareX, ImageMagick-style tools. See [competitors](../03-competitors.md) for source links.
+**Status:** On 2027-01-01 the image editor and the video editor got the approved layout, with **Use in…** and projects with names; tried in a private GNOME, see [progress](../09-progress.md). The same day the file tools and the video editor became windows of their own, and a file is shown with only the tools that fit it; tried in a private GNOME. Tools for videos, sounds, pictures and PDFs were built on 2026-12-23 ([ADR 0043](../adr/0043-one-media-app.md)); see [progress](../09-progress.md) for what was tested. Started as palette file tools (convert and resize pictures, video to MP4, GIF or MP3, join PDFs); video and PDF not tested. **More references:** [UNFCK](https://unfck.site/). **References:** Jellykit, HandBrake, ShareX, ImageMagick-style tools. See [competitors](../03-competitors.md) for source links.
 
 Small focused tools with common drag/drop batch queue and export.
 

@@ -306,6 +306,9 @@ Item {
             height: parent.height - y - under.height - Tokens.padSmall
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             spacing: 2
             model: page.themes
 
@@ -493,6 +496,8 @@ Item {
             contentHeight: editor.implicitHeight + Tokens.padLarge
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             ThemeEditor {
                 id: editor

@@ -90,6 +90,9 @@ Column {
                 height: Math.min(340, contentHeight)
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
+
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 highlightMoveDuration: 0

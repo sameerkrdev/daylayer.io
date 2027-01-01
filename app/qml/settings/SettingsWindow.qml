@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Settings window, laid out as Raycast's: the search and the pages at the left, Daylayer's own
-// first and then one per feature, grouped as in ExtensionCatalog. The welcome tour covers it on
-// the first start.
+// Daylayer's own window: Home with every app and tool, then the settings. At the left are the pages
+// about Daylayer itself, then one per feature in groups that open, as in ExtensionCatalog, and the
+// search of the settings. The welcome tour covers it on the first start.
 // Preferences are read and written through the Preferences singleton; `backend` does what QML
 // cannot (desktop shortcuts, folder chooser, run at login, opening the palette).
 pragma ComponentBehavior: Bound
@@ -13,7 +13,7 @@ Window {
     id: root
 
     required property SettingsBackend backend
-    property string page: "general" // One of `pages`, or a feature's id.
+    property string page: "home" // One of `pages`, or a feature's id.
     property string message: ""
     property bool touring: false
     // The pages before this one, {page, y}, the last one last.
@@ -28,13 +28,28 @@ Window {
     // from that page and not listed.
     readonly property var pages: [
         {
+            page: "home",
+            icon: "grid",
+            tint: "#BF4A06",
+            label: qsTr("Home"),
+            words: qsTr("start apps tools recent search everything")
+        },
+        {
             page: "general",
             icon: "sliders",
             label: qsTr("General"),
-            words: qsTr("light dark accent size compact login startup theme temperature currency")
+            words: qsTr("login startup hotkey temperature currency")
+        },
+        {
+            page: "appearance",
+            icon: "accent",
+            tint: "#FF375F",
+            label: qsTr("Look and feel"),
+            words: qsTr("light dark accent size compact theme appearance colour")
         },
         {
             page: "launcher",
+            inside: "general",
             icon: "search",
             label: qsTr("Launcher"),
             words: qsTr("palette matching search results tips fallback")
@@ -42,37 +57,41 @@ Window {
         {
             page: "shortcuts",
             icon: "keyboard",
+            tint: "#5E5CE6",
             label: qsTr("Shortcuts"),
             words: qsTr("keys hotkeys short names alias suggested turn on off")
         },
         {
             page: "keyboard",
+            inside: "general",
             icon: "text",
             label: qsTr("Keyboard"),
             words: qsTr("escape vim emacs caps lock hyper")
         },
         {
             page: "advanced",
+            inside: "general",
             icon: "pen",
             label: qsTr("Advanced"),
             words: qsTr("proxy network backup export import restore passphrase schedule")
         },
         {
             page: "about",
+            inside: "general",
             icon: "info",
             label: qsTr("About"),
             words: qsTr("version licence changelog new report a problem bug help tour")
         },
         {
             page: "themes",
-            inside: "general",
+            inside: "appearance",
             icon: "accent",
             label: qsTr("Theme studio"),
             words: qsTr("colours colors light dark contrast import export")
         },
         {
             page: "gallery",
-            inside: "general",
+            inside: "appearance",
             icon: "accent",
             label: qsTr("Theme gallery"),
             words: qsTr("colours colors light dark ready themes")
@@ -166,11 +185,13 @@ Window {
     readonly property var installed: Preferences.extensionsEnabled ? backend.extensions?.installed ?? [] : []
     readonly property var extension: installed.find(one => "extension:" + one.id === page) ?? null
     readonly property string label: feature?.name ?? extension?.name ?? pages.find(one => one.page === page)?.label ?? ""
+    // The page of the sidebar that this one is or belongs to.
+    readonly property string section: pages.find(one => one.page === page)?.inside ?? page
     property bool managing: false // The dialog of the palette's cards, over their page.
 
-    title: qsTr("Daylayer Settings")
-    width: 1040
-    height: 700
+    title: qsTr("Daylayer")
+    width: 1280
+    height: 740
     minimumWidth: 760
     minimumHeight: 480
     color: Tokens.canvas
@@ -192,6 +213,7 @@ Window {
         clearMarks();
         glide.stop();
         flick.contentY = 0;
+        turn.restart();
     }
     Component.onCompleted: {
         shownPage = page; // No longer a binding.
@@ -287,6 +309,13 @@ Window {
         glideLater.restart();
     }
 
+    // Starts a command from Home. One that is about what is behind this window needs it gone.
+    function run(id: string, behind: bool): void {
+        const backend = root.backend; // Closing deletes the window.
+        if (behind)
+            close();
+        backend.run(id);
+    }
     function enter(id: string): void {
         page = id;
         intoPage.restart();
@@ -304,7 +333,7 @@ Window {
     Shortcut {
         sequence: "Ctrl+F"
         enabled: !root.touring
-        onActivated: finderField.edit()
+        onActivated: root.page === "home" ? (content.item as HomePage).edit() : finderField.edit()
     }
     Shortcut {
         sequences: [StandardKey.Back]
@@ -391,55 +420,49 @@ Window {
     Rectangle {
         id: nav
 
-        // A panel of its own, floating over the window as on macOS 26.
-        x: Tokens.padSmall
-        y: Tokens.padSmall
-        // Grows with the window; at its smallest the longest name still fits.
-        width: Math.max(256, Math.min(340, root.width / 6))
-        height: parent.height - 2 * Tokens.padSmall
-        radius: Tokens.radiusTransient
+        // Grows with the window.
+        width: Math.max(240, Math.min(300, root.width / 6)) * Tokens.scale
+        height: parent.height
         color: Tokens.side
-        border.color: Tokens.border
 
-        Column {
-            id: navTop
-
-            x: Tokens.padSmall
-            y: Tokens.padSmall
-            width: parent.width - 2 * Tokens.padSmall
-            spacing: Tokens.padSmall
-
-            // The search stays where it is; what it finds takes the place of the pages.
-            TextArea {
-                id: finderField
-
-                function clear(): void {
-                    text = "";
-                    finder.typed = "";
-                }
-
-                width: parent.width
-                singleLine: true
-                label: qsTr("Search settings…")
-                onEdited: text => {
-                    if (finder.entries.length === 0)
-                        finder.entries = root.searchEntries();
-                    finder.typed = text;
-                }
-                onAccepted: finder.take()
-                Keys.onUpPressed: finder.decrementCurrentIndex()
-                Keys.onDownPressed: finder.incrementCurrentIndex()
-            }
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Tokens.border
         }
+        // The search stays where it is; what it finds takes the place of the pages.
+        TextArea {
+            id: finderField
 
+            function clear(): void {
+                text = "";
+                finder.typed = "";
+            }
+
+            x: Tokens.padSmall + 2
+            width: parent.width - 2 * x
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Tokens.padMedium
+            singleLine: true
+            label: qsTr("Search settings…")
+            onEdited: text => {
+                if (finder.entries.length === 0)
+                    finder.entries = root.searchEntries();
+                finder.typed = text;
+            }
+            onAccepted: finder.take()
+            Keys.onUpPressed: finder.decrementCurrentIndex()
+            Keys.onDownPressed: finder.incrementCurrentIndex()
+        }
         SettingsSearch {
             id: finder
 
             visible: typed.trim() !== ""
             x: Tokens.padSmall
-            y: navTop.y + navTop.height + Tokens.padMedium
+            y: Tokens.padMedium
             width: parent.width - 2 * x
-            height: parent.height - y - Tokens.space
+            height: finderField.y - y - Tokens.padSmall
             onChosen: (entry, words) => {
                 root.page = entry.page;
                 if (entry.own)
@@ -454,23 +477,36 @@ Window {
         Flickable {
             visible: !finder.visible
             x: Tokens.padSmall
-            y: navTop.y + navTop.height + Tokens.padMedium
+            y: Tokens.padMedium
             width: parent.width - 2 * Tokens.padSmall
-            height: parent.height - y - Tokens.space
+            height: finderField.y - y - Tokens.padSmall
             contentHeight: navColumn.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             Column {
                 id: navColumn
 
                 width: parent.width
                 spacing: 2
+                // What is below a group makes room when that opens.
+                move: Transition {
+                    enabled: root.active
+
+                    Glide {
+                        property: "y"
+                    }
+                }
 
                 Repeater {
                     model: root.pages.filter(entry => !entry.inside)
 
                     PageItem {}
+                }
+                NavHeading {
+                    text: qsTr("Settings of each feature")
                 }
                 Repeater {
                     model: ExtensionCatalog.groups
@@ -479,15 +515,23 @@ Window {
                         id: group
 
                         required property var modelData
+                        // The feature whose page shows, or which opened it.
+                        readonly property bool inUse: modelData.ids.includes(root.section)
+                        property bool open: false
 
                         width: parent.width
                         spacing: 2
+                        onInUseChanged: if (inUse)
+                            open = true
+                        Component.onCompleted: open = inUse
 
-                        NavHeading {
+                        NavGroup {
                             text: group.modelData.name
+                            open: group.open
+                            onToggled: group.open = !group.open
                         }
                         Repeater {
-                            model: group.modelData.ids.map(id => ExtensionCatalog.find(id))
+                            model: group.open ? group.modelData.ids.map(id => ExtensionCatalog.find(id)) : []
 
                             NavItem {
                                 required property var modelData
@@ -497,7 +541,7 @@ Window {
                                 label: modelData.name
                                 pill: modelData.beta === true ? qsTr("New") : ""
                                 dimmed: !Preferences[modelData.setting]
-                                current: root.page === modelData.id || root.pages.find(one => one.page === root.page)?.inside === modelData.id
+                                current: root.section === modelData.id
                                 onSelected: root.page = modelData.id
                                 onEntered: root.enter(modelData.id)
                             }
@@ -539,12 +583,70 @@ Window {
         Accessible.role: Accessible.Heading
         Accessible.name: text
     }
+    // The name of a group of features, which shows and hides them.
+    component NavGroup: Rectangle {
+        id: navGroup
+
+        property string text
+        property bool open: false
+        signal toggled
+
+        width: parent?.width ?? 0
+        height: 34
+        radius: Tokens.radiusControl
+        color: groupMouse.containsMouse ? Tokens.elevated : "transparent"
+        border.color: activeFocus ? Tokens.focus : "transparent"
+        border.width: activeFocus ? Tokens.focusWidth : 0
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: text
+        Accessible.description: open ? qsTr("Open") : qsTr("Closed")
+        Accessible.onPressAction: toggled()
+        Keys.onSpacePressed: toggled()
+        Keys.onReturnPressed: toggled()
+        Keys.onEnterPressed: toggled()
+
+        Text {
+            x: Tokens.padSmall
+            width: arrow.x - x
+            anchors.verticalCenter: parent.verticalCenter
+            text: navGroup.text
+            elide: Text.ElideRight
+            color: Tokens.text
+            font.pointSize: Tokens.textBody
+        }
+        Icon {
+            id: arrow
+
+            anchors.right: parent.right
+            anchors.rightMargin: Tokens.padSmall
+            anchors.verticalCenter: parent.verticalCenter
+            width: 14
+            height: 14
+            name: "chevron"
+            color: Tokens.muted
+            rotation: navGroup.open ? 90 : 0
+
+            Behavior on rotation {
+                Glide {}
+            }
+        }
+        MouseArea {
+            id: groupMouse
+
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: navGroup.toggled()
+        }
+    }
     component PageItem: NavItem {
         required property var modelData
 
         icon: modelData.icon
+        tint: modelData.tint ?? "#8E8E93"
         label: modelData.label
-        current: root.page === modelData.page || root.pages.find(one => one.page === root.page)?.inside === modelData.page
+        current: root.section === modelData.page
         onSelected: root.page = modelData.page
         onEntered: root.enter(modelData.page)
     }
@@ -552,6 +654,9 @@ Window {
     SettingsHeader {
         id: header
 
+        // Home has nothing before it to go back to, unless another page was open.
+        visible: root.page !== "home" || root.visited.length > 0 || root.ahead.length > 0
+        height: visible ? implicitHeight : Tokens.padMedium
         x: nav.x + nav.width
         width: parent.width - x
         canGoBack: root.visited.length > 0
@@ -583,13 +688,27 @@ Window {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: pageColumn
+
+            Arrive {
+                id: turn
+
+                target: pageColumn
+                from: 1
+                rise: 10
+            }
 
             x: Math.max(Tokens.padLarge, (flick.width - width) / 2)
             y: Tokens.padSmall
             // The theme studio has three panes.
-            width: Math.min(flick.width - 2 * Tokens.padLarge, ["themes", "gallery"].includes(root.page) ? 1500 : 820)
+            width: Math.min(flick.width - 2 * Tokens.padLarge, ({
+                    home: 1200,
+                    themes: 1500,
+                    gallery: 1500
+                })[root.page] ?? 820)
             spacing: Tokens.padMedium
 
             Rectangle {
@@ -613,8 +732,13 @@ Window {
             }
 
             Loader {
+                id: content
+
                 width: parent.width
                 sourceComponent: root.feature ? featurePage : root.extension ? extensionPage : (({
+                            home: homePage,
+                            general: generalPage,
+                            appearance: appearancePage,
                             launcher: launcherPage,
                             keyboard: keyboardPage,
                             advanced: advancedPage,
@@ -698,6 +822,22 @@ Window {
         onDone: root.touring = false
     }
 
+    Component {
+        id: homePage
+
+        HomePage {
+            backend: root.backend
+            onOpened: page => root.page = page
+            onRan: (id, behind) => root.run(id, behind)
+        }
+    }
+    Component {
+        id: appearancePage
+
+        AppearancePage {
+            onOpened: page => root.page = page
+        }
+    }
     Component {
         id: generalPage
 

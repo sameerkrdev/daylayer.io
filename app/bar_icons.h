@@ -29,8 +29,10 @@ public:
 
     // The ids of the features that can have one.
     [[nodiscard]] static QStringList features();
-    // Shows those that are wanted now and hides the others.
+    // Shows those that are wanted now and hides the others. While the computer is kept awake
+    // there is one for that too.
     void update();
+    void updateAwake();
 
 private:
     using Entry = TrayIcon::Entry;

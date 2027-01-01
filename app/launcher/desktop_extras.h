@@ -4,9 +4,12 @@
 #include "palette_item.h"
 #include "tool_host.h"
 
+#include <QDBusVariant>
 #include <QObject>
 #include <QTimer>
 #include <QtQmlIntegration>
+
+#include <optional>
 
 namespace daylayer::app {
 
@@ -23,6 +26,8 @@ class DesktopExtras : public QObject {
     // The features that can have an icon of their own there.
     Q_PROPERTY(QStringList barIcons READ barIcons CONSTANT)
     Q_PROPERTY(bool hyper READ hyper WRITE setHyper NOTIFY hyperChanged)
+    // Whether the user wants animations, as set in GNOME.
+    Q_PROPERTY(bool animations READ animations NOTIFY animationsChanged)
 
 public:
     explicit DesktopExtras(QObject* parent = nullptr);
@@ -32,6 +37,7 @@ public:
     [[nodiscard]] static QStringList barIcons();
     [[nodiscard]] static bool hyper();
     void setHyper(bool on);
+    [[nodiscard]] bool animations();
     // Deletes the counts. A message for the user.
     Q_INVOKABLE static QString clearYear();
     // Call it after changing a setting; the settings are saved a moment later.
@@ -45,10 +51,15 @@ public:
 
 signals:
     void hyperChanged();
+    void animationsChanged();
     void settingsChanged();
 
-private:
+private slots:
+    void onPortalSetting(const QString& group, const QString& key, const QDBusVariant& value);
+
+private: // NOLINT(readability-redundant-access-specifiers)
     QTimer m_later;
+    std::optional<bool> m_animations; // Once it was asked for.
 };
 
 namespace extras {

@@ -1062,6 +1062,8 @@ QString Tiling::run(const QString& what) {
     if (what == u"automatic") {
         if (m_preferences != nullptr) {
             m_preferences->setProperty("windowsAutomatic", !on("windowsAutomatic"));
+            launch::tellState(on("windowsAutomatic") ? tr("Automatic tiling is on")
+                                                     : tr("Automatic tiling is off"));
         }
         return {};
     }

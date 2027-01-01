@@ -19,6 +19,46 @@ Rectangle {
     radius: Tokens.radiusControl + 2
     color: Tokens.fill
 
+    // The chip slides to the chosen one.
+    Rectangle {
+        id: chip
+
+        readonly property Item over: {
+            const at = segmented.options.findIndex(option => option.value === segmented.current);
+            return at < segments.count ? segments.itemAt(at) : null;
+        }
+        property bool settled: false // It starts where it belongs.
+
+        visible: over !== null
+        x: flow.x + (over?.x ?? 0)
+        y: flow.y + (over?.y ?? 0)
+        width: over?.width ?? 0
+        height: over?.height ?? 0
+        radius: segmented.radius - flow.x
+        color: Tokens.chip
+        border.color: Tokens.border
+
+        Timer {
+            interval: 50
+            running: chip.visible && chip.width > 0
+            onTriggered: chip.settled = true
+        }
+        Behavior on x {
+            enabled: chip.settled
+
+            Glide {}
+        }
+        Behavior on y {
+            enabled: chip.settled
+
+            Glide {}
+        }
+        Behavior on width {
+            enabled: chip.settled
+
+            Glide {}
+        }
+    }
     Flow {
         id: flow
 
@@ -27,6 +67,8 @@ Rectangle {
         width: segmented.wrapWidth > 0 ? segmented.wrapWidth - 2 * x : undefined
 
         Repeater {
+            id: segments
+
             model: segmented.options
 
             Rectangle {
@@ -38,9 +80,9 @@ Rectangle {
                 width: segmentText.implicitWidth + 2 * Tokens.padMedium
                 height: 28
                 radius: segmented.radius - flow.x
-                color: checked ? Tokens.chip : (segmentMouse.containsMouse ? Tokens.elevated : "transparent")
-                border.color: activeFocus ? Tokens.focus : Tokens.border
-                border.width: activeFocus ? Tokens.focusWidth : (checked ? 1 : 0)
+                color: !checked && segmentMouse.containsMouse ? Tokens.elevated : "transparent"
+                border.color: Tokens.focus
+                border.width: activeFocus ? Tokens.focusWidth : 0
                 activeFocusOnTab: true
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label

@@ -908,4 +908,16 @@ void Media::toEditor(const QString& path) {
     open(u"editor"_s, {}, {path}, {});
 }
 
+void Media::openProject(const QString& path) {
+    m_editor.openPath(path);
+    open(u"editor"_s, {}, {}, {});
+}
+
+void Media::toDownloader(const QString& link) {
+    open(u"download"_s, {}, {}, {});
+    if (!link.isEmpty()) {
+        lookUp(link);
+    }
+}
+
 } // namespace daylayer::app

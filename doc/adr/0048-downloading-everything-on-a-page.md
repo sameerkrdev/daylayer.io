@@ -1,6 +1,6 @@
 # 0048 — Downloading everything on a page, with the browser's sign-in
 
-- **Status:** Proposed (asked for by the maintainer, 2027-01-01)
+- **Status:** Accepted (by the maintainer, 2027-01-01)
 - **Date:** 2027-01-01
 - **Deciders:** the maintainer
 

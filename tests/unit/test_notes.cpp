@@ -171,8 +171,15 @@ private slots:
         const QString text = u"![](<a b.png>) ![](a%20b.png)\n![x](file://"_s + dir.path() +
                              u"/c.png)\n![](https://a.example/c.png) ![](file://host/c.png)\n"
                              "![](c.txt) ![](gone.png)\n```\n![](c.png)\n```"_s;
-        QCOMPARE(noteImages(text, dir.path()),
+        QCOMPARE(noteFiles(text, dir.path()),
                  QStringList({dir.filePath(u"a b.png"_s), dir.filePath(u"c.png"_s)}));
+        // A link to a video is a card, one to a program or a text is not.
+        write(dir.filePath(u"trip.mp4"_s), "x");
+        write(dir.filePath(u"run.desktop"_s), "x");
+        QCOMPARE(
+            noteFiles(u"[t](file://"_s + dir.path() + u"/trip.mp4) [r](run.desktop) [c](c.txt)"_s,
+                      dir.path()),
+            QStringList({dir.filePath(u"trip.mp4"_s)}));
     }
 
     // NOLINTNEXTLINE(readability-function-cognitive-complexity): only comparisons.

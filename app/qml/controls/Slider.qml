@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// A horizontal slider with its value shown at the end. Drag or click the track, turn the wheel,
-// or use the arrow keys. moved() reports a new value; the owner stores it in `value`.
+// A horizontal slider with its value shown at the end, or with its label and value above it when
+// `titled`. Drag or click the track, turn the wheel, or use the arrow keys. moved() reports a new
+// value; the owner stores it in `value`.
 import QtQuick
 import Daylayer
 
@@ -13,6 +14,7 @@ Item {
     property real stepSize: 1
     property string label // Accessible name.
     property string suffix
+    property bool titled: false
     signal moved(real value)
 
     function set(raw) {
@@ -23,7 +25,7 @@ Item {
     }
 
     implicitWidth: 220
-    implicitHeight: 28
+    implicitHeight: titled ? title.height + 24 : 28
     activeFocusOnTab: true
     Accessible.role: Accessible.Slider
     Accessible.name: label
@@ -31,13 +33,22 @@ Item {
     Keys.onLeftPressed: set(value - stepSize)
     Keys.onRightPressed: set(value + stepSize)
 
+    Text {
+        id: title
+
+        visible: slider.titled
+        width: valueText.x
+        text: slider.label
+        elide: Text.ElideRight
+        color: Tokens.text
+        font.pointSize: Tokens.textBody
+        Accessible.ignored: true
+    }
     Item {
         id: track
 
-        anchors.left: parent.left
-        anchors.right: valueText.left
-        anchors.rightMargin: Tokens.padSmall
-        anchors.verticalCenter: parent.verticalCenter
+        y: slider.titled ? title.height + 2 : (parent.height - height) / 2
+        width: slider.titled ? parent.width : valueText.x - Tokens.padSmall
         height: 20
 
         readonly property real ratio: slider.to > slider.from ? (slider.value - slider.from) / (slider.to - slider.from) : 0
@@ -62,11 +73,18 @@ Item {
             width: 16
             height: 16
             radius: 8
-            color: Tokens.surface
-            border.color: slider.activeFocus ? Tokens.focus : Tokens.muted
+            color: Tokens.onAccent
+            border.color: slider.activeFocus ? Tokens.focus : Tokens.dark ? "transparent" : Tokens.muted
             border.width: slider.activeFocus ? Tokens.focusWidth : 1
+            scale: mouse.pressed ? 1.15 : 1
+
+            Behavior on scale {
+                Glide {}
+            }
         }
         MouseArea {
+            id: mouse
+
             function setAt(x) {
                 slider.set(slider.from + Math.max(0, Math.min(1, x / width)) * (slider.to - slider.from));
             }
@@ -91,11 +109,11 @@ Item {
         id: valueText
 
         anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
+        y: slider.titled ? 0 : (parent.height - height) / 2
         width: 44
         horizontalAlignment: Text.AlignRight
         text: Math.round(slider.value) + slider.suffix
-        color: Tokens.text
-        font.pointSize: Tokens.textHint
+        color: slider.titled ? Tokens.muted : Tokens.text
+        font.pointSize: slider.titled ? Tokens.textBody : Tokens.textHint
     }
 }

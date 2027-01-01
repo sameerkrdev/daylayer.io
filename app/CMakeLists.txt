@@ -23,15 +23,20 @@ set_source_files_properties(qml/Preferences.qml qml/ThemeCatalog.qml
 set(shared_qml
     qml/Preferences.qml
     qml/ThemeCatalog.qml
+    qml/controls/AppBar.qml
     qml/controls/AppField.qml
+    qml/controls/Arrive.qml
     qml/controls/Card.qml
     qml/controls/CheckBox.qml
     qml/controls/ChoiceButton.qml
     qml/controls/Sheet.qml
     qml/controls/Divider.qml
     qml/controls/EmojiMenu.qml
+    qml/controls/Fade.qml
     qml/controls/FieldList.qml
     qml/controls/FooterAction.qml
+    qml/controls/Glide.qml
+    qml/controls/Halo.qml
     qml/controls/Icon.qml
     qml/controls/iconPaths.js
     qml/controls/pointer.js
@@ -48,15 +53,19 @@ set(shared_qml
     qml/controls/PickList.qml
     qml/controls/Pill.qml
     qml/controls/ResizeHandles.qml
+    qml/controls/ScrollThumb.qml
     qml/controls/SectionHeader.qml
     qml/controls/Segmented.qml
     qml/controls/SettingRow.qml
+    qml/controls/Shadow.qml
     qml/controls/Slider.qml
     qml/controls/Stepper.qml
     qml/controls/TagField.qml
     qml/controls/Strip.qml
     qml/controls/TextArea.qml
     qml/controls/TextButton.qml
+    qml/controls/ThingCard.qml
+    qml/controls/ToolTab.qml
     qml/controls/TimeField.qml
     qml/controls/ToolOption.qml
     qml/controls/Toggle.qml
@@ -114,6 +123,7 @@ if(LINUX)
         qml/markup/MarkupToolbar.qml
         qml/markup/MarkupTools.qml
         qml/markup/StyleBar.qml
+        qml/markup/ToolOptions.qml
         qml/dev/ConnectionForm.qml
         qml/dev/ContainersPage.qml
         qml/dev/DataPage.qml
@@ -126,6 +136,7 @@ if(LINUX)
         qml/monitor/MonitorProcesses.qml
         qml/monitor/MonitorWindow.qml
         qml/monitor/ProcessRow.qml
+        qml/notes/NoteCards.qml
         qml/notes/NoteEditor.qml
         qml/notes/NotesFind.qml
         qml/notes/NotesQuestion.qml
@@ -171,6 +182,10 @@ if(LINUX)
         qml/settings/GesturesSettings.qml
         qml/settings/GuidePage.qml
         qml/settings/AdvancedPage.qml
+        qml/settings/AppearancePage.qml
+        qml/settings/HomePage.qml
+        qml/settings/HomeSearch.qml
+        qml/settings/HomeTile.qml
         qml/settings/FallbackCard.qml
         qml/settings/FeatureInfo.qml
         qml/settings/KeyboardPage.qml
@@ -220,6 +235,7 @@ if(LINUX)
         qml/settings/LookSettings.qml
         qml/look/DarkTimes.qml
         qml/look/LookBar.qml
+        qml/look/LookBarItems.qml
         qml/look/LookBlur.qml
         qml/look/LookColors.qml
         qml/look/LookDesktop.qml
@@ -243,18 +259,23 @@ if(LINUX)
         qml/media/DownloadPage.qml
         qml/media/JobList.qml
         qml/media/DownloadItems.qml
+        qml/media/ExportPanel.qml
+        qml/media/FileTile.qml
         qml/media/JobRow.qml
         qml/media/MediaTools.qml
         qml/media/MediaWindow.qml
         qml/media/ToolCatalog.qml
         qml/media/ToolFile.qml
         qml/media/VideoCard.qml
+        qml/media/VideoShelf.qml
         qml/media/VideoEditor.qml
         qml/media/VideoTimeline.qml
         qml/studio/AdjustSettings.qml
         qml/studio/EditSettings.qml
         qml/studio/FrameSettings.qml
+        qml/studio/FixBar.qml
         qml/studio/FrameStyle.qml
+        qml/studio/MarkList.qml
         qml/studio/RetouchLayer.qml
         qml/studio/StudioWindow.qml
         qml/translate/TranslateWindow.qml
@@ -271,7 +292,7 @@ if(LINUX)
         ai/tools/tool_run.cpp ai/tools/tool_run.h ai/tools/tool_server.cpp ai/tools/tool_server.h
         launcher/ai_rows.cpp capture_controller.cpp capture_controller.h code_image.cpp code_image.h
         launcher/calculator_history.cpp launcher/calculator_history.h
-        launcher/calendar.cpp launcher/calendar.h launcher/schedule.cpp launcher/widgets.cpp
+        launcher/calendar.cpp launcher/calendar.h launcher/everywhere.cpp launcher/schedule.cpp launcher/widgets.cpp
         entry_form.cpp entry_form.h
         dev/containers.cpp dev/containers.h dev/data_client.cpp dev/data_client.h
         dev/databases.cpp dev/databases.h dev/dev_tools.cpp dev/dev_tools.h
@@ -320,7 +341,7 @@ if(LINUX)
         launcher/web.cpp launcher/web.h launcher/window_tools.cpp launcher/window_tools.h
         launcher/year_picture.cpp launcher/year_picture.h
         markup_painter.cpp
-        app_identity.h use_in.cpp use_in.h
+        app_identity.h recent_things.cpp recent_things.h use_in.cpp use_in.h
         web_pictures.cpp web_pictures.h diagnostics.cpp diagnostics.h saved_pictures.cpp saved_pictures.h
         backup.cpp backup.h encryption.cpp encryption.h theme_files.cpp theme_files.h
         markup_painter.h note_highlighter.cpp note_highlighter.h notes.cpp notes.h

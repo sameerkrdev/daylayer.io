@@ -66,8 +66,9 @@ class Notes : public QObject {
     // [{title, icon, unsaved, path}], and which one is open.
     Q_PROPERTY(QVariantList tabs READ tabs NOTIFY changed)
     Q_PROPERTY(int tab READ tab NOTIFY changed)
-    // The page's pictures that are on this computer and not shown in the text, as file URLs.
-    Q_PROPERTY(QList<QUrl> images READ images NOTIFY changed)
+    // The files on this computer that the page links to, and its pictures that are not shown in the
+    // text, as paths; RecentThings knows more about each.
+    Q_PROPERTY(QStringList files READ files NOTIFY changed)
     Q_PROPERTY(bool pinned READ pinned NOTIFY changed)
     Q_PROPERTY(bool canGoBack READ canGoBack NOTIFY changed)
     Q_PROPERTY(bool canGoForward READ canGoForward NOTIFY changed)
@@ -135,7 +136,7 @@ public:
     [[nodiscard]] bool unsaved() const { return m_unsaved && !outsidePath().isEmpty(); }
     [[nodiscard]] QVariantList tabs() const;
     [[nodiscard]] int tab() const { return static_cast<int>(m_tabs.at()); }
-    [[nodiscard]] QList<QUrl> images() const { return m_images; }
+    [[nodiscard]] QStringList files() const { return m_pageFiles; }
     [[nodiscard]] bool pinned() const;
     [[nodiscard]] bool canGoBack() const { return m_at > (file().isEmpty() ? -1 : 0); }
     [[nodiscard]] bool canGoForward() const { return m_at + 1 < m_visited.size(); }
@@ -225,9 +226,11 @@ public:
     // so that text is pasted as always. A picture without a file is saved in "pictures" beside the
     // notes (NOT-070).
     Q_INVOKABLE bool pastePicture();
-    // Links picture files of this computer; false when none of `urls` is one.
-    Q_INVOKABLE bool addPictures(const QList<QUrl>& urls);
-    Q_INVOKABLE void openFile(const QUrl& url);
+    // Links pictures, videos, sounds, PDFs and video projects of this computer; false when none of
+    // `urls` is one.
+    Q_INVOKABLE bool addFiles(const QList<QUrl>& urls);
+    // The first time a text speaks of, such as "Saturday at 8:00"; or empty.
+    Q_INVOKABLE [[nodiscard]] static QString timeIn(const QString& text);
     Q_INVOKABLE void showInFolder();
 
     // Goes to the folder in the settings, if it is another one now.
@@ -321,7 +324,7 @@ private:
     QList<core::Note> m_notes; // For m_notesOf.
     int m_notesOf = -1;        // The revision they were read for.
     QList<core::NoteStore::Deleted> m_deleted;
-    QList<QUrl> m_images;
+    QStringList m_pageFiles;
     QString m_message;
     QVariantMap m_question;
     Answer m_answer;

@@ -125,6 +125,21 @@ Window {
     Item {
         id: body
 
+        Arrive {
+            id: turn
+
+            target: body
+            from: 1
+            rise: 10
+        }
+        Connections {
+            target: root.backend
+
+            function onPageChanged() {
+                turn.restart();
+            }
+        }
+
         x: side.width + Tokens.padLarge
         width: root.width - x - Tokens.padLarge
         height: root.height
@@ -169,6 +184,8 @@ Window {
             contentHeight: shown.implicitHeight + Tokens.padLarge
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             MonitorPages {
                 id: shown

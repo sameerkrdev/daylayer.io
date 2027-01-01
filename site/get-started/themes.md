@@ -5,13 +5,13 @@ icon: palette
 
 # Themes
 
-Open **Settings**, **General**. Under **Appearance**, choose one theme for the light look and one for the dark look, and whether Daylayer follows the system. **Open theme studio** has more themes and makes your own. The first one in each row, **Daylayer**, is the usual look.
+Open **Settings**, **Look and feel**. Choose one theme for the light look and one for the dark look, and whether Daylayer follows the system. **Open theme studio** has more themes and makes your own. The first one in each row, **Daylayer**, is the usual look.
 
 In the palette, **Switch theme** lists the same themes. Enter uses one and leaves the list open, so you can try the next.
 
 The theme studio lists all themes that came with Daylayer beside your own. Nothing is downloaded.
 
-A theme can bring its own accent colour. It then takes the place of the one in **General**.
+A theme can bring its own accent colour. It then takes the place of the one in **Look and feel**.
 
 ## Make your own
 

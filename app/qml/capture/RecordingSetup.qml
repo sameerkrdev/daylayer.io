@@ -83,6 +83,9 @@ Column {
         height: Math.min(details.height, Math.max(0, setup.maxHeight - bar.height - setup.spacing))
         contentHeight: details.height
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         clip: true
 
         Column {

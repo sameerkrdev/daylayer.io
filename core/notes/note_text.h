@@ -148,11 +148,12 @@ struct NoteHeading {
 // The page with the first open task of this name ticked; unchanged when there is none.
 [[nodiscard]] QString withTaskDone(const QString& text, const QString& task);
 [[nodiscard]] QString plainNote(const QString& text);
-// The pictures of a note that are files on this computer, each once. `folder` is where relative
-// paths start, and `root` the notes folder, where they are looked for next. Pictures from the web
-// are left out: showing one would fetch it.
-[[nodiscard]] QStringList noteImages(const QString& text, const QString& folder,
-                                     const QString& root = {});
+// The pictures of a note, and the videos, sounds, PDFs and video projects it links to, that are
+// files on this computer, each once. `folder` is where relative paths start, and `root` the notes
+// folder, where they are looked for next. Pictures from the web are left out: showing one would
+// fetch it.
+[[nodiscard]] QStringList noteFiles(const QString& text, const QString& folder,
+                                    const QString& root = {});
 // The picture's target when the line has nothing else, so that it can show in its place; or empty.
 [[nodiscard]] QString notePicture(const QString& line);
 // The file of one such picture, or empty.

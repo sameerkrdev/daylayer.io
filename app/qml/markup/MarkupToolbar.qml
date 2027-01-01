@@ -114,77 +114,11 @@ Grid {
         height: toolbar.vertical ? Math.max(main.height, options.height) : 1
     }
 
-    Column {
+    ToolOptions {
         id: options
 
-        readonly property string tool: toolbar.canvas.tool
-
-        visible: toolbar.open && tool !== "" && tool !== "eraser"
-        spacing: toolbar.vertical ? Tokens.padSmall : Tokens.space
-
-        // Style of the next mark the current tool makes.
-        StyleBar {
-            vertical: toolbar.vertical
-            values: toolbar.canvas.toolStyles[options.tool] || null
-            colors: toolbar.canvas.colors
-            colorNames: toolbar.canvas.colorNames
-            canPick: toolbar.canvas.canPickColor
-            picking: toolbar.canvas.pickFor === "tool"
-            onEdited: (key, value) => {
-                toolbar.canvas.editToolStyle(key, value);
-                toolbar.canvas.restoreFocus();
-            }
-            onPickRequested: toolbar.canvas.pickFor = toolbar.canvas.pickFor === "tool" ? "" : "tool"
-
-            // Whether, and after how long, what the tool draws disappears.
-            ToolOption {
-                visible: toolbar.canvas.canFade && MarkupTools.canFade(options.tool) && options.tool !== "ink"
-                vertical: toolbar.vertical
-                label: qsTr("Disappear")
-                showLabel: false
-
-                IconButton {
-                    icon: "timer"
-                    text: toolbar.vertical ? "" : qsTr("Disappear")
-                    label: qsTr("Drawings made with this tool disappear")
-                    checked: MarkupTools.fades(options.tool)
-                    onActivated: MarkupTools.setFades(options.tool, !checked)
-                }
-            }
-            ToolOption {
-                visible: toolbar.canvas.canFade && MarkupTools.fades(options.tool)
-                vertical: toolbar.vertical
-                label: qsTr("Gone after")
-
-                Stepper {
-                    compact: toolbar.vertical
-                    label: qsTr("Gone after")
-                    value: Preferences.drawingFadeSeconds
-                    suffix: qsTr(" s")
-                    from: 1
-                    to: 60
-                    onMoved: v => Preferences.drawingFadeSeconds = v
-                }
-            }
-        }
-        Strip {
-            visible: options.tool === "emoji"
-            vertical: toolbar.vertical
-            across: 3
-
-            Repeater {
-                model: toolbar.canvas.emojis
-
-                IconButton {
-                    required property string modelData
-
-                    width: toolbar.vertical ? Tokens.toolWidthSmall : Tokens.toolWidth
-                    text: modelData
-                    label: modelData
-                    checked: toolbar.canvas.emoji === modelData
-                    onActivated: toolbar.canvas.emoji = modelData
-                }
-            }
-        }
+        canvas: toolbar.canvas
+        visible: toolbar.open && any
+        vertical: toolbar.vertical
     }
 }

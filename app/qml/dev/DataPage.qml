@@ -144,6 +144,9 @@ Item {
         clip: true
         model: page.backend.parts
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         activeFocusOnTab: true
         currentIndex: page.part
         highlightMoveDuration: 0
@@ -363,6 +366,8 @@ Item {
                     contentHeight: fields.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+
+                    ScrollThumb {}
 
                     Column {
                         id: fields

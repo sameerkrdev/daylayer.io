@@ -98,7 +98,8 @@ private: // NOLINT(readability-redundant-access-specifiers)
     [[nodiscard]] bool isInSight() const;
     [[nodiscard]] static bool isInBar();
     [[nodiscard]] static bool hasLimit();
-    [[nodiscard]] QString barWords() const;
+    // [{icon, text, words}] for the top bar.
+    [[nodiscard]] QJsonArray barReadings() const;
 
     QQmlEngine& m_engine;
     Companion& m_companion;

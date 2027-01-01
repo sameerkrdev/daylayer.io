@@ -122,6 +122,10 @@ private slots:
         const QStringList cpp = speechArguments(SpeechProgram::WhisperCpp, what);
         QCOMPARE(cpp.last(), u"Daylayer, QML"_s);
         QCOMPARE(cpp.at(cpp.indexOf(u"--language"_s) + 1), u"auto"_s);
+        QVERIFY(!cpp.contains(u"--output-srt"_s));
+        Transcription film = what;
+        film.subtitles = true;
+        QVERIFY(speechArguments(SpeechProgram::WhisperCpp, film).contains(u"--output-srt"_s));
         const QStringList python = speechArguments(SpeechProgram::Whisper, what);
         QCOMPARE(python.first(), what.sound);
         QVERIFY(!python.contains(u"--language"_s));

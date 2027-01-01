@@ -216,6 +216,9 @@ Item {
             clip: true
             model: page.backend.lines
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             onMovementEnded: atEnd = atYEnd
             onCountChanged: if (atEnd && page.backend.following)
                 Qt.callLater(positionViewAtEnd)

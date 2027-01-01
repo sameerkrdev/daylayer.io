@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The notes window (see notes.h): all pages at its side, tabs, the text and a line at the foot, the
-// same at any size. This file has the keys, the menus and what holds the parts together; the parts are in NotesSidebar, NotesTabs, NoteEditor,
-// NotesFind, NotesStatus and NotesQuestion.
+// The notes window (see notes.h): tabs, what can be done, all pages at its side, the text, cards of
+// the files it links to, and a line at the foot, the same at any size. This file has the keys, the
+// menus and what holds the parts together; the parts are in NotesSidebar, NotesTabs, NoteEditor,
+// NoteCards, NotesFind, NotesStatus and NotesQuestion.
 // Ctrl+K lists every action with its keys. The text keeps the keyboard, but in the list of pages.
 // GNOME finds the window by its title to keep it over the others, so the title is not translated.
 pragma ComponentBehavior: Bound
@@ -492,17 +493,7 @@ Window {
     }
     function openFileMenu(place: point): void {
         const ids = ["new", "newType", "open", "save", "saveAs", "close", "reopen"];
-        // The other tools take the chosen words, or the whole page.
-        const words = editor.text.selectedText || editor.text.text;
-        const uses = words.trim() === "" ? [] : UseIn.places("text", "note-text").map(use => ({
-                    id: "use:" + use.id,
-                    title: use.name,
-                    details: use.detail,
-                    icon: use.icon,
-                    section: qsTr("Use in…"),
-                    keys: ""
-                }));
-        openMenu(actions.filter(action => ids.includes(action.id)).concat(uses), qsTr("File"), id => id.startsWith("use:") ? UseIn.send(id.slice(4), words) : run(id), place);
+        openMenu(actions.filter(action => ids.includes(action.id)), qsTr("File"), id => run(id), place);
     }
     function openTurnInto(): void {
         openMenu(backend.types().filter(type => !type.id.startsWith("template-") && !type.id.startsWith("note-")), qsTr("Turn into"), type => backend.turnInto(type));
@@ -817,10 +808,10 @@ Window {
         Rectangle {
             visible: root.sidebarShown
             x: 1
-            y: 1
+            y: bar.y + bar.height
             width: sidebar.width
-            height: parent.height - 2
-            radius: root.maximised ? 0 : Tokens.radiusTransient - 1
+            height: parent.height - y - 1
+            bottomLeftRadius: root.maximised ? 0 : Tokens.radiusTransient - 1
             color: Tokens.side
         }
 
@@ -863,12 +854,6 @@ Window {
                     activeFocusOnTab: false
                     onActivated: root.backend.forward()
                 }
-                IconButton {
-                    text: qsTr("File")
-                    label: text
-                    activeFocusOnTab: false
-                    onActivated: root.openFileMenu(mapToItem(null, 0, height))
-                }
             }
             NotesTabs {
                 x: Math.max(headLeft.x + headLeft.width, root.sidebarShown ? sidebar.width : 0) + Tokens.space
@@ -891,27 +876,6 @@ Window {
                 anchors.verticalCenter: parent.verticalCenter
 
                 IconButton {
-                    icon: "star"
-                    enabled: root.backend.file !== ""
-                    checked: root.backend.pinned
-                    filledIcon: checked
-                    label: root.backend.pinned ? qsTr("Unpin (Ctrl+Shift+P)") : qsTr("Pin (Ctrl+Shift+P)")
-                    activeFocusOnTab: false
-                    onActivated: root.run("pin")
-                }
-                IconButton {
-                    icon: "plus"
-                    label: qsTr("New page (Ctrl+N)")
-                    activeFocusOnTab: false
-                    onActivated: root.run("new")
-                }
-                IconButton {
-                    icon: "layers"
-                    label: qsTr("New page of a type (Ctrl+Shift+N)")
-                    activeFocusOnTab: false
-                    onActivated: root.openTypes(mapToItem(null, 0, height), "")
-                }
-                IconButton {
                     icon: "minus"
                     label: qsTr("Minimise")
                     activeFocusOnTab: false
@@ -932,13 +896,64 @@ Window {
             }
         }
 
+        AppBar {
+            id: bar
+
+            anchors.top: head.bottom
+            x: 1
+            width: parent.width - 2
+            height: 48
+
+            TextButton {
+                anchors.verticalCenter: parent?.verticalCenter
+                icon: "plus"
+                text: qsTr("New page")
+                label: qsTr("New page (Ctrl+N)")
+                onClicked: root.run("new")
+            }
+            IconButton {
+                icon: "search"
+                label: qsTr("Search all pages (Ctrl+P)")
+                onActivated: root.browse()
+            }
+            IconButton {
+                text: qsTr("File")
+                label: text
+                onActivated: root.openFileMenu(mapToItem(null, 0, height))
+            }
+            trailing: [
+                IconButton {
+                    icon: "star"
+                    enabled: root.backend.file !== ""
+                    checked: root.backend.pinned
+                    filledIcon: checked
+                    label: root.backend.pinned ? qsTr("Unpin (Ctrl+Shift+P)") : qsTr("Pin (Ctrl+Shift+P)")
+                    onActivated: root.run("pin")
+                },
+                UseInButton {
+                    id: useIn
+
+                    // The chosen words, or the whole page.
+                    readonly property string words: editor.text.selectedText || editor.text.text
+                    readonly property string when: open ? root.backend.timeIn(words) : ""
+
+                    anchors.verticalCenter: parent?.verticalCenter
+                    path: words
+                    places: words.trim() === "" ? [] : UseIn.places("text", "note-text").map(place => place.id === "reminder" && when !== "" ? Object.assign({}, place, {
+                            detail: qsTr("%1 was found").arg(when)
+                        }) : place)
+                    onOpenChanged: if (!open)
+                        editor.focusText()
+                }
+            ]
+        }
         NotesSidebar {
             id: sidebar
 
             backend: root.backend
             visible: root.sidebarShown
             menuKey: root.menuKey
-            anchors.top: head.bottom
+            anchors.top: bar.bottom
             anchors.bottom: parent.bottom
             width: Math.max(180, Math.min(420, Preferences.notesSidebarWidth))
             onOpened: (file, newTab) => {
@@ -993,7 +1008,7 @@ Window {
         MouseArea {
             visible: root.sidebarShown
             x: sidebar.width - 3
-            y: head.height
+            y: bar.y + bar.height
             width: 6
             height: parent.height - y
             cursorShape: Qt.SplitHCursor
@@ -1006,8 +1021,8 @@ Window {
         Item {
             id: middle
 
-            anchors.top: head.bottom
-            anchors.bottom: pictures.visible ? pictures.top : status.top
+            anchors.top: bar.bottom
+            anchors.bottom: cards.visible ? cards.top : status.top
             x: root.sidebarShown ? sidebar.width : 0
             width: parent.width - x - 1
 
@@ -1070,7 +1085,7 @@ Window {
                         }
                     ]), qsTr("Language"), language => root.view.setCodeLanguage(position, language), place)
             }
-            // Pictures go into the page and other files open in tabs.
+            // Pictures, videos and the like go into the page, and texts open in tabs.
             DropArea {
                 anchors.fill: parent
                 onEntered: drag => drag.accepted = drag.hasUrls
@@ -1078,59 +1093,20 @@ Window {
                     const at = mapToItem(editor.text, drop.x, drop.y);
                     if (root.isPage)
                         editor.text.cursorPosition = editor.text.positionAt(at.x, at.y);
-                    if (root.isPage && !root.backend.locked && root.backend.addPictures(drop.urls) || root.backend.openDropped(drop.urls))
+                    if (root.isPage && !root.backend.locked && root.backend.addFiles(drop.urls) || root.backend.openDropped(drop.urls))
                         drop.accept(Qt.CopyAction);
                 }
             }
         }
 
-        // The page's pictures that are inside its lines, from this computer only.
-        ListView {
-            id: pictures
+        NoteCards {
+            id: cards
 
-            visible: count > 0
             anchors.bottom: status.top
             anchors.bottomMargin: Tokens.padSmall
             x: middle.x + Tokens.padLarge
             width: middle.width - 2 * Tokens.padLarge
-            height: 88
-            orientation: ListView.Horizontal
-            spacing: Tokens.padSmall
-            clip: true
-            model: root.backend.images
-            Accessible.role: Accessible.List
-            Accessible.name: qsTr("Pictures on the page")
-
-            delegate: Rectangle {
-                id: picture
-
-                required property url modelData
-
-                width: thumbnail.status === Image.Ready ? Math.max(44, Math.min(200, height * thumbnail.implicitWidth / thumbnail.implicitHeight)) : height
-                height: ListView.view.height
-                radius: Tokens.radiusControl
-                color: Tokens.elevated
-                border.color: Tokens.border
-                Accessible.role: Accessible.Button
-                Accessible.name: qsTr("Open the picture %1").arg(decodeURIComponent(modelData.toString().split("/").pop()))
-                Accessible.onPressAction: root.backend.openFile(modelData)
-
-                Image {
-                    id: thumbnail
-
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    source: picture.modelData
-                    sourceSize.height: 2 * picture.height
-                    fillMode: Image.PreserveAspectFit
-                    asynchronous: true
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.backend.openFile(picture.modelData)
-                }
-            }
+            files: root.backend.files
         }
 
         NotesStatus {

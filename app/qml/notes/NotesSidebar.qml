@@ -14,6 +14,8 @@ Item {
     required property NotesBackend backend
     property bool showsDeleted: false
     required property var menuKey // function(event): bool, for an open menu.
+    // The search shows only while it is used, and has the keyboard then.
+    property bool searching: false
     // What the list shows; see refresh().
     property var rows: []
     signal opened(string file, bool newTab)
@@ -24,6 +26,7 @@ Item {
 
     function start(): void {
         showsDeleted = false;
+        searching = true;
         search.clear();
         refresh();
         list.currentIndex = Math.max(0, rows.findIndex(page => page.file === backend.file));
@@ -131,8 +134,10 @@ Item {
         id: search
 
         x: Tokens.padSmall
+        y: visible ? Tokens.padSmall : 0
         width: parent.width - 2 * x
-        height: 36
+        height: visible ? 36 : 0
+        visible: root.searching
         leftPadding: 30
         verticalAlignment: TextInput.AlignVCenter
         color: Tokens.text
@@ -144,6 +149,8 @@ Item {
         Accessible.role: Accessible.EditableText
         Accessible.name: root.showsDeleted ? qsTr("Recently deleted") : qsTr("Search pages")
         Accessible.description: qsTr("Arrows choose, Enter opens, Delete moves the page to the trash, Escape goes back.")
+        onActiveFocusChanged: if (!activeFocus && text === "" && !root.showsDeleted)
+            root.searching = false
         onTextChanged: {
             root.showsDeleted = false;
             root.refresh();
@@ -196,13 +203,16 @@ Item {
         property int target: -1
 
         anchors.top: search.bottom
-        anchors.topMargin: Tokens.space
+        anchors.topMargin: Tokens.padSmall
         anchors.bottom: foot.top
         width: parent.width
         clip: true
         model: root.rows
         highlightMoveDuration: 0
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         Accessible.role: Accessible.List
         Accessible.name: root.showsDeleted ? qsTr("Recently deleted") : qsTr("Pages")
 
@@ -244,7 +254,7 @@ Item {
                 anchors.bottom: parent.bottom
                 x: Tokens.space
                 width: parent.width - 2 * x
-                height: row.under !== "" ? 48 : 32
+                height: row.under !== "" ? 48 : 36
                 radius: Tokens.radiusControl
                 color: row.current || row.open ? Tokens.selected : (mouse.containsMouse ? Tokens.elevated : "transparent")
                 border.color: Tokens.focus
@@ -316,8 +326,21 @@ Item {
                         onClicked: root.backend.toggleInside(row.modelData.stem)
                     }
                 }
-                Column {
+                Icon {
+                    id: sign
+
+                    readonly property string own: row.modelData.icon ?? ""
+
+                    visible: own === ""
                     x: Tokens.space + 16 + 14 * (row.modelData.depth ?? 0)
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 15
+                    height: 15
+                    name: (row.modelData.file ?? "") === "" && !root.showsDeleted ? "folder" : "note"
+                    color: Tokens.muted
+                }
+                Column {
+                    x: sign.x + (sign.visible ? sign.width + Tokens.padSmall : 0)
                     width: (tools.visible ? tools.x : parent.width - Tokens.padSmall) - x
                     anchors.verticalCenter: parent.verticalCenter
 
@@ -398,13 +421,6 @@ Item {
         spacing: 2
 
         IconButton {
-            anchors.verticalCenter: parent.verticalCenter
-            icon: "plus"
-            text: qsTr("New")
-            label: qsTr("New page (Ctrl+N)")
-            onActivated: root.createWanted("")
-        }
-        IconButton {
             id: typesButton
 
             anchors.verticalCenter: parent.verticalCenter
@@ -426,6 +442,7 @@ Item {
             checked: root.showsDeleted
             label: qsTr("Recently deleted")
             onActivated: {
+                root.searching = true;
                 search.clear();
                 root.showsDeleted = !root.showsDeleted;
                 list.currentIndex = 0;

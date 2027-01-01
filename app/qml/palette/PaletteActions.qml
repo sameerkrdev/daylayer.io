@@ -108,25 +108,10 @@ Panel {
 
     transformOrigin: Item.BottomRight
 
-    ParallelAnimation {
+    Arrive {
         id: appear
 
-        NumberAnimation {
-            target: root
-            property: "opacity"
-            from: 0
-            to: 1
-            duration: 100
-            easing.type: Easing.OutCubic
-        }
-        NumberAnimation {
-            target: root
-            property: "scale"
-            from: 0.98
-            to: 1
-            duration: 100
-            easing.type: Easing.OutCubic
-        }
+        target: root
     }
 
     Loader {
@@ -283,6 +268,9 @@ Panel {
             height: Math.min(contentHeight, root.mostHeight - (root.searchable ? 90 : 0))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             highlightFollowsCurrentItem: false
             currentIndex: root.current
             onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)

@@ -62,6 +62,9 @@ ListView {
     clip: true
     model: lines
     boundsBehavior: Flickable.StopAtBounds
+
+    ScrollThumb {}
+
     highlightFollowsCurrentItem: false
     Accessible.role: Accessible.List
     Accessible.name: paletteModel.pageTitle

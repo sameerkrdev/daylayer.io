@@ -105,6 +105,8 @@ Window {
     }
 
     component Page: Loader {
+        id: loaderPage
+
         required property string page
 
         property bool wanted: false
@@ -116,8 +118,20 @@ Window {
         height: root.height - 2 * Tokens.padLarge
         active: wanted
         visible: here
-        onHereChanged: wanted = wanted || here
+        onHereChanged: {
+            wanted = wanted || here;
+            if (here)
+                turn.restart();
+        }
         Component.onCompleted: wanted = here
+
+        Arrive {
+            id: turn
+
+            target: loaderPage
+            from: 1
+            rise: 10
+        }
     }
 
     Page {

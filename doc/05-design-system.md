@@ -30,9 +30,9 @@ Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, l
 
 | Surface | Layout and interactions |
 |---|---|
-| First run | The welcome tour over the settings window: six steps (welcome, the palette keys, Ctrl+K, features, shortcuts, privacy), Skip, Back and Next, then Open the palette. Reopened from Home. Preferences.tourSeen marks it seen (user decided 2026-12-22). |
-| Settings | Like macOS System Settings (user decided 2026-12-22): a sidebar with Home, General, Shortcuts and Guide, then one page per feature from ExtensionCatalog, dimmed while off. Home: the palette keys, Open the palette, Take the tour, Guide, then every feature as a card with its switch, a search and filters. A feature page holds everything about it: switch, pictures, how to use it with Try it buttons that type an example into the palette, good to know, its keys and its settings. Guide: the palette's keys, then every feature's examples. |
-| Feature tiles | Each feature has a tile colour (ExtensionCatalog `tint`): a white line icon on a rounded square, in the sidebar (22 px), on Home (26 px) and on its page (54 px). The window's own pages use grey. As macOS and Raycast settings (references looked at 2026-12-22). |
+| First run | The welcome tour over the settings window: six steps (welcome, the palette keys, Ctrl+K, features, shortcuts, privacy), Skip, Back and Next, then Open the palette. Reopened from About. Preferences.tourSeen marks it seen (user decided 2026-12-22). |
+| Home and settings | One window (user decided 2027-01-01, from a preview). At the left Home, General, Look and feel and Shortcuts, then the features in groups that open, dimmed while off, and the search of the settings at the foot. Home: one search over all tools, four things to go on with, ten apps as tiles in up to five columns, and twelve quick tools, or all features. General opens Launcher, Keyboard, Backup and network, and About. A feature page holds everything about it: switch, pictures, how to use it with Try it buttons that type an example into the palette, good to know, its keys and its settings. |
+| Feature tiles | Each feature has a tile colour (ExtensionCatalog `tint`): a white line icon on a rounded square, in the sidebar (22 px), on Home (42 and 24 px) and on its page (54 px). General is grey; Home, Look and feel and Shortcuts have a colour of their own. As macOS and Raycast settings (references looked at 2026-12-22). |
 | Palette window | 750 px wide, radius 26 (`paletteRadius`; pills and panels 18, the chosen row 10), a 64 px search bar with no line under it, 38 px rows with outlined shortcut caps. Icons and headings start at 16, the typed text and titles at 50. A preview takes 62% beside the list, with its facts as label and value rows. |
 | Palette foot | Two floating pills, as Raycast 2: on the left a short message, the tip or where you are; on the right what Enter does with a ↵ cap, then Actions, quieter, with Ctrl K caps. The actions panel opens over that pill. |
 | Confirming | What cannot be undone asks in a card over the dimmed palette: Enter confirms, Esc cancels. |
@@ -57,7 +57,9 @@ Pastel sticky notes: mint #D8EDE1, yellow #F6EDBF, blue #DCE8F8, rose #F3D8DB, l
 
 ## Motion and responsiveness
 
-120–180ms for palette/menus, 180–240ms panels, reduced-motion mode removes transforms; avoid animating heavy image/video buffers. Use native focus, IME, clipboard, drag/drop, file chooser, multi-monitor scale. 60fps interaction target; never block GUI thread on IO. Optimistic only for reversible actions; show progress/cancel and recovery on failure. Restore focus where platform allows. Do not use global overlays to mimic OS behavior when not supported.
+The maintainer asked on 2027-01-01 that all of Daylayer feels like a Mac. The pieces for it are shared, so that every window moves alike: `Tokens.quick` (130 ms, colours and what fades) and `Tokens.smooth` (260 ms, what moves), both 0 while GNOME's animations are off; `Fade` and `Glide` for a Behavior; `Arrive` for menus, dialogs, tooltips and pages; `Shadow` under what floats; `Halo` around a text box with the keyboard; `ScrollThumb` for lists and pages. Nothing waits for an animation: what arrives takes clicks and keys at once, and what closes goes at once.
+
+Reduced-motion mode removes transforms; avoid animating heavy image/video buffers. Use native focus, IME, clipboard, drag/drop, file chooser, multi-monitor scale. 60fps interaction target; never block GUI thread on IO. Optimistic only for reversible actions; show progress/cancel and recovery on failure. Restore focus where platform allows. Do not use global overlays to mimic OS behavior when not supported.
 
 ## Accessibility
 

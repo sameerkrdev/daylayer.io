@@ -233,6 +233,8 @@ Window {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            ScrollThumb {}
+
             TextEdit {
                 id: translation
 

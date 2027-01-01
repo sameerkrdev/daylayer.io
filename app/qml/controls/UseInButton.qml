@@ -14,15 +14,19 @@ TextButton {
     property string without // The tool this window is.
     property bool compact: false // Only the arrow, in a list.
     property bool open: false
-    readonly property var places: UseIn.places(kind, without)
+    property var places: UseIn.places(kind, without)
 
     // A window with something unsaved redefines it: saves that and gives its path.
     function pathToUse(): string {
         return path;
     }
+    // And one with places of its own redefines this.
+    function send(id: string): void {
+        UseIn.send(id, pathToUse());
+    }
     function take(index: int): void {
         open = false;
-        UseIn.send(places[index].id, pathToUse());
+        send(places[index].id);
     }
 
     visible: places.length > 0
@@ -40,6 +44,7 @@ TextButton {
         const below = at.y + button.height + Tokens.space;
         panel.x = Math.max(Tokens.padSmall, Math.min(at.x + button.width - panel.width, veil.width - panel.width - Tokens.padSmall));
         panel.y = below + panel.height > veil.height ? Math.max(0, at.y - Tokens.space - panel.height) : below;
+        arrive.restart();
         list.currentIndex = 0;
         list.forceActiveFocus();
     }
@@ -62,13 +67,21 @@ TextButton {
             radius: Tokens.radiusTransient
             color: Tokens.surface
             border.color: Tokens.border
+            transformOrigin: Item.TopRight
+
+            Shadow {}
+            Arrive {
+                id: arrive
+
+                target: panel
+            }
 
             Text {
                 id: hint
 
                 x: Tokens.padLarge
                 y: Tokens.padMedium
-                text: qsTr("It opens there at once")
+                text: qsTr("It opens there at once, nothing to save first")
                 color: Tokens.muted
                 font.pointSize: Tokens.textHint
             }
@@ -80,6 +93,7 @@ TextButton {
                 width: parent.width - 2 * x
                 height: contentHeight
                 interactive: false
+                keyNavigationEnabled: true // Off by itself without `interactive`.
                 model: button.places
                 highlightMoveDuration: 0
                 Accessible.role: Accessible.List

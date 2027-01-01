@@ -10,8 +10,10 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QLocale>
 #include <QStyleHints>
+#include <QTimer>
 
 #include <algorithm>
 #include <array>
@@ -94,6 +96,38 @@ void BarIcons::update() {
                 nullptr, [this, id] { return menuOf(id); });
             icon->setWanted(true);
         }
+    }
+    updateAwake();
+}
+
+void BarIcons::updateAwake() {
+    const QString id = u"awake"_s;
+    if (!m_launcher.isAwake()) {
+        m_icons.erase(id);
+        return;
+    }
+    std::unique_ptr<TrayIcon>& icon = m_icons[id];
+    if (!icon) {
+        icon = std::make_unique<TrayIcon>(
+            TrayIcon::About{.id = u"daylayer-awake"_s,
+                            .title = tr("Awake mode is on"),
+                            .icon = QIcon::hasThemeIcon(u"my-caffeine-on-symbolic"_s)
+                                        ? u"my-caffeine-on-symbolic"_s
+                                        : u"weather-clear-symbolic"_s},
+            nullptr, [this] {
+                return QList<Entry>{{.title = tr("Awake mode is on"), .run = {}},
+                                    {.title = m_launcher.awakeUntil(), .run = {}},
+                                    Entry{},
+                                    // Later: turning it off deletes the icon whose menu this is.
+                                    {.title = tr("Let the computer sleep again"),
+                                     .run =
+                                         [this](const QString&) {
+                                             QTimer::singleShot(0, &m_launcher,
+                                                                &Launcher::letSleep);
+                                         }},
+                                    entry(tr("Choose how long"), u"page.awake"_s)};
+            });
+        icon->setWanted(true);
     }
 }
 

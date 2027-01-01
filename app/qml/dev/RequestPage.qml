@@ -208,6 +208,9 @@ Item {
             height: Math.min(Math.max(30, contentHeight), left.height * 0.5)
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             model: page.backend.saved
 
             delegate: Entry {
@@ -249,6 +252,9 @@ Item {
             height: parent.height - y
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             model: page.backend.sent
 
             delegate: Entry {
@@ -403,6 +409,9 @@ Item {
                 clip: true
                 spacing: Tokens.space
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
+
                 model: headers
 
                 delegate: Row {
@@ -512,6 +521,9 @@ Item {
                 clip: true
                 spacing: Tokens.space
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
+
                 model: page.backend.values.length
 
                 function put(index: int, key: string, text: string): void {

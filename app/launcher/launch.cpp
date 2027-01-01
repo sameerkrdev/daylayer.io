@@ -8,6 +8,8 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDesktopServices>
 #include <QDir>
 #include <QGuiApplication>
@@ -149,6 +151,23 @@ void notify(const QString& title, const QString& text, bool urgent) {
     call << u"Daylayer"_s << 0U << QStringLiteral(DAYLAYER_APP_ID) << title << text.toHtmlEscaped()
          << QStringList() << hints << (urgent ? 0 : -1);
     QDBusConnection::sessionBus().asyncCall(call);
+}
+
+void tellState(const QString& title, const QString& text) {
+    static uint last = 0;
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        u"org.freedesktop.Notifications"_s, u"/org/freedesktop/Notifications"_s,
+        u"org.freedesktop.Notifications"_s, u"Notify"_s);
+    call << u"Daylayer"_s << last << QStringLiteral(DAYLAYER_APP_ID) << title
+         << text.toHtmlEscaped() << QStringList()
+         << QVariantMap{{u"desktop-entry"_s, QStringLiteral(DAYLAYER_APP_ID)},
+                        {u"transient"_s, true}}
+         << -1;
+    auto* answer = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), qApp);
+    QObject::connect(answer, &QDBusPendingCallWatcher::finished, answer, [answer] {
+        last = QDBusPendingReply<uint>(*answer).value(); // 0 after an error.
+        answer->deleteLater();
+    });
 }
 
 QString open(const QUrl& url) {

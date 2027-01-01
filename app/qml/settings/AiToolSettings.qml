@@ -255,6 +255,9 @@ Column {
                 spacing: Tokens.padSmall
                 model: page.showLog ? page.tools.calls : []
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
+
                 Accessible.role: Accessible.List
                 Accessible.name: qsTr("Log")
 

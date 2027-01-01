@@ -68,6 +68,7 @@ QtObject {
     readonly property color surfaceEnd: colors.surfaceEnd // The palette's lower end; a gradient.
     readonly property color elevated: colors.elevated // Under the mouse.
     readonly property color selected: colors.selected // The chosen row or tool.
+    readonly property color clear: Qt.alpha(elevated, 0) // Nothing; "transparent" fades through black.
     readonly property color fill: colors.fill // Tracks of switches and tabs.
     readonly property color chip: colors.chip // The chosen tab on its track.
     readonly property color text: colors.text
@@ -80,6 +81,11 @@ QtObject {
     readonly property color accentFill: colors.accentFill
     readonly property color onAccent: colors.onAccent // Text and knobs on accentFill.
     readonly property color bright: accentPair[1] // The accent over a darkened screen.
+
+    // Motion, in ms: colours and what comes, and what moves. 0 while the desktop's animations are
+    // off.
+    readonly property int quick: DesktopExtras.animations ? 130 : 0
+    readonly property int smooth: DesktopExtras.animations ? 260 : 0
 
     // The interface size the user chose, 1 to 1.3: text, the room around it and the palette.
     readonly property real scale: Math.max(1, Math.min(1.3, Preferences.interfaceSize))

@@ -41,7 +41,7 @@ To end it, press **End…** and answer the question. If it does not react, use *
 
 ## Numbers in the top bar
 
-Settings can put the processor, memory, temperature and network in GNOME's top bar. This needs the [GNOME extension](../get-started/gnome-extension.md). A click on them opens the monitor.
+Settings can put the processor, memory, temperature and network in GNOME's top bar, each behind its icon. This needs the [GNOME extension](../get-started/gnome-extension.md). A click on them opens the monitor.
 
 ## Be told when it is too much
 

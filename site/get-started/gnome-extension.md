@@ -19,6 +19,7 @@ GNOME shows open windows and copied text only to its own extensions. So Daylayer
 | The notes window stays over the others | Press **Alt+Space** in it and choose **Always on Top** |
 | Draw a place for a window on a grid | Not possible |
 | Your next meeting in the top bar, if you turn that on | Not possible |
+| The [order of the top bar's items](customise.md) | Not possible |
 | [Widgets on the desktop](../palette/widgets.md), and the [monitor's](../palette/monitor.md) numbers in the top bar | Not possible |
 | Your snippets go in when you type their keyword, if you turn that on | Not possible |
 | The answer of a sum, or a translation, is typed into your app | It is copied |

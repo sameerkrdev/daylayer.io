@@ -557,6 +557,7 @@ Window {
             closedAt = Date.now();
             return;
         }
+        arrive.restart();
         if (stays) {
             panel.visible = false;
             forget();
@@ -647,6 +648,12 @@ Window {
         anchors.margins: root.edge
         anchors.bottomMargin: root.edge + root.unused
 
+        Arrive {
+            id: arrive
+
+            target: body
+            from: 0.975
+        }
         Rectangle {
             anchors.fill: parent
             radius: Tokens.paletteRadius
@@ -893,6 +900,9 @@ Window {
                 keyNavigationWraps: true
                 highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
+
                 Accessible.role: Accessible.List
                 Accessible.name: qsTr("Results")
 

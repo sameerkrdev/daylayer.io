@@ -43,11 +43,13 @@ A look changes everything with one press. There are six: Morning, Midnight, Orch
 | Colours | Light, dark, by the clock or with the sun; accent colour; high contrast; Night Light |
 | Wallpaper | A picture for light and dark mode, how it fits, a slideshow of a folder, gradients and plain colours |
 | Dock | Side, size, shape, hiding, opacity, corners, blur, growing icons, what is in it |
-| Top bar | Opacity, blur, floating, height, hiding, and the clock |
+| Top bar | Opacity, blur, floating, height, hiding, the clock, and the order of everything in it |
 | Blur | Where, how strong, and off on battery |
 | Themes and icons | Icons, pointer, older apps, the shell and sounds |
 | Fonts | Which, how large and how they are drawn |
 | Windows and desktop | Title bar buttons, double click, focus, animation speed, desktop icons, sounds |
+
+To move something in the top bar, open **Top bar** and go to **Order of the items**. Drag an item to another place in **Left**, **Middle** or **Right**, or go to it with Tab and use the arrow keys. This works for GNOME's items, Daylayer's and those of other extensions. **Put back** returns everything to where it was.
 
 ## Good to know
 

@@ -324,64 +324,53 @@ Rectangle {
     Row {
         id: tools
 
-        x: Tokens.padSmall
-        y: 5
-        spacing: 2
+        x: Tokens.padMedium
+        y: Tokens.padSmall
+        spacing: Tokens.space
 
-        IconButton {
+        TextButton {
             icon: "scissors"
             text: qsTr("Cut")
             label: qsTr("Cut what is chosen at the playhead, or else the clip there (S)")
             enabled: root.editor.length > 0
-            onActivated: root.editor.split(root.kind, root.index)
+            onClicked: root.editor.split(root.kind, root.index)
         }
-        IconButton {
+        TextButton {
             icon: "duplicate"
-            text: root.width > 1000 ? qsTr("Duplicate") : ""
+            text: qsTr("Duplicate")
             label: qsTr("Duplicate (Ctrl+D)")
             enabled: root.kind !== ""
-            onActivated: root.editor.duplicate(root.kind, root.index)
+            onClicked: root.editor.duplicate(root.kind, root.index)
         }
-        IconButton {
+        TextButton {
             icon: "trash"
-            text: root.width > 1000 ? qsTr("Remove") : ""
+            text: qsTr("Remove")
             label: qsTr("Remove (Delete)")
             enabled: root.kind !== ""
-            onActivated: root.removed()
+            onClicked: root.removed()
         }
         IconButton {
             icon: "image"
-            text: root.width > 1000 ? qsTr("Freeze") : ""
             label: qsTr("Hold the picture at the playhead for two seconds (F)")
             enabled: root.editor.length > 0
             onActivated: root.editor.freeze()
         }
         IconButton {
             icon: "flag"
-            text: root.width > 1000 ? qsTr("Marker") : ""
             label: qsTr("Set or remove a marker at the playhead (M)")
             onActivated: root.mark()
         }
         IconButton {
             icon: "link"
-            text: root.width > 1000 ? qsTr("Snap") : ""
             label: qsTr("Catch at the ends of others and at the playhead")
             checked: root.snaps
             onActivated: root.snaps = !root.snaps
-        }
-        Text {
-            height: 32
-            leftPadding: Tokens.padSmall
-            verticalAlignment: Text.AlignVCenter
-            text: root.editor.saved ? qsTr("Saved on this computer") : qsTr("Saving...")
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
         }
     }
     Row {
         anchors.right: parent.right
         anchors.rightMargin: Tokens.padSmall
-        y: 5
+        y: Tokens.padSmall
         spacing: 2
 
         IconButton {
@@ -407,7 +396,7 @@ Rectangle {
     Flickable {
         id: rowsFlick
 
-        y: 42
+        y: 46
         width: parent.width
         height: parent.height - y
         contentHeight: ruler.height + root.rowsHeight + Tokens.padSmall
@@ -561,6 +550,7 @@ Rectangle {
                             required property int index
                             readonly property var data_: root.project[group.kind][index] ?? null
                             readonly property var about: root.kinds[group.kind]
+                            readonly property bool filmed: group.kind === "clips" || group.kind === "pictures"
                             readonly property bool current: root.kind === group.kind && root.index === index
                             readonly property real length: data_ === null ? 0 : root.lengthOf(group.kind, data_)
                             readonly property bool carried: root.moving && root.held.edge === 0 && root.held.kind === group.kind && root.held.index === index
@@ -584,7 +574,7 @@ Rectangle {
                             height: row.height - 4
                             radius: 6
                             opacity: carried ? 0.8 : 1
-                            color: Qt.tint(Tokens.surface, Qt.alpha(about.color, current ? 0.5 : 0.32))
+                            color: Qt.tint(Tokens.surface, Qt.alpha(about.color, 0.2))
                             activeFocusOnTab: true
                             onActiveFocusChanged: if (activeFocus && !current)
                                 root.chosen(group.kind, index)
@@ -604,7 +594,7 @@ Rectangle {
                                 perPixel: (item.data_?.speed ?? 1) / root.zoom
                                 skipped: item.skipped
                                 wave: group.kind === "music" ? 1 : 0.35
-                                waveColor: item.about.color
+                                waveColor: Qt.tint(Tokens.text, Qt.alpha(item.about.color, 0.65))
                             }
                             // The transition into the next clip.
                             Rectangle {
@@ -618,11 +608,11 @@ Rectangle {
                             Rectangle {
                                 visible: item.shown > 24 && name.text !== ""
                                 x: item.skipped + 8
-                                y: group.kind === "texts" ? (parent.height - height) / 2 : 3
+                                y: item.filmed ? parent.height - height - 4 : group.kind === "texts" ? (parent.height - height) / 2 : 3
                                 width: Math.min(name.implicitWidth + 8, item.shown - 16)
                                 height: name.implicitHeight + 2
                                 radius: 4
-                                color: group.kind === "texts" ? "transparent" : Qt.alpha(Tokens.surface, 0.8)
+                                color: item.filmed ? "#CC000000" : "transparent"
 
                                 Text {
                                     id: name
@@ -633,7 +623,7 @@ Rectangle {
                                     text: item.data_ === null ? "" : root.nameOf(group.kind, item.data_)
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
-                                    color: Tokens.text
+                                    color: item.filmed ? "#FFFFFF" : Tokens.text
                                     font.pointSize: 8
                                 }
                             }
@@ -641,8 +631,8 @@ Rectangle {
                                 anchors.fill: parent
                                 radius: 6
                                 color: "transparent"
-                                border.color: item.activeFocus || item.current ? Tokens.text : item.about.color
-                                border.width: item.activeFocus || item.current ? 2 : 1
+                                border.color: Tokens.focus
+                                border.width: item.activeFocus || item.current ? 2 : 0
                             }
                             Repeater {
                                 model: [0, -1, 1]

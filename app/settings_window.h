@@ -131,6 +131,8 @@ public:
     [[nodiscard]] static bool canEditShortcuts();
     Q_INVOKABLE void openShortcutSettings() const;
     // Opens the palette with `text` typed in, for the examples in the guide. Nothing runs.
+    // Runs a command as its hotkey would, for Home.
+    Q_INVOKABLE void run(const QString& id) { emit commandWanted(id); }
     Q_INVOKABLE void tryInPalette(const QString& text) { emit paletteWanted(text); }
 
     // Opens the desktop's folder chooser; folderChosen() follows if the user picks one.
@@ -182,6 +184,7 @@ signals:
     void companionChanged();
     void sitesChanged();
     void paletteWanted(const QString& text);
+    void commandWanted(const QString& id);
     void folderChosen(const QString& key, const QString& path);
     // A problem to show in the window, such as an autostart file that could not be written.
     void failed(const QString& message);

@@ -111,6 +111,8 @@ Rectangle {
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
 
+                ScrollThumb {}
+
                 TextEdit {
                     id: values
 

@@ -102,7 +102,11 @@ public:
     void setMeeting(const QString& words, const std::function<void(bool)>& done);
     // The monitor's numbers in the top bar (SYS-103); empty for none. `done` gets whether the
     // extension knows how, and whether the bar is in sight.
-    void setNumbers(const QString& words, const std::function<void(bool known, bool seen)>& done);
+    // Each number has an icon: [{icon, text}]. An older extension shows `words`.
+    void setNumbers(const QString& words, const QJsonArray& readings,
+                    const std::function<void(bool known, bool seen)>& done);
+    // What is in the top bar now, [{key, name, box}]; `known` is false for an older extension.
+    void barItems(const std::function<void(bool known, const QJsonArray& items)>& done);
     // The widgets on the desktop (ADR 0039): all of them with their settings, or an empty object
     // for none. `done` gets a problem that GNOME had, empty when it went well.
     void setWidgets(const QJsonObject& config, const std::function<void(const QString&)>& done);

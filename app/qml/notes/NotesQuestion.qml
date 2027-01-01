@@ -31,6 +31,7 @@ MouseArea {
 
     visible: choices.length > 0
     onVisibleChanged: if (visible) {
+        arrive.restart();
         input.text = question.input ?? "";
         if (hasInput)
             input.edit();
@@ -58,6 +59,13 @@ MouseArea {
         Accessible.role: Accessible.Dialog
         Accessible.name: root.question.title ?? ""
         Accessible.description: root.question.text ?? ""
+
+        Shadow {}
+        Arrive {
+            id: arrive
+
+            target: box
+        }
         Keys.onPressed: event => {
             event.accepted = root.handleKey(event);
         }

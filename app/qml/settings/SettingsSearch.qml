@@ -45,6 +45,9 @@ ListView {
     model: found
     highlightMoveDuration: 0
     boundsBehavior: Flickable.StopAtBounds
+
+    ScrollThumb {}
+
     onFoundChanged: currentIndex = 0
     Accessible.role: Accessible.List
     Accessible.name: qsTr("Settings that match")

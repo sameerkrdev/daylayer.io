@@ -32,6 +32,9 @@ struct Job {
 void run(const Job& job, QObject* context, const std::function<void(const QString&, bool)>& done);
 // A desktop notification. An urgent one stays until it is closed.
 void notify(const QString& title, const QString& text, bool urgent = false);
+// One that says that something is on or off now, for what cannot be seen by itself. It takes the
+// place of the one before and does not stay in the list.
+void tellState(const QString& title, const QString& text = {});
 
 [[nodiscard]] QString open(const QUrl& url);
 [[nodiscard]] QString showInFolder(const QString& path);

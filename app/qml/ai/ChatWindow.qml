@@ -425,6 +425,9 @@ Window {
             spacing: 2
             model: root.chats
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Chats")
 
@@ -903,6 +906,8 @@ Window {
                 contentHeight: composer.contentHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
 
                 TextEdit {
                     id: composer

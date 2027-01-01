@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The image editor: the markup toolbar on top, the framed picture in the middle with a
-// MarkupCanvas over it, and frame and export settings on the right (CAP-003, CAP-013 to CAP-018).
+// The image editor (CAP-003, CAP-013 to CAP-018): the tools at the left, the framed picture in the
+// middle with a MarkupCanvas over it and the tool's options below, and at the right the picture's
+// colours, frame and size, and what lies on it.
 // In code mode (CAP-027) the sidebar also edits the code, its title, language and theme, and C++
 // renders them as the picture.
 // C++ (StudioBackend) renders the frame preview and the finished image, so both come from the
@@ -18,7 +19,51 @@ Window {
 
     readonly property var frameLayout: backend.layout(FrameStyle.style, backend.pictureSize)
 
-    property string side: "frame" // What the sidebar shows: "frame", "adjust" or "edit".
+    property string side: "adjust" // What the sidebar shows: "adjust", "frame" or "size".
+    // The left column: the markup tools, with those that change the picture itself among them.
+    readonly property var tools: {
+        const list = markup.tools.filter(tool => tool.tool !== "eraser").map(tool => ({
+                    id: tool.tool,
+                    icon: tool.icon,
+                    text: tool.short,
+                    label: MarkupTools.labelWithKey(tool)
+                }));
+        list.splice(1, 0, {
+            id: "crop",
+            icon: "frame",
+            text: qsTr("Crop"),
+            label: qsTr("Crop")
+        });
+        return list.concat([
+            {
+                id: "remove",
+                icon: "eraser",
+                text: qsTr("Remove"),
+                label: qsTr("Remove a thing, a colour or a drawing")
+            },
+            {
+                id: "picture",
+                icon: "image",
+                text: qsTr("Picture"),
+                label: qsTr("Add a picture")
+            }
+        ]);
+    }
+    readonly property bool removing: ["cover", "clear"].includes(fixes.tool) || (fixes.tool === "" && markup.tool === "eraser")
+    readonly property string current: fixes.tool === "crop" ? "crop" : (removing ? "remove" : markup.tool)
+
+    function choose(id: string): void {
+        if (id === "picture") {
+            backend.chooseImage();
+        } else if (id === "crop" || id === "remove") {
+            markup.chooseTool("");
+            fixes.tool = current === id ? "" : (id === "crop" ? "crop" : "cover");
+        } else {
+            fixes.tool = "";
+            markup.chooseTool(id);
+        }
+        markup.restoreFocus();
+    }
 
     // What the markup has to come back to when a change of the picture is undone.
     function markupNow(): var {
@@ -60,8 +105,8 @@ Window {
     }
 
     title: qsTr("Image editor")
-    width: 1200
-    height: 780
+    width: 1280
+    height: 800
     minimumWidth: 900
     minimumHeight: 560
     color: Tokens.canvas
@@ -83,8 +128,7 @@ Window {
         function onOpened() {
             markup.reset();
             fixes.tool = "";
-            if (root.backend.codeMode)
-                root.side = "frame";
+            root.side = root.backend.codeMode ? "frame" : "adjust";
             root.message = "";
             if (root.backend.codeMode)
                 root.renderCode();
@@ -103,38 +147,119 @@ Window {
         target: root.backend
     }
 
-    // Tools.
-    Rectangle {
+    // Words such as "Saved" go after a while.
+    onMessageChanged: if (message !== "")
+        messageGone.restart()
+    Timer {
+        id: messageGone
+
+        interval: 8000
+        onTriggered: root.message = ""
+    }
+
+    AppBar {
         id: topBar
 
-        width: parent.width
-        height: tools.y + tools.implicitHeight + Tokens.padSmall
-        color: Tokens.surface
+        note: root.message || [root.backend.name, root.backend.pictureSize.width > 0 ? qsTr("%1 × %2").arg(root.backend.pictureSize.width).arg(root.backend.pictureSize.height) : ""].filter(part => part !== "").join(", ")
+        alert: root.message !== ""
+        trailing: [
+            UseInButton {
+                function pathToUse(): string {
+                    markup.commitText();
+                    return root.backend.save(FrameStyle.style, markup.marks, Preferences.studioFormat);
+                }
+                // Reading needs no file.
+                function send(id: string): void {
+                    if (id === "read-text")
+                        root.backend.readText();
+                    else
+                        UseIn.send(id, pathToUse());
+                }
 
-        MarkupToolbar {
-            id: tools
-
-            x: Tokens.padMedium
-            y: Tokens.padSmall
-            canvas: markup
-            canAddImage: true
-            onImageRequested: root.backend.chooseImage()
-
-            IconButton {
-                icon: "folder"
-                label: qsTr("Open another image")
-                onActivated: root.backend.openFile()
+                kind: "image"
+                without: "image-editor"
+            },
+            TextButton {
+                icon: "clipboard"
+                text: qsTr("Copy")
+                label: qsTr("Copy (Ctrl+C)")
+                onClicked: root.copy()
+            },
+            TextButton {
+                primary: true
+                text: qsTr("Save")
+                label: qsTr("Save to the screenshot folder (Ctrl+S)")
+                onClicked: root.save()
             }
-            IconButton {
-                visible: Preferences.readerEnabled && !root.backend.codeMode
-                icon: "text"
-                text: qsTr("Copy text")
-                label: qsTr("Copy the text and codes in the picture")
-                onActivated: root.backend.readText()
+        ]
+
+        TextButton {
+            icon: "folder"
+            text: qsTr("Open")
+            label: qsTr("Open another image")
+            onClicked: root.backend.openFile()
+        }
+        IconButton {
+            icon: "undo"
+            label: qsTr("Undo (Ctrl+Z)")
+            enabled: markup.history.length > 0 || markup.moreToUndo
+            onActivated: markup.undo()
+        }
+        IconButton {
+            icon: "redo"
+            label: qsTr("Redo (Ctrl+Shift+Z)")
+            enabled: markup.future.length > 0 || (markup.moreToRedo && markup.history.length === 0)
+            onActivated: markup.redo()
+        }
+    }
+
+    // Tools.
+    Rectangle {
+        id: rail
+
+        y: topBar.height
+        width: 76
+        height: parent.height - y
+        color: Tokens.side
+
+        Flickable {
+            anchors.fill: parent
+            contentHeight: toolColumn.implicitHeight + 2 * Tokens.padSmall
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
+
+            Column {
+                id: toolColumn
+
+                x: Tokens.padSmall
+                y: Tokens.padSmall
+                width: parent.width - 2 * x
+                spacing: 1
+                Accessible.role: Accessible.PageTabList
+                Accessible.name: qsTr("Tools")
+
+                Repeater {
+                    model: root.tools
+
+                    ToolTab {
+                        required property var modelData
+
+                        icon: modelData.icon
+                        text: modelData.text
+                        label: modelData.label
+                        current: root.current === modelData.id && markup.pickFor === ""
+                        onChosen: root.choose(modelData.id)
+                    }
+                }
             }
         }
-        Divider {
-            anchors.bottom: parent.bottom
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Tokens.border
         }
     }
 
@@ -145,9 +270,10 @@ Window {
         readonly property real fit: frameLayout.width > 0 ? Math.max(0.01, Math.min(1, (width - 2 * Tokens.padLarge) / frameLayout.width, (height - 2 * Tokens.padLarge) / frameLayout.height)) : 1
         readonly property var frameLayout: root.frameLayout
 
+        x: rail.width
         y: topBar.height
-        width: parent.width - side.width
-        height: parent.height - topBar.height
+        width: parent.width - x - side.width
+        height: options.y - y
 
         // A checkerboard shows where the frame is see-through.
         Canvas {
@@ -187,10 +313,14 @@ Window {
             transformOrigin: Item.TopLeft
             uiScale: 1 / stage.fit
             handlesPointer: true
+            styleOutside: true
             tool: Preferences.screenshotTool
             pixelatedSource: root.backend.pictureSize.width > 0 ? "image://studio/pixel/" + root.backend.serial : ""
             canPickColor: true
             onColorWanted: (x, y) => markup.applyPickedColor(root.backend.colorAt(x, y))
+            // Its keys choose a tool too, which ends cropping and removing.
+            onToolChanged: if (tool !== "")
+                fixes.tool = ""
             moreToUndo: root.backend.canUndo
             moreToRedo: root.backend.canRedo
             onUndoMore: root.backend.undoEdit(root.markupNow())
@@ -225,13 +355,57 @@ Window {
         }
     }
 
-    // Frame and export settings.
+    // The options of the tool.
+    Rectangle {
+        id: options
+
+        x: rail.width
+        y: parent.height - height
+        width: stage.width
+        height: 48
+        color: Tokens.surface
+
+        Divider {}
+        Flickable {
+            anchors.fill: parent
+            contentWidth: Math.max(width, optionRow.width + 2 * Tokens.padMedium)
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Row {
+                id: optionRow
+
+                x: Math.max(Tokens.padMedium, (parent.width - width) / 2)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Tokens.padMedium
+
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.current === "" && markup.selectedMark ? MarkupTools.all.find(tool => tool.tool === markup.selectedMark.kind)?.short ?? qsTr("Picture") : (root.current === "" ? qsTr("Click something on the picture to change it") : root.tools.find(tool => tool.id === root.current)?.text ?? "")
+                    color: Tokens.text
+                    font.pointSize: Tokens.textBody
+                }
+                FixBar {
+                    visible: root.current === "crop" || root.current === "remove"
+                    retouch: fixes
+                    canvas: markup
+                }
+                ToolOptions {
+                    visible: any && root.current !== "crop" && root.current !== "remove"
+                    canvas: markup
+                    allColors: true
+                }
+            }
+        }
+    }
+
+    // The picture's own settings.
     Rectangle {
         id: side
 
         x: parent.width - width
         y: topBar.height
-        width: 320
+        width: 288
         height: parent.height - topBar.height
         color: Tokens.surface
 
@@ -240,15 +414,30 @@ Window {
             height: parent.height
             color: Tokens.border
         }
+        MarkList {
+            id: layers
+
+            canvas: markup
+            x: Tokens.padLarge
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: Tokens.padMedium
+            width: parent.width - 2 * x
+        }
+        Divider {
+            y: layers.y - Tokens.padSmall
+        }
 
         Flickable {
             id: sideFlick
 
             anchors.fill: parent
             anchors.leftMargin: 1
+            anchors.bottomMargin: parent.height - layers.y + Tokens.padSmall
             contentHeight: settings.implicitHeight + 2 * Tokens.padLarge
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             Column {
                 id: settings
@@ -336,16 +525,12 @@ Window {
 
                 Segmented {
                     visible: !root.backend.codeMode
-                    options: [["frame", qsTr("Frame")], ["adjust", qsTr("Adjust")], ["edit", qsTr("Crop and fix")]].map(entry => ({
+                    options: [["adjust", qsTr("Adjust")], ["frame", qsTr("Frame")], ["size", qsTr("Size")]].map(entry => ({
                                 value: entry[0],
                                 label: entry[1]
                             }))
                     current: root.side
-                    onChosen: value => {
-                        root.side = value;
-                        if (value !== "edit")
-                            fixes.tool = "";
-                    }
+                    onChosen: value => root.side = value
                 }
                 AdjustSettings {
                     visible: root.side === "adjust"
@@ -353,67 +538,17 @@ Window {
                     values: root.backend.adjustments
                     onChanged: values => root.adjust(values)
                 }
-                EditSettings {
-                    visible: root.side === "edit"
-                    width: parent.width
-                    retouch: fixes
-                    pictureSize: root.backend.pictureSize
-                    onEdited: (change, options) => root.edit(change, options)
-                    onStarted: markup.restoreFocus()
-                }
                 FrameSettings {
                     visible: root.side === "frame"
                     width: parent.width
                     onPictureWanted: root.backend.chooseBackground()
                 }
-
-                SectionHeader {
-                    text: qsTr("Export")
-                }
-                Segmented {
-                    options: root.backend.formats.map(f => ({
-                                value: f,
-                                label: f === "jpg" ? "JPEG" : f.toUpperCase()
-                            }))
-                    current: Preferences.studioFormat
-                    onChosen: value => Preferences.studioFormat = value
-                }
-                Row {
-                    spacing: Tokens.padSmall
-
-                    IconButton {
-                        primary: true
-                        icon: "clipboard"
-                        iconColor: Tokens.surface
-                        text: qsTr("Copy")
-                        label: qsTr("Copy (Ctrl+C)")
-                        onActivated: root.copy()
-                    }
-                    TextButton {
-                        icon: "folder"
-                        text: qsTr("Save")
-                        label: qsTr("Save to the screenshot folder (Ctrl+S)")
-                        onClicked: root.save()
-                    }
-                }
-                UseInButton {
-                    function pathToUse(): string {
-                        markup.commitText();
-                        return root.backend.save(FrameStyle.style, markup.marks, Preferences.studioFormat);
-                    }
-
-                    kind: "image"
-                    without: "image-editor"
-                }
-                Text {
-                    visible: root.message !== ""
+                EditSettings {
+                    visible: root.side === "size"
                     width: parent.width
-                    text: root.message
-                    color: Tokens.muted
-                    wrapMode: Text.Wrap
-                    font.pointSize: Tokens.textHint
-                    Accessible.role: Accessible.StaticText
-                    Accessible.name: text
+                    pictureSize: root.backend.pictureSize
+                    formats: root.backend.formats
+                    onEdited: (change, options) => root.edit(change, options)
                 }
             }
         }

@@ -17,6 +17,10 @@ Rectangle {
     Accessible.onPressAction: if (clickable)
         clicked()
 
+    Behavior on color {
+        Fade {}
+    }
+
     MouseArea {
         id: cardMouse
 

@@ -159,11 +159,32 @@ Column {
             }
         }
     }
-    Text {
+    SectionHeader {
+        text: qsTr("Order of the items")
+    }
+    Card {
         width: parent.width
-        text: qsTr("Other icons in the bar keep their order: they belong to other extensions, which place them themselves.")
-        color: Tokens.muted
-        wrapMode: Text.WordWrap
-        font.pointSize: Tokens.textHint
+
+        Column {
+            width: parent.width
+            spacing: Tokens.padMedium
+
+            SettingRow {
+                title: qsTr("Everything in the bar")
+                description: page.backend.barItems.length === 0 ? qsTr("The list comes once GNOME runs the newest Daylayer extension: log out and in once.") : qsTr("GNOME's items, Daylayer's and those of other extensions. Drag one to another place, or go to it with Tab and move it with the arrow keys.")
+
+                TextButton {
+                    visible: (page.backend.values["daylayer.bar/order"] ?? "") !== ""
+                    text: qsTr("Put back")
+                    label: qsTr("Put the items of the top bar back where they were")
+                    onClicked: page.backend.arrangeBar({})
+                }
+            }
+            LookBarItems {
+                visible: page.backend.barItems.length > 0
+                width: parent.width
+                backend: page.backend
+            }
+        }
     }
 }

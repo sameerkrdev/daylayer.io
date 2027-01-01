@@ -838,13 +838,13 @@ void Notes::describe() {
     const QString folder = tab.isNew() ? m_store.folder() : QFileInfo(where).path();
     const bool markdown = m_kind == core::NoteKind::Page || m_kind == core::NoteKind::Tasks ||
                           m_kind == core::NoteKind::Markdown;
-    m_images.clear();
-    const QStringList images =
-        markdown ? core::noteImages(lines.join(u'\n'), folder,
-                                    tab.path.isEmpty() ? m_store.folder() : folder)
-                 : QStringList();
-    for (const QString& image : images) {
-        m_images.append(QUrl::fromLocalFile(image));
+    m_pageFiles.clear();
+    const QStringList found = markdown
+                                  ? core::noteFiles(lines.join(u'\n'), folder,
+                                                    tab.path.isEmpty() ? m_store.folder() : folder)
+                                  : QStringList();
+    for (const QString& path : found) {
+        m_pageFiles.append(path);
     }
     emit changed();
 }

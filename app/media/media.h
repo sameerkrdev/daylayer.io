@@ -125,6 +125,9 @@ public:
     Q_INVOKABLE void addCover(const QString& path);
     Q_INVOKABLE void toTools(const QString& path);
     Q_INVOKABLE void toEditor(const QString& path);
+    void openProject(const QString& path); // One of VideoEditor::projects().
+    // Opens the downloader, which looks at once for what is at `link`, if there is one.
+    Q_INVOKABLE void toDownloader(const QString& link);
     // "video", "image", "sound", "pdf", or empty for another file or a folder.
     Q_INVOKABLE static QString kindOf(const QString& path);
 

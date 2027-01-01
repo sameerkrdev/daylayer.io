@@ -16,12 +16,8 @@ Rectangle {
     signal removed
     signal moved(int to)
 
-    readonly property var headings: ({
-            clips: chosen?.image ? qsTr("Picture") : qsTr("Clip"),
-            texts: qsTr("Text"),
-            pictures: chosen?.image ? qsTr("Picture over the video") : qsTr("Video over the video"),
-            music: qsTr("Sound")
-        })
+    // The file's name, or what it is.
+    readonly property string heading: kind === "" ? qsTr("Whole video") : kind === "texts" ? qsTr("Text") : (chosen?.file ?? "").split("/").pop()
 
     property string tab: "basic"
 
@@ -43,16 +39,12 @@ Rectangle {
 
         width: parent?.width ?? 0
 
-        Text {
-            text: amount.label
-            color: Tokens.muted
-            font.pointSize: Tokens.textHint
-        }
         Slider {
             id: slider
 
             width: parent.width
-            suffix: " %"
+            titled: true
+            suffix: ""
             onMoved: value => amount.changed(value)
         }
     }
@@ -138,16 +130,20 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
+        ScrollThumb {}
+
         Column {
             id: content
 
-            x: Tokens.padMedium
+            x: Tokens.padLarge
             y: Tokens.padMedium
             width: parent.width - 2 * x
             spacing: Tokens.padMedium
 
             SectionHeader {
-                text: root.headings[root.kind] ?? qsTr("Whole video")
+                width: parent.width
+                elide: Text.ElideMiddle
+                text: root.heading
             }
 
             Column {
@@ -246,6 +242,14 @@ Rectangle {
                         label: qsTr("Opacity")
                     }
                     Field {
+                        visible: root.chosen?.sound ?? false
+                        key: "volume"
+                        none: 1
+                        label: qsTr("Loudness")
+                        to: 200
+                        stepSize: 5
+                    }
+                    Field {
                         visible: !root.chosen?.image
                         key: "speed"
                         none: 1
@@ -255,12 +259,16 @@ Rectangle {
                         stepSize: 5
                     }
                     Field {
-                        visible: root.chosen?.sound ?? false
-                        key: "volume"
+                        key: "brightness"
+                        label: qsTr("Brightness")
+                        from: -50
+                        to: 50
+                    }
+                    Field {
+                        key: "saturation"
                         none: 1
-                        label: qsTr("Loudness")
+                        label: qsTr("Colour")
                         to: 200
-                        stepSize: 5
                     }
                     Mark {
                         visible: root.chosen?.sound ?? false

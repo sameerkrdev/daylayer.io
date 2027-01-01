@@ -59,6 +59,7 @@ TextButton {
     onOpenChanged: {
         if (open) {
             place();
+            arrive.restart();
             search.text = "";
             list.currentIndex = Math.max(0, options.findIndex(option => option.value === current));
             list.positionViewAtIndex(list.currentIndex, ListView.Center);
@@ -97,6 +98,14 @@ TextButton {
             Keys.onReturnPressed: picker.take()
             Keys.onEnterPressed: picker.take()
             Keys.onSpacePressed: picker.take()
+            transformOrigin: Item.TopRight
+
+            Shadow {}
+            Arrive {
+                id: arrive
+
+                target: panel
+            }
 
             // As wide as the longest, or what fits a list of ready texts.
             TextMetrics {
@@ -133,6 +142,8 @@ TextButton {
                 model: picker.found
                 highlightMoveDuration: 0
                 boundsBehavior: Flickable.StopAtBounds
+
+                ScrollThumb {}
 
                 Text {
                     visible: list.count === 0

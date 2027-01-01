@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The video editor: what can be added on the left, the preview in the middle, the settings of what
-// is chosen on the right, and the timeline below. Space plays, S cuts, F holds the picture, M sets
-// a marker, Delete removes, the arrows step by one picture.
+// The video editor: the project at the top, what can be added on the left, the preview in the
+// middle, the settings of what is chosen or the export on the right, and the timeline below. Space
+// plays, S cuts, F holds the picture, M sets a marker, Delete removes, the arrows step by one
+// picture.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -18,12 +19,15 @@ FocusScope {
     property int index: -1
     readonly property var chosen: kind === "" ? null : (project[kind][index] ?? null)
     property string message: ""
-    property var carried: null // The file that is dragged out of the list.
+    property bool exporting: false // The export is on the right, in place of the settings.
+    property var carried: null // The name of the file that is dragged out of the list.
     property point carriedTo
 
     function choose(kind: string, index: int): void {
         root.kind = kind;
         root.index = index;
+        if (kind !== "")
+            exporting = false;
     }
     function removeChosen(): void {
         if (chosen === null)
@@ -34,8 +38,29 @@ FocusScope {
         editor.remove(kind, index);
     }
     function clock(seconds: real): string {
-        const tenths = Math.round(seconds * 10);
-        return Math.floor(tenths / 600) + ":" + String(Math.floor(tenths / 10) % 60).padStart(2, "0") + "." + tenths % 10;
+        const whole = Math.floor(seconds + 0.05);
+        return Math.floor(whole / 60) + ":" + String(whole % 60).padStart(2, "0");
+    }
+    // Where on the timeline something from the list would land; null if not on it.
+    function spotFor(sound: bool, at: point): var {
+        return at.y > timeline.y ? timeline.spotAt(at.x, at.y - timeline.y, sound) : null;
+    }
+    function letGo(): void {
+        carried = null;
+        timeline.hover(null);
+    }
+    function useIn(id: string): void {
+        if (id === "download")
+            backend.toDownloader("");
+        else if (id === "picture")
+            editor.takePicture();
+        else if (id === "subtitles")
+            editor.listenForSubtitles();
+        else if (id === "tools") {
+            exporting = true;
+            exportPanel.run("file-tools");
+        } else
+            UseIn.send(id, editor.path);
     }
 
     focus: true
@@ -48,9 +73,10 @@ FocusScope {
             shift ? editor.redo() : editor.undo();
         else if (control && event.key === Qt.Key_Y)
             editor.redo();
-        else if (control && event.key === Qt.Key_E)
-            editor.exportVideo(Preferences.videoFormat, Preferences.videoQuality, Preferences.videoHeight);
-        else if (control && event.key === Qt.Key_D && chosen !== null)
+        else if (control && event.key === Qt.Key_E) {
+            exporting = true;
+            exportPanel.run("");
+        } else if (control && event.key === Qt.Key_D && chosen !== null)
             editor.duplicate(kind, index);
         else if (event.key === Qt.Key_Space && !control)
             editor.playOrPause();
@@ -87,378 +113,140 @@ FocusScope {
         target: root.editor
     }
 
-    // What can be added.
+    AppBar {
+        id: bar
+
+        note: root.message !== "" ? root.message : root.editor.listening ? qsTr("Writing down what is said…") : root.editor.path === "" ? root.editor.name : root.editor.saved ? qsTr("%1, saved by itself").arg(root.editor.name) : qsTr("%1, saving…").arg(root.editor.name)
+        alert: root.message !== ""
+
+        PickList {
+            anchors.verticalCenter: parent?.verticalCenter
+            quiet: false
+            opens: false
+            icon: "folder"
+            text: qsTr("Projects")
+            title: qsTr("Projects")
+            label: title
+            current: root.editor.path
+            onOpenChanged: if (open)
+                options = [[":new", qsTr("New project")], [":open", qsTr("Open a project from a file…")]].concat(root.editor.projects().map(one => [one.path, qsTr("%1, %2").arg(one.name).arg(one.changed)])).concat(root.editor.path === "" ? [] : [[":copy", qsTr("Save a copy of this one…")], [":remove", qsTr("Move this one to the trash")]]).map(entry => ({
+                            value: entry[0],
+                            label: entry[1]
+                        }))
+            onChosen: value => {
+                root.choose("", -1);
+                if (value === ":new")
+                    root.editor.startNew();
+                else if (value === ":open")
+                    root.editor.openProject();
+                else if (value === ":copy")
+                    root.editor.saveProject();
+                else if (value === ":remove")
+                    root.editor.removeProject();
+                else
+                    root.editor.openPath(value);
+            }
+        }
+        IconButton {
+            icon: "undo"
+            label: qsTr("Undo (Ctrl+Z)")
+            enabled: root.editor.canUndo
+            onActivated: root.editor.undo()
+        }
+        IconButton {
+            icon: "redo"
+            label: qsTr("Redo (Ctrl+Shift+Z)")
+            enabled: root.editor.canRedo
+            onActivated: root.editor.redo()
+        }
+        trailing: [
+            UseInButton {
+                anchors.verticalCenter: parent?.verticalCenter
+                places: [["download", "download", "#FF375F", qsTr("Video downloader"), qsTr("Get another video or a song")], ["picture", "image", "#0A84FF", qsTr("Image editor"), qsTr("This picture of the video")], ["tools", "layers", "#30B158", qsTr("File tools"), qsTr("Make the finished video smaller")], ["subtitles", "text", "#248A3D", qsTr("Subtitles from speech"), qsTr("Written on this computer")]].filter(place => root.editor.length > 0 || place[0] === "download").map(place => ({
+                            id: place[0],
+                            icon: place[1],
+                            tint: place[2],
+                            name: place[3],
+                            detail: place[4]
+                        })).concat(root.editor.path === "" ? [] : UseIn.places("project", ""))
+
+                function send(id: string): void {
+                    root.useIn(id);
+                }
+            },
+            TextButton {
+                anchors.verticalCenter: parent?.verticalCenter
+                primary: true
+                text: qsTr("Export")
+                label: qsTr("Export the video (Ctrl+E starts it at once)")
+                enabled: root.editor.length > 0
+                onClicked: root.exporting = !root.exporting
+            }
+        ]
+    }
     Rectangle {
         id: rail
 
-        width: 76
-        height: timeline.y
+        y: bar.height
+        width: 88
+        height: timeline.y - y
         color: Tokens.side
 
         Column {
-            x: Tokens.space
+            x: Tokens.padSmall
             y: Tokens.padSmall
             width: parent.width - 2 * x
-            spacing: Tokens.space
+            spacing: 2
             Accessible.role: Accessible.PageTabList
             Accessible.name: qsTr("What to add")
 
             Repeater {
-                model: [
-                    {
-                        panel: "files",
-                        icon: "film",
-                        label: qsTr("Files")
-                    },
-                    {
-                        panel: "texts",
-                        icon: "text",
-                        label: qsTr("Text")
-                    },
-                    {
-                        panel: "transitions",
-                        icon: "layers",
-                        label: qsTr("Transitions")
-                    },
-                    {
-                        panel: "results",
-                        icon: "folder",
-                        label: qsTr("Exports")
-                    }
-                ]
+                model: [["files", "film", qsTr("Files")], ["download", "download", qsTr("Download")], ["text", "text", qsTr("Text")], ["transitions", "swap", qsTr("Transitions")], ["sound", "sound", qsTr("Sound")]]
 
-                Rectangle {
-                    id: tab
-
+                ToolTab {
                     required property var modelData
-                    readonly property bool current: root.panel === modelData.panel
 
-                    width: parent.width
                     height: 54
-                    radius: Tokens.radiusControl
-                    color: current ? Tokens.selected : (tabMouse.containsMouse ? Tokens.elevated : "transparent")
-                    border.color: activeFocus ? Tokens.focus : "transparent"
-                    border.width: activeFocus ? Tokens.focusWidth : 0
-                    activeFocusOnTab: true
-                    Accessible.role: Accessible.PageTab
-                    Accessible.name: modelData.label
-                    Accessible.selected: current
-                    Accessible.onPressAction: root.panel = modelData.panel
-                    Keys.onSpacePressed: root.panel = modelData.panel
-
-                    Icon {
-                        y: 9
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        name: tab.modelData.icon
-                        color: Tokens.text
-                    }
-                    Text {
-                        y: 32
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: tab.modelData.label
-                        color: tab.current ? Tokens.text : Tokens.muted
-                        font.pointSize: 8
-                    }
-                    MouseArea {
-                        id: tabMouse
-
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.panel = tab.modelData.panel
-                    }
+                    icon: modelData[1]
+                    text: modelData[2]
+                    current: root.panel === modelData[0]
+                    onChosen: root.panel = modelData[0]
                 }
             }
         }
+        Divider {
+            vertical: true
+            anchors.right: parent.right
+            height: parent.height
+        }
     }
-    Rectangle {
+    VideoShelf {
         id: shelf
 
         x: rail.width
-        width: 260
-        height: timeline.y
-        color: Tokens.surface
-
-        Flickable {
-            anchors.fill: parent
-            contentHeight: shelfContent.implicitHeight + 2 * Tokens.padMedium
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-
-            Column {
-                id: shelfContent
-
-                x: Tokens.padMedium
-                y: Tokens.padMedium
-                width: parent.width - 2 * x
-                spacing: Tokens.padMedium
-
-                Column {
-                    visible: root.panel === "files"
-                    width: parent.width
-                    spacing: Tokens.padMedium
-
-                    TextButton {
-                        primary: true
-                        icon: "plus"
-                        text: qsTr("Bring in files")
-                        onClicked: root.editor.chooseFiles()
-                    }
-                    Text {
-                        width: parent.width
-                        text: root.editor.files.length === 0 ? qsTr("Or drop videos, pictures and music here. Your files are not changed and stay on this computer.") : qsTr("Click a file to add it to the end of the video, or drag it to its place on the timeline.")
-                        wrapMode: Text.Wrap
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                    Repeater {
-                        model: root.editor.files
-
-                        Rectangle {
-                            id: file
-
-                            required property var modelData
-
-                            width: shelfContent.width
-                            height: 60
-                            radius: Tokens.radiusControl
-                            color: fileMouse.containsMouse ? Tokens.elevated : Tokens.canvas
-                            border.color: activeFocus ? Tokens.focus : Tokens.border
-                            border.width: activeFocus ? Tokens.focusWidth : 1
-                            activeFocusOnTab: true
-                            Accessible.role: Accessible.Button
-                            Accessible.name: qsTr("Add %1 to the video").arg(modelData.name)
-                            Accessible.onPressAction: root.editor.place(modelData.file, false)
-                            Keys.onSpacePressed: root.editor.place(modelData.file, false)
-
-                            MouseArea {
-                                id: fileMouse
-
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                property point begin
-                                property bool dragged: false
-
-                                function spot(): var {
-                                    const over = root.carriedTo.y > timeline.y;
-                                    return over ? timeline.spotAt(root.carriedTo.x, root.carriedTo.y - timeline.y, file.modelData.kind === "sound") : null;
-                                }
-
-                                cursorShape: Qt.PointingHandCursor
-                                preventStealing: true
-                                onPressed: mouse => {
-                                    begin = Qt.point(mouse.x, mouse.y);
-                                    dragged = false;
-                                }
-                                onPositionChanged: mouse => {
-                                    if (!pressed || (!dragged && Math.hypot(mouse.x - begin.x, mouse.y - begin.y) < 6))
-                                        return;
-                                    dragged = true;
-                                    root.carriedTo = mapToItem(root, mouse.x, mouse.y);
-                                    root.carried = file.modelData;
-                                    timeline.hover(spot());
-                                }
-                                onReleased: {
-                                    if (!dragged)
-                                        root.editor.place(file.modelData.file, false);
-                                    else
-                                        root.editor.placeAt(file.modelData.file, spot() ?? {});
-                                    root.carried = null;
-                                    timeline.hover(null);
-                                }
-                                onCanceled: {
-                                    root.carried = null;
-                                    timeline.hover(null);
-                                }
-                            }
-                            Rectangle {
-                                x: 6
-                                y: 6
-                                width: 72
-                                height: 48
-                                radius: 6
-                                color: Tokens.fill
-                                clip: true
-
-                                Icon {
-                                    anchors.centerIn: parent
-                                    visible: thumbnail.status !== Image.Ready
-                                    name: file.modelData.kind === "sound" ? "sound" : "film"
-                                    color: Tokens.muted
-                                }
-                                Image {
-                                    id: thumbnail
-
-                                    anchors.fill: parent
-                                    asynchronous: true
-                                    sourceSize.width: 160
-                                    fillMode: Image.PreserveAspectCrop
-                                    source: file.modelData.picture
-                                    Accessible.ignored: true
-                                }
-                            }
-                            Text {
-                                x: 86
-                                y: 8
-                                width: parent.width - x - 6
-                                text: file.modelData.name
-                                textFormat: Text.PlainText
-                                elide: Text.ElideMiddle
-                                color: Tokens.text
-                                font.pointSize: Tokens.textHint
-                            }
-                            Text {
-                                x: 86
-                                y: 32
-                                text: file.modelData.seconds > 0 ? root.clock(file.modelData.seconds) : qsTr("Picture")
-                                color: Tokens.muted
-                                font.pointSize: Tokens.textHint
-                            }
-                            Row {
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
-                                anchors.margins: 2
-
-                                IconButton {
-                                    visible: file.modelData.kind !== "sound"
-                                    icon: "toFront"
-                                    label: qsTr("Put it over the video, at the playhead")
-                                    onActivated: root.editor.place(file.modelData.file, true)
-                                }
-                                IconButton {
-                                    icon: "close"
-                                    label: qsTr("Take it off this list")
-                                    onActivated: root.editor.forget(file.modelData.file)
-                                }
-                            }
-                        }
-                    }
-                }
-                Column {
-                    visible: root.panel === "texts"
-                    width: parent.width
-                    spacing: Tokens.padMedium
-
-                    TextButton {
-                        primary: true
-                        icon: "text"
-                        text: qsTr("Add text")
-                        onClicked: {
-                            root.editor.addText();
-                            root.choose("texts", root.project.texts.length - 1);
-                        }
-                    }
-                    TextButton {
-                        icon: "note"
-                        text: qsTr("Subtitles from a file")
-                        onClicked: root.editor.chooseSubtitles()
-                    }
-                    Text {
-                        width: parent.width
-                        text: qsTr("Text starts at the playhead. Drag it in the preview to move it.")
-                        wrapMode: Text.Wrap
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                }
-                Column {
-                    visible: root.panel === "transitions"
-                    width: parent.width
-                    spacing: Tokens.space
-
-                    Text {
-                        width: parent.width
-                        text: root.kind === "clips" && root.index < root.project.clips.length - 1 ? qsTr("From the chosen clip to the next one:") : qsTr("Choose a clip that has another one after it.")
-                        wrapMode: Text.Wrap
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                    Repeater {
-                        model: [["", qsTr("None, a cut")], ["fade", qsTr("Fade")], ["dissolve", qsTr("Dissolve")], ["fadeblack", qsTr("Through black")], ["fadewhite", qsTr("Through white")], ["wipeleft", qsTr("Wipe left")], ["wiperight", qsTr("Wipe right")], ["slideleft", qsTr("Slide left")], ["slideright", qsTr("Slide right")], ["slideup", qsTr("Slide up")], ["slidedown", qsTr("Slide down")], ["circleopen", qsTr("Circle")], ["zoomin", qsTr("Zoom in")], ["pixelize", qsTr("Pixels")], ["wipeup", qsTr("Wipe up")], ["wipedown", qsTr("Wipe down")], ["smoothleft", qsTr("Soft wipe left")], ["smoothright", qsTr("Soft wipe right")], ["smoothup", qsTr("Soft wipe up")], ["smoothdown", qsTr("Soft wipe down")], ["circleclose", qsTr("Circle, closing")], ["radial", qsTr("Clock")], ["hblur", qsTr("Blur")], ["diagtl", qsTr("Corner")], ["hlslice", qsTr("Slices")], ["coverleft", qsTr("Cover")], ["revealleft", qsTr("Reveal")], ["squeezeh", qsTr("Squeeze")]]
-
-                        NavItem {
-                            required property var modelData
-
-                            enabled: root.kind === "clips" && root.index < root.project.clips.length - 1
-                            dimmed: !enabled
-                            icon: "layers"
-                            label: modelData[1]
-                            current: enabled && root.chosen?.transition === modelData[0]
-                            onSelected: root.editor.change("clips", root.index, {
-                                transition: modelData[0]
-                            })
-                        }
-                    }
-                }
-                Column {
-                    visible: root.panel === "results"
-                    width: parent.width
-                    spacing: Tokens.padMedium
-
-                    SectionHeader {
-                        text: qsTr("Export")
-                    }
-                    PickList {
-                        width: parent.width
-                        title: qsTr("Format")
-                        options: [["mp4", qsTr("MP4 (H.264), plays everywhere")], ["hevc", qsTr("MP4 (H.265), smaller")], ["av1", qsTr("MP4 (AV1), smallest")], ["webm", qsTr("WebM (VP9), for websites")], ["mov", qsTr("MOV (ProRes), for other editors")], ["gif", qsTr("GIF, without sound")], ["mp3", qsTr("MP3, only the sound")]].map(entry => ({
-                                    value: entry[0],
-                                    label: entry[1]
-                                }))
-                        current: Preferences.videoFormat
-                        onChosen: value => Preferences.videoFormat = value
-                    }
-                    PickList {
-                        visible: Preferences.videoFormat !== "mp3"
-                        width: parent.width
-                        title: qsTr("Size")
-                        options: [["0", qsTr("As the project")], ["2160", "4K (2160p)"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]].map(entry => ({
-                                    value: entry[0],
-                                    label: entry[1]
-                                }))
-                        current: String(Preferences.videoHeight)
-                        onChosen: value => Preferences.videoHeight = Number(value)
-                    }
-                    Segmented {
-                        wrapWidth: parent.width
-                        options: [
-                            {
-                                value: "small",
-                                label: qsTr("Small")
-                            },
-                            {
-                                value: "middle",
-                                label: qsTr("Medium")
-                            },
-                            {
-                                value: "good",
-                                label: qsTr("Good")
-                            }
-                        ]
-                        current: Preferences.videoQuality
-                        onChosen: value => Preferences.videoQuality = value
-                    }
-                    Text {
-                        width: parent.width
-                        text: qsTr("It goes to Videos/Daylayer.")
-                        wrapMode: Text.Wrap
-                        color: Tokens.muted
-                        font.pointSize: Tokens.textHint
-                    }
-                    TextButton {
-                        primary: true
-                        enabled: root.editor.length > 0
-                        icon: "film"
-                        text: qsTr("Export")
-                        onClicked: root.editor.exportVideo(Preferences.videoFormat, Preferences.videoQuality, Preferences.videoHeight)
-                    }
-                    JobList {
-                        width: parent.width
-                        backend: root.backend
-                    }
-                }
-            }
+        y: bar.height
+        width: 236
+        height: timeline.y - y
+        backend: root.backend
+        editor: root.editor
+        project: root.project
+        panel: root.panel
+        kind: root.kind
+        index: root.index
+        onTextAdded: {
+            root.editor.addText();
+            root.choose("texts", root.project.texts.length - 1);
         }
+        onCarried: (file, name, sound, at) => {
+            root.carried = name;
+            root.carriedTo = root.mapFromItem(null, at.x, at.y);
+            timeline.hover(root.spotFor(sound, root.carriedTo));
+        }
+        onDropped: (file, sound, at) => {
+            root.editor.add(file, root.spotFor(sound, root.mapFromItem(null, at.x, at.y)) ?? {});
+            root.letGo();
+        }
+        onLetGo: root.letGo()
     }
 
     // The preview.
@@ -466,9 +254,18 @@ FocusScope {
         id: stage
 
         x: shelf.x + shelf.width
+        y: bar.height
         width: parent.width - x - settings.width
-        height: timeline.y
+        height: timeline.y - y
 
+        Rectangle {
+            anchors.fill: parent
+            color: Tokens.canvas
+        }
+        Divider {
+            vertical: true
+            height: parent.height
+        }
         MouseArea {
             anchors.fill: parent
             onClicked: {
@@ -517,20 +314,6 @@ FocusScope {
                     })
             }
         }
-        Text {
-            visible: root.message !== ""
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: transport.top
-            width: parent.width - 2 * Tokens.padLarge
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            text: root.message
-            textFormat: Text.PlainText
-            color: Tokens.error
-            font.pointSize: Tokens.textHint
-            Accessible.role: Accessible.AlertMessage
-            Accessible.name: text
-        }
         Item {
             id: transport
 
@@ -548,39 +331,21 @@ FocusScope {
                     onActivated: root.editor.seek(0)
                 }
                 IconButton {
-                    icon: "back"
-                    label: qsTr("One picture back (Left)")
-                    onActivated: root.editor.seek(root.editor.position - 1 / root.project.fps)
-                }
-                IconButton {
-                    primary: true
                     icon: root.editor.playing ? "pause" : "play"
                     label: root.editor.playing ? qsTr("Pause (Space)") : qsTr("Play (Space)")
                     enabled: root.editor.length > 0
                     onActivated: root.editor.playOrPause()
                 }
-                IconButton {
-                    icon: "chevron"
-                    label: qsTr("One picture on (Right)")
-                    onActivated: root.editor.seek(root.editor.position + 1 / root.project.fps)
+                Text {
+                    anchors.verticalCenter: parent.verticalCenter
+                    leftPadding: Tokens.padSmall
+                    text: root.clock(root.editor.position) + " / " + root.clock(root.editor.length)
+                    color: Tokens.muted
+                    font.pointSize: Tokens.textBody
+                    font.features: ({
+                            "tnum": 1
+                        })
                 }
-                IconButton {
-                    icon: "camera"
-                    label: qsTr("Open this picture in the image editor")
-                    enabled: root.editor.length > 0
-                    onActivated: root.editor.takePicture()
-                }
-            }
-            Text {
-                anchors.right: parent.right
-                anchors.rightMargin: Tokens.padLarge
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.clock(root.editor.position) + " / " + root.clock(root.editor.length)
-                color: Tokens.muted
-                font.pointSize: Tokens.textHint
-                font.features: ({
-                        "tnum": 1
-                    })
             }
         }
     }
@@ -589,8 +354,10 @@ FocusScope {
         id: settings
 
         x: parent.width - width
-        width: 280
-        height: timeline.y
+        y: bar.height
+        width: 284
+        height: timeline.y - y
+        visible: !root.exporting
         editor: root.editor
         project: root.project
         kind: root.chosen === null ? "" : root.kind
@@ -602,12 +369,29 @@ FocusScope {
             root.choose("clips", to);
         }
     }
+    ExportPanel {
+        id: exportPanel
+
+        x: settings.x
+        y: settings.y
+        width: settings.width
+        height: settings.height
+        visible: root.exporting
+        backend: root.backend
+        onClosed: root.exporting = false
+    }
+    Divider {
+        vertical: true
+        x: settings.x
+        y: settings.y
+        height: settings.height
+    }
     VideoTimeline {
         id: timeline
 
         y: parent.height - height
         width: parent.width
-        height: Math.min(360, parent.height * 0.44)
+        height: Math.min(300, parent.height * 0.4)
         editor: root.editor
         project: root.project
         kind: root.kind
@@ -652,7 +436,7 @@ FocusScope {
             x: 8
             width: parent.width - 16
             anchors.verticalCenter: parent.verticalCenter
-            text: root.carried?.name ?? ""
+            text: root.carried ?? ""
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
             color: Tokens.onAccent

@@ -7,7 +7,7 @@ icon: sliders
 
 ## Commands
 
-Lock, sleep, hibernate, restart, shut down, log out, volume up or down, set the volume to 0, 25, 50, 75 or 100 % (or **Set the volume...** to type a number), power mode, open or empty the trash. **Toggle...** switches the sound, the microphone, dark mode, Do not disturb, Night light, Wi-Fi, Bluetooth, airplane mode, the camera and hidden files in Files, and says how it is now. Aliases and hotkeys of the older on and off commands still work. The ones you cannot take back ask first.
+Lock, sleep, hibernate, restart, shut down, log out, volume up or down, set the volume to 0, 25, 50, 75 or 100 % (or **Set the volume...** to type a number), power mode, open or empty the trash. **Toggle...** switches the sound, the microphone, dark mode, Do not disturb, Night light, Wi-Fi, Bluetooth, airplane mode, the camera and hidden files in Files, and says how it is now. A notice says what is on or off now; GNOME shows none while Do not disturb is on. Aliases and hotkeys of the older on and off commands still work. The ones you cannot take back ask first.
 
 Turning off the camera uses GNOME's privacy switch: apps that ask for the camera through the desktop are refused, apps that open the device themselves are not.
 
@@ -58,7 +58,7 @@ Turn on counting in the same settings. **My year with Daylayer** then shows what
 | **Now playing** | Play, pause and skip |
 | **Running programs** | Find and stop a program |
 | **About this computer** | See memory, disk, battery and address |
-| **Keep the computer awake** | Stop it from sleeping for a while |
+| **Keep the computer awake** | Stop it from sleeping for a while. An icon in the top bar shows that it is on and until when |
 | **Pick a colour from the screen** | Copy a colour's code |
 
 {% hint style="info" %}

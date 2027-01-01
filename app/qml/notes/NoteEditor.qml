@@ -143,6 +143,9 @@ Item {
         contentHeight: Math.max(height, editor.y + editor.height + links.height)
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+
+        ScrollThumb {}
+
         onContentYChanged: range.restart()
         onHeightChanged: range.restart()
 
@@ -765,6 +768,8 @@ Item {
             contentHeight: preview.height
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
+            ScrollThumb {}
 
             TextEdit {
                 id: preview

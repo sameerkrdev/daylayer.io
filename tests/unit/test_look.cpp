@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "core/look/bar_order.h"
 #include "core/look/look_file.h"
 #include "core/look/look_settings.h"
 #include "core/look/sun.h"
@@ -123,6 +124,12 @@ private slots:
         row("not finite", u"org.gnome.desktop.interface/text-scaling-factor"_s, qQNaN(), false);
         row("a text for a number", u"daylayer.bar/opacity"_s, u"60"_s, false);
         row("a choice", u"daylayer.bar/clock"_s, u"left"_s, true);
+        const QString order = u"daylayer.bar/order"_s;
+        row("no order", order, QString(), true);
+        row("an order", order, uR"({"left":["dateMenu"],"right":["tray:a"]})"_s, true);
+        row("an order with another box", order, uR"({"top":["a"]})"_s, false);
+        row("an order with a number", order, uR"({"left":[1]})"_s, false);
+        row("no order at all", order, u"left"_s, false);
         row("two choices", u"daylayer.bar/clock"_s, u"left right"_s, false);
     }
     void checksValues() {
@@ -134,6 +141,19 @@ private slots:
         QCOMPARE(lookValue(*setting, value).has_value(), good);
     }
 
+    void keepsAbsentBarItems() {
+        const BarOrder before{{u"left"_s, {u"x"_s, u"a"_s, u"y"_s}}, {u"right"_s, {u"b"_s}}};
+        const BarOrder shown{{u"left"_s, {u"b"_s}}, {u"right"_s, {u"a"_s}}};
+        const BarOrder both = withAbsent(shown, before);
+        QCOMPARE(both.value(u"left"_s), (QStringList{u"x"_s, u"y"_s, u"b"_s}));
+        QCOMPARE(both.value(u"right"_s), QStringList{u"a"_s});
+        QCOMPARE(readBarOrder(writtenBarOrder(both)), std::optional(both));
+        QCOMPARE(writtenBarOrder({{u"left"_s, {}}}), QString());
+        QCOMPARE(clockBox(both), QString());
+        QCOMPARE(clockBox(withClockIn(both, u"center"_s)), u"center"_s);
+        QCOMPARE(withClockIn(withClockIn(both, u"center"_s), u"right"_s).value(u"center"_s),
+                 QStringList());
+    }
     void lookGoesThroughAFile() {
         const QList<Look>& looks = builtInLooks();
         QCOMPARE(looks.size(), 6);

@@ -11,12 +11,14 @@
 #include "launch.h"
 #include "output_files.h"
 #include "palette_model.h"
+#include "platform/linux/portal.h"
 #include "preferences.h"
 #include "sources.h"
 #include "tray_icon.h"
 #include "year_picture.h"
 
 #include <QClipboard>
+#include <QDBusConnection>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -344,9 +346,12 @@ PaletteItem hyperCommand(bool on) {
         u"icon:keyboard"_s, {{.title = text("Run"), .icon = u"play"_s, .run = [on] {
                                   DesktopExtras extras;
                                   extras.setHyper(on);
-                                  return DesktopExtras::hyper() == on
-                                             ? QString()
-                                             : text("GNOME did not change its keyboard options.");
+                                  if (DesktopExtras::hyper() != on) {
+                                      return text("GNOME did not change its keyboard options.");
+                                  }
+                                  launch::tellState(on ? text("Caps Lock is the Hyper key")
+                                                       : text("Caps Lock is Caps Lock again"));
+                                  return QString();
                               }}});
     result.keywords = {u"modifier capslock remap keyboard"_s};
     return result;
@@ -382,6 +387,25 @@ QStringList DesktopExtras::barIcons() {
 
 bool DesktopExtras::hasTray() {
     return TrayIcon::isPossible();
+}
+
+bool DesktopExtras::animations() {
+    if (!m_animations) {
+        m_animations = platform::animationsEnabled();
+        QDBusConnection::sessionBus().connect(
+            u"org.freedesktop.portal.Desktop"_s, u"/org/freedesktop/portal/desktop"_s,
+            u"org.freedesktop.portal.Settings"_s, u"SettingChanged"_s, this,
+            SLOT(onPortalSetting(QString, QString, QDBusVariant)));
+    }
+    return *m_animations;
+}
+
+void DesktopExtras::onPortalSetting(const QString& group, const QString& key,
+                                    const QDBusVariant& value) {
+    if (group == u"org.gnome.desktop.interface" && key == u"enable-animations") {
+        m_animations = value.variant().toBool();
+        emit animationsChanged();
+    }
 }
 
 bool DesktopExtras::hyper() {
